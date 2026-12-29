@@ -110,6 +110,14 @@ struct LiveView: View {
         #if !os(tvOS)
         .toolbar {
             // Hiding a platform, bringing one back, and adding or removing a playlist (#601, #837).
+            #if os(iOS)
+            // Opens the playlists page Sources has, with its Add already up: no scrolling to its end (#10556).
+            ToolbarItem(placement: .primaryAction) {
+                RouteLink { LiveSourcesEditor(presented: false, adds: true) } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(L10n.text("Add Live Playlist"))
+                    .accessibilityIdentifier("live.addPlaylist")
+            }
+            #endif
             if !store.allLiveSources.isEmpty {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if !store.checkablePlaylists.isEmpty {
@@ -381,6 +389,7 @@ struct LiveSourceGrid: View {
                         RouteLink { ChannelListView(source: source) } label: { LiveSourceCard(source: source) }.tileButton()
                             .contextMenu {
                                 hideButton(source)
+                                playlistLinkItems(source)
                                 if let entry = store.playlistSubscription(source) {
                                     Button(role: .destructive) { removing = (source, entry) } label: {
                                         Label(L10n.text("Remove Playlist"), menuIcon: "trash")
@@ -391,6 +400,28 @@ struct LiveSourceGrid: View {
                 }
             }
         }.tvFocusSection()
+    }
+
+    /// Copy Link and Share Link for a playlist that lives at a web address (#10229). A playlist imported as a file has
+    /// no address to hand to anyone, so it gets neither.
+    @ViewBuilder private func playlistLinkItems(_ source: LiveSource) -> some View {
+        #if !os(tvOS)
+        // Nor has one its plugin serves on this device (127.0.0.1).
+        if let scheme = source.url.scheme?.lowercased(), scheme == "http" || scheme == "https", source.spider == nil,
+           let host = source.url.host?.lowercased(), host != "localhost", host != "::1", !host.hasPrefix("127.") {
+            Button {
+                #if os(iOS)
+                UIPasteboard.general.url = source.url
+                #elseif os(macOS)
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(source.url.absoluteString, forType: .string)
+                #endif
+            } label: {
+                Label(L10n.text("Copy Link"), menuIcon: "doc.on.doc")
+            }
+            ShareLink(item: source.url) { Label(L10n.text("Share Link"), menuIcon: "square.and.arrow.up") }
+        }
+        #endif
     }
 
     private func hideButton(_ source: LiveSource) -> some View {
@@ -1909,7 +1940,8 @@ struct ChannelCard: View {
         .contentPanel()
         #if os(iOS)
         // Not in a strip that reorders by dragging: there a long press starts a drag.
-        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil && !shortcut) {
+        // Favorite Channels on the Live TV page are shortcuts too, and get the same long-press preview and menu (#10539).
+        .modifier(ChannelPreviewMenu(channel: channel, enabled: drag == nil) {
             if let play { play(channel) } else { store.playing = channel }
         })
         #elseif os(macOS)
@@ -1933,7 +1965,9 @@ struct LiveSourcesEditor: View {
     /// only a yellow warning sign, and the tab's stack then pushed blank pages until the app was quit (#3689). Pushed,
     /// it leaves Done out too, as Back takes the viewer out. No default, so every caller says which it is.
     private let presented: Bool
-    init(presented: Bool) { self.presented = presented }
+    /// Opened to add a playlist: the add sheet comes up with the page, once.
+    private let adds: Bool
+    init(presented: Bool, adds: Bool = false) { self.presented = presented; self.adds = adds }
     @State private var removing: SubscriptionEntry?
     #if !os(tvOS)
     /// A playlist added as its own subscription being renamed here (#7947), and the name being typed. Not on Apple TV, whose
@@ -1947,6 +1981,7 @@ struct LiveSourcesEditor: View {
     @State private var collapsed = Set<String>()
     #if os(iOS)
     @State private var adding = false
+    @State private var offeredAdd = false
     #endif
     #if !os(tvOS)
     @State private var choosesFile = false
@@ -1971,6 +2006,7 @@ struct LiveSourcesEditor: View {
                           subtitle: L10n.text("Ticked platforms and playlists show in Live TV and Watch Now.")) {
             TVSettingsSection(title: L10n.text("Live TV")) {
                 TVSettingsToggle(title: L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
+                    .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
             }
             ForEach(sections, id: \.id) { section in
@@ -2023,6 +2059,7 @@ struct LiveSourcesEditor: View {
             }
             Section(L10n.text("Live TV")) {
                 Toggle(L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
+                    .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
             }
             ForEach(sections, id: \.id) { section in
@@ -2078,6 +2115,7 @@ struct LiveSourcesEditor: View {
         .importConflictDialog(presenter: conflictPresenter)
         #if os(iOS)
         .sheet(isPresented: $adding) { AddSubscriptionSheet() }
+        .task { if adds, !offeredAdd { offeredAdd = true; adding = true } }
         #endif
     }
     #endif

@@ -9,6 +9,8 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     /// What the shelf is narrowed to, when it doesn't show everything, and the way back.
     let filter: String?
     let clear: () -> Void
+    /// Pulling the shelf down asks every book's source for new chapters (#10561, #10562); nil leaves the pull as it was.
+    var refresh: (() async -> Void)? = nil
     let read: (ShelfVolume) async -> Void
     let details: (ShelfVolume) -> Void
     /// What opens a book: wrapped around its card, and on Apple TV around its spine.
@@ -21,6 +23,11 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @State private var changes = 0
     @State private var hand = MangaSpineHand()
     @State private var flight: BookshelfFlight?
+    /// Cover Flow's book in the middle.
+    @State private var flowCurrent: String?
+    #if os(tvOS)
+    @FocusState private var flowFocus: String?
+    #endif
     private typealias Room = BookshelfRoom
 
     var body: some View {
@@ -107,6 +114,7 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
                 #endif
                 if entries.isEmpty { empty().padding(.top, 60) }
                 else if style == .spines { spines(entries, room: room, height: size.height) }
+                else if style == .coverFlow { flow(entries, room: room) }
                 else { covers(entries, style, room: room) }
                 foot()
                     #if os(tvOS)
@@ -117,6 +125,9 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        #if os(iOS)
+        .modifier(BookshelfRefresh(refresh: refresh))
+        #endif
         .environment(\.colorScheme, scheme(style))
         .background { Group { if let wood = style.wood { MangaWoodBackdrop(wood: wood) } else { Backdrop() } }.underSectionBar() }
     }
@@ -175,6 +186,144 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
             }
         }
     }
+
+    /// The 3D cover flow from the browse page, on the viewer's own shelf. A tap on the middle book opens it; a tap on a
+    /// neighbour brings that book to the middle, and a long press offers the shelf's menu.
+    private func flow(_ entries: [ShelfVolume], room: CGFloat) -> some View {
+        #if os(tvOS)
+        let own: CGFloat = 280
+        #else
+        let own = max(150, min(230, (room * 0.5).rounded()))
+        #endif
+        let high = (own * 1.5).rounded()
+        let shown = entries.first { $0.id == flowCurrent } ?? entries.first
+        let index = entries.firstIndex { $0.id == shown?.id } ?? 0
+        return VStack(spacing: 14) {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { at, entry in
+                        flowCard(entry, at: at, index: index, width: own, high: high)
+                            .frame(width: own, height: high)
+                            .zIndex(-Double(abs(at - index)))
+                            .id(entry.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, max(0, (room - own) / 2), for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $flowCurrent, anchor: .center)
+            .scrollIndicators(.never)
+            .scrollClipDisabled()
+            .frame(width: room, height: high)
+            #if os(macOS)
+            .overlay { flowArrows(entries, index: index) }
+            #endif
+            if let shown {
+                VStack(spacing: 6) {
+                    Text(ContentText.display(shown.title)).font(.title3.weight(.bold))
+                        .multilineTextAlignment(.center).lineLimit(2)
+                    if !shown.detail.isEmpty {
+                        Text(ContentText.display(shown.detail)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if shown.count != nil {
+                        MangaShelfProgress(entry: shown).frame(width: min(190, room * 0.6)).padding(.top, 4)
+                    }
+                }
+                .frame(maxWidth: min(520, room))
+                .id(shown.id).transition(.opacity)
+            }
+            flowDots(entries.count, index: index)
+        }
+        .animation(ContinuousMotion.settle, value: shown?.id)
+        #if os(tvOS)
+        .padding(.top, 34)
+        .onChange(of: flowFocus) { _, id in if let id { withAnimation(ContinuousMotion.settle) { flowCurrent = id } } }
+        .focusSection()
+        #endif
+        .onAppear {
+            if flowCurrent == nil || !entries.contains(where: { $0.id == flowCurrent }) { flowCurrent = entries.first?.id }
+        }
+        .onChange(of: entries.map(\.id)) { old, ids in
+            if flowCurrent == old.first { flowCurrent = ids.first }
+            else if flowCurrent.map({ !ids.contains($0) }) ?? true { flowCurrent = ids.first }
+        }
+    }
+
+    @ViewBuilder private func flowCard(_ entry: ShelfVolume, at: Int, index: Int, width: CGFloat, high: CGFloat) -> some View {
+        #if os(tvOS)
+        // The remote brings a book to the middle by focusing it, as on a source's featured books.
+        link(entry, AnyView(Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay { ShelfCover(entry: entry) }
+            .coverOverlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }))
+            .cardButton()
+            .contextMenu { menu(entry) }
+            .focused($flowFocus, equals: entry.id)
+            .scaleEffect(at == index ? 1 : 0.84)
+            .animation(ContinuousMotion.settle, value: index)
+            .accessibilityLabel(entry.title)
+        #else
+        let face = Color.clear
+            .overlay { ShelfCover(entry: entry) }
+            .overlay(alignment: .topLeading) { if entry.newChapters > 0 { MangaRibbon() } }
+            .frame(width: width, height: high)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+            .zoomCover(cornerRadius: 12)
+            .contentShape(Rectangle())
+        let reduced = ContinuousMotion.reduced
+        Group {
+            if at == index { link(entry, AnyView(face)).accessibilityLabel(entry.title) }
+            else {
+                Button { withAnimation(ContinuousMotion.settle) { flowCurrent = entry.id } } label: { face }
+                    .accessibilityLabel(entry.title)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { menu(entry) }
+        .visualEffect { content, proxy in
+            let away = (proxy.frame(in: .scrollView(axis: .horizontal)).midX - width / 2) / width
+            return coverFlowEffect(content, away: away, width: width, reduced: reduced)
+        }
+        .accessibilityIdentifier("manga.shelf.book")
+        #endif
+    }
+
+    private func flowDots(_ count: Int, index: Int) -> some View {
+        Group {
+            if count <= 12 {
+                HStack(spacing: 7) {
+                    ForEach(0..<count, id: \.self) { at in
+                        Capsule().fill(.primary.opacity(at == index ? 0.75 : 0.2))
+                            .frame(width: at == index ? 16 : 6, height: 6)
+                    }
+                }
+            } else {
+                Text(verbatim: "\(index + 1) / \(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .animation(ContinuousMotion.highlight, value: index)
+        .accessibilityHidden(true)
+    }
+
+    #if os(macOS)
+    private func flowArrows(_ entries: [ShelfVolume], index: Int) -> some View {
+        HStack {
+            flowArrow("chevron.left", L10n.text("Previous"), at: index - 1, entries: entries)
+            Spacer()
+            flowArrow("chevron.right", L10n.text("Next"), at: index + 1, entries: entries)
+        }
+        .padding(.horizontal, 10)
+    }
+    private func flowArrow(_ symbol: String, _ name: String, at: Int, entries: [ShelfVolume]) -> some View {
+        Button { if entries.indices.contains(at) { withAnimation(ContinuousMotion.settle) { flowCurrent = entries[at].id } } } label: {
+            Image(systemName: symbol).font(.headline).frame(width: 34, height: 34)
+                .glassSurface(.regular.interactive(), in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(name)
+        .opacity(entries.indices.contains(at) ? 1 : 0).disabled(!entries.indices.contains(at))
+    }
+    #endif
 }
 
 /// A book taken off the shelf, and where its cover was.
@@ -293,7 +442,7 @@ private struct MangaBookPreview<Items: View>: View {
         }
         .environment(\.colorScheme, .dark)
         .task {
-            if cover == nil { cover = await entry.cover.image() }
+            if cover == nil { cover = await entry.cover.image() ?? entry.drawn }
             withAnimation(ContinuousMotion.reduced ? .easeInOut(duration: 0.15) : .spring(response: 0.55, dampingFraction: 0.84)) { landed = true }
             // The sharp cover once it is large.
             if let sharp = await entry.cover.sharp(width: 800), !Task.isCancelled { cover = sharp }
@@ -306,6 +455,20 @@ private struct MangaBookPreview<Items: View>: View {
 
     private func putBack() {
         withAnimation(ContinuousMotion.settle) { landed = false } completion: { gone() }
+    }
+}
+#endif
+
+#if os(iOS)
+/// Pull to refresh on a bookshelf, only where the shelf gave something to refresh (#10561, #10562).
+private struct BookshelfRefresh: ViewModifier {
+    let refresh: (() async -> Void)?
+    func body(content: Content) -> some View {
+        if let refresh {
+            content.refreshable { await refresh() }
+        } else {
+            content
+        }
     }
 }
 #endif

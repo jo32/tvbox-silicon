@@ -35,7 +35,11 @@ struct NovelSourcesView: View {
     var body: some View {
         #if os(tvOS)
         SettingsPage(title: L10n.text("Book Sources"), symbol: "text.book.closed", subtitle: about) {
-            SettingsGroup(title: L10n.text("Source Lists"), footer: store.lists.isEmpty ? L10n.text("No book source lists yet.") : nil) {
+            SettingsGroup(title: L10n.text("Source Lists")) {
+                if store.lists.isEmpty {
+                    // The page's only focusable row: with none, Back left the app (#10493).
+                    Button {} label: { TVSettingsRowLabel(title: L10n.text("No book source lists yet.")) }.buttonStyle(TVReadingRowStyle())
+                }
                 ForEach(store.lists) { list in
                     let failure = listFailure(list)
                     TVSettingsLink(title: NovelSources.title(of: list), value: failure?.reason ?? count(list), warning: failure != nil) {

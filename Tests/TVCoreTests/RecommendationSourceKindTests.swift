@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TVCore
 
@@ -46,4 +47,34 @@ private func site(_ key: String, type: Int, api: String, catPaw: Bool = false) -
     #expect(Kind.filter(groups, by: .cloudFiles).isEmpty)
     #expect(Kind.filter(groups, by: nil) == groups)
     #expect(groups.map { $0.sites.count } == [2, 3, 1])
+}
+
+@MainActor
+@Test func sourceKindOverridesFileASourceUnderTheViewersType() throws {
+    let defaults = try #require(UserDefaults(suiteName: "source-kind-overrides-\(UUID().uuidString)"))
+    let overrides = SourceKindOverrides(defaults: defaults)
+    let origin = try #require(URL(string: "https://example.com/sub.json"))
+    let other = try #require(URL(string: "https://other.example.com/sub.json"))
+    let js = site("js", type: 3, api: "script.js")
+    let api = site("api", type: 1, api: "https://example.com")
+    // Untouched, a source counts as its detected kind.
+    #expect(overrides.override(for: js, origin: origin) == nil)
+    #expect(overrides.kind(of: js, origin: origin) == .javascript)
+    // Filed under another type, the filter and the available kinds follow the viewer's choice.
+    overrides.set(.cloudFiles, for: js, origin: origin)
+    #expect(overrides.kind(of: js, origin: origin) == .cloudFiles)
+    let groups = [SourceGroup(kind: .subscription("first"), title: "First", sites: [js, api])]
+    let kindOf = { overrides.kind(of: $0, origin: origin) }
+    #expect(RecommendationSourceKind.available(in: groups, kindOf: kindOf) == [.api, .cloudFiles])
+    #expect(RecommendationSourceKind.filter(groups, by: .cloudFiles, kindOf: kindOf).first?.sites.map(\.key) == ["js"])
+    #expect(RecommendationSourceKind.filter(groups, by: .javascript, kindOf: kindOf).isEmpty)
+    // The same source key in another subscription keeps its own type, and the choice is saved.
+    #expect(overrides.kind(of: js, origin: other) == .javascript)
+    #expect(SourceKindOverrides(defaults: defaults).kind(of: js, origin: origin) == .cloudFiles)
+    // Choosing the detected kind, or Automatic, clears the override.
+    overrides.set(.javascript, for: js, origin: origin)
+    #expect(overrides.override(for: js, origin: origin) == nil)
+    overrides.set(.telegram, for: js, origin: origin)
+    overrides.set(nil, for: js, origin: origin)
+    #expect(overrides.kind(of: js, origin: origin) == .javascript)
 }

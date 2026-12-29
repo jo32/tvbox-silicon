@@ -79,7 +79,7 @@ public actor CloudflareRelay {
 
     init(file: URL = CloudflareRelay.defaultFile) { self.file = file }
 
-    static let defaultFile: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let defaultFile: URL = URL.keptFiles
         .appendingPathComponent("com.tvbox.yingxia/cloudflare-clearances.json")
 
     /// `{port, token}` for the Python host, or null where nothing can earn a clearance (Apple TV, or no solver yet).
@@ -92,6 +92,9 @@ public actor CloudflareRelay {
     /// never presented: the viewer asked for results, not for dozens of sites' human checks in turn (#8126).
     public func searchBegan() { searches += 1 }
     public func searchEnded() { searches = max(0, searches - 1) }
+
+    /// Whether a search is running, so its checks stay out of sight.
+    var searching: Bool { searches > 0 }
 
     // MARK: Clearances
 

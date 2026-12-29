@@ -121,6 +121,10 @@ import TVCore
     /// count), each the reader's to hide for a bare page (#9002). Both show until turned off.
     var showsChapterTitle: Bool { didSet { UserDefaults.standard.set(showsChapterTitle, forKey: "novel.showsChapterTitle") } }
     var showsPageCount: Bool { didSet { UserDefaults.standard.set(showsPageCount, forKey: "novel.showsPageCount") } }
+    /// The book's name in the running head, before the chapter's (#10341), and how far through the book the
+    /// reader is in the foot. Both off until chosen, so the page reads as it always has.
+    var showsBookTitle: Bool { didSet { UserDefaults.standard.set(showsBookTitle, forKey: "novel.showsBookTitle") } }
+    var showsReadingProgress: Bool { didSet { UserDefaults.standard.set(showsReadingProgress, forKey: "novel.showsReadingProgress") } }
     /// What pressing and holding a sentence does (#7562): read aloud from there, as it always
     /// has, or look the word up. `longPressReadAloud` off turns the press off entirely (`longPress`).
     var longPressAction: NovelLongPressAction { didSet { UserDefaults.standard.set(longPressAction.rawValue, forKey: "novel.longPressAction") } }
@@ -128,6 +132,13 @@ import TVCore
     var longPress: NovelLongPressAction? {
         get { longPressReadAloud ? longPressAction : nil }
         set { longPressReadAloud = newValue != nil; if let newValue { longPressAction = newValue } }
+    }
+    /// The Read Aloud panel's switch (#8915): on only while the press actually reads aloud, so a press set to
+    /// look a word up or remove text shows off here rather than claiming to read. Turning it on chooses Read
+    /// Aloud; turning it off turns the press off and keeps the action for the Text panel's picker.
+    var longPressReadsAloud: Bool {
+        get { longPress == .readAloud }
+        set { longPress = newValue ? .readAloud : nil }
     }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
@@ -219,6 +230,8 @@ import TVCore
         longPressAction = reader.longPressAction
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
+        showsBookTitle = reader.showsBookTitle
+        showsReadingProgress = reader.showsReadingProgress
         removeBackground()
     }
 
@@ -256,6 +269,8 @@ import TVCore
         purifyRules = defaults.stringArray(forKey: "novel.purifyRules") ?? []
         showsChapterTitle = reader.showsChapterTitle
         showsPageCount = reader.showsPageCount
+        showsBookTitle = reader.showsBookTitle
+        showsReadingProgress = reader.showsReadingProgress
         longPressAction = reader.longPressAction
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
@@ -613,6 +628,7 @@ import TVCore
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
         ReadingReporter.shared.read(.init(book), part: String(chapter.index), chapter: chapter.index, of: count)
+        BangumiSync.shared.read(.init(book), part: String(chapter.index), finished: position >= 0.9) { .init(chapter, in: chapters, finished: position >= 0.9) }
     }
 
     // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.
@@ -622,12 +638,19 @@ import TVCore
 
     func checkShelf() { checks.start(NovelLibrary.shown(shelf)) }
 
+    /// Pulling the bookshelf down (#10561, #10562): checks the shelf again and waits until every book has answered.
+    func refreshShelf() async {
+        await checks.restart(NovelLibrary.shown(shelf))
+    }
+
     func chaptersForReading(_ entry: NovelLibrary.ShelfBook) async -> [NovelChapter] {
         let book = entry.book
-        // When the reader is behind, a slow source need not delay opening the saved chapter.
-        // At the old end wait for this book's check so the first addition can open instead.
-        if let saved = await NovelBooks.shared.savedChapters(book), saved.count == entry.chapterCount,
+        // A saved table of contents with more to read after the saved place opens at once, even when the shelf counted
+        // more chapters since: a slow source need not delay it. The check runs behind it and `syncChapters` brings the
+        // count up to date. At the old end wait for this book's check, so the first addition can open instead.
+        if let saved = await NovelBooks.shared.savedChapters(book), !saved.isEmpty,
            !entry.started || saved.dropFirst(entry.chapterIndex + 1).contains(where: { !$0.isVolume }) {
+            checks.start(book)
             return saved
         }
         if let fresh = await checks.result(for: book) { return fresh }
@@ -913,20 +936,11 @@ enum NovelPageColor: String, CaseIterable, Identifiable {
 /// A book cover from its source (with the headers it asks for); a titled placeholder when it has none.
 struct NovelCover: View {
     let book: NovelBook
+    /// The drawn cover while the picture loads too, not only when there is none: on a shelf, where every book has its look.
+    var atOnce = false
     var body: some View {
-        Group {
-            if let request = book.coverRequest {
-                PosterImage(url: request.url, headers: request.headers, symbol: "book.closed")
-            } else {
-                #if os(tvOS)
-                // As one picture: the card button lifts the first image in its label, and a cover drawn from shapes and
-                // text stayed flat under focus, so the book didn't look selected.
-                TVCoverImage(image: NovelPlainCover.picture(title: book.name, author: book.author))
-                #else
-                NovelPlainCover(title: book.name, author: book.author)
-                #endif
-            }
-        }
+        PosterImage(url: book.coverRequest?.url, headers: book.coverRequest?.headers ?? [:], symbol: "book.closed",
+                    drawn: DrawnCover(title: book.name, author: book.author), atOnce: atOnce)
         // An audiobook (#1130) is told from the text of the same title by a headphones mark.
         .coverOverlay(alignment: .bottomTrailing) {
             if book.isAudio {
@@ -936,58 +950,6 @@ struct NovelCover: View {
             }
         }
     }
-}
-
-/// A cover drawn for books without one: the title on a tinted board, as printed spines are.
-struct NovelPlainCover: View {
-    let title: String
-    let author: String
-    /// The board alone, for a hero that has the title beside it.
-    var wordless = false
-    /// From the title's characters, so a book keeps its colour (hashValue changes every launch).
-    private var hue: Double { Double(title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 3600 } % 360) / 360 }
-    var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [Color(hue: hue, saturation: 0.35, brightness: 0.42), Color(hue: hue, saturation: 0.45, brightness: 0.26)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                if !wordless {
-                    Rectangle().fill(.white.opacity(0.10)).frame(width: max(2, width * 0.035)).padding(.leading, width * 0.07)
-                    VStack(alignment: .leading, spacing: width * 0.05) {
-                        Text(ContentText.display(title)).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
-                        if !author.isEmpty { Text(ContentText.display(author)).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.leading, width * 0.17).padding(.trailing, width * 0.08).padding(.top, width * 0.14)
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    @MainActor private static var pictures: [String: CGImage] = [:]
-
-    /// The whole cover as a picture, for shelves and grids. Kept, as a card asks for it at every redraw.
-    @MainActor static func picture(title: String, author: String) -> CGImage? {
-        let key = title + "\n" + author
-        if let kept = pictures[key] { return kept }
-        let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: author).frame(width: 260, height: 390))
-        renderer.scale = 2
-        guard let image = renderer.cgImage else { return nil }
-        if pictures.count >= 60 { pictures.removeAll() }
-        pictures[key] = image
-        return image
-    }
-
-    #if os(tvOS)
-    /// Its colours as a picture, for the hero of a page whose book or comic has no cover: an empty hero was a black screen.
-    @MainActor static func board(for title: String) -> CGImage? {
-        let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: "", wordless: true).frame(width: 600, height: 800))
-        renderer.scale = 1
-        return renderer.cgImage
-    }
-    #endif
 }
 
 /// A cover with its title and a detail line under it, for shelves and grids.
@@ -1015,6 +977,7 @@ struct NovelCard: View {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { NovelCover(book: book) }
                 .coverOverlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
+                .bangumiScore(.init(book))
             TVCoverCaption(title: ContentText.display(book.name), detail: ContentText.display(detail))
         }
         .accessibilityElement(children: .combine)
@@ -1026,6 +989,7 @@ struct NovelCard: View {
                 .overlay { NovelCover(book: book) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
+                .bangumiScore(.init(book))
                 .zoomCover(cornerRadius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ContentText.display(book.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
@@ -1137,9 +1101,9 @@ struct NovelShelfBookButton<Face: View>: View {
         guard !opening else { return }
         opening = true
         defer { opening = false }
-        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
+        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route(cover: cover) { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
         #if os(macOS)
-        openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
+        openRoute?(Route(cover: cover) { AnyView(NovelReaderView(reading: next)) })
         #else
         openedCover?.zoom = cover
         reading = next
@@ -1152,13 +1116,26 @@ struct NovelShelfBookButton<Face: View>: View {
     /// read here shows its page, which says why.
     static func open(_ entry: NovelLibrary.ShelfBook, in appStore: Store, details: () -> Void) async -> NovelReading? {
         let store = NovelStore.shared, book = entry.book
+        // An audiobook's current chapter resolves while its table of contents is fetched, so
+        // opening waits for the slower of the two, not both in turn. A failure, or a start
+        // chapter the fresh table moved, falls back to resolving when the player asks.
+        let resolving: Task<(chapter: NovelChapter, channel: Channel)?, Never>? = book.isAudio ? Task {
+            guard let saved = await NovelBooks.shared.savedChapters(book) else { return nil }
+            let start = entry.readingStart(in: saved, fromShelf: true)
+            guard let chapter = saved.first(where: { $0.index == start.chapter && !$0.isVolume }),
+                  let channel = try? await NovelListening.channel(for: .init(book: book, chapter: chapter, count: saved.count))
+            else { return nil }
+            return (chapter, channel)
+        } : nil
         let chapters = await store.chaptersForReading(entry)
         guard let current = store.shelfBook(book), current.book.id == book.id else { return nil }
         guard !chapters.isEmpty else { details(); return nil }
         let start = current.readingStart(in: chapters, fromShelf: true)
         // An audiobook's chapters play in the music player (#1130), from the second it stopped.
         if book.isAudio {
-            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil)
+            let resolved = await resolving?.value
+            let stream = resolved.flatMap { $0.chapter.index == start.chapter && $0.chapter.url == chapters.first(where: { $0.index == start.chapter })?.url ? $0.channel : nil }
+            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil, stream: stream)
             return nil
         }
         return NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)
@@ -1249,7 +1226,7 @@ private struct NovelReaderSettings {
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
                        "novel.darkTextColor", "novel.darkPageColor",
                        "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud", "novel.longPressAction",
-                       "novel.showsChapterTitle", "novel.showsPageCount"]
+                       "novel.showsChapterTitle", "novel.showsPageCount", "novel.showsBookTitle", "novel.showsReadingProgress"]
     var fontSize: Double
     var lineHeight: Double
     var autoAdvancePagesPerMinute: Double
@@ -1278,6 +1255,8 @@ private struct NovelReaderSettings {
     var longPressAction: NovelLongPressAction
     var showsChapterTitle: Bool
     var showsPageCount: Bool
+    var showsBookTitle: Bool
+    var showsReadingProgress: Bool
 
     @MainActor init(_ defaults: UserDefaults) {
         let size = defaults.double(forKey: "novel.fontSize")
@@ -1326,5 +1305,7 @@ private struct NovelReaderSettings {
         longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
         showsChapterTitle = defaults.object(forKey: "novel.showsChapterTitle") as? Bool ?? true
         showsPageCount = defaults.object(forKey: "novel.showsPageCount") as? Bool ?? true
+        showsBookTitle = defaults.bool(forKey: "novel.showsBookTitle")
+        showsReadingProgress = defaults.bool(forKey: "novel.showsReadingProgress")
     }
 }

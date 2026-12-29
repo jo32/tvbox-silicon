@@ -513,6 +513,14 @@ final class NovelHost: ScriptHostExtension, @unchecked Sendable {
     }
 }
 
+/// What the relay answered, handed to the script thread; it may come after that thread stopped waiting.
+private final class RelayAnswer<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: T?
+    var value: T? { lock.withLock { stored } }
+    func set(_ value: T?) { lock.withLock { stored = value } }
+}
+
 /// Book sources' requests: one URLSession per source with its own cookies (in memory, as Legado's OkHttp
 /// cookie jar), trusting servers' certificates as Legado does (many novel sites have broken TLS setups).
 final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -580,26 +588,142 @@ final class NovelHTTP: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if method != "GET", method != "HEAD" {
             if let encoded = options["bodyBase64"] as? String { request.httpBody = Data(base64Encoded: encoded) } else if let body = options["body"] as? String { request.httpBody = Data(body.utf8) }
         }
-        let session = session(options["jar"] as? String ?? "")
-        let semaphore = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var result: (Data?, URLResponse?, Error?) = (nil, nil, nil)
-        let task = session.dataTask(with: request) { data, response, error in result = (data, response, error); semaphore.signal() }
-        if options["redirect"] as? Bool == false { task.delegate = Stop() }
-        task.resume()
-        if semaphore.wait(timeout: .now() + timeout + 5) == .timedOut { task.cancel(); return Self.reply(["code": 0, "failed": "The site did not answer in time."]) }
-        if let error = result.2 {
-            return Self.reply(["code": 0, "failed": "Network request to \(url.host ?? "") failed: \(error.localizedDescription)"])
+        let jar = options["jar"] as? String ?? ""
+        let session = session(jar)
+        // engine.js's own requests pass a check in the source's web view (`fetchResponse`): their cookies and
+        // User-Agent are that page's, which a clearance from here would only undo.
+        let host = options["passesChecks"] as? Bool == true ? "" : target.host?.lowercased() ?? ""
+        // The script's own time left: a search's lane must not sit out a check for a minute.
+        let began = Date(), left = (options["left"] as? Double ?? 60000) / 1000
+        // A clearance earned earlier (for a Python or comic source, or a book source before) only works
+        // with its own User-Agent, so a request to that site carries both from the start, as comic
+        // requests do (#7926). Book sources with their own request layer never reach engine.js's bot
+        // check handling, so the check is answered here instead.
+        if !host.isEmpty, let clearance = Self.storedClearance(host: host) {
+            Self.applyClearance(clearance, to: &request, session: session)
         }
-        guard let response = result.1 as? HTTPURLResponse else { return Self.reply(["code": 0, "failed": "Network request to \(url.host ?? "") failed"]) }
+        var (bodyData, httpResponse, failure) = send(request, session: session, timeout: timeout,
+                                                     redirect: options["redirect"] as? Bool != false)
+        if failure == nil, let challenged = httpResponse, Self.isChallenge(challenged, bodyData ?? Data()), !host.isEmpty,
+           let clearance = Self.solveClearance(host: host, page: method == "GET" ? target
+                                                : URL(string: scheme + "://" + host + "/") ?? target,
+                                                within: left - Date().timeIntervalSince(began) - 3) {
+            // Still the check: earn a clearance the way Python and comic sources do — out of sight first,
+            // brought forward when the viewer must tap, never during a global search (#8126, see
+            // CloudflareRelay.searchBegan) — and ask once more with it. No solver (Apple TV) or a
+            // refused check keeps the answer as it was; the relay itself holds off re-asking a site
+            // that refused. A second check page is returned as-is: one retry, no loop.
+            Self.applyClearance(clearance, to: &request, session: session)
+            (bodyData, httpResponse, failure) = send(request, session: session, timeout: timeout,
+                                                    redirect: options["redirect"] as? Bool != false)
+        }
+        if let failure {
+            return Self.reply(["code": 0, "failed": failure == .timedOut ? "The site did not answer in time."
+                               : "Network request to \(url.host ?? "") failed: \(failure.message)"])
+        }
+        guard let response = httpResponse else { return Self.reply(["code": 0, "failed": "Network request to \(url.host ?? "") failed"]) }
         var headers: [String: String] = [:]
         for (name, value) in response.allHeaderFields { headers["\(name)".lowercased()] = "\(value)" }
         // A rewritten request answers as the address the source asked for, which its rules may read (`baseUrl`).
         let final = target == url ? response.url ?? url : url
         var cookies: [String: String] = [:]
         for cookie in session.configuration.httpCookieStorage?.cookies(for: final) ?? [] { cookies[cookie.name] = cookie.value }
-        var body = result.0 ?? Data()
+        var body = bodyData ?? Data()
         if response.statusCode == 200, let adapted = XimalayaAudio.adapt(body, requested: url) { body = adapted }
         return Self.reply(["url": final.absoluteString, "code": response.statusCode, "headers": headers, "base64": body.base64EncodedString(), "cookies": cookies])
+    }
+
+    private enum SendFailure: Equatable {
+        case timedOut
+        case network(String)
+        var message: String { if case .network(let text) = self { return text }; return "" }
+    }
+
+    /// One request, waited on as `perform` always has: the script thread waits, URLSession answers.
+    private func send(_ request: URLRequest, session: URLSession, timeout: TimeInterval, redirect: Bool)
+        -> (Data?, HTTPURLResponse?, SendFailure?) {
+        let semaphore = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: (Data?, URLResponse?, Error?) = (nil, nil, nil)
+        let task = session.dataTask(with: request) { data, response, error in result = (data, response, error); semaphore.signal() }
+        if !redirect { task.delegate = Stop() }
+        task.resume()
+        if semaphore.wait(timeout: .now() + timeout + 5) == .timedOut { task.cancel(); return (nil, nil, .timedOut) }
+        if let error = result.2 { return (nil, nil, .network(error.localizedDescription)) }
+        return (result.0, result.1 as? HTTPURLResponse, nil)
+    }
+
+    /// A Cloudflare check page, as the relay recognises it for Python sources, or a redirect onto one.
+    /// engine.js's bot check also counts 202, which Cloudflare answers while the check runs; the same
+    /// body signs gate it here, so a page that merely mentions a challenge is not one — solving would
+    /// forget the clearance already earned for the site first.
+    static func isChallenge(_ http: HTTPURLResponse, _ data: Data) -> Bool {
+        if http.url?.path.contains("/cdn-cgi/challenge") == true { return true }
+        guard [202, 403, 429, 503].contains(http.statusCode) else { return false }
+        if http.value(forHTTPHeaderField: "cf-mitigated") == "challenge" { return true }
+        guard http.value(forHTTPHeaderField: "server")?.lowercased().contains("cloudflare") == true else { return false }
+        let head = data.prefix(64 << 10)
+        return head.range(of: Data("challenge-platform".utf8)) != nil || head.range(of: Data("_cf_chl_opt".utf8)) != nil
+            || head.range(of: Data("Just a moment...".utf8)) != nil
+    }
+
+    /// Puts a clearance on a request: its cookies go in the source's jar (so `java.getCookie` and later
+    /// requests find them), and the request names the User-Agent they were issued to, since Cloudflare
+    /// honours `cf_clearance` only with that agent. A ticket the source named itself in its Cookie
+    /// header gives way to the earned one; its other cookies stay.
+    static func applyClearance(_ clearance: CloudflareClearance, to request: inout URLRequest, session: URLSession) {
+        request.setValue(clearance.userAgent, forHTTPHeaderField: "User-Agent")
+        if let header = request.value(forHTTPHeaderField: "Cookie") {
+            let kept = header.split(separator: ";")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { part in
+                    guard let name = part.split(separator: "=", maxSplits: 1).first else { return false }
+                    return clearance.cookies[String(name)] == nil
+                }
+            request.setValue(kept.isEmpty ? nil : kept.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        }
+        // The leading dot is what lets URLSession send it to `www.` and the other hosts under the site too.
+        let site = clearance.domain, domain = site.hasPrefix(".") || !site.contains(".") || Int(site.split(separator: ".").last ?? "") != nil ? site : "." + site
+        for (name, value) in clearance.cookies {
+            var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: value, .domain: domain,
+                                                            .path: "/", .expires: clearance.expires]
+            if request.url?.scheme == "https" { properties[.secure] = "TRUE" }
+            if let cookie = HTTPCookie(properties: properties) {
+                session.configuration.httpCookieStorage?.setCookie(cookie)
+            }
+        }
+    }
+
+    /// The relay's stored clearance for `host`, waited on from the script thread. The relay is an
+    /// actor; this only reads its cache, so the wait is short.
+    private static func storedClearance(host: String) -> CloudflareClearance? {
+        awaitRelay { await CloudflareRelay.shared.clearance(for: host) }
+    }
+
+    /// Earns a clearance through the relay, waited on from the script thread while the main thread
+    /// drives the solver's web view — the same split as `novel.webview`. Never on the main thread
+    /// itself, which would deadlock the solver; Apple TV installs no solver, so this answers nil
+    /// there and the check page is returned as it was.
+    private static func solveClearance(host: String, page: URL, within seconds: Double) -> CloudflareClearance? {
+        #if os(tvOS)
+        return nil
+        #else
+        guard !Thread.isMainThread, seconds > 3 else { return nil }
+        // The solver gives up at 55 seconds. Out of time before that, a search's check stops with it, while one the
+        // viewer may be answering goes on: its clearance is kept for the next try.
+        return awaitRelay(timeout: seconds, stops: { await CloudflareRelay.shared.searching }) {
+            await CloudflareRelay.shared.solve(host: host, url: page)
+        }
+        #endif
+    }
+
+    private static func awaitRelay<T: Sendable>(timeout: TimeInterval = 5, stops: (@Sendable () async -> Bool)? = nil,
+                                                _ work: @escaping @Sendable () async -> T?) -> T? {
+        let semaphore = DispatchSemaphore(value: 0)
+        let box = RelayAnswer<T>()
+        let task = Task { box.set(await work()); semaphore.signal() }
+        if semaphore.wait(timeout: .now() + timeout) == .success { return box.value }
+        if let stops { Task { if await stops() { task.cancel() } } } else { task.cancel() }
+        return nil
     }
 
     private static func reply(_ value: [String: Any]) -> String {

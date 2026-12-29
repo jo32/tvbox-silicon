@@ -46,6 +46,12 @@ struct DiscoverDetailView: View {
     @State private var airCalendarShown = false
     /// The title on the viewer's sources, searched while the page is on screen.
     @State private var sources: DiscoverSources?
+    /// What the embedded episode list would play, for the main button (#6941, #4597).
+    @State private var embedPlay = DetailEmbedPlay()
+    #if os(iOS)
+    /// This page hid the music strip (#10490), so leaving it brings the strip back exactly once.
+    @State private var hidMusicStrip = false
+    #endif
     #if os(tvOS)
     /// Whether the page plays its trailer behind the title by itself (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
@@ -172,6 +178,10 @@ struct DiscoverDetailView: View {
         .modifier(DiscoverSearchPresentation(isPresented: $searchShown))
         .onAppear {
             onScreen = true
+            #if os(iOS)
+            // A video's page: the music strip gives way while it is up (#10490); the music plays on.
+            if !hidMusicStrip { hidMusicStrip = true; store.music.hideStrip() }
+            #endif
             // The season last opened for this show, unless the card this page came from named one (#4726).
             if seasonNumber == nil, doubanItem?.season == nil, let remembered = TitleChoice.season(for: item.key) {
                 seasonNumber = remembered
@@ -180,6 +190,9 @@ struct DiscoverDetailView: View {
         }
         .onDisappear {
             onScreen = false; stopSources()
+            #if os(iOS)
+            if hidMusicStrip { hidMusicStrip = false; store.music.showStrip() }
+            #endif
             #if !os(tvOS)
             copyReset?.cancel(); copyShown = false; titleCopied = false
             #endif
@@ -318,7 +331,7 @@ struct DiscoverDetailView: View {
                         PosterImage(url: selection.value.still ?? details?.backdrop).aspectRatio(16.0 / 9, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 16))
                         Text(selection.value.name).font(.title2.bold())
                         Text(selection.value.overview).lineSpacing(4)
-                        sourceButton
+                        episodeSheetButton
                     }.padding(20)
                 }.navigationTitle(selection.value.name)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { episode = nil } } }
@@ -365,15 +378,18 @@ struct DiscoverDetailView: View {
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown && !changingSources)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
-                        if leads {
-                            wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
-                        } else {
-                            identity(width: width)
+                        // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
+                        VStack(alignment: .leading, spacing: 30) {
+                            if leads {
+                                wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
+                            } else {
+                                identity(width: width)
+                            }
+                            if let failure = model.failure {
+                                DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
+                            }
+                            discoverEpisodes(showsCalendar: !leads)
                         }
-                        if let failure = model.failure {
-                            DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
-                        }
-                        discoverEpisodes(showsCalendar: !leads)
                         if let details {
                             if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
                             if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
@@ -681,7 +697,31 @@ struct DiscoverDetailView: View {
     }
     #endif
 
+    /// The page's main button: Continue Playing where the viewer left off, else Play once the page's own
+    /// search has a match with episodes to play (#6941, #4597) — that search already found the source, so
+    /// the button no longer sends the viewer to search for it again. Until then it is Search Sources.
     @ViewBuilder private var sourceButton: some View {
+        #if os(iOS)
+        if let entry = resumeEntry { continueButton(entry) }
+        else if embedPlay.canPlay { playButton }
+        else { searchButton }
+        #else
+        if embedPlay.canPlay { playButton } else { searchButton }
+        #endif
+    }
+
+    /// Play, or Continue on the matched source, starting where the embedded episode list would.
+    private var playButton: some View {
+        Button { embedPlay.play() } label: {
+            Label(L10n.text(embedPlay.continues ? "Continue" : "Play"), systemImage: "play.fill")
+                .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                .modifier(DiscoverSourcePlate(dark: dark))
+        }.buttonStyle(.plain).accessibilityIdentifier("discover.play")
+    }
+
+    /// In a catalog episode's sheet the button keeps its old job: the headline Play may start another
+    /// episode than the one the sheet is about.
+    @ViewBuilder private var episodeSheetButton: some View {
         #if os(iOS)
         if let entry = resumeEntry { continueButton(entry) } else { searchButton }
         #else
@@ -782,7 +822,7 @@ struct DiscoverDetailView: View {
         }
         #endif
         if let sources {
-            DiscoverSourceEpisodes(sources: sources, item: followItem, searchName: searchName, appColorScheme: appColorScheme, selectedSeason: $seasonNumber, changing: $changingSources,
+            DiscoverSourceEpisodes(sources: sources, item: followItem, searchName: searchName, appColorScheme: appColorScheme, selectedSeason: $seasonNumber, changing: $changingSources, play: embedPlay,
                                    seasonControl: { number in seasons.isEmpty ? nil : AnyView(catalogSeasonMenu(number)) }) { number in
                 if number == nil || number == catalogSeason {
                     catalogEpisodes(showsSeasonControl: number == nil)
@@ -1315,6 +1355,8 @@ private struct DiscoverSeasonPicker: View {
     @ObservationIgnored private var otherNames: [String] = []
     @ObservationIgnored private let year: Int?
     @ObservationIgnored private let numberedSeasons: Bool
+    /// The title's kind, so a film and a series of one name don't mix their copies (#4770).
+    @ObservationIgnored private let kind: SourceTitleMatch.Kind
     /// The keyword and source the running search asks with, so a change to either searches again.
     @ObservationIgnored private var searchedWith: String?
     /// A private reset (nil choice) also overrides the saved value for this session.
@@ -1383,7 +1425,8 @@ private struct DiscoverSeasonPicker: View {
         ownNames = [search, item.name, item.originalName]
         year = item.year
         numberedSeasons = item.mediaType == .tv
-        wanted = SourceTitleMatch.Wanted(names: ownNames, year: year, numberedSeasons: numberedSeasons)
+        kind = item.mediaType == .tv ? .series : .movie
+        wanted = SourceTitleMatch.Wanted(names: ownNames, year: year, numberedSeasons: numberedSeasons, kind: kind)
     }
 
     /// The sources the page may ask: the shown ones that take a search, without the listening sources it never asks (#2293).
@@ -1445,7 +1488,7 @@ private struct DiscoverSeasonPicker: View {
             grace?.cancel(); grace = nil
             found = []; matches = []; chosen = nil; pickedByViewer = false; finished = false; userStopped = false
             wanted = SourceTitleMatch.Wanted(names: TitleSearchOverride.names(ownNames + otherNames, choice: current),
-                                             year: year, numberedSeasons: numberedSeasons)
+                                             year: year, numberedSeasons: numberedSeasons, kind: kind)
             search.reset()
         }
         if keyword != current?.keyword { keyword = current?.keyword }
@@ -1522,7 +1565,10 @@ private struct DiscoverSeasonPicker: View {
         if byViewer { pickedByViewer = true }
         // The source the page played from is the one it opens on next time (#4726).
         rememberedSource = candidate.id
-        if isCurrent, context.session == nil { TitleChoice.remember(source: candidate.id, for: titleKey) }
+        if isCurrent, context.session == nil, let config = subscribed,
+           Incognito.remembers(.video, origin: candidate.site.origin(or: config.origin), sourceKey: candidate.site.sourceKey) {
+            TitleChoice.remember(source: candidate.id, for: titleKey)
+        }
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
@@ -1610,6 +1656,8 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     @Binding var selectedSeason: Int?
     /// Change Source is presented by the detail page, not here (#9038); this only asks for it.
     @Binding var changing: Bool
+    /// The detail page's headline Play, offered by the embedded episode list (#6941, #4597).
+    let play: DetailEmbedPlay
     let seasonControl: (Int) -> AnyView?
     @ViewBuilder let catalogEpisodes: (Int?) -> CatalogEpisodes
     /// The keyword and source this title is searched by (#8141).
@@ -1638,7 +1686,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                 VideoDetailView(video: chosen.video, client: CatalogClient(site: chosen.site, origin: config.origin, jarURL: config.spiderURL),
                                 embed: DetailEmbed(work: item, season: number, seasonControl: seasonControl(number),
                                                    catalogFallback: { AnyView(catalogEpisodes(number)) },
-                                                   changeSource: { changing = true }, appColorScheme: appColorScheme),
+                                                   changeSource: { changing = true }, play: play, appColorScheme: appColorScheme),
                                 onDetailFailed: { [sources, chosen] in sources.dropFailed(chosen) })
                     .id(chosen.id)
             } else {
@@ -2362,11 +2410,14 @@ extension DiscoverDetailView {
     var tvPage: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 60) {
-                tvHero
-                if let failure = model.failure {
-                    DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
+                // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
+                VStack(alignment: .leading, spacing: 60) {
+                    tvHero
+                    if let failure = model.failure {
+                        DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
+                    }
+                    discoverEpisodes()
                 }
-                discoverEpisodes()
                 if let details {
                     if !details.cast.isEmpty { tvPeople(details.cast, title: L10n.text("Cast")) }
                     if details.crew.contains(where: { $0.profile != nil }) { tvPeople(details.crew, title: L10n.text("Crew")) }
@@ -2419,12 +2470,13 @@ extension DiscoverDetailView {
             }.shadow(color: .black.opacity(0.4), radius: 12)
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Button { tvFindSources() } label: {
-                        Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
+                    Button { if embedPlay.canPlay { embedPlay.play() } else { tvFindSources() } } label: {
+                        Label(L10n.text(embedPlay.canPlay ? (embedPlay.continues ? "Continue" : "Play") : findSourcesTitle),
+                              systemImage: embedPlay.canPlay ? "play.fill" : "magnifyingglass")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
-                    .accessibilityIdentifier("discover.findSources")
+                    .accessibilityIdentifier(embedPlay.canPlay ? "discover.play" : "discover.findSources")
                     HStack(spacing: 6) {
                         if details?.trailer != nil {
                             tvIconButton("play.rectangle", "Trailer", "discover.detail.playTrailer") { trailerShown = true }

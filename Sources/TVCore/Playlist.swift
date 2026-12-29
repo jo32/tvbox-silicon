@@ -4,8 +4,14 @@ public enum Playlist {
     /// `origin`: where relative addresses resolve; nil for a list with no address of its own (`LoopbackPlaylist`), whose
     /// relative addresses are dropped.
     public static func parse(_ text: String, origin: URL?, headers: [String: String] = [:]) throws -> [Channel] {
+        var radio = Set<String>()
+        return try parse(text, origin: origin, headers: headers, radio: &radio)
+    }
+
+    /// The same, and in `radio` the IDs of the channels the list marks as stations (`radio="true"`, as Kodi's lists do).
+    static func parse(_ text: String, origin: URL?, headers: [String: String] = [:], radio: inout Set<String>) throws -> [Channel] {
         // TVBox's JSON live format reads as the TXT lines it stands for.
-        if let lines = jsonLines(text) { return try parse(lines, origin: origin, headers: headers) }
+        if let lines = jsonLines(text) { return try parse(lines, origin: origin, headers: headers, radio: &radio) }
         var result: [Channel] = [], seen = Set<String>()
         // Channel addresses this app can't play (rtmp://, rtsp://, P2P), to say so when nothing else is left.
         var otherSchemes = Set<String>()
@@ -13,7 +19,7 @@ public enum Playlist {
         var unresolved = 0
         // Where each named channel is in `result`, by group and name: the same channel again is another line of it.
         var named: [String: Int] = [:]
-        var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers
+        var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers, marked = false
         var defaults: [String: String] = [:], catchup: ChannelCatchup?
         // The header's own agent and referrer, for every entry that names none (#6614).
         var headerHeaders: [String: String] = [:]
@@ -33,6 +39,7 @@ public enum Playlist {
                 group = parsed.attributes.groupTitle ?? ""
                 logo = parsed.attributes.tvgLogo.flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
                 guideID = parsed.attributes.guideID
+                marked = parsed.attributes.radio?.lowercased() == "true"
                 entryHeaders = headers.merging(headerHeaders) { _, header in header }
                 let attributes = defaults.merging(parsed.attributes.catchup) { _, entry in entry }
                 catchup = catchupDeclaration(attributes)
@@ -60,13 +67,14 @@ public enum Playlist {
                     if let scheme = address.firstMatch(of: /^\s*([A-Za-z][A-Za-z0-9+.-]*):\/\//)?.1.lowercased(), !["http", "https"].contains(scheme) {
                         otherSchemes.insert(scheme)
                     } else if origin == nil, !address.contains("://") { unresolved += 1 }
-                    name = nil; catchup = nil; continue
+                    name = nil; catchup = nil; marked = false; continue
                 }
                 if let name, let at = named[group + "|" + name] {
                     // The same channel again in its group: another line of it, as TVBox players treat it (#679).
                     for line in lines where line.url != result[at].url && !result[at].alternates.contains(where: { $0.url == line.url }) {
                         result[at].alternates.append(line)
                     }
+                    if marked { radio.insert(result[at].id) }
                 } else {
                     var channel = Channel(name: name ?? first.url.lastPathComponent, group: group, url: first.url, logo: logo, headers: first.headers)
                     channel.guideID = guideID
@@ -74,12 +82,13 @@ public enum Playlist {
                     for line in lines.dropFirst() where line.url != channel.url && !channel.alternates.contains(where: { $0.url == line.url }) {
                         channel.alternates.append(line)
                     }
+                    if marked { radio.insert(channel.id) }
                     if seen.insert(channel.id).inserted {
                         if let name { named[group + "|" + name] = result.count }
                         result.append(channel)
                     }
                 }
-                name = nil; logo = nil; guideID = nil; catchup = nil; entryHeaders = headers.merging(headerHeaders) { _, header in header }
+                name = nil; logo = nil; guideID = nil; catchup = nil; marked = false; entryHeaders = headers.merging(headerHeaders) { _, header in header }
             }
         }
         guard result.isEmpty else { return result }
@@ -182,6 +191,7 @@ private struct M3UAttributes {
     var xTvgURL: String?
     var urlTvg: String?
     var catchup: [String: String] = [:]
+    var radio: String?
 
     var guideID: String? {
         [tvgID, tvgName].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
@@ -254,6 +264,8 @@ private struct M3UAttributes {
                 if result.xTvgURL == nil { result.xTvgURL = value }
             case "url-tvg":
                 if result.urlTvg == nil { result.urlTvg = value }
+            case "radio":
+                if result.radio == nil { result.radio = value }
             case "catchup", "catchup-source", "catchup-days", "catchup-replace", "catchup-timezone":
                 if keyStart == text.startIndex || text[text.index(before: keyStart)].isWhitespace {
                     let name = String(key)

@@ -264,7 +264,11 @@ public enum Remux {
         RemuxStore.shared.remove(id)?.close()
     }
 
-    static func bufferedAhead(for url: URL) -> Double { session(url)?.source.bufferedAhead ?? 0 }
+    /// What the file's stream holds past the repackager's own reads and, past `end`, the segments already made (#10249).
+    static func bufferedAhead(for url: URL, after end: Double?) -> Double {
+        guard let session = session(url) else { return 0 }
+        return session.source.bufferedAhead + (end.map(session.madeAhead(after:)) ?? 0)
+    }
     public static func transfer(for url: URL) -> (received: Int64, host: String?)? {
         if let source = session(url)?.source.transfer { return source }
         return liveTransfer(for: url)
