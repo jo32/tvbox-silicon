@@ -5314,6 +5314,9 @@
 "Featured Books" = "Featured Books";
 "Search Bookshelf" = "Search Bookshelf";
 "Select Books" = "Select Books";
+"Select Comics" = "Select Comics";
+"Remove %lld comics" = "Remove %lld comics";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.";
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
 "No books in “%@”." = "No books in “%@”.";
