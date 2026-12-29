@@ -1294,6 +1294,7 @@
 "Choose what Watch Now shows in Settings." = "「今すぐ観る」に表示する内容は設定で選べます。";
 "Name" = "名前";
 "Name (optional)" = "名前（省略可）";
+"User-Agent (optional)" = "User-Agent（省略可）";
 "Telegram Group" = "Telegram グループ";
 "Chat with the developer and other users" = "開発者やほかのユーザーと話せます";
 "Prefer to chat? Join the Telegram group." = "チャットで話したいときは、Telegram グループへどうぞ。";

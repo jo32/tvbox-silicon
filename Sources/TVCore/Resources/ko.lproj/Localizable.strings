@@ -1294,6 +1294,7 @@
 "Choose what Watch Now shows in Settings." = "‘지금 보기’에 표시할 항목은 ‘설정’에서 선택하세요.";
 "Name" = "이름";
 "Name (optional)" = "이름(선택 사항)";
+"User-Agent (optional)" = "User-Agent(선택 사항)";
 "Telegram Group" = "Telegram 그룹";
 "Chat with the developer and other users" = "개발자 및 다른 사용자와 대화하기";
 "Prefer to chat? Join the Telegram group." = "채팅을 원하시나요? Telegram 그룹에 참여하세요.";

@@ -1297,6 +1297,7 @@
 "Choose what Watch Now shows in Settings." = "可在设置中选择“现在观看”显示哪些内容。";
 "Name" = "名称";
 "Name (optional)" = "名称（可选）";
+"User-Agent (optional)" = "User-Agent（可选）";
 "Telegram Group" = "Telegram 群组";
 "Chat with the developer and other users" = "与开发者和其他用户交流";
 "Prefer to chat? Join the Telegram group." = "想直接聊聊？加入 Telegram 群组。";

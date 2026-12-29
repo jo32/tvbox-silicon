@@ -183,23 +183,33 @@ public struct HTTPClient: Sendable {
         // Every guide the header names, in order (#3810): the next one answers when one is down.
         let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
         let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
-        var channels = try Playlist.parse(text, origin: finalURL, headers: source.headers)
+        var channels = try Playlist.parse(text, origin: finalURL, headers: Self.playlistHeaders(source))
         for index in channels.indices { channels[index].sourceID = source.id }
         return (channels, guide)
+    }
+
+    /// The headers a playlist is fetched and its channels play with: the source's own, and any written
+    /// after its address (`url|User-Agent=…`, #10729) that the source itself doesn't name. A bare playlist
+    /// added with that suffix already carries them in `headers`; one a subscription lists with the suffix
+    /// in its address carried them nowhere, so its fetch went out with the browser agent and was refused.
+    static func playlistHeaders(_ source: LiveSource) -> [String: String] {
+        Subscription.headerSuffix(source.url).headers.merging(source.headers) { $1 }
     }
 
     /// A live source's playlist, also one that Android TVBox players serve from their own local server
     /// (`LoopbackPlaylist`), and where its relative addresses resolve: the address it came from, never the
     /// Android server's 127.0.0.1:9978. A list given inline or answered by a plugin has none (nil).
     func playlistData(_ source: LiveSource) async throws -> (Data, URL?) {
+        // The address without its header suffix: the suffix is headers, not part of where the list lives.
+        let address = Subscription.headerSuffix(source.url).url
         // As in `subscription`: a playlist host may answer a browser agent with a landing page
         // (#10750), so the subscription agent is the default unless the source names its own.
-        var headers = source.headers
+        var headers = Self.playlistHeaders(source)
         if !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) {
             headers["User-Agent"] = Self.subscriptionUserAgent
         }
-        switch LoopbackPlaylist.route(source.url) {
-        case nil: return try await get(source.url, headers: headers)
+        switch LoopbackPlaylist.route(address) {
+        case nil: return try await get(address, headers: headers)
         case .playlist(let url)?: return try await get(url, headers: headers)
         case .text(let text)?: return (Data(text.utf8), nil)
         case .deviceFile?: throw LoopbackPlaylist.deviceFileError

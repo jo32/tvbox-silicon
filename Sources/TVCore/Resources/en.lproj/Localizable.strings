@@ -1297,6 +1297,7 @@
 "Choose what Watch Now shows in Settings." = "Choose what Watch Now shows in Settings.";
 "Name" = "Name";
 "Name (optional)" = "Name (optional)";
+"User-Agent (optional)" = "User-Agent (optional)";
 "Telegram Group" = "Telegram Group";
 "Chat with the developer and other users" = "Chat with the developer and other users";
 "Prefer to chat? Join the Telegram group." = "Prefer to chat? Join the Telegram group.";
