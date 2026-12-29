@@ -101,19 +101,7 @@ struct WatchNowTVPage: View {
         case .pinnedSources:
             let pinned = store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }
             if !pinned.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    WatchNowTVHeading(title: L10n.text("Pinned Sources"))
-                    LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-                        ForEach(pinned) { site in
-                            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
-                                .tileButton().contextMenu { PinSourceButton(site: site, origin: config.origin) }
-                                .accessibilityIdentifier("home.pinned." + site.key)
-                        }
-                    }
-                    .padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 24)
-                    .focusSection()
-                }
-                .accessibilityIdentifier("home.pinnedSources")
+                PinnedSourcesCards(pinned: pinned, config: config) { WatchNowTVHeading(title: L10n.text("Pinned Sources")) }
             }
         case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
         case .favorites:

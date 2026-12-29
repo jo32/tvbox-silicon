@@ -5477,10 +5477,9 @@
 "Internet Address" = "互联网地址";
 "Sign In to Yingxia" = "登录映匣账号";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "登录映匣账号后，电脑在任何网络都能连接。消息经映匣的服务器转发，不会保存。否则电脑要在同一个 Wi-Fi 里。";
-"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account." = "电脑在任何网络都能连接。消息经 Cloudflare 的免费隧道转发，新地址可能要等 20 分钟才能用。隧道不能用时，如果已登录映匣账号，消息会改经映匣的服务器转发。";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Copy the prompt once it's connected, and again if the address changes. With Cloudflare Tunnel off, messages go through Yingxia's server, which needs your Yingxia account." = "电脑在任何网络都能连接。消息经 Cloudflare 的免费隧道转发，新地址可能要等 20 分钟才能用。请在连接成功后拷贝提示词，地址更换后再拷贝一次。关闭 Cloudflare 隧道后，消息改经映匣的服务器转发，需要登录映匣账号。";
 "New address: copy the prompt again" = "地址已更换：请重新拷贝提示词";
 "Cloudflare has no address for now. Trying again at %@." = "Cloudflare 暂时不给新地址，将于 %@ 重试。";
-"Connected through Yingxia for now" = "暂时通过映匣连接";
 "Cloudflare Tunnel" = "Cloudflare 隧道";
 "Getting an address…" = "正在获取地址…";
 "Connecting to Cloudflare…" = "正在连接 Cloudflare…";
@@ -5510,3 +5509,5 @@
 "From Source" = "来源";
 "Removes this filter" = "取消此筛选";
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "请在同一可信局域网内用手机扫码。启用站点并保存后，在电视上选择“完成”刷新。二维码 10 分钟内有效。";
+"Show in One Row" = "单行显示";
+"Show as Cards" = "以卡片显示";

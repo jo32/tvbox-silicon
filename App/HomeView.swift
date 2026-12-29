@@ -374,16 +374,10 @@ struct HomeView: View {
     }
 
     private func pinnedSources(_ config: Subscription) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+        PinnedSourcesCards(pinned: store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) },
+                           config: config, gutter: 0, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Pinned Sources")) { openSection(.sites) }
-            LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-                ForEach(store.orderedSites(config).filter { store.pinnedSources.contains($0, origin: config.origin) }) { site in
-                    RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, marksPinned: false) }
-                        .tileButton().contextMenu { PinSourceButton(site: site, origin: config.origin) }
-                        .accessibilityIdentifier("home.pinned." + site.key)
-                }
-            }
-        }.accessibilityIdentifier("home.pinnedSources")
+        }
     }
 
     private func continueWatching(_ entries: [PlaybackHistoryEntry]) -> some View {

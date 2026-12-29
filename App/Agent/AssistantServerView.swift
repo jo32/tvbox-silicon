@@ -36,7 +36,7 @@ struct AssistantServerView: View {
     }
     private var networkNote: String {
         if server.usesRelay, server.usesTunnel {
-            return L10n.text("The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account.")
+            return L10n.text("The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Copy the prompt once it's connected, and again if the address changes. With Cloudflare Tunnel off, messages go through Yingxia's server, which needs your Yingxia account.")
         }
         return L10n.text("With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.")
     }
@@ -55,7 +55,6 @@ struct AssistantServerView: View {
         if needsSignIn { return L10n.text("Not Signed In") }
         if server.usesTunnel {
             if server.tunnelState == .connected { return L10n.text(server.hasNewAddress ? "New address: copy the prompt again" : "Connected through Cloudflare") }
-            if server.relayState == .connected { return L10n.text("Connected through Yingxia for now") }
             switch server.tunnelStep {
             case .asking: return L10n.text("Getting an address…")
             case .dialing: return L10n.text("Connecting to Cloudflare…")
