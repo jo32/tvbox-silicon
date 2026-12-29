@@ -474,6 +474,7 @@ struct MusicNowPlayingScreen: View {
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicQueuePlaylistMenu()
                 if let video { MusicVideoButton(video: video, track: track) }
                 MusicSongFindMenuItems(track: track)
                 Button { showsLyricsPicker = true } label: {
