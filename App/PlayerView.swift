@@ -5322,6 +5322,7 @@ struct TVPlayerTitleRow: View {
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Mode.key) private var clockMode = ""
     @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
 
@@ -5349,11 +5350,13 @@ struct TVPlayerTitleRow: View {
                     .padding(.top, Metrics.clockTop)
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
                            alignment: TVPlayerClock.Corner(stored: clockCorner) == .topLeft ? .topLeading : .topTrailing)
-                    // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
-                    // alone (#7925); the rest of the row still comes and goes with the transport bar.
+                    // Off, with the controls, or kept on the picture while they are hidden, as chosen (#7942,
+                    // #10915), or on the hour alone (#7925) unless the clock is off; the rest of the row still
+                    // comes and goes with the transport bar.
                     .opacity(session.showsPicture && session.error == nil
-                             && (TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible)
-                                 || PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date)) ? 1 : 0)
+                             && (TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).shows(controls: transportBar.visible)
+                                 || (TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock) != .off
+                                     && PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date))) ? 1 : 0)
                     .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             }
         }

@@ -5635,3 +5635,5 @@
 "Couldn't open %@'s source" = "打不开 %@ 的片源";
 "Use %@'s Source" = "使用 %@ 的片源";
 "Only in this room. Nothing is added to your subscriptions." = "仅在这个房间使用，不会加入你的订阅。";
+"Player Clock" = "播放器时钟";
+"With Controls" = "跟随控制列";

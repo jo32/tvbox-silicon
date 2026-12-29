@@ -5637,3 +5637,5 @@
 "Couldn't open %@'s source" = "%@さんのソースを開けませんでした";
 "Use %@'s Source" = "%@さんのソースを使う";
 "Only in this room. Nothing is added to your subscriptions." = "このルームだけで使います。あなたの購読には追加されません。";
+"Player Clock" = "プレーヤーの時計";
+"With Controls" = "コントロールと一緒に";

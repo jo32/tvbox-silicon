@@ -5637,3 +5637,5 @@
 "Couldn't open %@'s source" = "Couldn't open %@'s source";
 "Use %@'s Source" = "Use %@'s Source";
 "Only in this room. Nothing is added to your subscriptions." = "Only in this room. Nothing is added to your subscriptions.";
+"Player Clock" = "Player Clock";
+"With Controls" = "With Controls";

@@ -5637,3 +5637,5 @@
 "Couldn't open %@'s source" = "%@님의 소스를 열 수 없습니다";
 "Use %@'s Source" = "%@님의 소스 사용";
 "Only in this room. Nothing is added to your subscriptions." = "이 방에서만 사용하며 내 구독에는 추가되지 않습니다.";
+"Player Clock" = "플레이어 시계";
+"With Controls" = "컨트롤과 함께";

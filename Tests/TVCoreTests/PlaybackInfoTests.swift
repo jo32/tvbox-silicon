@@ -281,6 +281,23 @@ private func code(_ text: String) -> UInt32 { text.utf8.reduce(0) { $0 << 8 | UI
     #expect(TVPlayerClock.shows(always: true, controls: false))
 }
 
+/// #10915: the clock is off, with the controls, or always. A stored choice wins; without one, Always Show
+/// Clock as it was left decides, and a damaged value falls back to that too.
+@Test func tvPlayerClockMode() {
+    #expect(!TVPlayerClock.Mode.off.shows(controls: true))
+    #expect(!TVPlayerClock.Mode.off.shows(controls: false))
+    #expect(TVPlayerClock.Mode.withControls.shows(controls: true))
+    #expect(!TVPlayerClock.Mode.withControls.shows(controls: false))
+    #expect(TVPlayerClock.Mode.always.shows(controls: false))
+    #expect(TVPlayerClock.Mode(stored: "off", always: true) == .off)
+    #expect(TVPlayerClock.Mode(stored: nil, always: true) == .always)
+    #expect(TVPlayerClock.Mode(stored: nil, always: false) == .withControls)
+    #expect(TVPlayerClock.Mode(stored: "sometimes", always: false) == .withControls)
+    #expect(TVPlayerClock.Mode.off.next == .withControls)
+    #expect(TVPlayerClock.Mode.withControls.next == .always)
+    #expect(TVPlayerClock.Mode.always.next == .off)
+}
+
 @Test func theClockShowsByItselfOnTheHour() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
