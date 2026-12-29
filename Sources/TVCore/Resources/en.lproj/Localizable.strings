@@ -3565,7 +3565,7 @@
 "Enter the code shown on the screen." = "Enter the code shown on the screen.";
 "Code" = "Code";
 "That code isn't right." = "That code isn't right.";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.";
 "Subscription or live playlist URL" = "Subscription or live playlist URL";
 "Program guide (EPG) URL (optional)" = "Program guide (EPG) URL (optional)";
 "Enter a subscription URL." = "Enter a subscription URL.";

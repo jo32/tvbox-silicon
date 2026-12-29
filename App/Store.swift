@@ -1680,9 +1680,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
     /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.
     @discardableResult
-    func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
+    func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID, allowBooks: Bool = true) async -> FileImportOutcome {
         guard !files.isEmpty else { return .cancelled }
-        guard let pick = await ImportedFiles.resolve(files, ask: { plan in
+        guard let pick = await ImportedFiles.resolve(files, allowBooks: allowBooks, ask: { plan in
             await askImportConflict(plan, presenter: presenter)
         }) else { return .cancelled }
         let (books, rest, plan, choice) = pick

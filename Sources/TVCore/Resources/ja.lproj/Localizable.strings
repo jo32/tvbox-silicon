@@ -3565,7 +3565,7 @@
 "Enter the code shown on the screen." = "画面に表示されているコードを入力してください。";
 "Code" = "コード";
 "That code isn't right." = "コードが正しくありません。";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "配信設定またはライブ再生リストのアドレスを貼り付けてください。画面で確認するまで何も追加されません。";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "ローカルファイルを選ぶか、配信設定またはライブ再生リストのアドレスを貼り付けてください。画面で確認するまで何も追加されません。";
 "Subscription or live playlist URL" = "配信設定またはライブ再生リストの URL";
 "Program guide (EPG) URL (optional)" = "番組表（EPG）の URL（省略可）";
 "Enter a subscription URL." = "配信設定 URL を入力してください。";

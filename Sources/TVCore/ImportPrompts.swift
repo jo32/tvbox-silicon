@@ -124,11 +124,11 @@ public enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
 extension ImportedFiles {
     /// Books and subscriptions share a picker. Do not release either for import until
     /// the viewer accepts all conflicts against the current contents of the folder.
-    @MainActor public static func resolve(_ files: [URL], ask: (Plan) async -> ImportConflictChoice)
+    @MainActor public static func resolve(_ files: [URL], allowBooks: Bool = true, ask: (Plan) async -> ImportConflictChoice)
         async -> (books: [URL], files: [URL], plan: Plan, choice: ImportConflictChoice)? {
         var books: [URL] = [], rest: [URL] = []
         for file in files {
-            if isLocalBook(file) { books.append(file) } else { rest.append(file) }
+            if allowBooks && isLocalBook(file) { books.append(file) } else { rest.append(file) }
         }
         let picked = rest.map(\.lastPathComponent)
         func current() -> Plan { plan(forNames: picked, existing: Set(names())) }
