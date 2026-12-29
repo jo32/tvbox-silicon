@@ -1,10 +1,8 @@
 import SwiftUI
 import TVCore
 
-/// The Music page's source, as Watch Now's: its name switches to another source, Details beside it opens the source's
-/// own page, Refresh at the end asks it again (#10720, as Watch Now's in #9918 and the comics page's in #9914).
-/// Watch Now's controls, in the same sizes and glass. Apple TV keeps its own row: a name that opens the page and a
-/// switch beside it, as its focus order expects.
+/// Apple TV's Music source row: the name opens its page, the switch opens source selection, and Refresh asks it again
+/// (#10720, as Watch Now's in #9918 and the comics page's in #9914). Other platforms use MusicHomeSourceCapsules.
 struct MusicHomeSourceBar: View {
     let source: MusicHomeSource
     let model: MusicBrowseModel
@@ -99,44 +97,83 @@ struct MusicHomeSourceBar: View {
 }
 
 #if !os(tvOS)
-/// The lists of the other sources the listener added (#7816), under the chosen one's: each source's name, which opens its
-/// page, then its shelves. Each loads by itself, so a slow one doesn't hold up the rest.
-struct MusicHomeExtraShelves: View {
-    @Environment(Store.self) private var store
-    let chosen: MusicHomeSource
-    /// Only this source's shelves (#10343); nil shows every extra source's.
-    var only: String?
-    @StoredSetting(MusicHomeSource.extraKey) private var extraIDs = ""
+/// The chosen source and the extra sources, sharing one row with the source picker and refresh controls.
+struct MusicHomeSourceCapsules: View {
+    @Environment(\.openRoute) private var openRoute
+    @Binding var chosenID: String
+    let source: MusicHomeSource
+    let model: MusicBrowseModel
+    let extraIDs: String
 
     var body: some View {
-        let revision = store.musicHomes.revision
-        let sources = MusicHomeSource.extras(extraIDs, besides: chosen).filter { only == nil || $0.id == only }
-        if !sources.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(sources) { source in
-                    let model = store.musicHomes.model(source)
-                    MusicHomeSourceBar(source: source, model: model, switches: false).padding(.top, 4).padding(.bottom, 14)
-                    Group {
-                        if !model.sections.isEmpty {
-                            MusicBrowseShelves(sections: model.sections, hides: true)
-                        } else if model.loading || !model.loaded {
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
-                        } else if model.incomplete {
-                            Button { Task { await model.load() } } label: {
-                                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                    .font(.subheadline).frame(maxWidth: .infinity).padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Text(L10n.text("No Lists")).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.bottom, 28)
-                    .task(id: "\(source.id)|\(revision)") { await model.load() }
+        let sources = [source] + MusicHomeSource.extras(extraIDs, besides: source)
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(sources) { item in capsule(item, selected: item == source) }
                 }
+                .padding(.vertical, 2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier("music.home.shelfSources")
+            RouteLink { MusicHomeSourcePicker() } label: {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Switch Music Source"))
+            .accessibilityIdentifier("music.home.switch")
+            #if os(macOS)
+            .help(L10n.text("Switch Music Source"))
+            #endif
+            Button { Task { await model.load(refresh: true) } } label: {
+                ZStack {
+                    if model.loading {
+                        ProgressView().appControlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.loading)
+            .accessibilityLabel(L10n.text(model.loading ? "Loading…" : "Refresh"))
+            .accessibilityIdentifier("music.home.refresh")
+            #if os(macOS)
+            .help(L10n.text("Refresh"))
+            #endif
         }
+    }
+
+    private func capsule(_ source: MusicHomeSource, selected: Bool) -> some View {
+        Button { chosenID = source.id } label: {
+            Text(source.name)
+                .font(.subheadline.weight(selected ? .bold : .regular))
+                .foregroundStyle(Color.primary.opacity(selected ? 1 : 0.62))
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(height: SourceStrip.controlSize)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(selected ? 0.16 : 0.06), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+            openRoute?(Route { AnyView(MusicSourcePage(source: source)) })
+        })
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("music.home.source." + source.id)
+        #if os(macOS)
+        .help(source.name)
+        #endif
     }
 }
 #endif
