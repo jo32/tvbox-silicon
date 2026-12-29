@@ -304,6 +304,34 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.items.map(\.id) == [songs[1].id])
 }
 
+/// #10483: a cached HLS song whose segments are packed MP3 merges into one media.mp3; packed AAC
+/// and encrypted lists stay as they are.
+@Test func packedMP3HLSSongMergesIntoOneFile() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "packed-mp3-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    func cached(_ name: String, head: [UInt8], key: Bool = false) throws -> URL {
+        let folder = root.appending(path: name)
+        try FileManager.default.createDirectory(at: folder.appending(path: "parts"), withIntermediateDirectories: true)
+        let first = Data(head + [1, 2, 3]), second = Data(head + [4, 5])
+        try first.write(to: folder.appending(path: "parts/00000.ts"))
+        try second.write(to: folder.appending(path: "parts/00001.ts"))
+        let keyLine = key ? "#EXT-X-KEY:METHOD=AES-128,URI=\"parts/key-0.key\"\n" : ""
+        try Data("#EXTM3U\n\(keyLine)#EXTINF:5,\nparts/00000.ts\n#EXTINF:5,\nparts/00001.ts\n#EXT-X-ENDLIST\n".utf8)
+            .write(to: folder.appending(path: "index.m3u8"))
+        return folder
+    }
+    let mp3 = try cached("mp3", head: [0xFF, 0xFB, 0x90])
+    #expect(MusicDownloadLibrary.mergedPackedMP3(in: mp3) == "media.mp3")
+    #expect(try Data(contentsOf: mp3.appending(path: "media.mp3")) == Data([0xFF, 0xFB, 0x90, 1, 2, 3, 0xFF, 0xFB, 0x90, 4, 5]))
+    #expect(!FileManager.default.fileExists(atPath: mp3.appending(path: "index.m3u8").path))
+    #expect(!FileManager.default.fileExists(atPath: mp3.appending(path: "parts").path))
+    let aac = try cached("aac", head: [0xFF, 0xF1, 0x50])
+    #expect(MusicDownloadLibrary.mergedPackedMP3(in: aac) == nil)
+    let encrypted = try cached("encrypted", head: [0xFF, 0xFB, 0x90], key: true)
+    #expect(MusicDownloadLibrary.mergedPackedMP3(in: encrypted) == nil)
+}
+
+
 /// Copies of one recording go but for the largest; songs that only share a name stay (#8875).
 @MainActor @Test func removingDuplicateSongsKeepsDifferentSongsOfTheSameName() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "music-duplicates-\(UUID().uuidString)")
