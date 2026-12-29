@@ -48,6 +48,36 @@ import Testing
         #expect(DoubanRating.parseScore(Data(json.utf8)) == DoubanRating.Score(value: 9.4, count: 2238783))
     }
 
+    @Test func readsTheSubjectsCoverThreeWaysAndMissingIsSilent() {
+        let large = #"{"title":"x","pic":{"large":"https://img1.doubanio.com/view/photo/l.jpg","normal":"https://img1.doubanio.com/view/photo/n.jpg"}}"#
+        #expect(DoubanRating.parsePoster(Data(large.utf8)) == URL(string: "https://img1.doubanio.com/view/photo/l.jpg"))
+        let normal = #"{"title":"x","pic":{"normal":"https://img1.doubanio.com/view/photo/n.jpg"}}"#
+        #expect(DoubanRating.parsePoster(Data(normal.utf8)) == URL(string: "https://img1.doubanio.com/view/photo/n.jpg"))
+        let cover = #"{"title":"x","cover":{"url":"https://img1.doubanio.com/view/photo/c.jpg"}}"#
+        #expect(DoubanRating.parsePoster(Data(cover.utf8)) == URL(string: "https://img1.doubanio.com/view/photo/c.jpg"))
+        // No picture, an empty one, one in another shape, and a plain-http address all read as none, and
+        // none of them costs the score in the same answer.
+        for json in [#"{"title":"x"}"#, #"{"title":"x","pic":{}}"#, #"{"title":"x","pic":"https://img1.doubanio.com/x.jpg"}"#,
+                     #"{"title":"x","pic":{"large":"http://img1.doubanio.com/x.jpg"}}"#] {
+            #expect(DoubanRating.parsePoster(Data(json.utf8)) == nil)
+        }
+        let odd = #"{"title":"x","type":"tv","pic":"odd","rating":{"value":8.1,"count":123}}"#
+        #expect(DoubanRating.parseScore(Data(odd.utf8)) == DoubanRating.Score(value: 8.1, count: 123))
+    }
+
+    @Test func doubansCoverOnlyStandsInForAMissingOne() throws {
+        let own = URL(string: "https://example.com/own.jpg")!
+        let douban = URL(string: "https://img1.doubanio.com/view/photo/l.jpg")!
+        let match = DoubanRating.Match(id: "1", title: "x", mediaType: .tv, season: nil, score: nil, poster: douban)
+        #expect(DoubanRating.poster(existing: own, match: match) == own)
+        #expect(DoubanRating.poster(existing: nil, match: match) == douban)
+        #expect(DoubanRating.poster(existing: nil, match: nil) == nil)
+        // A match cached before the cover was read still decodes, with no cover.
+        let cached = #"{"id":"1","title":"x","mediaType":"tv"}"#
+        let decoded = try JSONDecoder().decode(DoubanRating.Match.self, from: Data(cached.utf8))
+        #expect(decoded.poster == nil && decoded.score == nil)
+    }
+
     @Test func fewRatingsAndNoScoreSayNothing() {
         #expect(DoubanRating.parseScore(Data(#"{"rating":{"count":3,"value":9.9}}"#.utf8)) == nil)
         #expect(DoubanRating.parseScore(Data(#"{"rating":{"count":0,"value":0}}"#.utf8)) == nil)

@@ -129,6 +129,18 @@ struct DiscoverDetailView: View {
         return doubanScore?.season == title.season ? doubanScore : nil
     }
 
+    /// Douban's cover for this title (#10806): the viewer's own match first, else the Douban card the page
+    /// opened from. It only stands in while the title has no cover of its own (`existingCover`).
+    private var doubanPoster: URL? {
+        if let manualDouban, manualDouban.key == doubanChoiceKey { return manualDouban.match.poster }
+        return usesDoubanItem ? doubanItem?.cover : nil
+    }
+
+    /// The cover the page already has, from TMDB or the card it opened from; Douban's never replaces it.
+    private var existingCover: URL? {
+        details?.heroPoster ?? item.poster ?? details?.poster ?? details?.backdrop ?? item.backdrop
+    }
+
     private var usesDoubanItem: Bool {
         guard let doubanItem else { return false }
         if let season = doubanItem.season { return season == seasonRatingTitle?.season }
@@ -238,6 +250,13 @@ struct DiscoverDetailView: View {
         #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
         #endif
+        // Matched to Douban and still coverless: Douban's cover stands in (#10806). The match already
+        // fetched the subject for its score, so this asks Douban nothing more; a cover of the title's own
+        // arriving later paints over it (`paintCover`), and one already there is never replaced.
+        .task(id: doubanPoster) {
+            guard existingCover == nil, let doubanPoster else { return }
+            await model.paintFallback(doubanPoster)
+        }
         .onChange(of: details?.id) { _, _ in
             if sources == nil { startSources() }
         }
@@ -1077,7 +1096,9 @@ struct DiscoverDetailView: View {
                                 overview: details.overview.isEmpty ? item.overview : details.overview,
                                 // The show's poster is very often season one's; when a later season is selected,
                                 // keep its own artwork on the followed card (#3271).
-                                poster: season?.poster ?? details.poster ?? item.poster,
+                                poster: DoubanRating.poster(existing: season?.poster ?? details.poster ?? item.poster,
+                                                            match: manualDouban?.key == doubanChoiceKey ? manualDouban?.match : nil)
+                                    ?? doubanPoster,
                                 backdrop: details.backdrop ?? item.backdrop,
                                 rating: details.rating ?? item.rating, genreIDs: item.genreIDs, date: details.date ?? item.date)
     }
@@ -1181,6 +1202,9 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
     /// a strip of its middle.
     @ObservationIgnored private var wide = false
     @ObservationIgnored private var painted: (item: TMDBCatalog.Item, wide: Bool)?
+    /// The Douban cover standing in for a missing one (#10806), so a changed match can replace it while a
+    /// cover of the title's own cannot be painted over by it.
+    @ObservationIgnored private var fallbackPainted: URL?
     /// The cover area is this shape now: a cover chosen for the other one is replaced.
     func fit(wide: Bool) async {
         self.wide = wide
@@ -1199,8 +1223,18 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
             let cover = await DiscoverPainter.shared.paint(url)
             // Turned meanwhile: the other shape's cover is on its way.
             guard !Task.isCancelled, self.wide == wide else { return }
-            if let cover { paint = cover; break }
+            if let cover { paint = cover; fallbackPainted = nil; break }
         }
+    }
+
+    /// Douban's cover for a title with none of its own (#10806): painted only while the page has no cover
+    /// yet, or the cover it has is an earlier Douban one. A cover of the title's own, whenever it arrives,
+    /// paints over it in `paintCover` and clears the marker, so this can never replace it afterwards.
+    func paintFallback(_ url: URL) async {
+        guard paint == nil || fallbackPainted != nil, fallbackPainted != url else { return }
+        let cover = await DiscoverPainter.shared.paint(url)
+        guard !Task.isCancelled, paint == nil || fallbackPainted != nil else { return }
+        if let cover { paint = cover; fallbackPainted = url }
     }
 }
 
