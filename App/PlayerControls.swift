@@ -49,6 +49,8 @@ struct PlayerControlsState: Equatable {
     var next: Next?
     var episodes = false, channels = false, guide = false, backToLive = false, live = false
     var danmaku: Bool?, subtitles: Bool?
+    /// Sending danmaku is open for this video: its button stands beside the danmaku one (#10658).
+    var sendsDanmaku = false
     /// The video is muted (Start Muted, or the keyboard): its button stands with the choices until tapped (#8716, #7062).
     var muted = false
     var speed: Speed?
@@ -68,7 +70,7 @@ struct PlayerControlsState: Equatable {
 
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, favorite = {}, pip = {}, playPause = {}, previous = {}, next = {}, episodes = {}, channels = {}
-    var guide = {}, backToLive = {}, danmaku = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
+    var guide = {}, backToLive = {}, danmaku = {}, sendDanmaku = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
     var source = {}, skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var pickFill: (VideoFill) -> Void = { _ in }
@@ -444,6 +446,7 @@ final class PlayerControlsController: UIViewController {
     private let backToLive = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.backToLive")
     private let mute = PlayerButton(.round(36), grouped: true, id: "player.unmute")
     private let danmaku = PlayerButton(.round(36), grouped: true, id: "player.danmaku")
+    private let sendDanmaku = PlayerButton(.round(36), grouped: true, id: "player.sendDanmakuButton")
     private let subtitles = PlayerButton(.round(36), grouped: true, id: "player.subtitlesMenu")
     private let speed = PlayerButton(.label(minimum: 36, inset: 6), grouped: true, id: "player.speed")
     private let rotate = PlayerButton(.round(36), grouped: true, id: "player.rotate")
@@ -533,6 +536,7 @@ final class PlayerControlsController: UIViewController {
         on(backToLive) { $0.backToLive() }
         on(mute) { $0.unmute() }
         on(danmaku) { $0.danmaku() }
+        on(sendDanmaku) { $0.sendDanmaku() }
         on(subtitles) { $0.subtitles() }
         on(rotate) { $0.rotate() }
         on(fullScreen) { $0.fullScreen() }
@@ -579,6 +583,7 @@ final class PlayerControlsController: UIViewController {
         backToLive.accessibilityLabel = L10n.text("Back to Live")
         mute.set(symbol: "speaker.slash.fill"); mute.accessibilityLabel = L10n.text("Unmute")
         danmaku.set(symbol: DanmakuPreference.symbol); danmaku.accessibilityLabel = L10n.text("Show Danmaku")
+        sendDanmaku.set(symbol: "paperplane"); sendDanmaku.accessibilityLabel = L10n.text("Send Danmaku…")
         subtitles.accessibilityLabel = L10n.text("Subtitles")
         speed.accessibilityLabel = L10n.text("Playback Speed")
         saveFrame.set(symbol: "camera"); saveFrame.accessibilityLabel = L10n.text("Save Frame")
@@ -715,6 +720,8 @@ final class PlayerControlsController: UIViewController {
         if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")); list.append(backToLive) }
         if s.muted { choice.append(mute) }
         if let on = s.danmaku { danmaku.set(crossed: !on); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
+        // Beside it, one tap to write one: sending was only in that button's held menu and the panel (#10658).
+        if s.sendsDanmaku { choice.append(sendDanmaku) }
         if let on = s.subtitles {
             subtitles.set(symbol: on ? "captions.bubble.fill" : "captions.bubble")
             subtitles.set(tint: on ? .systemOrange : .white)

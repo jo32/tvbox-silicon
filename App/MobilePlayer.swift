@@ -1973,6 +1973,7 @@ struct MobilePlayerView: View {
         }
         if !inline {
             state.danmaku = showsDanmakuButton ? showsDanmaku : nil
+            state.sendsDanmaku = showsDanmakuButton && session.viewerDanmaku.sends
             state.subtitles = showsSubtitlesButton ? subtitlesShow : nil
             if showsSaveFrameButton {
                 // Up out of the Skip Intro / Outro capsule's way on a phone in landscape (#7920).
@@ -2019,6 +2020,7 @@ struct MobilePlayerView: View {
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
         actions.unmute = { session.player.isMuted = false }
         actions.danmaku = { showsDanmaku.toggle() }
+        actions.sendDanmaku = { writesDanmaku = true }
         actions.danmakuMenu = danmakuMenu
         actions.subtitles = { openPanel(.subtitles) }
         actions.rotate = { decidedCacheOrientation = true; PlayerOrientation.set(landscape: verticalSizeClass != .compact) }
@@ -2251,9 +2253,10 @@ struct MobilePlayerView: View {
         // the load and grew back when the timeline arrived (#5364). A replay never offers it.
         let speeds = showsSpeedButton && !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let danmaku = !inline && showsDanmakuButton
+        let sendsDanmaku = danmaku && session.viewerDanmaku.sends
         let subtitles = !inline && showsSubtitlesButton
         let lists = next != nil || episodes || channels || guide || backToLive
-        let settings = danmaku || subtitles || speeds || rotates
+        let settings = danmaku || sendsDanmaku || subtitles || speeds || rotates
         // Upright, a live channel's or a replay's list buttons keep only their symbols, or the row ran past the screen
         // (#4170).
         let tight = upright && (session.isLive || backToLive)
@@ -2324,6 +2327,7 @@ struct MobilePlayerView: View {
                 if settings {
                     HStack(spacing: 0) {
                         if danmaku { danmakuButton }
+                        if sendsDanmaku { sendDanmakuButton }
                         if subtitles { subtitlesButton }
                         if speeds { speedButton }
                         if rotates { rotateButton }
@@ -2381,6 +2385,15 @@ struct MobilePlayerView: View {
         .accessibilityLabel(L10n.text("Show Danmaku"))
         .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
         .accessibilityIdentifier("player.danmaku")
+    }
+
+    /// Sending danmaku (#10658), beside the danmaku button in the bottom bar: it was only in that
+    /// button's held menu and the panel, so writing one took a long press nobody is told about.
+    private var sendDanmakuButton: some View {
+        Button { writesDanmaku = true } label: { Image(systemName: "paperplane") }
+            .buttonStyle(PlayerCircleStyle(size: 36))
+            .accessibilityLabel(L10n.text("Send Danmaku…"))
+            .accessibilityIdentifier("player.sendDanmakuButton")
     }
 
     /// Subtitles (#3650): the panel on its Subtitles page, with the tracks, files, style and sync. Filled and orange
