@@ -187,7 +187,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     private let fetch: @Sendable (URL) async throws -> Data
 
     public init(folder: URL? = nil, defaults: UserDefaults = .standard, fetch: (@Sendable (URL) async throws -> Data)? = nil) {
-        let folder = folder ?? URL.applicationSupportDirectory.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
+        let folder = folder ?? URL.keptFiles.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
         self.folder = folder; self.defaults = defaults
         self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: PlayerLayoutScript.largest) }
         items = (try? JSONDecoder().decode([Item].self, from: Data(contentsOf: folder.appending(path: "layouts.json")))) ?? []
