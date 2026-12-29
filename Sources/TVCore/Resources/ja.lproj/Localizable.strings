@@ -5590,3 +5590,4 @@
 "The host removed you from this room." = "ホストがあなたをこのルームから退出させました。";
 "This room has closed. Ask for a new link, or start a room of your own." = "ルームは終了しました。新しいリンクをもらうか、自分のルームを開いてください。";
 "Couldn't reach the room. Check your connection and try again." = "ルームに接続できません。接続を確認して、もう一度お試しください。";
+"Find a Channel" = "チャンネルを探す";

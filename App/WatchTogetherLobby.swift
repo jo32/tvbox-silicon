@@ -120,7 +120,12 @@ struct WatchLobby: View {
             HStack(spacing: 0) {
                 VStack(spacing: short ? 12 : 24) {
                     WatchScreen(lit: lit).modifier(MeasuresScreen(frame: $screen)).frame(maxWidth: 760).layoutPriority(-1).padding(.top, short ? 0 : 8)
-                    if !short { heading }
+                    if !short { heading } else if let title {
+                        HStack(spacing: 8) {
+                            Text(ContentText.display(title.name)).font(.system(size: WatchLook.words, weight: .semibold)).lineLimit(1)
+                            if title.isLive { WatchLiveTag() }
+                        }
+                    }
                     WatchSeats(invite: copyLink, size: short ? 44 : min(76, size.width / 15))
                     if !short { inviteRow }
                     primary.frame(maxWidth: 380)
@@ -320,7 +325,7 @@ struct WatchLobby: View {
                 Text(error).font(.system(size: WatchLook.small)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.55)).lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
             }
             if together.finding == .missing || together.finding == .noSources {
-                big(together.finding == .noSources ? L10n.text("Add a Source") : L10n.text("Search Sources"), symbol: together.finding == .noSources ? "plus" : "magnifyingglass") { lookElsewhere() }
+                big(together.finding == .noSources ? L10n.text("Add a Source") : title?.isLive == true ? L10n.text("Find a Channel") : L10n.text("Search Sources"), symbol: together.finding == .noSources ? "plus" : "magnifyingglass") { lookElsewhere() }
             } else if together.room?.started == true {
                 big(together.someoneWatches ? L10n.text("Join In") : L10n.text("Play"), symbol: "play.fill") { together.watch() }
             } else if together.isHost {

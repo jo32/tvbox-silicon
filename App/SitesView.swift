@@ -5454,8 +5454,6 @@ struct VideoDetailView: View {
     }
     #endif
 
-    /// Change Source beside Play, Cache and the heart (`changeSource`).
-    /// `labeled`: with its name, Change Source, where the row has room.
     /// A room for this title, from this source for the viewer and from their own for everyone else.
     private func watchTogetherButton(_ episode: Episode) -> some View {
         let title = L10n.text("Watch Together")
@@ -5468,6 +5466,8 @@ struct VideoDetailView: View {
         let video = currentVideo()
         WatchTogether.shared.open(WatchTitle(video, details: tmdb.details).at(episode, in: video), copy: WatchCopy(client: client, video: video, episode: episode), store: store)
     }
+    /// Change Source beside Play, Cache and the heart (`changeSource`).
+    /// `labeled`: with its name, Change Source, where the row has room.
     private func searchOtherSourcesButton(labeled: Bool = false) -> some View {
         let title = L10n.text("Change Source")
         return Button { changeSource() } label: {
@@ -8272,6 +8272,10 @@ extension VideoDetailView {
                 VStack(alignment: .leading, spacing: 22) {
                     bilibiliTVPlay
                     HStack(alignment: .top, spacing: 16) {
+                        tvPlate("person.2", caption: L10n.text("Together"), id: "detail.watchTogether", focus: .together) {
+                            if let episode = headlineEpisode?.episode { watchTogether(episode) }
+                        }
+                        .disabled(headlineEpisode == nil)
                         tvPlate("arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", focus: .download) {
                             choosingDownloads = true
                         }
@@ -8494,7 +8498,7 @@ struct HeroTitleArt: View {
 #if os(tvOS)
 /// The cover behind Apple TV's loading page, as the Bilibili page's: a landscape cover across the screen, sharp; a
 /// poster, which would crop to a few enlarged pixels, as a soft blur of its colours. Darker toward the text.
-enum TVHeroItem: Hashable { case download, favorite, search, synopsis }
+enum TVHeroItem: Hashable { case together, download, favorite, search, synopsis }
 
 private enum TVDetailMetrics {
     static let gutter: CGFloat = 96
@@ -8635,6 +8639,10 @@ extension VideoDetailView {
             VStack(alignment: .leading, spacing: 18) {
                 macPlay
                 HStack(alignment: .top, spacing: 6) {
+                    MacPlate(symbol: "person.2", caption: L10n.text("Together"), id: "detail.watchTogether") {
+                        if let episode = headlineEpisode?.episode { watchTogether(episode) }
+                    }
+                    .disabled(headlineEpisode == nil).help(L10n.text("Watch Together"))
                     MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download") { choosingDownloads = true }
                         .disabled(detail?.episodes.isEmpty ?? true)
                     // The heart needs no episodes (#5490): a title whose source gave no lines can still be
