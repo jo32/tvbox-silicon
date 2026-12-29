@@ -81,7 +81,7 @@ struct NovelListeningBar: View {
     private func open() {
         guard let next = reading.keptReading else { return }
         #if os(macOS)
-        openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
+        openRoute?(Route(cover: reading.barCover) { AnyView(NovelReaderView(reading: next)) })
         #else
         reading.reopening = next
         #endif
