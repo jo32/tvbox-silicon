@@ -388,6 +388,29 @@ public enum PictureSlide: String, CaseIterable, Sendable {
     public var switchesEpisodes: Bool { self == .episodes }
     public var switchesRightEpisodes: Bool { self == .rightEpisodes }
 
+    /// Whether the viewer has ever picked what a slide does. Every picker writes all three keys, so any
+    /// one of them being stored means the choice is theirs and nothing below second-guesses it.
+    public static func choiceMade(in defaults: UserDefaults = .standard) -> Bool {
+        [PictureLevel.key, episodesKey, rightEpisodesKey].contains { defaults.object(forKey: $0) != nil }
+    }
+
+    /// A short drama, as the source names it (`Video.category`), or a short-form serial it doesn't: an
+    /// episode of a few minutes among twenty or more on its line. A series of ordinary length, however
+    /// many episodes, and a handful of short ones are not.
+    public static func isShortDrama(category: String?, duration: Double, episodesInLine: Int) -> Bool {
+        if FavoriteType(category: category) == .short { return true }
+        return duration.isFinite && duration > 0 && duration <= 360 && episodesInLine >= 20
+    }
+
+    /// What a slide does on this picture. Short dramas are watched by sliding to the next episode, as
+    /// in short-video apps (#10778), so a full-screen one does that until the viewer picks something
+    /// else; their pick, and every other video, keeps exactly what the settings hold.
+    public static func effective(levels: Bool, episodes: Bool, rightEpisodes: Bool,
+                                 shortDrama: Bool, fullScreen: Bool, chosen: Bool) -> PictureSlide {
+        if shortDrama && fullScreen && !chosen { return .episodes }
+        return PictureSlide(levels: levels, episodes: episodes, rightEpisodes: rightEpisodes)
+    }
+
     /// The episode a slide `y` points down (negative: up) goes to if it ends now, at `velocity` points per second: up is
     /// the next one (false), down the one before (true). Nil when it is too short, or on its way back.
     public static func goesBack(moved y: Double, velocity: Double, height: Double) -> Bool? {
