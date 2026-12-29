@@ -19,8 +19,8 @@
 # App Store profiles must have the iCloud capability, or the export fails. ICLOUD=0 builds without it.
 # APPLE_SIGN_IN=1 also signs in Sign in with Apple (Settings › Account); the App IDs and profiles need that capability
 # first. Without it the app still signs in with Telegram.
-# GROUP_ACTIVITIES=1 also signs in SharePlay (Watch Together); the App IDs and profiles need Group Activities first.
-# Without it rooms work by link and code, and SharePlay is not offered.
+# Signs in SharePlay (Watch Together) by default: the App IDs and profiles have Group Activities since 12-29.
+# GROUP_ACTIVITIES=0 builds without it: rooms work by link and code, and SharePlay is not offered.
 # TF_PLATFORMS picks the apps, by default "iOS tvOS Beta Pro"; e.g. "tvOS" for a release of the Apple TV app only, or
 # "Beta Pro" to add a build to the extra apps later. Beta and Pro are the iOS app under their own bundle ID, App Store
 # profile ("Yingxia Beta/Pro iOS App Store") and name ("Yingxia Beta", "映匣 Beta"...); they sign in with Apple like the
@@ -42,7 +42,7 @@ UPLOAD=1
 Scripts/generate-script-vault.sh
 ICLOUD=${ICLOUD:-1}
 APPLE_SIGN_IN=${APPLE_SIGN_IN:-0}
-GROUP_ACTIVITIES=${GROUP_ACTIVITIES:-0}
+GROUP_ACTIVITIES=${GROUP_ACTIVITIES:-1}
 # Config/<file> for the Apple TV app; Config/iOS/<file> (the same plus the widgets' App Group) for iPhone and iPad.
 case $ICLOUD$APPLE_SIGN_IN in
   10) ICLOUD_FILE=iCloud.entitlements ;;

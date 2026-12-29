@@ -112,7 +112,7 @@ struct WatchTogetherPlayer: View {
         Button { together.chatOpen = true } label: {
             HStack(spacing: 10) {
                 WatchFaceStack(people: together.people, size: 32, shown: 5, badge: true)
-                Image(systemName: "bubble.left.fill").font(.system(size: 15, weight: .semibold)).frame(width: 24)
+                PlayerIcon.image("bubble.left.fill").font(.system(size: 15, weight: .semibold)).frame(width: 24)
                     .overlay(alignment: .topTrailing) {
                         if together.unread > 0 {
                             Text("\(together.unread)").font(.system(size: 10, weight: .bold)).monospacedDigit().padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
@@ -195,7 +195,7 @@ private struct WatchChatPanel: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("watch.chat")
     }
     private func plate(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 13, weight: .bold)).frame(width: 32, height: 32).background(.white.opacity(0.13), in: Circle()).contentShape(Circle())
+        PlayerIcon.image(symbol).font(.system(size: 13, weight: .bold)).frame(width: 32, height: 32).background(.white.opacity(0.13), in: Circle()).contentShape(Circle())
     }
 
     /// Another release of the film can start a few seconds earlier or later than everyone's.
@@ -230,7 +230,7 @@ extension WatchTogether {
             UIAction(title: "\(reaction.emoji)  \(WatchReactions.name(reaction))") { _ in together.react(reaction) }
         })
         let words = UIMenu(options: .displayInline, children: quickWords.map { words in UIAction(title: words) { _ in together.send(words) } })
-        return UIMenu(title: L10n.text("Watch Together"), image: UIImage(systemName: watchTogetherSymbol), children: [reactions, words])
+        return UIMenu(title: L10n.text("Watch Together"), image: PlayerIcon.uiImage(watchTogetherSymbol), children: [reactions, words])
     }
     private static var quickWords: [String] {
         [L10n.text("Haha!"), L10n.text("Did you see that?"), L10n.text("Pause for a moment, please"), L10n.text("I'm back"), L10n.text("This is so good")]
