@@ -271,6 +271,44 @@ struct TabBarPreview: View {
     }
 }
 
+/// One entry of More: a section, or Send Feedback, which is not a section and never goes into the tab bar (#10735).
+enum MoreItem: Hashable, Identifiable {
+    case section(AppSection)
+    case feedback
+
+    var id: String {
+        switch self {
+        case .section(let section): "section." + section.rawValue
+        case .feedback: "feedback"
+        }
+    }
+    var section: AppSection? {
+        if case .section(let value) = self { value } else { nil }
+    }
+}
+
+/// Whether More shows Send Feedback, and where. Separate from the tab order, which the iPad's sidebar saves too.
+enum MoreFeedbackPlacement {
+    static let hiddenKey = "more.feedbackHidden"
+    /// The sections that follow Send Feedback, comma-separated. Empty: at the end of More, as it starts.
+    static let positionKey = "more.feedbackPosition"
+
+    static func items(_ sections: [AppSection], position: String, hidden: Bool) -> [MoreItem] {
+        var items = sections.map(MoreItem.section)
+        guard !hidden else { return items }
+        let following = Set(position.split(separator: ",").compactMap { AppSection(rawValue: String($0)) })
+        // The first of them still in More: one that is hidden or in the tab bar leaves the entry before the next.
+        let index = sections.firstIndex { following.contains($0) } ?? sections.count
+        items.insert(.feedback, at: index)
+        return items
+    }
+
+    static func position(in items: [MoreItem]) -> String {
+        guard let index = items.firstIndex(of: .feedback) else { return "" }
+        return items[(index + 1)...].compactMap(\.section).map(\.rawValue).joined(separator: ",")
+    }
+}
+
 /// The phone's More tab: the sections that are not in the tab bar, as tiles. The tab bar editor is in Settings
 /// (`EditTabBarRow`): a miniature tab bar here sat right above the real one and was easy to tap by mistake (#326).
 enum MoreLayout: String, CaseIterable, Identifiable {
