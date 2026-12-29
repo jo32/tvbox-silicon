@@ -109,6 +109,32 @@ struct MusicView: View {
         }
     }
 
+    /// Past searches matching what is typed, as a chip row in the page above the results
+    /// (#10563): not the system suggestion list, which would cover the results music search
+    /// shows while typing (#10771). Picking a chip fills the field; on iPhone, iPad and the
+    /// Mac that searches as typing does, and on Apple TV the Search button above the results
+    /// still starts it, as with a typed query. At most six chips, from this profile's own
+    /// history only — no music service here has been shown to answer with suggestions.
+    @ViewBuilder private var historyMatches: some View {
+        let matches = SearchHistory.matching(query, in: history)
+        if !matches.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.text("Recent Searches")).font(.headline)
+                ChipRow {
+                    GlassGroup(spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(matches, id: \.self) { item in
+                                Chip(title: item, symbol: "clock.arrow.circlepath") { query = item }
+                            }
+                        }
+                    }.padding(.vertical, 4)
+                }
+            }
+            .tvFocusSection()
+            .padding(.bottom, 8)
+        }
+    }
+
     var body: some View {
         let search = store.musicSearch
         ScrollViewReader { proxy in
@@ -133,6 +159,7 @@ struct MusicView: View {
                 if searchesHere {
                     MusicImportSuggestion(text: query).padding(.bottom, 12)
                     recentSearches
+                    historyMatches
                     #if !os(macOS)
                     if !search.query.isEmpty { kinds(search) }
                     #endif
