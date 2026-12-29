@@ -50,7 +50,7 @@ struct PlaybackHistoryView: View {
                           message: L10n.text("Videos you watch appear here, ready to pick up where you left off."),
                           action: L10n.text("Browse Sources"), actionSymbol: AppSection.sites.icon, perform: { store.section = .sites })
             } else {
-                content.catalogSearchable(text: $query, prompt: L10n.text("Search history"))
+                content.browseSearchable(text: $query, prompt: L10n.text("Search history"))
             }
         }
         .screenBackdrop()

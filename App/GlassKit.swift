@@ -5,7 +5,70 @@ import TVCore
 import AppKit
 #endif
 
+#if os(tvOS)
+/// Keep the page mounted while editing. Only the cover owns a system search field, so moving
+/// focus across the magnifier cannot start a keyboard session on a paired phone.
+private struct TVBrowseSearch: ViewModifier {
+    @Binding var text: String
+    let prompt: String
+    private enum Target { case content, search }
+    @FocusState private var focus: Target?
+    @State private var editing = false
+    @State private var draft = ""
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 16) {
+            HStack {
+                Button {
+                    draft = text
+                    editing = true
+                } label: {
+                    Label(text, systemImage: "magnifyingglass").lineLimit(1)
+                }
+                .controlButton()
+                .focused($focus, equals: .search)
+                .accessibilityLabel(prompt)
+                .accessibilityValue(text)
+                .accessibilityIdentifier("browse.search")
+                if !text.isEmpty {
+                    Button { focus = .search; text = "" } label: { Image(systemName: "xmark") }
+                        .controlButton().accessibilityLabel(L10n.text("Clear search"))
+                }
+                Spacer()
+            }
+            .padding(.horizontal, Layout.gutter)
+            .focusSection()
+            content.focusSection().focused($focus, equals: .content)
+        }
+        .background { Backdrop() }
+        .defaultFocus($focus, .content, priority: .userInitiated)
+        .fullScreenCover(isPresented: $editing, onDismiss: { focus = .search }) {
+            NavigationStack {
+                Button(L10n.text("Done"), action: apply)
+                    .accessibilityIdentifier("browse.search.done")
+                    .searchable(text: $draft, prompt: Text(prompt))
+                    .onSearchSubmit(apply)
+            }
+        }
+    }
+
+    private func apply() {
+        text = draft
+        editing = false
+    }
+}
+#endif
+
 extension View {
+    /// Dedicated search destinations still open directly into catalogSearchable.
+    @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false) -> some View {
+        #if os(tvOS)
+        modifier(TVBrowseSearch(text: text, prompt: prompt))
+        #else
+        catalogSearchable(text: text, prompt: prompt, endsWhenIdle: endsWhenIdle)
+        #endif
+    }
+
     /// `endsWhenIdle`: on iPhone and iPad, search mode ends when the page is scrolled or the keyboard goes away with nothing
     /// typed, as after Cancel. For a pushed page: in search mode the bar has no title or back button and swiping back is off.
     @ViewBuilder func catalogSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false) -> some View {

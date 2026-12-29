@@ -15,6 +15,9 @@ struct SitesView: View {
     /// One group's sources alone (a subscription opened from the library), by its id; nil for every group.
     var only: String? = nil
     @FocusState private var focusedSite: String?
+    #if os(tvOS)
+    @FocusState private var firstActionFocused: Bool
+    #endif
     @State private var query = ""
     /// Groups the viewer folded. Every group starts open, subscriptions and hidden sources included,
     /// so nothing on the page needs finding, and stays as the viewer left it: a fold is saved and comes
@@ -177,6 +180,7 @@ struct SitesView: View {
                             Button { openSubscription(entry) } label: { TVSettingsRowLabel(title: L10n.text("Subscription Settings"), chevron: true) }
                                 .glassRow()
                                 .tvFocusSection()
+                                .focused($firstActionFocused)
                                 .accessibilityIdentifier("sources.subscription.settings")
                         }
                         // In the page, not an alert: over a pushed page an alert never settles on Apple TV (#272).
@@ -193,6 +197,7 @@ struct SitesView: View {
                         if only == nil, pick == nil, query.isEmpty && sites.count > 1 {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                                 SourceOrderCard(sites: sites) { arranging = true }
+                                    .focused($firstActionFocused)
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
                                 Button { choosingSearched = true } label: {
                                     TVSettingsRowLabel(title: L10n.text("Sources to Search"), value: store.searchSources.isLimited ? L10n.text("Limited") : nil, chevron: true)
@@ -381,7 +386,10 @@ struct SitesView: View {
             }
         }
         .screenBackdrop()
-        .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
+        .browseSearchable(text: $query, prompt: L10n.text("Find a source"))
+        #if os(tvOS)
+        .defaultFocus($firstActionFocused, true, priority: .userInitiated)
+        #endif
         .modifier(SitesTitle(picking: pick != nil, pickTitle: pickTitle, title: onlyTitle))
         #if DEBUG
         // `-qaSection sites -qaQuery <text>` shows the Sources page's search.
@@ -2842,7 +2850,7 @@ private struct SiteContentView: View {
                         Color.clear.frame(height: 0).id(Self.pageTop)
                         #if os(tvOS)
                         // The remote's keyboard has no return key, so typing only edits the query; as in
-                        // the Search tab, a focusable button below the keyboard runs the search.
+                        // the Search tab, a focusable button below the draft runs the search.
                         let pending = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !pending.isEmpty, pending != browser.query {
                             SearchQueryButton(query: pending) { submitSearch() }
@@ -2869,9 +2877,7 @@ private struct SiteContentView: View {
                         #endif
                         #if os(tvOS)
                         if !browser.categories.isEmpty {
-                            // Opening a source put the focus in the search field and opened the keyboard (#3170): the
-                            // chips take the first focus instead, and the search field is one swipe up. tvOS has no
-                            // isPresented form of searchable, so focus is the only lever.
+                            // Prefer the categories when they load (#3170). Search is one swipe up.
                             categoryBar().focused($contentFocused)
                         } else if initialLoading && folder == nil { ChipSkeletonRow() }
                         #endif
@@ -3023,7 +3029,7 @@ private struct SiteContentView: View {
                     }
                 }
                 #endif
-                .catalogSearchable(text: Binding(get: { query }, set: { value in
+                .browseSearchable(text: Binding(get: { query }, set: { value in
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
                 }), prompt: L10n.text("Search videos"), endsWhenIdle: true)

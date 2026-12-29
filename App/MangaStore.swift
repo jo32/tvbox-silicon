@@ -892,7 +892,7 @@ struct MangaShelfPage: View {
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
-        .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
+        .browseSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .background { Backdrop() }
         .screenTitle(title)
     }
