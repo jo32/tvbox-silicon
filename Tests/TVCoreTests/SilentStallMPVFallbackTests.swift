@@ -60,4 +60,52 @@ struct SilentStallMPVFallbackTests {
         let claimed10 = claim(&fallback)
         #expect(claimed10)
     }
+
+    @Test func incompleteOperationMatchesDirectAndWrapped() {
+        let coreMedia = NSError(domain: "CoreMediaErrorDomain", code: -16170, userInfo: nil)
+        let wrapped = NSError(domain: "AVFoundationErrorDomain", code: -11800,
+                              userInfo: [NSUnderlyingErrorKey: coreMedia])
+        let osStatus = NSError(domain: NSOSStatusErrorDomain, code: -16170, userInfo: nil)
+        let otherCode = NSError(domain: "CoreMediaErrorDomain", code: -11829, userInfo: nil)
+        let otherDomain = NSError(domain: NSURLErrorDomain, code: -16170, userInfo: nil)
+        #expect(SilentStallMPVFallback.incompleteOperation(coreMedia))
+        #expect(SilentStallMPVFallback.incompleteOperation(wrapped))
+        #expect(SilentStallMPVFallback.incompleteOperation(osStatus))
+        #expect(!SilentStallMPVFallback.incompleteOperation(otherCode))
+        #expect(!SilentStallMPVFallback.incompleteOperation(otherDomain))
+        #expect(!SilentStallMPVFallback.incompleteOperation(nil))
+    }
+
+    @Test func coreMediaFailureClaimsOnceAndRespectsGuards() {
+        var fallback = SilentStallMPVFallback()
+        let claimed1 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: true, isLive: false,
+                                                      savedDownload: false, hasReplay: false)
+        #expect(claimed1)
+        #expect(fallback.tried)
+        let claimed2 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: true, isLive: false,
+                                                      savedDownload: false, hasReplay: false)
+        #expect(!claimed2)
+        let claimed3 = claim(&fallback)
+        #expect(!claimed3)
+        fallback.reset()
+        let claimed4 = fallback.claimCoreMediaFailure(automatic: false, mpvEnabled: true, isLive: false,
+                                                      savedDownload: false, hasReplay: false)
+        #expect(!claimed4)
+        let claimed5 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: false, isLive: false,
+                                                      savedDownload: false, hasReplay: false)
+        #expect(!claimed5)
+        let claimed6 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: true, isLive: true,
+                                                      savedDownload: false, hasReplay: false)
+        #expect(!claimed6)
+        let claimed7 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: true, isLive: false,
+                                                      savedDownload: true, hasReplay: false)
+        #expect(!claimed7)
+        let claimed8 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: true, isLive: false,
+                                                      savedDownload: false, hasReplay: true)
+        #expect(!claimed8)
+        #expect(!fallback.tried)
+        let claimed9 = fallback.claimCoreMediaFailure(automatic: true, mpvEnabled: true, isLive: false,
+                                                      savedDownload: false, hasReplay: false)
+        #expect(claimed9)
+    }
 }
