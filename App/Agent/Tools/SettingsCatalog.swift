@@ -517,6 +517,8 @@ import TVCore
                          anchor: "playback", keywords: ["button", "fill", "画面尺寸", "按钮"]))
         list.append(flag("picture_aspect_button", PlayerButtons.pictureAspectKey, "Picture Aspect Ratio", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["button", "aspect", "ratio", "画面比例", "比例", "按钮"]))
+        list.append(flag("aspect_by_orientation", PictureAspect.byOrientationKey, "Aspect Ratio by Orientation", page: playback, standard: true,
+                         anchor: AppTools.platform == "macOS" ? "playback.aspectByOrientation" : "playback", keywords: ["aspect", "ratio", "portrait", "landscape", "orientation", "画面比例", "横屏", "竖屏", "比例"]))
         list.append(flag("danmaku_button", PlayerButtons.danmakuKey, "Danmaku", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "弹幕", "按钮"], available: extras))
         list.append(flag("subtitles_button", PlayerButtons.subtitlesKey, "Subtitles", page: playerButtons, standard: true, anchor: "playback",
@@ -715,7 +717,7 @@ import TVCore
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "slide_seek_span", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
-                                         "play_sound_in_background", "live_sort_lines", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
+                                         "play_sound_in_background", "live_sort_lines", "airplay_button", "picture_size_button", "picture_aspect_button", "aspect_by_orientation", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button",
                                          "speed_button", "episodes_button", "change_source_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]

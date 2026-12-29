@@ -1225,6 +1225,8 @@
 "Forward %@ seconds" = "快轉 %@ 秒";
 "Picture Size" = "畫面尺寸";
 "Picture Aspect Ratio" = "畫面比例";
+"Aspect Ratio by Orientation" = "按橫豎記住畫面比例";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "橫屏影片和豎屏影片分別記住畫面比例。";
 "Original Aspect Ratio" = "原始比例";
 "Fit" = "符合螢幕";
 "Fill" = "填滿螢幕";

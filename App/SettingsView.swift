@@ -1428,6 +1428,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
@@ -1894,6 +1895,14 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
+                // A ratio for landscape videos and another for portrait ones (#10776).
+                Toggle(isOn: $aspectByOrientation) {
+                    FormLabel(symbol: "rectangle.landscape.rotate", tint: .indigo, title: L10n.text("Aspect Ratio by Orientation"),
+                        subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.aspectByOrientation")
+                .settingsAnchor(.playbackRow("aspectByOrientation"))
                 Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
                                           set: { preferredCloudLine = $0.rawValue })) {
                     ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -3176,6 +3185,9 @@ private extension FormSettingsView {
             keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("aspectByOrientation"), title: L10n.text("Aspect Ratio by Orientation"), section: secPlayback,
+            subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."),
+            keywords: ["aspect", "ratio", "portrait", "landscape", "orientation", "画面比例", "横屏", "竖屏", "比例"])
         add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
             subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
@@ -3347,6 +3359,9 @@ private extension FormSettingsView {
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("aspectByOrientation"), title: L10n.text("Aspect Ratio by Orientation"), section: secPlayback,
+            subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."),
+            keywords: ["aspect", "ratio", "portrait", "landscape", "orientation", "画面比例", "横屏", "竖屏", "比例"])
         add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
             subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
@@ -3537,6 +3552,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
     @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
@@ -4020,6 +4036,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.pictureAspect")
                 .settingsAnchor(.playbackRow("buttonPictureAspect"))
+                // A ratio for landscape videos and another for portrait ones (#10776).
+                Toggle(isOn: $aspectByOrientation) {
+                    FormLabel(symbol: "rectangle.landscape.rotate", tint: .indigo, title: L10n.text("Aspect Ratio by Orientation"),
+                              subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.aspectByOrientation")
+                .settingsAnchor(.playbackRow("aspectByOrientation"))
                 if store.extrasUnlocked {
                     Toggle(isOn: $showsDanmakuButton) {
                         FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Danmaku"))
@@ -5715,6 +5739,7 @@ struct TVSettingsView: View {
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
 
     @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     // The remote's skip buttons step by this much (#10694), as on iPhone, iPad and Mac; the player
@@ -5826,6 +5851,9 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
                     .accessibilityIdentifier("settings.hideFastLines")
+                // A ratio for landscape videos and another for portrait ones (#10776).
+                TVSettingsToggle(title: L10n.text("Aspect Ratio by Orientation"), isOn: $aspectByOrientation)
+                    .accessibilityIdentifier("settings.aspectByOrientation")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }

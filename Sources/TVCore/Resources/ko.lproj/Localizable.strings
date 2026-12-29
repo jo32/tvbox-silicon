@@ -1226,6 +1226,8 @@
 "Forward %@ seconds" = "%@초 앞으로";
 "Picture Size" = "화면 크기";
 "Picture Aspect Ratio" = "화면 비율";
+"Aspect Ratio by Orientation" = "방향별 화면 비율 기억";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "가로 영상과 세로 영상의 화면 비율을 따로 기억합니다.";
 "Original Aspect Ratio" = "원본 비율";
 "Fit" = "맞추기";
 "Fill" = "채우기";
