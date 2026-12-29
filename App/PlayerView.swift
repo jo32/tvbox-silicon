@@ -5257,22 +5257,34 @@ struct PlayerTitleLogo: View {
             }
         }
         .allowsHitTesting(false)
-        .task(id: store.catalog(for: channel)?.video.id) {
+        .task(id: store.catalog(for: channel)?.video.id ?? savedKey) {
             keptLogo = nil
             // A fresh lookup for each video: the last one's match stayed (its phase kept a new lookup from running,
             // and a video without a catalog or a match left it alone), so the player showed the logo of something
             // played before (#8245).
             tmdb = TMDBLookup()
+            if store.catalog(for: channel) == nil, let savedKey, TMDBMatch.enabled {
+                // A saved episode has no catalog, and lost its title here (#10881): what its page found is on this device.
+                if !(await tmdb.prepare(key: savedKey)) { keptLogo = await TMDBMatchStore.shared.kept(for: savedKey)?.details?.logo }
+                return
+            }
             guard let catalog = store.catalog(for: channel), TMDBLookup.applies(to: catalog.client.site) else { return }
             let key = TMDBMatchStore.key(source: catalog.client.site.key, video: catalog.video.id)
             guard !(await tmdb.prepare(key: key)) else { return }
-            if let kept = await TMDBMatchStore.shared.kept(for: key) { keptLogo = kept.details?.logo; return }
+            // One without a logo is asked for again, as the title's page would.
+            if let logo = await TMDBMatchStore.shared.kept(for: key)?.details?.logo { keptLogo = logo; return }
             let site = catalog.client.site
             let request = TMDBMatch.Request(video: catalog.video, listVideo: catalog.video,
                                             source: TMDBMatch.SourceRef(key: site.key, name: site.name))
             guard !TMDBMatch.labeledNotOnTMDB(request) else { return }
             await tmdb.run(key: key, request: request)
         }
+    }
+
+    /// Where the match of a saved episode's title is kept (`DownloadShow.tmdbKey`).
+    private var savedKey: String? {
+        guard channel.url.scheme == DownloadLibrary.scheme, let item = channel.url.host().flatMap(DownloadLibrary.shared.item(id:)) else { return nil }
+        return TMDBMatchStore.key(source: item.source.siteKey, video: item.source.videoID)
     }
 
     /// Wide logos fill the width, tall ones the height.
@@ -5779,7 +5791,7 @@ struct PlayerChaptersView: View {
 
     /// HEIF in the frame's own color space: 10 bits for HDR (PQ or HLG), else 8. JPEG where HEIF can't be written.
     nonisolated private static func encode(_ buffer: CVPixelBuffer) -> (data: Data, type: String)? {
-        let image = CIImage(cvPixelBuffer: buffer)
+        let image = DolbyVisionFrames(dimension: 64).image(buffer) ?? CIImage(cvPixelBuffer: buffer)
         let context = CIContext()
         let transfer = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String
         let hdr: CFString? = transfer == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String ? CGColorSpace.itur_2100_PQ

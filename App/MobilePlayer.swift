@@ -313,7 +313,7 @@ struct MobilePlayerView: View {
         // Boxed: unoptimized, each modifier below kept its own copy of the whole ZStack on the stack (512 KB), and with
         // the controls under it a Debug build ran past the iPhone main thread's 1 MB as playback started (12-02).
         return AnyView(ZStack {
-            PlayerLayerView(player: session.player, gravity: picture.gravity, pip: pip) { session.setDisplayReady($0) }
+            PlayerLayerView(player: session.player, gravity: picture.gravity, zoomed: resting != nil, pip: pip) { session.setDisplayReady($0) }
                 .pictureFrame(picture)
                 .pictureZoom(resting).playerBleed(!inline)
                 // Picture in Picture shows only the player's layer, so AVPlayer draws the subtitles there and the
@@ -3433,12 +3433,15 @@ final class PlayerLayerUIView: UIView {
 private struct PlayerLayerView: UIViewRepresentable {
     let player: AVPlayer
     let gravity: AVLayerVideoGravity
+    /// Drawn at Fit and scaled by a pinch (`shownZoom`).
+    var zoomed = false
     let pip: PictureInPicture
     var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
     @MainActor final class Coordinator {
         var observation: NSKeyValueObservation?
         var onReadyForDisplay: @MainActor (Bool) -> Void = { _ in }
         weak var layer: AVPlayerLayer?
+        var zoomed = false
         func watch(_ layer: AVPlayerLayer) {
             guard self.layer !== layer else { return }
             self.layer = layer
@@ -3464,7 +3467,15 @@ private struct PlayerLayerView: UIViewRepresentable {
     func updateUIView(_ view: PlayerLayerUIView, context: Context) {
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         if view.playerLayer.player !== player { view.playerLayer.player = player }
-        view.playerLayer.videoGravity = gravity
+        if view.playerLayer.videoGravity != gravity {
+            // A pinch hands the picture over between Fit scaled up and Fill, which look the same: the layer eased its
+            // side of it while the scale changed at once, so the picture shrank and grew again (#10713).
+            CATransaction.begin()
+            if context.coordinator.zoomed != zoomed { CATransaction.setDisableActions(true) }
+            view.playerLayer.videoGravity = gravity
+            CATransaction.commit()
+        }
+        context.coordinator.zoomed = zoomed
         context.coordinator.watch(view.playerLayer)
     }
     static func dismantleUIView(_ view: PlayerLayerUIView, coordinator: Coordinator) {
