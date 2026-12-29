@@ -779,6 +779,25 @@ import Testing
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isEmby)
     }
 
+    /// A server that refuses the anonymous probe (#10736) is found by one sign-in with the account the
+    /// viewer filled in — one, however many address forms were tried, so a wrong password is not retried
+    /// into a lockout. Without an account it stays unfound, as before.
+    @Test func anEmbyServerRefusingTheAnonymousProbeIsFoundByOneSignIn() async throws {
+        EmbyStub.reset()
+        EmbyStub.refusesInfo = true
+        defer { EmbyStub.refusesInfo = false }
+        #expect(await Emby.probe(URL(string: "http://emby.test")!, session: EmbyStub.session) == nil)
+        #expect(!EmbyStub.calls.contains { $0.contains("AuthenticateByName") })
+        let server = try #require(await Emby.probe(URL(string: "http://emby.test")!, username: "me", password: "pw",
+                                                   session: EmbyStub.session))
+        #expect(server.isEmby && server.address == "http://emby.test")
+        #expect(EmbyStub.calls.filter { $0.contains("AuthenticateByName") }.count == 1)
+        EmbyStub.reset()
+        #expect(await Emby.probe(URL(string: "http://emby.test")!, username: "me", password: "no",
+                                 session: EmbyStub.session) == nil)
+        #expect(EmbyStub.calls.filter { $0.contains("AuthenticateByName") }.count == 1)
+    }
+
     /// Emby lists an episode's other versions only when they are asked for by name (#9643): a season's page asks.
     @Test func aSeasonsPageAsksEmbyForEveryVersion() async throws {
         EmbyStub.reset()
@@ -1231,6 +1250,8 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var log: [String] = []
     nonisolated(unsafe) private static var requests: [URL] = []
     nonisolated(unsafe) static var infoPath = "/System/Info/Public"
+    /// The server refuses the anonymous probe outright, as in #10736.
+    nonisolated(unsafe) static var refusesInfo = false
     nonisolated(unsafe) private static var issued = 0, valid = 0
     static var calls: [String] { lock.withLock { log } }
     static var requestedURLs: [URL] { lock.withLock { requests } }
@@ -1273,6 +1294,7 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
             Self.log.append("\(request.httpMethod ?? "-") \(target) \(token ?? "-")")
             Self.requests.append(url)
             let signedIn = token.flatMap { Int($0.dropFirst(4)) }.map { $0 > Self.valid && $0 <= Self.issued } ?? false
+            if Self.refusesInfo, path.hasPrefix("/System/Info") { return (403, [:]) }
             if (url.port == 8021 && url.path == (Self.infoPath == "/System/Info" ? "/emby/System/Info" : "/System/Info/Public")) ||
                 (url.port != 8021 && path == "/System/Info/Public") {
                 let zspace = url.port == 8021
