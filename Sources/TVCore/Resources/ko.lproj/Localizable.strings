@@ -5313,6 +5313,9 @@
 "Featured Books" = "추천 도서";
 "Search Bookshelf" = "책장 검색";
 "Select Books" = "도서 선택";
+"Select Comics" = "만화 선택";
+"Remove %lld comics" = "만화 %lld개 제거";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "책장에서 만화 %lld개를 제거하겠습니까? 즐겨찾기, 읽기 기록, 북마크도 함께 제거됩니다. 캐시된 회차는 남습니다.";
 "Imported Books" = "가져온 도서";
 "Books you add stand on this shelf." = "추가한 책이 이 책장에 꽂힙니다.";
 "No books in “%@”." = "“%@”에 책이 없습니다.";

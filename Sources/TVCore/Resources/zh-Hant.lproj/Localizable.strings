@@ -5311,6 +5311,9 @@
 "Featured Books" = "精選圖書";
 "Search Bookshelf" = "搜尋書架";
 "Select Books" = "選擇圖書";
+"Select Comics" = "選擇漫畫";
+"Remove %lld comics" = "移除 %lld 部漫畫";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要從書架移除 %lld 部漫畫？它們的收藏、閱讀歷史和書籤會一併移除；快取章節會保留。";
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";

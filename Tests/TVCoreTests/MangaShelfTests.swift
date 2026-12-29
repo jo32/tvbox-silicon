@@ -463,3 +463,26 @@ func comicShelfSaveCost() throws {
     saved["chaptersLeft"] = nil
     #expect(try JSONDecoder().decode(MangaLibrary.Progress.self, from: JSONSerialization.data(withJSONObject: saved)).remainingChapters == 0)
 }
+
+/// Taking comics off the shelf in a batch (#10742): the favorite, the history entry, the bookmarks,
+/// the read marks and the new-chapter counts of a chosen comic go together, and nothing else moves.
+@Test func removingComicsFromTheShelfTakesTheirFavoriteHistoryBookmarksAndMarks() {
+    var shelf = sampleShelf()
+    let gone = [syncComic(0).identity, syncComic(1).identity]
+    let changed = shelf.remove(Set(gone))
+    #expect(changed.favorites && changed.history && changed.bookmarks)
+    #expect(!shelf.favorites.contains { gone.contains($0.id) })
+    #expect(!shelf.history.contains { gone.contains($0.id) })
+    #expect(shelf.bookmarks.map(\.comic.identity) == [syncComic(2).identity])
+    #expect(!shelf.read.isRead("chapter-0", of: gone[0]))
+    #expect(!shelf.read.isRead("chapter-0", of: gone[1]))
+    #expect(shelf.read.isRead("chapter-0", of: syncComic(2).identity))
+    #expect(shelf.updates.latest[gone[0]] == nil && shelf.updates.seen[gone[0]] == nil)
+    #expect(shelf.updates.latest[syncComic(2).identity] != nil)
+    // The rest of the shelf stands where it was, and removing nothing changes nothing.
+    #expect(shelf.history.count == 10 && shelf.favorites.count == 5)
+    let standing = shelf
+    #expect(shelf.remove([]).favorites == false)
+    #expect(shelf.remove(["no-such-comic"]).history == false)
+    #expect(shelf == standing)
+}

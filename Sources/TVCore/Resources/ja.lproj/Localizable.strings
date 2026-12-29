@@ -5313,6 +5313,9 @@
 "Featured Books" = "注目の本";
 "Search Bookshelf" = "本棚を検索";
 "Select Books" = "本を選択";
+"Select Comics" = "漫画を選択";
+"Remove %lld comics" = "漫画 %lld 件を削除";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "本棚から漫画 %lld 件を削除しますか？お気に入り、読書履歴、ブックマークも一緒に削除されます。キャッシュ済みの章は残ります。";
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
 "No books in “%@”." = "「%@」に本はありません。";
