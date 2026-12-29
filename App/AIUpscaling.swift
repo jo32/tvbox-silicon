@@ -261,6 +261,7 @@ struct PlayerUpscalerMenu: View {
             } }
         } else {
             Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), menuIcon: "wand.and.sparkles") }
+                .settingsSwitch()
         }
     }
 }

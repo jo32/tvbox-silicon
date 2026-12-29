@@ -1,0 +1,22 @@
+// Watch Together's rooms (App/WatchTogether*.swift). See README.md.
+// Deploy: ../../website/node_modules/.bin/wrangler deploy (from this folder).
+{
+  "$schema": "../../website/node_modules/wrangler/config-schema.json",
+  "name": "yingxia-watch",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-22",
+  "routes": [{ "pattern": "yingxia-watch.getmegaportal.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // One object per room; it sleeps while nobody says anything.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "WatchRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WatchRoom"] }],
+  // Per IP address, and per account for new rooms. In memory only.
+  "ratelimits": [
+    { "name": "CREATE_LIMITER", "namespace_id": "4411", "simple": { "limit": 10, "period": 60 } },
+    { "name": "JOIN_LIMITER", "namespace_id": "4412", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // yingxia-guard: a private Worker, asked before an app may come in. yingxia-accounts: who is signed in.
+  "services": [{ "binding": "GUARD", "service": "yingxia-guard" }, { "binding": "ACCOUNTS", "service": "yingxia-accounts" }],
+  "observability": { "enabled": false }
+}

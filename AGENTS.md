@@ -23,6 +23,10 @@
 - Many sessions share one Mac, so full verifies take turns: at most two run at a time (one while the Mac is already
   loaded), at low priority, and the rest wait and print `Waiting for a verify slot`. Wait for it; don't start a second
   run or work around the line. `VERIFY_DIRECT=1` skips it and is for the developer only.
+- Keep the tests few. Add one only for something that would really hurt people if it broke: lost or mixed-up data, a
+  sign-in sent to the wrong place, sync, playback and parsing of what sources send. One test per risk, in the file that
+  is already there. None for labels, icons, layout numbers, defaults, or that a function returns what it was just given.
+  (On 2026-12-30 the suite went from 4,300 tests to about 1,200; the old ones are in the git history.)
 - `~/Library/Caches/tvbox-verify/runs.log` has one line per run: worktree, seconds waited, seconds run, exit code.
 
 ## Pull requests

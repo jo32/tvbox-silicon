@@ -62,8 +62,14 @@ import TVCore
 /// Check Lines and Show Hidden Lines, in a channel's menu.
 struct ChannelLineMenuItems: View {
     let channel: Channel
+    @Environment(Store.self) private var store
     var body: some View {
         let check = LiveLineCheck.shared
+        if channel.replay == nil {
+            Button { WatchTogether.shared.open(WatchStation(channel: channel, lineup: store.openLineup(for: channel) ?? LiveLineup(title: channel.displayGroup, channels: [channel])), store: store) } label: {
+                Label(L10n.text("Watch Together"), menuIcon: "person.2")
+            }
+        }
         Button { check.check(channel) } label: { Label(L10n.text("Check Lines"), menuIcon: "checklist") }
         if check.hasHidden(channel) {
             Button { check.showHidden(channel) } label: { Label(L10n.text("Show Hidden Lines"), menuIcon: "eye") }

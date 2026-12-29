@@ -29,6 +29,17 @@ enum DiscoverUpcoming {
         return months
     }
 
+    /// A filter's name; nil is all of them.
+    static func title(_ kind: TMDBUpcoming.Kind?) -> String {
+        switch kind {
+        case .movie?: L10n.text("Movies")
+        case .series?: L10n.text("TV Series")
+        case .variety?: L10n.text("Variety Shows")
+        case .anime?: L10n.text("Animation")
+        case nil: L10n.text("All")
+        }
+    }
+
     #if os(tvOS)
     @MainActor static func entry(_ item: TMDBCatalog.Item) -> DiscoverTVNativeShelf.Entry {
         DiscoverTVNativeShelf.Entry(key: item.key, title: item.displayName, detail: caption(item), image: item.poster, faces: .work(item.key))
@@ -100,20 +111,52 @@ private struct DiscoverReminderBell: View {
 /// The whole list, by month.
 struct DiscoverUpcomingView: View {
     let items: [TMDBCatalog.Item]
+    /// The one kind shown (#10622); nil shows them all.
+    @State private var kind: TMDBUpcoming.Kind? = nil
     #if !os(tvOS)
     @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
     #endif
 
+    private func options(_ kinds: [TMDBUpcoming.Kind]) -> [TMDBUpcoming.Kind?] { [.none] + kinds.map { Optional($0) } }
+
     var body: some View {
         #if os(tvOS)
-        DiscoverTVGrid(title: L10n.text("Coming Soon"), items: items, identifier: "discover.upcoming",
-                       caption: { DiscoverUpcoming.caption($0) }, reachedEnd: {}) { EmptyView() } footer: { EmptyView() }
+        let kinds = TMDBUpcoming.kinds(items)
+        DiscoverTVGrid(title: L10n.text("Coming Soon"), items: TMDBUpcoming.items(items, of: kind), identifier: "discover.upcoming",
+                       caption: { DiscoverUpcoming.caption($0) }, reachedEnd: {}) {
+            if !kinds.isEmpty {
+                Menu {
+                    Picker(L10n.text("Content Type"), selection: $kind) {
+                        ForEach(options(kinds), id: \.self) { Text(DiscoverUpcoming.title($0)).tag($0) }
+                    }
+                } label: {
+                    let title = L10n.text("Content Type"), shown = DiscoverUpcoming.title(kind)
+                    Text(TMDBMatch.language.hasPrefix("zh") ? "\(title)：\(shown)" : "\(title): \(shown)")
+                }
+                .menuStyle(.button)
+                .buttonStyle(DiscoverTVChipStyle(active: kind != nil))
+                .accessibilityIdentifier("discover.upcoming.kind")
+            }
+        } footer: { EmptyView() }
             .background { DiscoverCanvas(poster: items.first?.poster) }
             .foregroundStyle(.white).preferredColorScheme(.dark)
         #else
+        let kinds = TMDBUpcoming.kinds(items)
         ScrollView {
+            if !kinds.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(options(kinds), id: \.self) { value in
+                            DiscoverChip(title: DiscoverUpcoming.title(value), selected: kind == value) { withAnimation(ContinuousMotion.rows) { kind = value } }
+                                .accessibilityIdentifier("discover.upcoming.kind.\(value?.rawValue ?? "all")")
+                        }
+                    }.padding(.horizontal, DiscoverLayout.gutter)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.top, DiscoverLayout.gutter)
+            }
             LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
-                ForEach(DiscoverUpcoming.months(items), id: \.month) { month in
+                ForEach(DiscoverUpcoming.months(TMDBUpcoming.items(items, of: kind)), id: \.month) { month in
                     Section {
                         ForEach(month.items, id: \.key) { DiscoverUpcomingCard(item: $0, onDark: true) }
                     } header: {
