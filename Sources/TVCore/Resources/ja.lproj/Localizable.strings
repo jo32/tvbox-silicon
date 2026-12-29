@@ -2990,6 +2990,7 @@
 "Read the script" = "スクリプトを読みました";
 "Reading %@…" = "%@ を読んでいます…";
 "Read %@" = "%@ を読みました";
+"Read %lld%%" = "読了 %lld%%";
 "Editing the script…" = "スクリプトを編集しています…";
 "Edited the script" = "スクリプトを編集しました";
 "Editing %@…" = "%@ を編集しています…";

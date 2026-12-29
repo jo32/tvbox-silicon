@@ -2990,6 +2990,7 @@
 "Read the script" = "讀取了腳本";
 "Reading %@…" = "正在讀取 %@…";
 "Read %@" = "讀取了 %@";
+"Read %lld%%" = "已讀 %lld%%";
 "Editing the script…" = "正在修改腳本…";
 "Edited the script" = "修改了腳本";
 "Editing %@…" = "正在修改 %@…";

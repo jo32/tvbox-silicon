@@ -2993,6 +2993,7 @@
 "Read the script" = "读取了脚本";
 "Reading %@…" = "正在读取 %@…";
 "Read %@" = "读取了 %@";
+"Read %lld%%" = "已读 %lld%%";
 "Editing the script…" = "正在修改脚本…";
 "Edited the script" = "修改了脚本";
 "Editing %@…" = "正在修改 %@…";

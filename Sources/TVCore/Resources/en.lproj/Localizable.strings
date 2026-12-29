@@ -2993,6 +2993,7 @@
 "Read the script" = "Read the script";
 "Reading %@…" = "Reading %@…";
 "Read %@" = "Read %@";
+"Read %lld%%" = "Read %lld%%";
 "Editing the script…" = "Editing the script…";
 "Edited the script" = "Edited the script";
 "Editing %@…" = "Editing %@…";
