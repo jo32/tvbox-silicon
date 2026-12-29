@@ -77,6 +77,8 @@ struct PlayerEpisodesSheet: View {
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     /// This sheet and the watch page's All sheet share a compact, image-free layout choice (#2071).
     @StoredSetting(EpisodeSheetLayoutButton.key, store: Profiles.shared.currentDefaults) private var listOnly = false
+    /// Whether that choice was ever picked here: an explicit Grid View overrides the long-name rows (#10850).
+    @StoredSetting(EpisodeSheetLayoutButton.chosenKey, store: Profiles.shared.currentDefaults) private var layoutChosen = false
     /// The viewer chose an episode here: the sheet closes once it plays.
     @State private var picked = false
     /// The Other Seasons sheet (#7743): the player's 选集 can switch to another season of the same series.
@@ -143,7 +145,7 @@ struct PlayerEpisodesSheet: View {
             HStack(spacing: 10) {
                 Text(L10n.text("Episodes")).font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
-                EpisodeSheetLayoutButton(listOnly: $listOnly).buttonStyle(DockedCircleStyle())
+                EpisodeSheetLayoutButton(listOnly: $listOnly, chosen: $layoutChosen).buttonStyle(DockedCircleStyle())
                 Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(DockedCircleStyle())
                     .keyboardShortcut(.cancelAction)
@@ -183,9 +185,9 @@ struct PlayerEpisodesSheet: View {
                 #endif
                 .toolbar {
                     #if os(iOS)
-                    ToolbarItem(placement: .topBarLeading) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
+                    ToolbarItem(placement: .topBarLeading) { EpisodeSheetLayoutButton(listOnly: $listOnly, chosen: $layoutChosen) }
                     #else
-                    ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly) }
+                    ToolbarItem(placement: .automatic) { EpisodeSheetLayoutButton(listOnly: $listOnly, chosen: $layoutChosen) }
                     #endif
                     ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { close() } }
                 }
@@ -256,7 +258,7 @@ struct PlayerEpisodesSheet: View {
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = EpisodeSheetLayout.singleColumn(listOnly: listOnly, chosen: layoutChosen, longNames: rows) ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(shown) { item in
@@ -331,7 +333,7 @@ struct PlayerEpisodesSheet: View {
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = EpisodeSheetLayout.singleColumn(listOnly: listOnly, chosen: layoutChosen, longNames: rows) ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(shown) { file in
@@ -499,7 +501,7 @@ struct PlayerEpisodesSheet: View {
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum: CGFloat = showsStills ? Self.stillTile : wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
         let shown = reversesEpisodes ? items.reversed() : items
-        let columns = listOnly || rows ? [GridItem(.flexible(), alignment: .top)]
+        let columns = EpisodeSheetLayout.singleColumn(listOnly: listOnly, chosen: layoutChosen, longNames: rows) ? [GridItem(.flexible(), alignment: .top)]
             : [GridItem(.adaptive(minimum: minimum), spacing: showsStills ? 12 : 8, alignment: .top)]
         return LazyVGrid(columns: columns, spacing: showsStills ? 14 : 8) {
             ForEach(shown) { episode in
@@ -567,14 +569,18 @@ struct PlayerEpisodesSheet: View {
     }
 }
 
-/// Toggle the expanded episodes sheet between its existing layout and rows without any preview artwork.
+/// Toggle the expanded episodes sheet between its existing layout and rows without any preview artwork. Tapping
+/// it is an explicit pick (#10850): from then on Grid View is a grid even when long episode names would have
+/// forced rows, instead of both choices showing a list.
 struct EpisodeSheetLayoutButton: View {
     static let key = "player.episodeSheet.listOnly"
+    static let chosenKey = "player.episodeSheet.layoutChosen"
     @Binding var listOnly: Bool
+    @Binding var chosen: Bool
     private var title: String { L10n.text(listOnly ? "Grid View" : "List View") }
 
     var body: some View {
-        Button { listOnly.toggle() } label: {
+        Button { chosen = true; listOnly.toggle() } label: {
             Image(systemName: listOnly ? "square.grid.2x2" : "list.bullet")
         }
         .help(title)
