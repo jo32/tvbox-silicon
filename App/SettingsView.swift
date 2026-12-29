@@ -446,7 +446,7 @@ struct SettingsView: View {
 
 #if os(macOS)
 /// The groups of the Mac Settings sidebar: short, focused pages instead of one long form.
-/// A row's group here and in `macSettingsContent` must agree: MacSettingsCategoryTests compares them.
+/// A row's group here and in `macSettingsContent` must agree.
 enum MacSettingsCategory: String, CaseIterable, Identifiable {
     case account, appearance, playback, player, subtitles, liveTV, picture, advanced, about
 

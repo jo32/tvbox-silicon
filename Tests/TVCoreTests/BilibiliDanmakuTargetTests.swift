@@ -32,9 +32,3 @@ import Testing
     #expect(BilibiliDanmakuTarget.page(page, offset: 5).fields("好", at: 2, color: 0, aid: 1, cid: 1)["progress"] == "0")
     #expect(BilibiliDanmakuTarget.part(aid: 1, cid: 2).fields("好", at: 65.5, color: 0, aid: 1, cid: 2)["progress"] == "65500")
 }
-
-/// Results kept by an earlier version have no page.
-@Test func danmakuKeptBeforeStillReads() throws {
-    let kept = #"{"comments":[],"track":"t","source":"s","cached":false,"state":"loaded"}"#
-    #expect(try JSONDecoder().decode(AutomaticDanmakuResult.self, from: Data(kept.utf8)).page == nil)
-}

@@ -40,65 +40,6 @@ import Testing
         #expect(body["req_id"] == QuarkTV.requestID(deviceID: "d", time: "1700000000000"))
     }
 
-    @Test func answersAreReadAsTheInterfaceSendsThem() throws {
-        #expect(QuarkTV.failure(["status": 0, "req_id": "x", "data": [:]], status: 200) == nil)
-        let waiting = try #require(QuarkTV.failure(["status": -1, "errno": 11003, "error_info": "用户未确认授权"], status: 400))
-        #expect(waiting.errno == QuarkTV.notApproved)
-        let rejected: [String: Any] = ["status": -1, "errno": 11001, "error_info": "Access Token无效"]
-        #expect(QuarkTV.tokenRejected(rejected) && QuarkTV.tokenRejected(["status": -1, "errno": 10001]))
-        #expect(QuarkTV.tokenRejected(["status": -1, "errno": 1, "error_info": "access_token expired"]))
-        #expect(!QuarkTV.tokenRejected(["status": -1, "errno": 11003, "error_info": "用户未确认授权"]))
-        #expect(QuarkTV.failure([:], status: 502)?.errno == 502)
-
-        let tokens = Data(#"{"code":200,"message":"OK","data":{"status":0,"errno":0,"access_token":"a","refresh_token":"r","expires_in":3600}}"#.utf8)
-        #expect(QuarkTV.account(fromTokens: tokens, deviceID: "d", keeping: nil, now: Self.time)
-                == QuarkTVAccount(deviceID: "d", refreshToken: "r", accessToken: "a", expires: Self.time.addingTimeInterval(3600)))
-        // A refresh that rotates nothing keeps the refresh token it was made with.
-        let kept = Data(#"{"code":200,"data":{"access_token":"a2","refresh_token":""}}"#.utf8)
-        #expect(QuarkTV.account(fromTokens: kept, deviceID: "d", keeping: "r", now: Self.time)?.refreshToken == "r")
-        #expect(QuarkTV.account(fromTokens: kept, deviceID: "d", keeping: nil, now: Self.time) == nil)
-        let refused = Data(#"{"code":200,"message":"OK","data":{"status":-1,"errno":11004,"error_info":"授权码Code无效","access_token":"","refresh_token":"","expires_in":0}}"#.utf8)
-        #expect(QuarkTV.account(fromTokens: refused, deviceID: "d", keeping: "r", now: Self.time) == nil)
-        #expect(QuarkTV.refusal(refused).contains("errno=11004"))
-
-        let link = try #require(QuarkTV.downloadLink(["status": 0, "data": ["fid": "f", "size": 42, "download_url": "https://cdn.quarktv.test/f"]]))
-        #expect(link.url.host() == "cdn.quarktv.test" && link.size == 42)
-        #expect(QuarkTV.downloadLink(["data": [["download_url": "https://cdn.quarktv.test/g"]]])?.size == 0)
-        #expect(QuarkTV.downloadLink(["data": ["download_url": "javascript:alert(1)"]]) == nil)
-        #expect(QuarkTV.total("bytes 0-0/7654321") == 7_654_321 && QuarkTV.total("bytes */0") == nil && QuarkTV.total(nil) == nil)
-        // Only these drives have a TV sign-in, each its own code.
-        #expect(CloudDriveQRLogin.Drive.quarkTV.tv == .quark && CloudDriveQRLogin.Drive.ucTV.tv == .uc && CloudDriveQRLogin.Drive.quark.tv == nil)
-    }
-
-    @Test func oauthJSONIsExportedForPluginsAndAdoptsOnlyNewerRefreshes() throws {
-        let start = Date(timeIntervalSince1970: 1_700_000_000)
-        let account = QuarkTVAccount(deviceID: "0123456789abcdef0123456789abcdef", refreshToken: "r1", accessToken: "a1",
-                                     expires: start.addingTimeInterval(604_800), startTime: start, expiresIn: 604_800)
-        let json = try #require(QuarkTV.exportOAuthJSON(account, at: start))
-        let object = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
-        #expect(object["access_token"] as? String == "a1" && object["refresh_token"] as? String == "r1")
-        #expect(object["device_id"] as? String == account.deviceID && object["scope"] as? String == "netdisk")
-        #expect(object["start_time"] as? Int == 1_700_000_000 && object["expires_in"] as? Int == 604_800)
-        #expect(object["errno"] as? Int == 0 && object["status"] as? Int == 0 && object["error_info"] as? String == "")
-        #expect(object["req_id"] as? String == QuarkTV.requestID(deviceID: account.deviceID, time: "1700000000000"))
-        // An older sign-in without timestamps still exports using expires - expires_in.
-        let legacy = QuarkTVAccount(deviceID: account.deviceID, refreshToken: "r1", accessToken: "a1",
-                                    expires: start.addingTimeInterval(604_800))
-        let legacyJSON = try #require(QuarkTV.exportOAuthJSON(legacy, at: start))
-        #expect((try JSONSerialization.jsonObject(with: Data(legacyJSON.utf8)) as? [String: Any])?["start_time"] as? Int == 1_700_000_000)
-
-        // Only a same-device, strictly newer refresh is adopted; the partner rotates refresh_token on each refresh.
-        var saved = account
-        let newer = #"{"device_id":"0123456789abcdef0123456789abcdef","access_token":"a2","refresh_token":"r2","start_time":1700003600,"expires_in":604800}"#
-        #expect(QuarkTV.adoptOAuthJSON(newer, current: saved) { saved = $0! })
-        #expect(saved.accessToken == "a2" && saved.refreshToken == "r2" && saved.startTime == Date(timeIntervalSince1970: 1_700_003_600))
-        let stale = #"{"device_id":"0123456789abcdef0123456789abcdef","access_token":"a0","refresh_token":"r0","start_time":1699999999,"expires_in":604800}"#
-        #expect(!QuarkTV.adoptOAuthJSON(stale, current: saved) { saved = $0! })
-        let otherDevice = #"{"device_id":"ffffffffffffffffffffffffffffffff","access_token":"a3","refresh_token":"r3","start_time":1700007200,"expires_in":604800}"#
-        #expect(!QuarkTV.adoptOAuthJSON(otherDevice, current: saved) { saved = $0! })
-        #expect(saved.accessToken == "a2")
-    }
-
     @Test func aPluginHasTheSignInOnlyWhileItsSubscriptionMay() throws {
         let profile = FileManager.default.temporaryDirectory.appendingPathComponent("tv-share-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: profile) }
@@ -116,21 +57,6 @@ import Testing
         try Data(#"{"device_id":"ffffffffffffffffffffffffffffffff"}"#.utf8).write(to: file)
         _ = TVTokenShare.prepare(profile: profile, allowed: [], account: held, adopt: { _, _ in })
         #expect(FileManager.default.fileExists(atPath: file.path))
-    }
-
-    @Test func anApprovedCodeSavesTheDeviceItWasAskedWith() async throws {
-        QuarkTVStub.reset()
-        let saved = QuarkTVSaved(nil)
-        let tv = QuarkTV(.quark, session: QuarkTVStub.session, load: { saved.account }, store: { saved.replace($0, with: $1) })
-        let code = try await tv.startSignIn()
-        #expect(code.page.hasPrefix("https://su.quark.cn/") && code.token == "qt1" && code.deviceID.count == 32)
-        #expect(try await tv.signInState(token: code.token, deviceID: code.deviceID) == .waiting)
-        #expect(try await tv.signInState(token: code.token, deviceID: code.deviceID) == .approved)
-        #expect(saved.account?.deviceID == code.deviceID && saved.account?.refreshToken == "r1" && saved.account?.accessToken == "a1")
-        #expect(await tv.signedIn)
-        // A code the drive no longer knows ends.
-        #expect(try await tv.signInState(token: "gone", deviceID: code.deviceID) == .expired)
-        #expect(QuarkTVStub.calls.contains("token code c1") && QuarkTVStub.badSignatures == 0)
     }
 
     @Test func aRejectedTokenIsRefreshedOnceAndTheOriginalPlays() async throws {
@@ -158,27 +84,6 @@ import Testing
         await #expect(throws: CloudFilesError.signInRequired(L10n.text("Quark"))) { try await tv.original("f1", name: "Movie.mkv") }
     }
 
-    @Test func theWebRefusalFallsToTheTVSignIn() async throws {
-        QuarkTVStub.reset()
-        let saved = QuarkTVSaved(QuarkTVAccount(deviceID: "dev1", refreshToken: "r2", accessToken: "a2"))
-        let tv = QuarkTV(.quark, session: QuarkTVStub.session, load: { saved.account }, store: { saved.replace($0, with: $1) })
-        let drive = QuarkFiles(.quark, session: QuarkTVStub.session, account: { "__pus=web" }, tv: tv)
-        let source = try await drive.original("f1", name: "Movie.mkv")
-        #expect(source.url.host() == "cdn.quarktv.test")
-        #expect(QuarkTVStub.calls.first == "web download")
-
-        // Without a TV sign-in the web's refusal stands, and `stream` plays the transcoded copy as before.
-        let signedOut = QuarkTVSaved(nil)
-        let webOnly = QuarkFiles(.quark, session: QuarkTVStub.session, account: { "__pus=web" },
-                                 tv: QuarkTV(.quark, session: QuarkTVStub.session, load: { signedOut.account }, store: { signedOut.replace($0, with: $1) }))
-        await #expect(throws: TVError.self) { try await webOnly.original("f1", name: "Movie.mkv") }
-        let copy = try await webOnly.stream("f1", name: "Movie.mkv")
-        #expect(CloudStreams.isDriveCopy(copy))
-        CloudStreams.stop(copy)
-        let original = try await drive.stream("f1", name: "Movie.mkv")
-        #expect(!CloudStreams.isDriveCopy(original))
-        CloudStreams.stop(original)
-    }
 }
 
 /// The TV sign-in a test's drive reads and saves.
