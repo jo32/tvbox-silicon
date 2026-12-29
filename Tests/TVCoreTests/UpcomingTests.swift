@@ -17,6 +17,8 @@ import Testing
         #expect(!TMDBUpcoming.isComing(item(1, "2026-12-25"), today: "2026-12-26"))
         #expect(!TMDBUpcoming.isComing(item(1, nil), today: "2026-12-26"))
         #expect(!TMDBUpcoming.isComing(item(1, ""), today: "2026-12-26"))
+        #expect(!TMDBUpcoming.isComing(item(1, "2027-02-30"), today: "2026-12-26"))
+        #expect(!TMDBUpcoming.isComing(item(1, "2027"), today: "2026-12-26"))
     }
 
     @Test func theListNarrowsToOneKind() {
