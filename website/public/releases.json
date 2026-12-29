@@ -1,6 +1,163 @@
 {
   "releases": [
     {
+      "version": "1.8.70",
+      "build": 109,
+      "date": "2026-12-30",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "person.2",
+          "title": {
+            "en": "Watch Together",
+            "zh-Hans": "一起看",
+            "zh-Hant": "一起看",
+            "ja": "一緒に見る",
+            "ko": "함께 보기"
+          },
+          "detail": {
+            "en": "Watch a movie, a series, a Bilibili video or live TV in step with up to ten people. Open Watch Together on a title's page and send the link: everyone starts on the same countdown, a pause pauses everyone, and you can chat over the picture. Friends without the title can borrow your source for that room only. You need to sign in to a Yingxia account. First proposed and written by Bosco0927.",
+            "zh-Hans": "电影、剧集、哔哩哔哩视频和电视直播都能一起看，最多十个人。在影片页点“一起看”，把链接发给朋友：大家随同一个倒数开始，一人暂停全员暂停，还能在画面上聊天。朋友没有这部片时，可以只在这个房间里借用你的片源。需要登录映匣账号。这个功能最初由 Bosco0927 提出并编写。",
+            "zh-Hant": "電影、劇集、嗶哩嗶哩影片和電視直播都能一起看，最多十個人。在影片頁點「一起看」，把連結傳給朋友：大家隨同一個倒數開始，一人暫停全員暫停，還能在畫面上聊天。朋友沒有這部片時，可以只在這個房間裡借用你的來源。需要登入映匣帳號。這個功能最初由 Bosco0927 提出並編寫。",
+            "ja": "映画、シリーズ、bilibili の動画、ライブ TV を最大 10 人で同時に楽しめます。作品のページで「一緒に見る」を開いてリンクを送ると、全員が同じカウントダウンで始まり、誰かが一時停止すると全員が止まり、映像の上でチャットもできます。作品を持っていない友だちは、その部屋の中だけあなたのソースを借りられます。映匣アカウントへのサインインが必要です。最初の提案と実装は Bosco0927 さんによるものです。",
+            "ko": "영화, 시리즈, Bilibili 영상, 라이브 TV를 최대 10명이 맞춰서 함께 볼 수 있습니다. 작품 페이지에서 '함께 보기'를 열고 링크를 보내세요. 모두 같은 카운트다운으로 시작하고, 한 명이 일시 정지하면 모두 멈추며, 화면 위에서 채팅할 수 있습니다. 작품이 없는 친구는 그 방에서만 내 소스를 빌려 볼 수 있습니다. Yingxia 계정 로그인이 필요합니다. Bosco0927 님이 처음 제안하고 작성한 기능입니다."
+          }
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": {
+            "en": "Arrange the Player Your Way",
+            "zh-Hans": "自定义播放器布局",
+            "zh-Hant": "自訂播放器版面",
+            "ja": "プレーヤーを自分好みに配置",
+            "ko": "내 방식대로 플레이어 배치"
+          },
+          "detail": {
+            "en": "A player layout is a small script that decides where the player's buttons go, their size, colors and glass. Add one by its address in Sources › Player Layouts, or copy the template and write your own. A layout can't use the network or see what you're watching. If one fails, the standard layout comes back.",
+            "zh-Hans": "播放器布局是一个小脚本，决定播放器按钮的位置、大小、颜色和玻璃效果。在“点播源 › 播放器布局”里用地址添加，或者拷贝模板自己写。布局不能联网，也不知道你在看什么；如果出错，会自动换回标准布局。",
+            "zh-Hant": "播放器版面是一個小腳本，決定播放器按鈕的位置、大小、顏色和玻璃效果。在「隨選來源 › 播放器版面」裡用網址加入，或者拷貝範本自己寫。版面不能連網，也不知道你在看什麼；如果出錯，會自動換回標準版面。",
+            "ja": "プレーヤーのレイアウトは、ボタンの位置、大きさ、色、ガラスの効果を決める小さなスクリプトです。「配信ソース › プレーヤーのレイアウト」でアドレスから追加するか、テンプレートをコピーして自分で書けます。レイアウトは通信できず、何を観ているかも分かりません。問題があれば標準のレイアウトに戻ります。",
+            "ko": "플레이어 레이아웃은 버튼의 위치, 크기, 색상, 유리 효과를 정하는 작은 스크립트입니다. '소스 › 플레이어 레이아웃'에서 주소로 추가하거나 템플릿을 복사해 직접 만들 수 있습니다. 레이아웃은 네트워크를 쓸 수 없고 무엇을 보는지도 알 수 없습니다. 문제가 생기면 표준 레이아웃으로 돌아갑니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "text.bubble",
+          "title": {
+            "en": "Join In on Bilibili",
+            "zh-Hans": "参与哔哩哔哩评论",
+            "zh-Hant": "參與嗶哩嗶哩評論",
+            "ja": "bilibili でコメント",
+            "ko": "Bilibili 댓글 쓰기"
+          },
+          "detail": {
+            "en": "Write comments under Bilibili videos, answer other people, and delete your own. Sending danmaku to Bilibili, which often failed, is fixed. On iPhone and iPad, one tap on the danmaku button now opens everything it can do.",
+            "zh-Hans": "可以在哔哩哔哩视频下发表评论、回复别人，也能删除自己的评论。修复了弹幕经常发不到哔哩哔哩的问题。在 iPhone 和 iPad 上，点一下弹幕按钮就能看到全部弹幕功能。",
+            "zh-Hant": "可以在嗶哩嗶哩影片下發表評論、回覆別人，也能刪除自己的評論。修正了彈幕經常發不到嗶哩嗶哩的問題。在 iPhone 和 iPad 上，點一下彈幕按鈕就能看到全部彈幕功能。",
+            "ja": "bilibili の動画にコメントを書いたり、ほかの人に返信したり、自分のコメントを削除したりできます。bilibili への弾幕コメントの送信がよく失敗していた問題を修正しました。iPhone と iPad では、弾幕ボタンを 1 回タップするとすべての機能が開きます。",
+            "ko": "Bilibili 영상에 댓글을 쓰고, 다른 사람에게 답글을 달고, 내 댓글을 삭제할 수 있습니다. Bilibili로 탄막을 보내면 자주 실패하던 문제를 고쳤습니다. iPhone과 iPad에서는 탄막 버튼을 한 번 탭하면 모든 기능이 열립니다."
+          }
+        },
+        {
+          "symbol": "sparkles",
+          "title": {
+            "en": "Connect Agents Without an Account",
+            "zh-Hans": "连接 AI 助手无需账号",
+            "zh-Hant": "連接 AI 助理無需帳號",
+            "ja": "アカウントなしでエージェントを接続",
+            "ko": "계정 없이 에이전트 연결"
+          },
+          "detail": {
+            "en": "With Connect Agents on, your AI agent can now reach Yingxia from anywhere through Cloudflare's free tunnel, without a Yingxia account. A new address can take up to 20 minutes to start working.",
+            "zh-Hans": "打开“连接其他 AI 助手”后，AI 助手现在可以通过 Cloudflare 的免费隧道，在任何地方连接映匣，不需要映匣账号。新地址可能要等最多 20 分钟才能使用。",
+            "zh-Hant": "打開「連接其他 AI 助理」後，AI 助理現在可以透過 Cloudflare 的免費通道，在任何地方連接映匣，不需要映匣帳號。新網址可能要等最多 20 分鐘才能使用。",
+            "ja": "「エージェントを接続」をオンにすると、Cloudflare の無料トンネルを通して、映匣アカウントなしでどこからでも AI エージェントを接続できます。新しいアドレスは使えるようになるまで最大 20 分ほどかかることがあります。",
+            "ko": "'다른 에이전트 연결'을 켜면 Yingxia 계정 없이도 Cloudflare의 무료 터널을 통해 어디서나 AI 에이전트를 연결할 수 있습니다. 새 주소는 작동하기까지 최대 20분이 걸릴 수 있습니다."
+          }
+        },
+        {
+          "symbol": "macwindow",
+          "title": {
+            "en": "Smoother on the Mac",
+            "zh-Hans": "Mac 上更连贯",
+            "zh-Hant": "Mac 上更連貫",
+            "ja": "Mac でもなめらかに",
+            "ko": "Mac에서 더 자연스럽게"
+          },
+          "detail": {
+            "en": "Covers and cards grow into their pages and shrink back when you leave. The sidebar's highlight slides, and Now Playing opens from the cover you clicked. Reopening the window brings back the page you were on.",
+            "zh-Hans": "封面和卡片会展开成页面，返回时再收回去。侧边栏的高亮会滑动，“正在播放”从你点的封面展开。重新打开窗口时，会回到之前的页面。",
+            "zh-Hant": "封面和卡片會展開成頁面，返回時再收回去。側邊欄的醒目標示會滑動，「正在播放」從你點的封面展開。重新打開視窗時，會回到之前的頁面。",
+            "ja": "カバーやカードがページへと広がり、戻ると元に縮みます。サイドバーのハイライトは滑らかに動き、再生画面はクリックしたカバーから開きます。ウインドウを開き直すと、前に見ていたページに戻ります。",
+            "ko": "표지와 카드가 페이지로 펼쳐지고, 돌아가면 다시 줄어듭니다. 사이드바의 강조 표시가 미끄러지듯 움직이고, 재생 화면은 클릭한 표지에서 열립니다. 윈도우를 다시 열면 보던 페이지로 돌아갑니다."
+          },
+          "platforms": [
+            "macos"
+          ]
+        },
+        {
+          "symbol": "house",
+          "title": {
+            "en": "Pick Up Where You Were",
+            "zh-Hans": "接着上次继续",
+            "zh-Hant": "接著上次繼續",
+            "ja": "前回の続きから",
+            "ko": "하던 곳에서 이어서"
+          },
+          "detail": {
+            "en": "Launch Page has a new choice, Last Opened Page. Watch Now can show the comics and novels you read recently and fold away your pinned sources. Playback History can show just one source, and Coming Soon can be filtered by kind.",
+            "zh-Hans": "“启动页面”新增“上次打开的页面”。“现在观看”可以显示最近阅读的漫画和小说，也能折叠置顶点播源。播放历史可以只看某一个片源，“即将上映”可以按类型筛选。",
+            "zh-Hant": "「啟動頁面」新增「上次開啟的頁面」。「立即觀看」可以顯示最近閱讀的漫畫和小說，也能折疊置頂點播來源。播放記錄可以只看某一個來源，「即將上映」可以按類型篩選。",
+            "ja": "「起動ページ」に「前回開いたページ」が加わりました。「今すぐ観る」には最近読んだ漫画と小説を表示でき、固定したソースを折りたためます。再生履歴は 1 つのソースだけに絞り込め、「近日公開」は種類で絞り込めます。",
+            "ko": "'시작 페이지'에 '마지막으로 연 페이지'가 추가되었습니다. '지금 보기'에 최근 읽은 만화와 소설을 표시하고 고정된 소스를 접을 수 있습니다. 재생 기록은 한 소스만 볼 수 있고, '개봉 예정'은 종류별로 필터링할 수 있습니다."
+          }
+        },
+        {
+          "symbol": "books.vertical",
+          "title": {
+            "en": "Books and Music",
+            "zh-Hans": "小说与音乐",
+            "zh-Hant": "小說與音樂",
+            "ja": "小説と音楽",
+            "ko": "소설과 음악"
+          },
+          "detail": {
+            "en": "Each profile now has its own novel bookshelf, and each audiobook remembers its own speed. You can import a novel source from a file. In music, Go to Playlist opens the playlist you're listening to. Profiles other than the main one start with an empty bookshelf.",
+            "zh-Hans": "每个用户现在都有自己的小说书架，每本有声书会记住各自的播放速度。小说书源可以从文件导入。听音乐时，“查看歌单”会打开正在播放的歌单。除主用户外，其他用户的书架一开始是空的。",
+            "zh-Hant": "每個使用者現在都有自己的小說書架，每本有聲書會記住各自的播放速度。小說書源可以從檔案匯入。聽音樂時，「查看歌單」會打開正在播放的歌單。除主要使用者外，其他使用者的書架一開始是空的。",
+            "ja": "プロフィールごとに小説の本棚を持てるようになり、オーディオブックは 1 冊ごとに再生速度を記憶します。小説のソースはファイルから読み込めます。音楽では「プレイリストを表示」で再生中のプレイリストを開けます。メイン以外のプロフィールの本棚は空の状態で始まります。",
+            "ko": "이제 프로필마다 소설 책장이 따로 있고, 오디오북은 책마다 재생 속도를 기억합니다. 소설 소스를 파일에서 가져올 수 있습니다. 음악에서는 '재생목록으로 이동'으로 듣고 있는 재생목록을 엽니다. 기본 프로필이 아닌 프로필의 책장은 빈 상태로 시작합니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정 사항"
+          },
+          "detail": {
+            "en": "Fixes a crash when opening the mini player and cloud videos that never started. Stopping a cast keeps the place the TV reached, a finished episode continues with the next one, and changing the quality line keeps the same episode. Guangya Cloud videos and .strm files on WebDAV play too.",
+            "zh-Hans": "修复了点开迷你播放器时闪退、网盘视频一直不开始播放的问题。结束投屏后会保留电视上的观看进度，看完一集会接着下一集，切换清晰度线路仍停留在同一集。光鸭云盘的视频和 WebDAV 上的 .strm 文件也可以播放了。",
+            "zh-Hant": "修正了點開迷你播放器時閃退、網盤影片一直不開始播放的問題。結束投放後會保留電視上的觀看進度，看完一集會接著下一集，切換畫質線路仍停留在同一集。光鴨雲盤的影片和 WebDAV 上的 .strm 檔案也可以播放了。",
+            "ja": "ミニプレーヤーを開くとクラッシュする問題と、クラウドの動画がいつまでも始まらない問題を修正しました。キャストを終えるとテレビで観た位置が残り、観終わったエピソードは次の話に続き、画質の回線を切り替えても同じエピソードのままです。Guangya Cloud の動画と WebDAV 上の .strm ファイルも再生できます。",
+            "ko": "미니 플레이어를 열 때 충돌하던 문제와 클라우드 영상이 시작되지 않던 문제를 고쳤습니다. 전송을 끝내면 TV에서 본 위치가 유지되고, 다 본 회차는 다음 회차로 이어지며, 화질 회선을 바꿔도 같은 회차가 유지됩니다. Guangya Cloud 영상과 WebDAV의 .strm 파일도 재생됩니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.69",
       "build": 108,
       "date": "2026-12-29",
