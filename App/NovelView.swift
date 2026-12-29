@@ -1190,8 +1190,8 @@ struct NovelSearchView: View {
     /// What the search matches: the title, or the author (#2974).
     private var dimensionPicker: some View {
         Picker(L10n.text("Search By"), selection: $store.searchDimension) {
-            Text(L10n.text("Title")).tag(NovelSearchDimension.title)
-            Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+            Text(L10n.text("Title")).tag(CatalogSearchDimension.title)
+            Text(L10n.text("Author")).tag(CatalogSearchDimension.author)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -1201,8 +1201,8 @@ struct NovelSearchView: View {
 
     private var modePicker: some View {
         Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
-            Text(L10n.text("Fuzzy")).tag(NovelSearchMode.fuzzy)
-            Text(L10n.text("Exact")).tag(NovelSearchMode.exact)
+            Text(L10n.text("Fuzzy")).tag(CatalogSearchMode.fuzzy)
+            Text(L10n.text("Exact")).tag(CatalogSearchMode.exact)
         }
         .pickerStyle(.segmented)
         .labelsHidden()

@@ -387,6 +387,26 @@ func comicShelfSaveCost() throws {
     #expect(!simplified.matches("鬼滅之刃"))
 }
 
+/// Search Comics offers Search Books' Title/Author and Fuzzy/Exact choices (#10039), filtering each
+/// source's answers with the shared matcher: a comic's subtitle stands as its author. Fuzzy by title
+/// keeps whatever a source answered; the other three keep only what matches the chosen field.
+@Test func mangaSearchFiltersAnswersLikeBookSearch() {
+    let comics = [
+        MangaComic(id: "1", sourceKey: "s", title: "One Piece", subtitle: "Eiichiro Oda"),
+        MangaComic(id: "2", sourceKey: "s", title: "Oda Nobunaga", subtitle: "Someone Else"),
+        MangaComic(id: "3", sourceKey: "s", title: "Bleach", subtitle: "Tite Kubo"),
+    ]
+    func kept(_ dimension: CatalogSearchDimension, _ mode: CatalogSearchMode, _ keyword: String) -> [String] {
+        let matcher = CatalogSearchMatcher(keyword: keyword, dimension: dimension, mode: mode)
+        return comics.filter { matcher.matches(name: $0.title, author: $0.subtitle) }.map(\.id)
+    }
+    #expect(kept(.title, .fuzzy, "oda") == ["1", "2", "3"])
+    #expect(kept(.author, .fuzzy, "oda") == ["1"])
+    #expect(kept(.title, .exact, "oda") == ["2"])
+    #expect(kept(.author, .exact, "ODA") == ["1"])
+    #expect(kept(.author, .exact, "one piece").isEmpty)
+}
+
 /// Favorites sort (#4720): updates keeps the order passed in, title and recently-added reorder.
 @Test func mangaFavoritesSortByTitleAndAdded() {
     func favorite(_ title: String, daysAgo: Double) -> MangaLibrary.Favorite {

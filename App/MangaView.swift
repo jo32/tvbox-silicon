@@ -1096,6 +1096,20 @@ struct MangaSearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: searchSpacing) {
+                // The same choices, in the same place, as Search Books (#10039).
+                #if os(tvOS)
+                HStack(spacing: 24) {
+                    dimensionPicker
+                    modePicker
+                    Spacer(minLength: 24)
+                }
+                .frame(minHeight: 66)
+                .padding(.horizontal, Layout.gutter)
+                .tvFocusSection()
+                #else
+                dimensionPicker.padding(.horizontal, Layout.gutter)
+                modePicker.padding(.horizontal, Layout.gutter)
+                #endif
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty {
@@ -1194,6 +1208,9 @@ struct MangaSearchView: View {
         }
         #endif
         .screenTitle(L10n.text("Search Comics"))
+        // A different choice searches again with it, as Search Books does.
+        .onChange(of: store.searchDimension) { _, _ in if !submitted.isEmpty { retry() } }
+        .onChange(of: store.searchMode) { _, _ in if !submitted.isEmpty { retry() } }
         .task(id: searchID) {
             #if DEBUG
             if let text = UserDefaults.standard.string(forKey: "qaMangaQuery"), submitted.isEmpty {
@@ -1263,6 +1280,29 @@ struct MangaSearchView: View {
     }
     #endif
 
+    /// What the search matches: the title, or the author (#10039), as Search Books offers.
+    private var dimensionPicker: some View {
+        Picker(L10n.text("Search By"), selection: $store.searchDimension) {
+            Text(L10n.text("Title")).tag(CatalogSearchDimension.title)
+            Text(L10n.text("Author")).tag(CatalogSearchDimension.author)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 320)
+        .accessibilityIdentifier("manga.search.dimension")
+    }
+
+    private var modePicker: some View {
+        Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
+            Text(L10n.text("Fuzzy")).tag(CatalogSearchMode.fuzzy)
+            Text(L10n.text("Exact")).tag(CatalogSearchMode.exact)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 320)
+        .accessibilityIdentifier("manga.search.mode")
+    }
+
     private var history: [String] { SearchHistory.decode(historyData) }
 
     /// Notes a search the viewer asked for (Return, or a past one picked), newest first, once each,
@@ -1305,6 +1345,9 @@ struct MangaSearchView: View {
     private func search(keyword: String, mine: Int) async {
         guard !Task.isCancelled, generation == mine else { return }
         let sources = store.visibleSources
+        // The Title/Author and Fuzzy/Exact choices filter each source's answers as they land, as in
+        // Search Books; a comic's subtitle is where its author usually is (#10039).
+        let matcher = CatalogSearchMatcher(keyword: keyword, dimension: store.searchDimension, mode: store.searchMode)
         defer { if generation == mine { loading = false } }
         let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
@@ -1322,7 +1365,7 @@ struct MangaSearchView: View {
                     if searched >= total { withAnimation(.smooth) { loading = false } }
                     switch result {
                     case .success(let found):
-                        let fresh = found.filter { known.insert($0.listID).inserted }
+                        let fresh = found.filter { matcher.matches(name: $0.title, author: $0.subtitle) && known.insert($0.listID).inserted }
                         if !fresh.isEmpty {
                             let key = source.key, urls = fresh.map(\.cover)
                             let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
