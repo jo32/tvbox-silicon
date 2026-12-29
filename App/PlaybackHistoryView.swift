@@ -148,7 +148,7 @@ struct PlaybackHistoryView: View {
         DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionSpace))
             .updating($swiping) { _, active, _ in active = true }
             .onChanged { value in
-                let sideways = abs(value.translation.width) > abs(value.translation.height)
+                let sideways = abs(value.translation.width) > abs(value.translation.height) * 1.4
                 selectionMoved(from: value.startLocation, to: value.location, sideways: sideways)
             }
     }
@@ -441,10 +441,29 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
 
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var start: CGPoint?
+        var undecided: DispatchWorkItem?
+        /// The scroll waits for this pan to fail before it may begin, so a slow or diagonal start held the
+        /// page still and the scroll never answered (#10509). A touch that has not clearly gone sideways
+        /// within a short window fails this pan instead, which releases the scroll for that touch; a fast
+        /// sideways swipe begins well inside the window and still selects.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            undecided?.cancel()
+            let work = DispatchWorkItem { [weak recognizer] in
+                guard let recognizer, recognizer.state == .possible, recognizer.isEnabled else { return }
+                recognizer.isEnabled = false
+                recognizer.isEnabled = true
+            }
+            undecided = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+            return true
+        }
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            undecided?.cancel(); undecided = nil
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let moved = pan.translation(in: pan.view)
-            return abs(moved.x) > abs(moved.y)
+            // Clearly sideways, not merely more sideways than down: a diagonal start is a scroll that
+            // drifted, and taking it for a selection left the page unmoved.
+            return abs(moved.x) > abs(moved.y) * 1.4
         }
         /// The page's scroll waits for this one to tell the direction, which it does as soon as the finger moves.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
@@ -467,6 +486,7 @@ private struct SidewaysPan: UIGestureRecognizerRepresentable {
         let point = context.converter.location(in: .named(space))
         switch pan.state {
         case .began:
+            context.coordinator.undecided?.cancel(); context.coordinator.undecided = nil
             // Where the finger went down, before it had moved far enough to tell its direction.
             let moved = context.converter.translation(in: .named(space)) ?? .zero
             let start = CGPoint(x: point.x - moved.x, y: point.y - moved.y)
