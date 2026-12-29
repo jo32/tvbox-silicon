@@ -201,7 +201,8 @@ struct WatchLobby: View {
                 if let title {
                     if title.isLive { WatchLiveTag() } else { episode(title) }
                 }
-                source
+                // A Bilibili part can have a whole sentence for a name: that is what gives way.
+                source.layoutPriority(1)
             }
             .font(.system(size: WatchLook.small, weight: .medium)).foregroundStyle(.white.opacity(0.75))
         }
@@ -474,7 +475,7 @@ struct WatchLobby: View {
 
 #if !os(tvOS)
 private struct CapsuleMenu: ViewModifier {
-    func body(content: Content) -> some View { content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize() }
+    func body(content: Content) -> some View { content.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true) }
 }
 #else
 private struct CapsuleMenu: ViewModifier {
@@ -524,6 +525,9 @@ struct WatchPicture: View {
                 if let channel = together.station?.channel, pixels > 600 { ChannelLogo(channel: channel, size: 108) }
                 else if pixels > 600 { Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 54, weight: .medium)).foregroundStyle(.white.opacity(0.9)) }
             }
+        } else if let video = together.copy?.video, let cover = video.poster {
+            // The cover this viewer's own source has: nobody is told of it.
+            PosterImage(url: cover, headers: video.posterHeaders, symbol: nil, pixels: pixels, shape: 16 / 9)
         } else {
             ZStack {
                 AudienceAvatar.gradient(title?.name ?? "")
