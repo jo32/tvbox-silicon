@@ -22,6 +22,13 @@ import TVCore
             self.selectedSource = visibleSources.first?.key
         }
     }
+    /// Hides the source being browsed, from its own page (#10896): looked at, found wanting, gone, without going
+    /// back to search for it among the installed sources. Browsing moves to the next visible source, as
+    /// `setHidden` already does; the notice says where it can be shown again.
+    func hideBrowsedSource(_ key: String) {
+        setHidden(true, [key])
+        notice = L10n.text("Hidden “%@”. Show it again under Comic Sources › Check Comic Sources.", name(of: key))
+    }
     /// What a comic search matches: the title, or the author in the subtitle, as book search offers (#10039).
     var searchDimension: CatalogSearchDimension = CatalogSearchDimension(rawValue: UserDefaults.standard.string(forKey: "manga.searchDimension") ?? "") ?? .title {
         didSet { UserDefaults.standard.set(searchDimension.rawValue, forKey: "manga.searchDimension") }
@@ -304,6 +311,32 @@ import TVCore
         var readChanged = false
         for id in ids { readChanged = readChapters.forget(id) || readChanged }
         if readChanged { shelfStore.save(read: readChapters) }
+    }
+    /// Taking several comics off the shelf at once (#10742): each goes the way removing it by hand
+    /// would — favorite, history and bookmarks together — with the saves and sync notices sent once
+    /// for the batch. Cached chapters stay, so a cached comic can still stand under Cached.
+    func removeFromShelf(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        for progress in history where ids.contains(progress.id) { YearLogStore.shared.forget(ReadingCommunity.Book(progress.comic)) }
+        var shelf = MangaShelfState(favorites: favorites, history: history, bookmarks: bookmarks, read: readChapters, updates: updates)
+        let changed = shelf.remove(ids)
+        guard changed.favorites || changed.history || changed.bookmarks else { return }
+        if changed.favorites {
+            favorites = shelf.favorites
+            shelfStore.save(favorites: favorites)
+            NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
+        }
+        if changed.history {
+            history = shelf.history
+            shelfStore.save(history: history)
+            NotificationCenter.default.post(name: Self.historyChanged, object: nil)
+        }
+        if changed.bookmarks {
+            bookmarks = shelf.bookmarks
+            shelfStore.save(bookmarks: bookmarks)
+        }
+        if shelf.read != readChapters { readChapters = shelf.read; shelfStore.save(read: readChapters) }
+        if shelf.updates != updates { updates = shelf.updates; shelfStore.save(updates: updates) }
     }
     func clearHistory() {
         YearLogStore.shared.forgetAll(.comic)

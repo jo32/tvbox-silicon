@@ -5266,6 +5266,7 @@
 "Someone opened the link to your Year in Review." = "有人打开了你的年度回顾链接。";
 "+%lld points" = "+%lld 积分";
 "Recent Channels" = "最近频道";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "这里只是不在直播页显示“最近频道”这一栏。频道记录都会保留，重新打开开关后会再次显示。";
 "Edit Search Words…" = "修改搜索词…";
 "Edit Search Words" = "修改搜索词";
 "Read-Aloud Voices" = "朗读语音";
@@ -5311,6 +5312,9 @@
 "Featured Books" = "精选图书";
 "Search Bookshelf" = "搜索书架";
 "Select Books" = "选择图书";
+"Select Comics" = "选择漫画";
+"Remove %lld comics" = "移除 %lld 部漫画";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要从书架移除 %lld 部漫画？它们的收藏、阅读历史和书签会一并移除；缓存章节会保留。";
 "Imported Books" = "导入的图书";
 "Books you add stand on this shelf." = "加入的图书会放在这个书架上。";
 "No books in “%@”." = "“%@”里没有图书。";
@@ -5511,3 +5515,129 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "请在同一可信局域网内用手机扫码。启用站点并保存后，在电视上选择“完成”刷新。二维码 10 分钟内有效。";
 "Show in One Row" = "单行显示";
 "Show as Cards" = "以卡片显示";
+"Watch Together" = "一起看";
+"Together" = "一起看";
+"Chat" = "聊天";
+"%lld people" = "%lld 人";
+"Only Host Controls Playback" = "仅房主控制播放";
+"Line Up My Copy…" = "对齐我的画面…";
+"If your copy starts earlier or later than the others', move it until the scenes match." = "如果你的片源比别人的早开始或晚开始，在这里调到画面一致。";
+"Haha!" = "哈哈哈！";
+"Did you see that?" = "你看到了吗？";
+"Pause for a moment, please" = "先暂停一下";
+"I'm back" = "我回来了";
+"This is so good" = "太好看了";
+"Sign In to Watch Together" = "登录后一起看";
+"Friends see your name and picture in the room." = "朋友会在房间里看到你的名字和头像。";
+"Join Another Room" = "加入其他房间";
+"Join Another Room…" = "加入其他房间…";
+"Room Code" = "房间码";
+"The eight letters and numbers from the invitation." = "邀请里的 8 位字母和数字。";
+"Leave this room?" = "离开这个房间？";
+"Leave Room" = "离开房间";
+"Keep Room Open" = "保留房间";
+"Reconnecting…" = "正在重新连接…";
+"Finding it in your sources…" = "正在你的片源里寻找…";
+"Not in your live playlists" = "你的直播列表里没有这个频道";
+"Not found in your sources" = "你的片源里没有找到";
+"Link Copied" = "已拷贝链接";
+"SharePlay On" = "同播共享中";
+"Join In" = "加入观看";
+"Play for Everyone" = "一起开始播放";
+"Starts when %@ presses Play" = "等 %@ 按下播放就开始";
+"%@ is still getting ready" = "%@ 还在准备";
+"%lld people are still getting ready" = "还有 %lld 人在准备";
+"This Room Has Closed" = "房间已关闭";
+"Ask for a new link, or open a room of your own from any title." = "请朋友再发一个链接，或在任意影片页自己开一个房间。";
+"This Room Is Full" = "房间已满";
+"Ten people are in it already." = "里面已经有 10 个人了。";
+"You Were Removed" = "你已被移出";
+"The host asked you to leave this room." = "房主把你移出了这个房间。";
+"Too Many Tries" = "尝试太频繁";
+"Wait a minute, then try again." = "请过一分钟再试。";
+"Couldn't Reach the Room" = "连不上房间";
+"Check your connection, then try again." = "检查网络后再试一次。";
+"Scan to join" = "扫码加入";
+"Host" = "房主";
+"Getting Ready" = "准备中";
+"Looking for a Source" = "正在找片源";
+"Watching" = "正在观看";
+"Show Messages" = "显示 TA 的消息";
+"Hide Messages" = "不看 TA 的消息";
+"Make Host" = "设为房主";
+"Remove from Room" = "移出房间";
+"Invite" = "邀请";
+"Love" = "喜欢";
+"Laugh" = "大笑";
+"Wow" = "哇";
+"Cry" = "哭";
+"Clap" = "鼓掌";
+"Fire" = "太燃了";
+"Say hi while everyone gets ready." = "大家准备的时候，先打个招呼吧。";
+"Say something…" = "说点什么…";
+"%@ joined" = "%@ 来了";
+"%@ left the room" = "%@ 离开了";
+"You're the host now" = "你现在是房主";
+"%@ is the host now" = "%@ 现在是房主";
+"%@ moved to %@" = "%@ 跳到了 %@";
+"%@ pressed Play" = "%@ 继续播放";
+"%@ paused" = "%@ 暂停了";
+"%@ chose %@" = "%@ 换到了 %@";
+"Only the host controls playback now" = "现在只有房主能控制播放";
+"Everyone can control playback now" = "现在大家都能控制播放";
+"The host controls playback" = "播放由房主控制";
+"Season %lld, Episode %lld" = "第 %lld 季 第 %lld 集";
+"Episode %lld" = "第 %lld 集";
+"This room is full. Ten people can watch together." = "房间已满，最多 10 人一起看。";
+"The host removed you from this room." = "房主把你移出了这个房间。";
+"This room has closed. Ask for a new link, or start a room of your own." = "房间已关闭。请朋友再发一个链接，或自己开一个房间。";
+"Couldn't reach the room. Check your connection and try again." = "连不上房间，检查网络后再试一次。";
+"Find a Channel" = "查找频道";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近阅读的漫画";
+"Recently Read Novels" = "最近阅读的小说";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次打开的页面";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "在书架上隐藏听书";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "查看歌单";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "已保存的徽章包";
+"Save this pack to switch back to it later." = "保存这个徽章包，之后可以随时切换回来。";
+"Save Badge Pack" = "保存徽章包";
+"Remove from Saved Packs" = "从已保存的徽章包中移除";
+"Download Badge Pack" = "下载徽章包";
+"Delete Downloaded Badges" = "删除已下载的徽章";
+"%1$@ of %2$@ badge pictures downloaded" = "已下载 %2$@ 张徽章图片中的 %1$@ 张";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "这不是 AngelLive 的收藏备份文件。";
+"Import AngelLive Favorites" = "导入 AngelLive 收藏";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "添加 AngelLive 导出的收藏备份中的直播间。请先安装对应平台的插件。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "已添加：%1$lld。已在收藏中：%2$lld。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 个直播间缺少对应插件（%2$@）。安装后请重新导入。";
+"Skipped: %lld." = "已跳过：%lld。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "已导入 %lld 个订阅。";
+"Share My Source with the Room" = "与房间共享我的片源";
+"Friends in this room can use your source while you're here." = "你在房间时，朋友可以使用你的片源。";
+"Your source can't be shared here. Friends need the title in their own sources." = "你的片源无法在这里共享，朋友需要在自己的片源里有这部影片。";
+"%@ stopped sharing their source" = "%@ 停止了共享片源";
+"Opening %@'s source…" = "正在打开 %@ 的片源…";
+"%@'s Source" = "%@ 的片源";
+"Couldn't open %@'s source" = "打不开 %@ 的片源";
+"Use %@'s Source" = "使用 %@ 的片源";
+"Only in this room. Nothing is added to your subscriptions." = "仅在这个房间使用，不会加入你的订阅。";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "隐藏此源";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "已隐藏“%@”。可在“漫画源 › 检查漫画源”中重新显示。";
