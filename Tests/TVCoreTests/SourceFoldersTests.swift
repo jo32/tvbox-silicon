@@ -169,7 +169,7 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(groups[1].folderID == "g")
     #expect(groups[1].sites.map(\.sourceKey) == ["filed", "single", "pinned"])
     #expect(groups[2].sites.map(\.sourceKey) == ["single"])
-    #expect(Set(groups[3].sites.map(\.sourceKey)) == ["keep", "filed"])
+    #expect(Set(groups[3].sites.map(\.sourceKey)) == ["keep", "filed", "pinned"])
     // Watch Now's row takes each source once.
     let row = SourceGroups.homeRow(pinned: [site("pinned")], builtIn: [], groups: groups)
     #expect(row.count == Set(row.map(\.id)).count)
