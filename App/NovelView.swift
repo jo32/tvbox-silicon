@@ -1386,6 +1386,16 @@ struct NovelShelfView: View {
     /// emptied at once (#1845).
     @State private var picks = ReadingPicks()
     #endif
+    #if os(iOS)
+    /// Dragging across covers ticks a run of them, as Playback History does (#10742).
+    @State private var selectionFrames: [String: CGRect] = [:]
+    @State private var swipe: HistorySwipeSelection?
+    @State private var ignoredSwipe = false
+    /// When a swipe last selected, so the tap a short one ends in doesn't undo it.
+    @State private var lastSwipe = Date.distantPast
+    @GestureState private var swiping = false
+    private static let selectionSpace = "novelShelfSelection"
+    #endif
     /// The shelf's order (#8490), kept across visits.
     @StoredSetting("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
     private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(store.shelf, by: sort) }
@@ -1473,12 +1483,43 @@ struct NovelShelfView: View {
                     #if os(tvOS)
                     NovelShelfBookLink(entry: entry, reading: $reading)
                     #else
-                    NovelShelfBookLink(entry: entry, reading: $reading, ticked: picks.editing ? picks.selected.contains(entry.id) : nil) { picks.toggle(entry.id) }
+                    NovelShelfBookLink(entry: entry, reading: $reading, ticked: picks.editing ? picks.selected.contains(entry.id) : nil) { tick(entry.id) }
+                    #if os(iOS)
+                    .background {
+                        if picks.editing {
+                            GeometryReader { geometry in
+                                Color.clear.preference(key: SelectionFrames.self,
+                                    value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
+                            }
+                        }
+                    }
+                    #endif
                     #endif
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+            #if os(iOS)
+            .onPreferenceChange(SelectionFrames.self) { selectionFrames = $0 }
+            .modifier(SwipeSelectionGesture(active: picks.editing, space: Self.selectionSpace,
+                                            fallback: selectionSwipe(eligible: Set(shown.map(\.id))),
+                                            changed: { selectionMoved(from: $0, to: $1, eligible: Set(shown.map(\.id))) }) {
+                swipe = nil; ignoredSwipe = false
+            })
+            // Around the gesture too, which reads its places in it.
+            .coordinateSpace(name: Self.selectionSpace)
+            .onChange(of: swiping) { _, active in
+                if !active { swipe = nil; ignoredSwipe = false }
+            }
+            .onChange(of: shown.map(\.id)) {
+                // A new search or filter invalidates the hit targets for this drag.
+                if swiping { swipe = nil; ignoredSwipe = true }
+            }
+            .onChange(of: picks.editing) {
+                swipe = nil
+                if swiping { ignoredSwipe = true }
+            }
+            #endif
         }
         .browseSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
@@ -1530,6 +1571,45 @@ struct NovelShelfView: View {
         .onChange(of: sources) { _, keys in picks.keepSource(among: keys) }
         #endif
     }
+
+    #if !os(tvOS)
+    private func tick(_ id: String) {
+        #if os(iOS)
+        if Date().timeIntervalSince(lastSwipe) < 0.3 { return }
+        #endif
+        picks.toggle(id)
+    }
+    #endif
+
+    #if os(iOS)
+    /// Begin with a horizontal swipe on a cover while choosing; a vertical drag remains a normal scroll.
+    /// Once the direction has been chosen, every crossed cover has the starting cover's new tick state.
+    private func selectionSwipe(eligible: Set<String>) -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionSpace))
+            .updating($swiping) { _, active, _ in active = true }
+            .onChanged { value in
+                let sideways = abs(value.translation.width) > abs(value.translation.height) * 1.4
+                selectionMoved(from: value.startLocation, to: value.location, eligible: eligible, sideways: sideways)
+            }
+    }
+
+    private func selectionMoved(from start: CGPoint, to point: CGPoint, eligible: Set<String>, sideways: Bool = true) {
+        guard picks.editing, !ignoredSwipe else { return }
+        if swipe == nil {
+            guard sideways,
+                  let id = selectionFrames.first(where: { $0.value.contains(start) })?.key else {
+                ignoredSwipe = true
+                return
+            }
+            swipe = HistorySwipeSelection(start: start, adding: !picks.selected.contains(id))
+        }
+        if var current = swipe {
+            current.visit(point, frames: selectionFrames, eligible: eligible, selected: &picks.selected)
+            swipe = current
+            lastSwipe = Date()
+        }
+    }
+    #endif
 }
 
 #if !os(tvOS)
