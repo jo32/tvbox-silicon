@@ -86,28 +86,36 @@ struct PlayerControlsState: Equatable {
 
 /// A capsule of the player's glass, sized by its frame. Its shape is set once: set again with each new second, the glass
 /// on iOS 26 started over.
-@MainActor func playerGlass() -> UIView {
+@MainActor func playerGlass(clear: Bool = false, tint: UIColor? = nil) -> UIView {
     let effect: UIVisualEffect
-    if #available(iOS 26, *), LiquidGlassSupport.current { effect = UIGlassEffect(style: .regular) } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
+    var painted = false
+    if #available(iOS 26, *), LiquidGlassSupport.current {
+        let glass = UIGlassEffect(style: clear ? .clear : .regular)
+        if let tint { glass.tintColor = tint; painted = true }
+        effect = glass
+    } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
     let view = UIVisualEffectView(effect: effect)
+    if let tint, !painted { view.contentView.backgroundColor = tint }
     if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
     return view
 }
 
 /// The glass behind a button or a group, a dark plate for a label over the bare picture, or nothing (Classic).
-private final class PlayerSurfaceView: UIView {
+final class PlayerSurfaceView: UIView {
+    /// Nil is a capsule.
+    var radius: CGFloat? { didSet { if radius != oldValue { setNeedsLayout() } } }
     private var glass: UIView?
-    private var kind: (classic: Bool, backed: Bool)?
+    private var kind: (classic: Bool, backed: Bool, clear: Bool)?, tint: UIColor?
     init() { super.init(frame: .zero); isUserInteractionEnabled = false; overrideUserInterfaceStyle = .dark }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func set(classic: Bool, backed: Bool = false) {
-        guard kind == nil || kind! != (classic, backed) else { return }
-        kind = (classic, backed)
+    func set(classic: Bool, backed: Bool = false, clear: Bool = false, tint: UIColor? = nil) {
+        guard kind == nil || kind! != (classic, backed, clear) || tint != self.tint else { return }
+        kind = (classic, backed, clear); self.tint = tint
         glass?.removeFromSuperview(); glass = nil
         backgroundColor = classic && backed ? .black.withAlphaComponent(0.55) : .clear
         guard !classic else { return }
-        let view = playerGlass()
+        let view = playerGlass(clear: clear, tint: tint)
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(view)
@@ -117,12 +125,14 @@ private final class PlayerSurfaceView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
-        if #unavailable(iOS 26) { glass?.layer.cornerRadius = bounds.height / 2 }
+        let round = min(radius ?? .greatestFiniteMagnitude, bounds.height / 2)
+        layer.cornerRadius = round
+        if #available(iOS 26, *) { if let radius { glass?.cornerConfiguration = .corners(radius: .fixed(radius)) } else { glass?.cornerConfiguration = .capsule() } }
+        else { glass?.layer.cornerRadius = round }
     }
 }
 
-private final class PlayerButton: UIButton {
+final class PlayerButton: UIButton {
     enum Look: Equatable {
         /// A 44-point button of the top row; `reach`: points around it that take its taps too.
         case bar(reach: CGFloat)
@@ -136,7 +146,6 @@ private final class PlayerButton: UIButton {
     /// What gives and dims under the finger; the button's own alpha and transform are the controls'.
     private let face = UIView()
     private let glyph = UIImageView(), words = UILabel(), pressed = UIView()
-    private lazy var slash = UIView()
     private let surface: PlayerSurfaceView?
     private var symbol: String?
     private var classic = false
@@ -197,10 +206,11 @@ private final class PlayerButton: UIButton {
 
     private var glyphConfiguration: UIImage.SymbolConfiguration {
         switch look {
-        case .bar: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+        case .bar: UIImage.SymbolConfiguration(pointSize: 17 * (side ?? 44) / 44, weight: .medium)
         // Classic, with no circle around it, the symbol itself is the button, a size up.
-        case .round(let side): UIImage.SymbolConfiguration(pointSize: side * (classic && !grouped && side > 40 ? 0.52 : 0.4), weight: .semibold)
-        case .label: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        case .round(let own):
+            UIImage.SymbolConfiguration(pointSize: (side ?? own) * (classic && !grouped && (side ?? own) > 40 ? 0.52 : 0.4), weight: .semibold)
+        case .label: UIImage.SymbolConfiguration(pointSize: 14 * (side ?? 36) / 36, weight: .semibold)
         }
     }
 
@@ -208,32 +218,62 @@ private final class PlayerButton: UIButton {
         guard name != symbol else { return }
         let first = symbol == nil
         symbol = name
-        guard let image = UIImage(systemName: name, withConfiguration: glyphConfiguration) else { return }
+        guard let image = PlayerIcon.uiImage(name, withConfiguration: glyphConfiguration) else { return }
         if replacing, !first, window != nil { glyph.setSymbolImage(image, contentTransition: .replace) } else { glyph.image = image }
         measure()
     }
 
     /// The glyph's colour: white, or orange while what it stands for is on (#10220).
-    func set(tint: UIColor) { glyph.tintColor = tint }
+    func set(tint: UIColor) { self.tint = tint; glyph.tintColor = painted ?? tint }
+    private var tint = UIColor.white
 
-    func set(words text: NSAttributedString?) {
-        guard text != words.attributedText else { return }
-        words.attributedText = text
+    // What a player layout asks of it: another size, no plate of its own, a colour.
+    private var side: CGFloat?, painted: UIColor?
+    func restyle(side: CGFloat?, plain: Bool, color: UIColor?) {
+        surface?.isHidden = plain
+        if color != painted { painted = color; glyph.tintColor = color ?? tint; words.textColor = color ?? .white }
+        var side = side.map { min(200, max(16, $0)) }
+        // The size it has anyway.
+        let usual: CGFloat = switch look { case .bar: 44; case .round(let own): own; case .label: 36 }
+        if side == usual { side = nil }
+        guard side != self.side else { return }
+        self.side = side
+        if case .label = look { size.height = side ?? 36; showWords() } else { size = CGSize(width: side ?? usual, height: side ?? usual) }
         measure()
+        if let symbol { self.symbol = nil; set(symbol: symbol) }
+    }
+    var resized: Bool { side != nil }
+    /// How large it is as `restyle` would make it, with or without its name.
+    func size(side: CGFloat?, names: Bool) -> CGSize {
+        let named = words.attributedText?.length ?? 0 > 0
+        switch look {
+        case .label(let minimum, let inset):
+            guard named, !names, symbol != nil else { return size }
+            let scale = (self.side ?? 36) / 36
+            return CGSize(width: max(minimum * scale, ceil(glyph.intrinsicContentSize.width)) + inset * scale * 2, height: size.height)
+        case .bar where named: return size
+        case .bar: return CGSize(width: side ?? 44, height: side ?? 44)
+        case .round(let own): return CGSize(width: side ?? own, height: side ?? own)
+        }
     }
 
-    /// Crossed out, where the symbol has no filled form to say it is on.
-    func set(crossed: Bool) {
-        if slash.superview == nil {
-            guard crossed else { return }
-            slash.backgroundColor = .white
-            slash.isUserInteractionEnabled = false
-            slash.bounds = CGRect(x: 0, y: 0, width: 2, height: 22)
-            slash.layer.cornerRadius = 1
-            slash.transform = CGAffineTransform(rotationAngle: -.pi / 4)
-            face.addSubview(slash)
-        }
-        slash.isHidden = !crossed
+    func set(words text: NSAttributedString?) {
+        guard text != given else { return }
+        given = text
+        showWords()
+        measure()
+    }
+    /// The words as they were given; a player layout can show them larger.
+    private var given: NSAttributedString?
+    private func showWords() {
+        if case .label = look, let given, let side {
+            let text = NSMutableAttributedString(attributedString: given)
+            given.enumerateAttribute(.font, in: NSRange(location: 0, length: given.length)) { font, range, _ in
+                if let font = font as? UIFont { text.addAttribute(.font, value: font.withSize(font.pointSize * side / 36), range: range) }
+            }
+            words.attributedText = text
+        } else { words.attributedText = given }
+        if let painted { words.textColor = painted }
     }
 
     private func measure() {
@@ -241,9 +281,9 @@ private final class PlayerButton: UIButton {
         let text = words.attributedText?.length ?? 0 > 0 ? ceil(words.intrinsicContentSize.width) : 0
         switch look {
         case .label(let minimum, let inset):
-            let mark = symbol == nil ? 0 : ceil(glyph.intrinsicContentSize.width)
-            size.width = max(minimum, mark + (mark > 0 && text > 0 ? 6 : 0) + text) + inset * 2
-        case .bar: size.width = text > 0 ? 24 + 8 + text + 28 : 44
+            let mark = symbol == nil ? 0 : ceil(glyph.intrinsicContentSize.width), scale = (side ?? 36) / 36
+            size.width = max(minimum * scale, mark + (mark > 0 && text > 0 ? 6 : 0) + text) + inset * scale * 2
+        case .bar: size.width = text > 0 ? 24 + 8 + text + 28 : side ?? 44
         case .round: break
         }
     }
@@ -260,7 +300,6 @@ private final class PlayerButton: UIButton {
         words.isHidden = !hasWords
         guard hasWords else {
             glyph.frame = bounds
-            slash.center = CGPoint(x: bounds.midX, y: bounds.midY)
             return
         }
         let text = words.intrinsicContentSize
@@ -458,6 +497,12 @@ final class PlayerControlsController: UIViewController {
     /// The list buttons' words are dropped for want of room (`fitWords`), and the row's width with them.
     private var wordsDropped = false
     private var fullRowWidth: CGFloat = 0
+    /// The viewer's own arrangement (Sources › Player Layouts), in charge once its script answered.
+    private var stage: PlayerLayoutStage?
+    /// The layout that failed, not to be tried again while this player is open.
+    private var failedLayout: Int?
+    private var leaves: Leaves?
+    private var scripted: Bool { stage?.ready == true }
     /// A finger is on the seek bar.
     private var dragging = false
 
@@ -498,7 +543,7 @@ final class PlayerControlsController: UIViewController {
         liveBadge.textAlignment = .center
         liveBadge.backgroundColor = .systemRed
         liveBadge.clipsToBounds = true
-        liveBadge.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .bold))
+        liveBadge.font = Self.liveFont(12)
         for view in [back, titleView, toolbar, audioOverflow, liveBadge, seekBar, lists, choices, fullScreen, backward, play, forward] as [UIView] {
             chrome.addSubview(view)
         }
@@ -579,7 +624,7 @@ final class PlayerControlsController: UIViewController {
         guide.accessibilityLabel = L10n.text("Program Guide")
         backToLive.accessibilityLabel = L10n.text("Back to Live")
         mute.set(symbol: "speaker.slash.fill"); mute.accessibilityLabel = L10n.text("Unmute")
-        danmaku.set(symbol: DanmakuPreference.symbol); danmaku.accessibilityLabel = L10n.text("Danmaku")
+        danmaku.accessibilityLabel = L10n.text("Danmaku")
         subtitles.accessibilityLabel = L10n.text("Subtitles")
         speed.accessibilityLabel = L10n.text("Playback Speed")
         saveFrame.set(symbol: "camera"); saveFrame.accessibilityLabel = L10n.text("Save Frame")
@@ -614,13 +659,15 @@ final class PlayerControlsController: UIViewController {
         guard first || next != old else { return }
         state = next
         applied = true
+        self.leaves = leaves
+        syncLayout()
         if first || next.inline != old.inline { rebuildMiddle() }
         configure(leaves)
         view.setNeedsLayout()
         // Buttons that come, go or move do so at once; only the controls as a whole fade.
         UIView.performWithoutAnimation { view.layoutIfNeeded() }
         let shows = { [self] in
-            for view in [chrome, topScrim, bottomScrim] as [UIView] { view.alpha = next.visible ? 1 : 0 }
+            showChrome()
             let edge = next.shown && next.transport && !next.scrubbing && !next.docked && !next.inline
             lock.alpha = next.inline || next.docked ? 0 : next.locked ? (next.lockFlash ? 1 : 0) : edge ? 1 : 0
             saveFrame.alpha = edge && !next.locked && next.saveFrame != nil ? (next.saveFrame?.enabled == true ? 1 : 0.38) : 0
@@ -631,6 +678,11 @@ final class PlayerControlsController: UIViewController {
                            options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut], animations: shows)
         }
         fadeForScrub(animated: !first)
+    }
+
+    /// Not while a layout is starting (some hundredths of a second): the standard one flashed before it.
+    private func showChrome() {
+        for view in [chrome, topScrim, bottomScrim] as [UIView] { view.alpha = state.visible && (stage == nil || scripted) ? 1 : 0 }
     }
 
     /// A watch page's middle buttons are smaller: a round button's size is its own for good.
@@ -659,7 +711,7 @@ final class PlayerControlsController: UIViewController {
         var bar: [UIView] = []
         if s.showsStatus, !s.inline, !s.upright { bar.append(host("status", leaves.status)) } else { drop("status") }
         if s.showsStatus, !s.inline, s.upright { place(host("titleStatus", leaves.titleStatus)) } else { drop("titleStatus") }
-        if s.devices { bar.append(host("playOn", leaves.playOn)) } else { drop("playOn"); if s.airPlay { bar.append(airPlay) } }
+        if s.devices { bar.append(host("playOn", playOn(leaves))) } else { drop("playOn"); if s.airPlay { bar.append(airPlay) } }
         if let value = s.fill { fill.set(symbol: value.symbol); fill.accessibilityValue = value.title; bar.append(fill) }
         if let value = s.aspect { aspect.accessibilityValue = value.title; bar.append(aspect) }
         if let value = s.favorite {
@@ -674,7 +726,7 @@ final class PlayerControlsController: UIViewController {
         if s.skipSettings { bar.append(skipSettings) }
         if s.audio { bar.append(audio) }
         bar.append(settings)
-        barButtons = bar
+        barButtons = scripted ? [] : bar
         arrangeToolbar(overflow: needsAudioOverflow(width: view.bounds.width - (s.inline ? 16 : 32)))
 
         play.set(symbol: s.paused ? "play.fill" : "pause.fill", replacing: true)
@@ -698,7 +750,7 @@ final class PlayerControlsController: UIViewController {
 
         let row = s.transport && !s.inline
         if row { place(host("logo", leaves.logo)) } else { drop("logo") }
-        if row, s.showsTags { place(host("tags", leaves.tags)) } else { drop("tags") }
+        if row, s.showsTags { place(host("tags", tags(leaves))) } else { drop("tags") }
         if case .replay = s.bottom { place(host("replay", leaves.replay)) } else { drop("replay") }
         liveBadge.isHidden = s.bottom != .live
         seekBar.isHidden = s.bottom != .timeline
@@ -715,7 +767,7 @@ final class PlayerControlsController: UIViewController {
         if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")); list.append(guide) }
         if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")); list.append(backToLive) }
         if s.muted { choice.append(mute) }
-        if let on = s.danmaku { danmaku.set(crossed: !on); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
+        if let on = s.danmaku { danmaku.set(symbol: DanmakuPreference.symbol(shown: on)); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
         if let on = s.subtitles {
             subtitles.set(symbol: on ? "captions.bubble.fill" : "captions.bubble")
             subtitles.set(tint: on ? .systemOrange : .white)
@@ -727,6 +779,12 @@ final class PlayerControlsController: UIViewController {
             rotate.set(symbol: turned ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
             rotate.accessibilityLabel = L10n.text(turned ? "Rotate to Portrait" : "Rotate to Landscape")
             choice.append(rotate)
+        }
+        offered = Set((bar + list + choice).map(ObjectIdentifier.init))
+        if scripted {
+            // Loose in the layout, each has the shadow its group gave it.
+            for case let button as PlayerButton in bar + list + choice { button.set(classic: s.classic) }
+            list = []; choice = []
         }
         lists.set(list, classic: s.classic)
         choices.set(choice, classic: s.classic)
@@ -772,6 +830,249 @@ final class PlayerControlsController: UIViewController {
         speed.accessibilityValue = PlayerSpeedPicker.label(value.playing)
     }
 
+    // MARK: Player layouts
+
+    private var offered: Set<ObjectIdentifier> = []
+    /// Off for the standard arrangement alone (`PlayerLayoutComparison`).
+    var usesLayouts = true
+    /// They fade on their own.
+    private static let apart: Set<String> = ["Lock", "SaveFrame"]
+
+    /// Starts, changes or drops the layout as Sources › Player Layouts says.
+    private func syncLayout() {
+        let library = PlayerLayoutLibrary.shared
+        guard stage?.revision != library.revision, failedLayout != library.revision else { return }
+        dropLayout()
+        guard usesLayouts, let source = library.playing else { return }
+        stage = PlayerLayoutStage(source: source, revision: library.revision, chrome: chrome, shades: (topScrim, bottomScrim), clock: clock, hooks: .init(
+            part: { [weak self] in self?.part($0) },
+            measure: { [weak self] in self?.measure($0, $1, $2, $3, $4) ?? .zero },
+            style: { [weak self] in self?.style($0, $1) },
+            run: { [weak self] in self?.run($0) },
+            keep: { [weak self] in self?.actions.keep() },
+            scrub: { [weak self] in self?.seekBar.drag($0, across: $1) },
+            changed: { [weak self] in self?.layoutAnswered() },
+            failed: { [weak self] in self?.layoutFailed($0) }))
+    }
+
+    private func layoutAnswered() {
+        guard let leaves else { return }
+        // The first answer takes the buttons out of their groups.
+        if !toolbar.isEmpty || chrome.alpha == 0 { configure(leaves) }
+        view.setNeedsLayout()
+        UIView.performWithoutAnimation { view.layoutIfNeeded() }
+        if chrome.alpha == 0, state.visible { UIView.animate(withDuration: 0.2) { self.showChrome() } }
+    }
+
+    private func layoutFailed(_ error: Error) {
+        failedLayout = PlayerLayoutLibrary.shared.revision
+        PlayerLayoutLibrary.shared.failed(error)
+        dropLayout()
+        showChrome()
+    }
+
+    /// Back to the standard arrangement.
+    private func dropLayout() {
+        guard let stage else { return }
+        stage.stop()
+        self.stage = nil
+        for (_, part) in allParts {
+            style(part, [:])
+            part.isHidden = false
+            if part !== lock, part !== saveFrame { part.alpha = 1; part.transform = .identity }
+        }
+        for shade in [topScrim, bottomScrim] { shade.isHidden = false }
+        guard applied, let leaves else { return }
+        configure(leaves)
+        view.setNeedsLayout()
+    }
+
+    private var layoutContext: PlayerLayoutContext {
+        let s = state
+        var context = PlayerLayoutContext()
+        context.width = view.bounds.width; context.height = view.bounds.height
+        context.landscape = view.bounds.width > view.bounds.height; context.upright = s.upright
+        context.pad = traitCollection.userInterfaceIdiom == .pad; context.inline = s.inline
+        context.classic = s.classic; context.lockOnRight = s.lockOnRight; context.timeBeside = s.timeBeside
+        context.paused = s.paused; context.live = s.live; context.muted = s.muted; context.locked = s.locked
+        context.scrubbing = s.scrubbing; context.fullScreen = s.fullScreen == true
+        context.transport = s.transport; context.channelSteps = s.channelSteps
+        context.speed = Double(s.speed?.playing ?? 1)
+        context.bottom = switch s.bottom { case .none: .none; case .live: .live; case .timeline: .timeline; case .replay: .replay; case .connecting: .connecting }
+        return context
+    }
+
+    private func layoutScripted() {
+        guard let stage else { return }
+        let whole = state.inline ? view.bounds : view.window.map { view.convert($0.bounds, from: $0) } ?? view.bounds
+        for group in [toolbar, audioOverflow, lists, choices] { group.isHidden = true }
+        partViews = Dictionary(allParts.map { ($0.name, $0.view) }, uniquingKeysWith: { a, _ in a })
+        stage.visible = state.visible
+        stage.place(in: view.bounds, whole: whole, classic: state.classic, scrubbing: state.scrubbing || dragging, parts: allParts, apart: Self.apart)
+        // Its place stays empty while the stream connects (#5364).
+        if state.bottom == .connecting { seekBar.isHidden = true }
+        // Locked with no lock of its own, the layout can't be got out of: the standard one shows.
+        if state.locked, lock.isHidden, !state.inline {
+            lock.isHidden = false
+            style(lock, [:])
+            put(lock, lock.size, x: state.lockOnRight ? view.bounds.maxX - 16 - lock.size.width : 16, middle: view.bounds.midY)
+        }
+        // In a page nothing drops from the top.
+        if !state.inline { report(top: stage.topBar ?? 16, from: 16) }
+    }
+
+    private var allParts: [(name: String, view: UIView)] {
+        var parts: [(String, UIView)] = [
+            ("Back", back), ("Title", titleView), ("PictureSize", fill), ("PictureAspect", aspect), ("Favorite", favorite), ("PictureInPicture", pip),
+            ("ChangeSource", source), ("SkipIntro", skipSettings), ("Audio", audio), ("Settings", settings), ("PlayPause", play), ("SkipBack", backward),
+            ("SkipForward", forward), ("Next", nextButton), ("Episodes", episodes), ("Channels", channels), ("Guide", guide), ("BackToLive", backToLive),
+            ("Unmute", mute), ("Danmaku", danmaku), ("Subtitles", subtitles), ("Speed", speed), ("Rotate", rotate), ("FullScreen", fullScreen),
+            ("Lock", lock), ("SaveFrame", saveFrame), ("SeekBar", seekBar), ("LiveBadge", liveBadge), ("AirPlay", hosts["playOn"]?.view ?? airPlay)]
+        for (name, key) in [("Status", "status"), ("TitleStatus", "titleStatus"), ("Logo", "logo"), ("Tags", "tags"), ("ReplayBar", "replay")] {
+            if let view = hosts[key]?.view { parts.append((name, view)) }
+        }
+        return parts
+    }
+
+    /// `allParts` by name, as of the last layout.
+    private var partViews: [String: UIView] = [:]
+    private func part(_ name: String) -> (view: UIView, offered: Bool)? {
+        guard let view = partViews[name] else { return nil }
+        let s = state
+        let there = switch name {
+        case "Back": true
+        case "Title", "Lock": !s.inline
+        case "SaveFrame": s.saveFrame != nil && !s.inline
+        case "PlayPause": s.transport
+        case "SkipBack", "SkipForward": s.channelSteps || s.transport && s.skipStep != nil
+        // While the stream connects the bar's place stays empty (#5364).
+        case "SeekBar": s.bottom == .timeline || s.bottom == .connecting
+        case "LiveBadge": s.bottom == .live
+        case "FullScreen": s.fullScreen != nil && s.bottom != .none
+        case "Next", "Episodes", "Channels", "Guide", "BackToLive", "Unmute", "Danmaku", "Subtitles", "Speed", "Rotate":
+            offered.contains(ObjectIdentifier(view)) && s.bottom != .none
+        case "Logo", "Tags", "ReplayBar", "TitleStatus": true
+        default: offered.contains(ObjectIdentifier(view))
+        }
+        return (view, there)
+    }
+
+    private func measure(_ name: String, _ view: UIView, _ node: PlayerLayoutNode, _ width: CGFloat?, _ height: CGFloat?) -> CGSize {
+        if let button = view as? PlayerButton {
+            // A named button's size follows its type.
+            if node.options["size"] != nil || button.resized { style(button, node.options) }
+            return button.size(side: node.options["size"]?.number.map { CGFloat($0) }, names: node.options["names"] != .bool(false))
+        }
+        if ["Title", "LiveBadge", "Tags", "AirPlay"].contains(name) { style(view, node.options) }
+        switch name {
+        case "Title": return CGSize(width: min(titleView.whole.width, width ?? .infinity), height: titleView.whole.height)
+        case "SeekBar": return CGSize(width: width ?? 200, height: node.options["timeRow"] == .bool(false) ? SeekBarView.barRow : SeekBar<EmptyView>.height)
+        case "ReplayBar":
+            let room = width.map { $0.isFinite && $0 > 0 ? $0 : 1000 } ?? 1000
+            return CGSize(width: width ?? 200, height: hosts["replay"]?.sizeThatFits(in: CGSize(width: room, height: 1000)).height ?? 0)
+        case "LiveBadge":
+            let text = liveBadge.intrinsicContentSize, scale = Self.liveScale(node.options)
+            return CGSize(width: ceil(text.width) + 20 * scale, height: ceil(text.height) + 10 * scale)
+        case "AirPlay" where view is AirPlayMarkView:
+            let side = AirPlayMarkView.side(node.options["size"]?.number.map { CGFloat($0) })
+            return CGSize(width: side, height: side)
+        default: return PlayerButtonGroup.size(of: view)
+        }
+    }
+
+    private func style(_ view: UIView, _ options: [String: JSONValue]) {
+        let color = UIColor(layout: options["color"]?.string)
+        switch view {
+        case let button as PlayerButton:
+            button.restyle(side: options["size"]?.number.map { CGFloat($0) }, plain: options["plain"] == .bool(true), color: color)
+        case seekBar:
+            seekBar.restyle(tint: color, rail: UIColor(layout: options["track"]?.string), thickness: options["thickness"]?.number.map { CGFloat($0) },
+                            knob: options["knob"]?.number.map { CGFloat($0) }, font: Self.type(options), plain: options["plain"] == .bool(true))
+        case let mark as AirPlayMarkView: mark.restyle(side: options["size"]?.number.map { CGFloat($0) }, color: color)
+        case titleView: titleView.restyle(font: Self.type(options), color: color)
+        case liveBadge:
+            let scale = Self.liveScale(options), plain = options["plain"] == .bool(true)
+            liveBadge.font = Self.liveFont(12 * scale)
+            liveBadge.backgroundColor = plain ? .clear : color ?? .systemRed
+            liveBadge.textColor = plain ? color ?? .white : .white
+            liveBadge.layer.cornerRadius = (ceil(liveBadge.intrinsicContentSize.height) + 10 * scale) / 2
+        case hosts["playOn"]?.view:
+            let side = options["size"]?.number.map { AirPlayMarkView.side(CGFloat($0)) } ?? 44
+            guard side != playOnLook.side || color != playOnLook.color, let leaves else { return }
+            playOnLook = (side, color)
+            _ = host("playOn", playOn(leaves))
+        case hosts["tags"]?.view:
+            let change = PlaybackTagStyle.Change(options)
+            guard change != tagChange, let leaves else { return }
+            tagChange = change
+            _ = host("tags", tags(leaves))
+        default: break
+        }
+    }
+    /// The devices' menu in AirPlay's place, as a player layout wants it.
+    private var playOnLook: (side: CGFloat, color: UIColor?) = (44, nil)
+    private func playOn(_ leaves: Leaves) -> AnyView {
+        let (side, color) = playOnLook
+        guard side != 44 || color != nil else { return leaves.playOn }
+        // Its symbol is white, which takes the colour as it is.
+        return AnyView(leaves.playOn.colorMultiply(color.map(Color.init(uiColor:)) ?? .white).scaleEffect(side / 44).frame(width: side, height: side))
+    }
+    private var tagChange: PlaybackTagStyle.Change?
+    private func tags(_ leaves: Leaves) -> AnyView { AnyView(leaves.tags.environment(\.playbackTagChange, tagChange)) }
+    private static func liveFont(_ size: CGFloat) -> UIFont { UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: size, weight: .bold)) }
+    private static func liveScale(_ options: [String: JSONValue]) -> CGFloat { CGFloat(min(40, max(8, options["size"]?.number ?? 12))) / 12 }
+    /// The type `.font(size, weight)` gave a part of the player.
+    private static func type(_ options: [String: JSONValue]) -> (size: CGFloat, weight: UIFont.Weight)? {
+        guard let font = options["font"]?.object, let size = font["size"]?.number else { return nil }
+        return (CGFloat(min(60, max(8, size))), UIFont.Weight(layout: font["weight"]?.string))
+    }
+
+    /// What a layout's own button asks for: only what the player's buttons do.
+    private func run(_ command: PlayerLayoutScript.Command) {
+        let s = state
+        switch command.name {
+        case "playPause": actions.playPause()
+        case "next": if s.next != nil || s.channelSteps { actions.next() }
+        case "previous": actions.previous()
+        case "skip": if s.bottom == .timeline, let seconds = command.value { actions.skip(min(3600, max(-3600, seconds))) }
+        case "settings": actions.settings()
+        case "episodes": if s.episodes { actions.episodes() }
+        case "channels": if s.channels { actions.channels() }
+        case "guide": if s.guide { actions.guide() }
+        case "subtitles": actions.subtitles()
+        case "audio": actions.audio()
+        case "source": if s.source { actions.source() }
+        case "favorite": if s.favorite != nil { actions.favorite() }
+        case "pictureInPicture": if s.pip?.canStart == true { actions.pip() }
+        case "rotate": if s.rotated != nil { actions.rotate() }
+        case "fullScreen": if s.fullScreen != nil { actions.fullScreen() }
+        case "lock": if !s.inline { actions.lock() }
+        case "saveFrame": if s.saveFrame?.enabled == true { actions.saveFrame() }
+        case "unmute": actions.unmute()
+        case "backToLive": if s.backToLive { actions.backToLive() }
+        case "close": actions.close()
+        default: break
+        }
+    }
+
+    #if DEBUG
+    /// Where every part that shows is, for comparing the template with the standard arrangement (`PlayerLayoutComparison`).
+    var places: [String: CGRect] {
+        view.layoutIfNeeded()
+        for group in [toolbar, audioOverflow, lists, choices] { group.layoutIfNeeded() }
+        var out: [String: CGRect] = [:]
+        for (name, part) in allParts where part.superview != nil {
+            var above: UIView? = part, hidden = false
+            while let next = above, next !== view { hidden = hidden || next.isHidden; above = next.superview }
+            if !hidden, above === view { out[name] = part.convert(part.bounds, to: view) }
+        }
+        for (name, shade) in [("topShade", topScrim), ("bottomShade", bottomScrim)] where !shade.isHidden { out[name] = shade.frame }
+        out["reported"] = CGRect(x: 0, y: reported.0, width: 0, height: 0)
+        return out
+    }
+    var layoutReady: Bool { scripted }
+    #endif
+
     // MARK: Hosted views
 
     private func host(_ key: String, _ content: AnyView) -> UIView {
@@ -806,12 +1107,19 @@ final class PlayerControlsController: UIViewController {
 
     /// The middle, the row over the seek bar and the buttons make way for the frame above the handle.
     private func fadeForScrub(animated: Bool = true) {
+        if scripted, let stage {
+            let held = state.scrubbing || dragging, change = { stage.fade(scrubbing: held, apart: Self.apart) }
+            if animated { UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: change) } else { change() }
+            return
+        }
         let s = state, alpha: CGFloat = s.scrubbing || dragging ? 0 : 1
         let views = [backward, play, forward, lists, choices, fullScreen] as [UIView] + ["logo", "tags"].compactMap { hosts[$0]?.view }
         guard views.contains(where: { $0.alpha != alpha }) else { return }
         let change = { views.forEach { $0.alpha = alpha } }
         if animated { UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: change) } else { change() }
     }
+
+    fileprivate func stopLayout() { stage?.stop(); stage = nil }
 
     private func put(_ view: UIView, _ size: CGSize, x: CGFloat, middle: CGFloat) {
         // Bounds and centre: a pressed button is scaled.
@@ -823,6 +1131,8 @@ final class PlayerControlsController: UIViewController {
         super.viewDidLayoutSubviews()
         guard applied, view.bounds.width > 0 else { return }
         chrome.frame = view.bounds
+        stage?.update(layoutContext)
+        if scripted { return layoutScripted() }
         let s = state, area = view.bounds.insetBy(dx: s.inline ? 8 : 16, dy: s.inline ? 8 : 16)
         layoutScrims()
         layoutTop(area)
@@ -912,7 +1222,11 @@ final class PlayerControlsController: UIViewController {
             put(audioOverflow, size, x: area.maxX - size.width, middle: bottom + rowSpacing + size.height / 2)
             bottom += rowSpacing + size.height
         }
-        let place = (bottom - area.minY, view.convert(CGPoint(x: 0, y: bottom), to: nil).y)
+        report(top: bottom, from: area.minY)
+    }
+
+    private func report(top bottom: CGFloat, from start: CGFloat) {
+        let place = (bottom - start, view.convert(CGPoint(x: 0, y: bottom), to: nil).y)
         guard abs(place.0 - reported.0) > 0.5 || abs(place.1 - reported.1) > 0.5 else { return }
         reported = place
         // Not from inside the layout pass: the player's own view reads it.
@@ -1022,7 +1336,7 @@ struct PlayerControlsView: UIViewControllerRepresentable {
 }
 
 extension PlayerControlsController {
-    func stop() { seekBar.stop() }
+    func stop() { seekBar.stop(); stopLayout() }
 }
 
 /// The video's name in the full-screen top row (#4859). The row has one line for it between Back and the buttons, so a
@@ -1068,13 +1382,28 @@ final class PlayerTitleView: UIView {
         update()
     }
 
+    private var own: (size: CGFloat, weight: UIFont.Weight)?, color: UIColor?
+    /// As a player layout wants it; nil is as it always is.
+    func restyle(font: (size: CGFloat, weight: UIFont.Weight)?, color: UIColor?) {
+        guard font?.size != own?.size || font?.weight != own?.weight || color != self.color else { return }
+        own = font; self.color = color
+        style()
+        restart()
+        measure()
+    }
+
     /// The episode or file name after the video's name, smaller and gray, so the video's name leads (#9446, #9621).
     private func style() {
+        // A player layout's own type; the second part keeps its proportion to the first.
+        func type(_ style: UIFont.TextStyle, _ share: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+            guard let own else { return .preferredFont(forTextStyle: style, compatibleWith: traitCollection) }
+            return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: own.size * share, weight: weight), compatibleWith: traitCollection)
+        }
+        let color = color ?? .white
         let text = NSMutableAttributedString(string: title.name, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection), .foregroundColor: UIColor.white])
+            .font: type(.headline, 1, own?.weight ?? .semibold), .foregroundColor: color])
         text.append(NSAttributedString(string: title.tail, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection),
-            .foregroundColor: UIColor.white.withAlphaComponent(0.65)]))
+            .font: type(.subheadline, 15 / 17, .regular), .foregroundColor: color.withAlphaComponent(0.65)]))
         label.attributedText = text
         label.lineBreakMode = .byTruncatingTail
     }

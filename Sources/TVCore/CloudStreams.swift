@@ -476,6 +476,16 @@ actor CloudByteStream {
     private var readers: [Int] = []
     /// How many reads wait on each chunk; a seek never cancels a chunk someone still needs.
     private var waiting: [Int: Int] = [:]
+    /// Bytes each connection under way has brought, by its task; the connections given up for a new one (`watch`), and how
+    /// often each chunk had that.
+    private var brought: [Int: Int] = [:]
+    private var givenUp: Set<Int> = []
+    private var swaps: [Int: Int] = [:]
+    /// What one connection usually brings a second.
+    private var usualSpeed: Double = 0
+    /// How long a connection may crawl under a waiting read, twice over, before another is tried.
+    private var patience: TimeInterval = 4
+    func setPatience(_ seconds: TimeInterval) { patience = seconds }
     private var rate: (since: Date, bytes: Int) = (Date(), 0)
     /// How far ahead to read and how much to keep: the old fixed numbers until the video's bitrate is known (#702).
     private var readAheadChunks = CloudBufferPlan.fallback.readAhead
@@ -798,18 +808,21 @@ actor CloudByteStream {
         bytes.reserveCapacity(range.count)
         onWire += 1
         defer { onWire -= 1 }
+        brought[task.taskIdentifier] = 0
+        let watcher = Task { await self.watch(range.lowerBound / Self.chunkSize, task) }
+        defer { watcher.cancel(); brought[task.taskIdentifier] = nil; givenUp.remove(task.taskIdentifier) }
         await withTaskCancellationHandler {
             task.resume()
             for await event in events {
                 switch event {
                 case .response(let response):
                     status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                    let answer = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
-                    flowing = status == 206 && answer.flatMap { Int($0.1) } == range.lowerBound && answer.flatMap { Int($0.2) } == range.upperBound - 1
+                    flowing = Self.end(of: response, from: range.lowerBound, through: range.upperBound - 1, length: source.length) == range.upperBound - 1
                     if !flowing { task.cancel() }
                 case .data(let data):
                     guard flowing else { continue }
                     bytes.append(data)
+                    brought[task.taskIdentifier, default: 0] += data.count
                     counter.add(data.count)
                     lastArrival = Date()
                 case .done: continue
@@ -823,6 +836,41 @@ actor CloudByteStream {
         }
         guard flowing, !Task.isCancelled, bytes.count == range.count else { return nil }
         return bytes
+    }
+
+    /// The last byte an answer to `from`-`through` carries; nil when it isn't those bytes. Guangya's CDN sends the bytes asked
+    /// for but says 200 (#10751): taken when it names the range, or is exactly as long as it and the file is longer. Another
+    /// 200 is the whole file, or a drive's own clip in its place.
+    static func end(of response: URLResponse, from: Int, through: Int, length: Int) -> Int? {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else { return nil }
+        if let range = http.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/) {
+            guard Int(range.1) == from, let end = Int(range.2), end <= through else { return nil }
+            return end
+        }
+        let asked = through - from + 1
+        return http.statusCode == 200 && asked < length && http.expectedContentLength == Int64(asked) ? through : nil
+    }
+
+    /// A read waits on chunk `index` while its connection crawls and the others run: 68 later chunks came in 75 s and the
+    /// player still had no picture, until the viewer started over (#10840). Any byte resets the session's time-out, so
+    /// nothing ended it. The rest of the range is asked for on a new connection, three times per chunk at most.
+    private func watch(_ index: Int, _ task: URLSessionDataTask) async {
+        let id = task.taskIdentifier
+        var own = 0, all = counter.value, slow = 0
+        while swaps[index, default: 0] < 3 {
+            let window = patience * Double(1 + swaps[index, default: 0])
+            do { try await Task.sleep(for: .seconds(window)) } catch { return }
+            guard let now = brought[id] else { return }
+            let got = now - own, total = Int(counter.value - all)
+            own = now; all = counter.value
+            let crawls = onWire > 1 && total > 0 ? got * onWire * 4 < total : Double(got) / window < usualSpeed / 8
+            slow = crawls && waiting[index, default: 0] > 0 ? slow + 1 : 0
+            guard slow == 2 else { continue }
+            swaps[index, default: 0] += 1
+            givenUp.insert(id)
+            Diagnostics.shared.record(.debug, "cloud.stream", "chunk=\(index) crawls got=\(got) of \(total) in \(Int(window)) s connections=\(onWire); asking again")
+            return task.cancel()
+        }
     }
 
     private func start(_ index: Int) -> Task<Data, Error> {
@@ -941,6 +989,10 @@ actor CloudByteStream {
                 let open = onWire
                 var offWire = false
                 defer { if !offWire { onWire -= 1 } }
+                let began = Date()
+                brought[task.taskIdentifier] = 0
+                let watcher = Task { await self.watch(index, task) }
+                defer { watcher.cancel(); brought[task.taskIdentifier] = nil; givenUp.remove(task.taskIdentifier) }
                 try await withTaskCancellationHandler {
                     task.resume()
                     for await event in events {
@@ -948,9 +1000,8 @@ actor CloudByteStream {
                         case .response(let response):
                             status = (response as? HTTPURLResponse)?.statusCode ?? 0
                             kind = "type=\(response.mimeType ?? "-") answered=\(response.expectedContentLength) file=\(source.length)"
-                            let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
-                            end = range.flatMap { Int($0.2) }
-                            flowing = status == 206 && range.flatMap { Int($0.1) } == from && (end ?? .max) <= stop
+                            end = Self.end(of: response, from: from, through: stop, length: source.length)
+                            flowing = end != nil
                             if flowing { served = true; firstBytes = firstBytes ?? Date() }
                             // A CDN that ignores Range answers 200 with the whole file: judged dead at the
                             // headers, so cancel now instead of downloading gigabytes to throw them away.
@@ -964,6 +1015,7 @@ actor CloudByteStream {
                             }
                             guard partial[index]?.download == id else { task.cancel(); continue }
                             partial[index]?.bytes.append(data)
+                            brought[task.taskIdentifier, default: 0] += data.count
                             counter.add(data.count)
                             lastArrival = Date()
                             wake(index)
@@ -973,6 +1025,7 @@ actor CloudByteStream {
                     try Task.checkCancellation()
                 } onCancel: { task.cancel() }
                 onWire -= 1; offWire = true
+                if givenUp.contains(task.taskIdentifier) { attempt -= 1; continue }
                 if let failure, !rejected { throw failure }  // our own cancel of a rejected answer isn't a failure
                 // The signed address expired, or the drive wants a fresh session: resolve once more.
                 if [401, 403, 404, 410].contains(status), attempt <= 2, await renew() { continue }
@@ -1007,6 +1060,10 @@ actor CloudByteStream {
                     throw TVError.http(status == 200 ? 416 : status)
                 }
                 rate.bytes += got - (from - first); growth.bytes += got - (from - first)
+                if got - (from - first) >= 256 << 10 {
+                    let speed = Double(got - (from - first)) / max(0.001, Date().timeIntervalSince(began))
+                    usualSpeed = usualSpeed == 0 ? speed : usualSpeed * 0.7 + speed * 0.3
+                }
                 // This connection reached the next pieces: their bytes follow, or, for one that failed, this connection asks.
                 while let next = pieces.first, first + got >= next.range.lowerBound {
                     pieces.removeFirst()

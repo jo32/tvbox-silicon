@@ -946,17 +946,9 @@ static int dovi_mapping(const AVFrame *frame, int profile5, TVMReshaping *out) {
     }
     for (int i = 0; i < 3; i++) out->offset[i] = av_q2d(color->ycc_to_rgb_offset[i]);
     for (int i = 0; i < 9; i++) out->toLMS[i] = av_q2d(color->ycc_to_rgb_matrix[i]);
-    // Dolby's LMS is BT.2020-referred Hunt-Pointer-Estevez LMS after the RPU's own matrix; this is its way back to RGB.
-    static const double hpe[9] = {3.064396767855625, -2.165961226711146, 0.1015574148869036,
-                                  -0.65613130540261551, 1.7855694129834121, -0.12943951030147041,
-                                  0.017360633500538487, -0.047244531564539943, 1.0298894699757705};
-    for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) {
-            double sum = 0;
-            for (int k = 0; k < 3; k++) sum += hpe[i * 3 + k] * av_q2d(color->rgb_to_lms_matrix[k * 3 + j]);
-            out->toRGB[i * 3 + j] = (float)sum;
-        }
-    }
+    float lms[9];
+    for (int i = 0; i < 9; i++) lms[i] = (float)av_q2d(color->rgb_to_lms_matrix[i]);
+    tvm_dovi_to_rgb(lms, out->toRGB);
     return 1;
 }
 
