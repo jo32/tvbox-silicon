@@ -65,7 +65,8 @@ public enum BadgePackDownloads {
 
     /// Downloads the pack and its pictures, fetching only those missing unless `fresh`. Nil when the pack can't be read.
     public static func download(_ pack: URL, fresh: Bool = false, progress: @escaping @MainActor @Sendable (Status) -> Void) async -> Status? {
-        if await fresh || BadgePacks.shared.saved(pack) == nil { await BadgePacks.shared.refresh(pack) }
+        let known = await BadgePacks.shared.saved(pack) != nil
+        if fresh || !known { await BadgePacks.shared.refresh(pack) }
         guard let data = (try? Data(contentsOf: BadgePacks.file(for: pack))) ?? packData(pack) else { return nil }
         return await download(data, of: pack, in: directory, fresh: fresh, fetch: { url async in
             if fresh { return await BadgeDownload.data(url) }

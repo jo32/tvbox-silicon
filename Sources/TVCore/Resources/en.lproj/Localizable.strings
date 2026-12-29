@@ -5547,3 +5547,6 @@
 "Added: %1$lld. Already in Favorites: %2$lld." = "Added: %1$lld. Already in Favorites: %2$lld.";
 "No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "No plugin installed for %1$lld rooms (%2$@). Install it and import again.";
 "Skipped: %lld." = "Skipped: %lld.";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "Imported %lld subscriptions.";

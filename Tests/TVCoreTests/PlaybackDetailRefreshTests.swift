@@ -31,26 +31,33 @@ struct PlaybackDetailRefreshTests {
     @Test func claimsOncePerPlayback() {
         var refresh = PlaybackDetailRefresh()
         let failure = error("AVFoundationErrorDomain", -11828)
-        #expect(refresh.claim(after: failure, httpStatus: nil, refused: false))
+        let claimed1 = refresh.claim(after: failure, httpStatus: nil, refused: false)
+        #expect(claimed1)
         #expect(refresh.tried)
         // The same failure reported again (or another one, or a refusal) doesn't read the detail list a second time.
-        #expect(!refresh.claim(after: failure, httpStatus: nil, refused: false))
-        #expect(!refresh.claim(after: nil, httpStatus: 403, refused: true))
+        let claimed2 = refresh.claim(after: failure, httpStatus: nil, refused: false)
+        #expect(!claimed2)
+        let claimed3 = refresh.claim(after: nil, httpStatus: 403, refused: true)
+        #expect(!claimed3)
     }
 
     @Test func unrelatedFailureDoesntUseTheAttempt() {
         var refresh = PlaybackDetailRefresh()
-        #expect(!refresh.claim(after: error(NSURLErrorDomain, NSURLErrorTimedOut), httpStatus: nil, refused: false))
+        let claimed4 = refresh.claim(after: error(NSURLErrorDomain, NSURLErrorTimedOut), httpStatus: nil, refused: false)
+        #expect(!claimed4)
         #expect(!refresh.tried)
-        #expect(refresh.claim(after: error("AVFoundationErrorDomain", -11829), httpStatus: nil, refused: false))
+        let claimed5 = refresh.claim(after: error("AVFoundationErrorDomain", -11829), httpStatus: nil, refused: false)
+        #expect(claimed5)
     }
 
     @Test func aNewPlaybackStartsAgain() {
         var refresh = PlaybackDetailRefresh()
         let failure = error("AVFoundationErrorDomain", -11829)
-        #expect(refresh.claim(after: failure, httpStatus: nil, refused: false))
+        let claimed6 = refresh.claim(after: failure, httpStatus: nil, refused: false)
+        #expect(claimed6)
         refresh.reset()
         #expect(!refresh.tried)
-        #expect(refresh.claim(after: failure, httpStatus: nil, refused: false))
+        let claimed7 = refresh.claim(after: failure, httpStatus: nil, refused: false)
+        #expect(claimed7)
     }
 }

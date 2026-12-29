@@ -423,24 +423,7 @@ struct RootView: View {
     }
     #endif
     private var platformTabs: some View {
-        rootTabs
-            // The settings-return trail (#10119, #9693; see `noteSettingsReturn`): every section change that
-            // touches Settings, Watch Now or More, in the order the handlers below then correct it, plus the
-            // tab set and More's section changing under them — editing the tab bar or hiding a section is
-            // done in Settings, and the tab view is rebuilt for a new tab set (`.id(tabs)`).
-            .onChange(of: store.section) { previous, section in
-                if [previous, section].contains(where: { $0 == .settings || $0 == .home || $0 == .more }) {
-                    noteSettingsReturn("section \(previous)->\(section)")
-                }
-            }
-            .onChange(of: tabs) { before, after in
-                noteSettingsReturn("tabs \(before.map { "\($0)" }.joined(separator: ","))->\(after.map { "\($0)" }.joined(separator: ","))")
-            }
-            .onChange(of: moreSection) { before, after in
-                if [before, after].contains(where: { $0 == .settings || $0 == .home }) {
-                    noteSettingsReturn("moreSection \(before)->\(after)")
-                }
-            }
+        trailedTabs
             // Incognito is a switch, not a page: choosing it in the tab bar or the sidebar turns it on or off, and the
             // viewer stays where they were, as with Now Playing on Apple TV.
             .onChange(of: store.section) { previous, section in
@@ -533,6 +516,18 @@ struct RootView: View {
                 else if phone && inMore.contains(store.section) { openInMore(store.section) }
             }
             #endif
+    }
+
+    /// Its own property: in `platformTabs` the compiler gave up on the chain.
+    private var trailedTabs: some View {
+        rootTabs
+            // The settings-return trail (#10119, #9693; see `noteSettingsReturn`): every section change that
+            // touches Settings, Watch Now or More, in the order the handlers below then correct it, plus the
+            // tab set and More's section changing under them — editing the tab bar or hiding a section is
+            // done in Settings, and the tab view is rebuilt for a new tab set (`.id(tabs)`).
+            .onChange(of: store.section) { previous, section in noteSectionTrail(previous, section) }
+            .onChange(of: tabs) { before, after in noteTabsTrail(before, after) }
+            .onChange(of: moreSection) { before, after in noteMoreTrail(before, after) }
     }
 
     /// On Apple TV, Back on the sidebar leaves the app, which is easy to do by mistake (#499). From any other section it
@@ -738,6 +733,19 @@ struct RootView: View {
         #else
         []
         #endif
+    }
+
+    private func noteSectionTrail(_ previous: AppSection, _ section: AppSection) {
+        let trailed: Set<AppSection> = [.settings, .home, .more]
+        if trailed.contains(previous) || trailed.contains(section) { noteSettingsReturn("section \(previous)->\(section)") }
+    }
+    private func noteTabsTrail(_ before: [AppSection], _ after: [AppSection]) {
+        let old = before.map(\.rawValue).joined(separator: ","), new = after.map(\.rawValue).joined(separator: ",")
+        noteSettingsReturn("tabs \(old)->\(new)")
+    }
+    private func noteMoreTrail(_ before: AppSection, _ after: AppSection) {
+        let trailed: Set<AppSection> = [.settings, .home]
+        if trailed.contains(before) || trailed.contains(after) { noteSettingsReturn("moreSection \(before)->\(after)") }
     }
 
     /// One line of the settings-return trail. #10119 (Apple TV: Back from Settings and the top row of

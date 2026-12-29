@@ -147,7 +147,7 @@ struct DiscoverUpcomingView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(options(kinds), id: \.self) { value in
-                            DiscoverChip(title: DiscoverUpcoming.title(value), selected: kind == value) { kind = value }
+                            DiscoverChip(title: DiscoverUpcoming.title(value), selected: kind == value) { withAnimation(ContinuousMotion.rows) { kind = value } }
                                 .accessibilityIdentifier("discover.upcoming.kind.\(value?.rawValue ?? "all")")
                         }
                     }.padding(.horizontal, DiscoverLayout.gutter)

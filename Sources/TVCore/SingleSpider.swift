@@ -72,7 +72,7 @@ public enum ImportedFiles {
         return subscriptions.isEmpty ? files : subscriptions
     }
 
-    static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
+    public static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
     /// `isScript(_:)` for a picked file's name, before it has an address here.
     static func isScript(name: String) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains((name as NSString).pathExtension.lowercased()) }
 

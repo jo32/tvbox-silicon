@@ -118,20 +118,19 @@ struct MusicView: View {
     @ViewBuilder private var historyMatches: some View {
         let matches = SearchHistory.matching(query, in: history)
         if !matches.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.text("Recent Searches")).font(.headline)
-                ChipRow {
-                    GlassGroup(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(matches, id: \.self) { item in
-                                Chip(title: item, symbol: "clock.arrow.circlepath") { query = item }
-                            }
+            // The clock on each chip says what they are: no heading over a row that comes and goes with the typing.
+            ChipRow {
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(matches, id: \.self) { item in
+                            Chip(title: item, symbol: "clock.arrow.circlepath") { query = item }
                         }
-                    }.padding(.vertical, 4)
-                }
+                    }
+                }.padding(.vertical, 4)
             }
             .tvFocusSection()
             .padding(.bottom, 8)
+            .transition(.opacity)
         }
     }
 
@@ -168,6 +167,8 @@ struct MusicView: View {
                 // The shelves fade into the results and back, where a search takes their place (the Mac).
                 Group { content(search) }.animation(.easeInOut(duration: 0.2), value: showsHome)
             }
+            // The results slide as the matching past searches come and go, instead of jumping.
+            .animation(ContinuousMotion.rows, value: SearchHistory.matching(query, in: history).isEmpty)
             .glassRowInsets()
             .pageContainer()
         }

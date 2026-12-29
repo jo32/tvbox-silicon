@@ -5547,3 +5547,6 @@
 "Added: %1$lld. Already in Favorites: %2$lld." = "追加：%1$lld 件。すでにお気に入りにあるもの：%2$lld 件。";
 "No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 件のルームに対応するプラグインがありません（%2$@）。インストールしてからもう一度読み込んでください。";
 "Skipped: %lld." = "スキップ：%lld 件。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "%lld件のサブスクリプションを読み込みました。";

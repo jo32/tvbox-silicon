@@ -682,10 +682,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             HistorySourceMerging.set(newValue, in: playbackDefaults); historyMergingRevision &+= 1
         }
     }
-    // `folded: false` leaves the other sources' lines, for a page narrowed to one source.
     /// Removes these history lines, and with each the lines it stood for: the title's copies under other addresses
     /// (`PlaybackHistory.remove`) and, while shows are merged, the other sources' lines folded into it, so none of them
-    /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History.
+    /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History. `folded: false`
+    /// leaves the other sources' lines, for a page narrowed to one source.
     func removeHistory(_ ids: Set<String>, since: Date? = nil, folded: Bool = true) {
         guard mergesHistorySources, folded else { playbackHistory.remove(ids); return }
         let lines = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
@@ -829,8 +829,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
         launchesOnLastPage = LastOpenedPage.isChosen(library.defaults)
-        openedOnLastPage = LastOpenedPage.page(in: library.defaults).flatMap(AppSection.init(rawValue:))
-        lastOpenablePage = openedOnLastPage
+        let lastPage = LastOpenedPage.page(in: library.defaults).flatMap(AppSection.init(rawValue:))
+        openedOnLastPage = lastPage
+        lastOpenablePage = lastPage
         launchRecommendationSourceID = library.defaults.string(forKey: RecommendationSource.launchKey)
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
@@ -1741,7 +1742,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         importError = failures.joined(separator: "\n")
         if importError?.isEmpty == true { importError = nil }
         // Each spider is one source; the last import's notice only counted its own.
-        if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
+        if added > 1, !targets.allSatisfy(ImportedFiles.isScript) { notice = L10n.text("Imported %lld subscriptions.", added) }
+        else if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
         else if notice == nil { notice = bookNotice }
         return importError == nil ? .imported : .failed
     }

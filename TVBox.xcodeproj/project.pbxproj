@@ -56,6 +56,7 @@
 		0BD00FA5D69727BA66862736 /* BookshelfStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18B82FFB3CE470652D8AF55C /* BookshelfStage.swift */; };
 		0BD32722C313E98E0BC0BF38 /* MusicHomeSourceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAA0403248DD0A26CA59904 /* MusicHomeSourceViews.swift */; };
 		0C0C1635A470DA8991B733D8 /* NovelDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */; };
+		0C67A4AFE038687C44438D22 /* ConfigCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D737105EAFAC83CA00176F23 /* ConfigCenterView.swift */; };
 		0C95000B36C5B15AF33D6C8C /* Capstone.txt in Resources */ = {isa = PBXBuildFile; fileRef = E84A48E8E87E4B3CC3DCDA8C /* Capstone.txt */; };
 		0C9FEF47BE25A0FDD6A66A28 /* MangaSourceCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E764A980B61B5AC3720886F /* MangaSourceCheckView.swift */; };
 		0CADCCD060FFDF4608DA02A8 /* AetherLibavfilter.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 40CC4C55735E8D4B77F4C902 /* AetherLibavfilter.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -1001,6 +1002,7 @@
 		DB6B2ABC52A5A3F6273DAA08 /* SourcesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */; };
 		DBC3CE787002095C1BA56C84 /* BilibiliCastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */; };
 		DBC8741A78FEBA10C325D08A /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D3CE0B68B0F030C83B0A18 /* AppIcons.swift */; };
+		DBCBAE5352C57A59335FD4B5 /* ConfigCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D737105EAFAC83CA00176F23 /* ConfigCenterView.swift */; };
 		DBCC19A969C41515943DC1EB /* BangumiViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B46BB3578D582335311C83A6 /* BangumiViews.swift */; };
 		DBF5BB0606730C67324701E7 /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
 		DC516844EAA62412BD4916D5 /* MangaScrollScrubber.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9812F1CA95A553DF273DC8B /* MangaScrollScrubber.swift */; };
@@ -1144,6 +1146,7 @@
 		FDB9BF271E35ADEFD6FD6568 /* DiscoverSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76143E60685F2F76994F90D7 /* DiscoverSearchView.swift */; };
 		FE1F5B1F52195DD4555479BE /* NovelDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE5A64DD9AFC394655A1A1 /* NovelDetailView.swift */; };
 		FE33CF5A2242457FD094DCED /* PlayerControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFBC554715B665EF1B34404C /* PlayerControls.swift */; };
+		FE4BF876AF164E58B6E617CC /* ConfigCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D737105EAFAC83CA00176F23 /* ConfigCenterView.swift */; };
 		FE8B969A6B2E61A198860A1B /* WidgetCardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B790C9C13B177909229C3BC /* WidgetCardViews.swift */; };
 		FEB5D1022E7D86A0839C0E79 /* MangaReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C41063DF832120F89C7509A /* MangaReaderView.swift */; };
 		FED79045E12FEA1B955DDEFD /* SleepTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BCE231D3EA9E4C6167CC1A /* SleepTimer.swift */; };
@@ -1613,6 +1616,7 @@
 		D273652D1867D7B9C8C88C59 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Widgets.strings; sourceTree = "<group>"; };
 		D2A40C4E4C2AB5051FF0D0A0 /* WidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetIntents.swift; sourceTree = "<group>"; };
 		D2D48ED2CD957459A8F346B1 /* MusicArtworkBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicArtworkBackdrop.swift; sourceTree = "<group>"; };
+		D737105EAFAC83CA00176F23 /* ConfigCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigCenterView.swift; sourceTree = "<group>"; };
 		D74BB5E54AB0CEC04E377FB3 /* Localizable.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Localizable.strings; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		D76572D11D1DDF3C9E3FF2FD /* MPVSpikeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MPVSpikeView.swift; sourceTree = "<group>"; };
 		D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BilibiliCastController.swift; sourceTree = "<group>"; };
@@ -1836,6 +1840,7 @@
 				E78573DE76BCF27CABBB20F3 /* CloudQRLoginView.swift */,
 				AFD150AEEA34722E2F2F7E83 /* ColorThemes.swift */,
 				DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */,
+				D737105EAFAC83CA00176F23 /* ConfigCenterView.swift */,
 				2065DFAB0D2D74785B5CC900 /* ContinuousMotion.swift */,
 				57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */,
 				26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */,
@@ -2976,6 +2981,7 @@
 				BB38C5CFD612604156A97463 /* ColorThemes.swift in Sources */,
 				4013B9E9E9A05FF55C5B598D /* ComicDownloadsView.swift in Sources */,
 				5EE11D6B1314BF48AE7480E9 /* CommunityTools.swift in Sources */,
+				0C67A4AFE038687C44438D22 /* ConfigCenterView.swift in Sources */,
 				7CCF4ADC00B8358BBED0E188 /* ContinuousMotion.swift in Sources */,
 				031375CB0720BC9081E834D5 /* CoverZoom.swift in Sources */,
 				BDD8564E5166B979B3600E6D /* DLNACast.swift in Sources */,
@@ -3350,6 +3356,7 @@
 				54A96B89DA4D05725C0D0DB1 /* ColorThemes.swift in Sources */,
 				79EDE189ACEDDBE88B0A163C /* ComicDownloadsView.swift in Sources */,
 				4075627C7DC44270B1E645E5 /* CommunityTools.swift in Sources */,
+				DBCBAE5352C57A59335FD4B5 /* ConfigCenterView.swift in Sources */,
 				3AD6E74A59857BACF392EDAB /* ContinuousMotion.swift in Sources */,
 				990D3F86292365F74DD31572 /* CoverZoom.swift in Sources */,
 				A2D1248EED140C8F92416156 /* DLNACast.swift in Sources */,
@@ -3687,6 +3694,7 @@
 				BEFFC109286C99EB1495F6DD /* ColorThemes.swift in Sources */,
 				185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */,
 				0E4E833EAD8A9F96A8DA7C16 /* CommunityTools.swift in Sources */,
+				FE4BF876AF164E58B6E617CC /* ConfigCenterView.swift in Sources */,
 				EB88563AEDFC9141CE37BBE0 /* ContinuousMotion.swift in Sources */,
 				9504DFA750F5E418F5B53DD0 /* CoverZoom.swift in Sources */,
 				8841F62611BD2311301226B8 /* DLNACast.swift in Sources */,

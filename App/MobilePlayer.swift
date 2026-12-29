@@ -4623,11 +4623,15 @@ struct BufferedTrack: Shape {
         guard let player, let item, player.timeControlStatus == .playing,
               Date().timeIntervalSince(syncSampled) >= 60 else { return }
         syncSampled = Date()
-        let dropped = item.accessLog()?.events.last?.numberOfDroppedVideoFrames ?? -1
-        let ahead = PlaybackBuffer.end(bufferedRanges, at: position) - position
-        Diagnostics.shared.record(.info, "player", "sync sample engine=avplayer at=\(Int(position))s "
-            + "dropped=\(dropped) rate=\(player.rate) keepUp=\(item.isPlaybackLikelyToKeepUp) "
-            + "bufferAhead=\(String(format: "%.1f", max(0, ahead)))s")
+        let ahead = (PlaybackBuffer.end(bufferedRanges, at: position) ?? position) - position
+        let head = "sync sample engine=avplayer at=\(Int(position))s"
+        let rest = "rate=\(player.rate) keepUp=\(item.isPlaybackLikelyToKeepUp) bufferAhead=\(String(format: "%.1f", max(0, ahead)))s"
+        // The access log waits on the item's own queue: never on the main thread (`ItemLogReader`, #6517).
+        nonisolated(unsafe) let sampled = item
+        DispatchQueue.global(qos: .utility).async {
+            let dropped = sampled.accessLog()?.events.last?.numberOfDroppedVideoFrames ?? -1
+            Diagnostics.shared.record(.info, "player", "\(head) dropped=\(dropped) \(rest)")
+        }
     }
 
     private func measureDuration() {

@@ -5547,3 +5547,6 @@
 "Added: %1$lld. Already in Favorites: %2$lld." = "추가됨: %1$lld개. 이미 즐겨찾기에 있음: %2$lld개.";
 "No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "방 %1$lld개에 해당하는 플러그인이 없습니다(%2$@). 설치한 후 다시 가져오세요.";
 "Skipped: %lld." = "건너뜀: %lld개.";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "구독 %lld개를 가져왔습니다.";

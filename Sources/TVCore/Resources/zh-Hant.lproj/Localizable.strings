@@ -5545,3 +5545,6 @@
 "Added: %1$lld. Already in Favorites: %2$lld." = "已加入：%1$lld。已在收藏中：%2$lld。";
 "No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 個直播間缺少對應外掛（%2$@）。安裝後請重新匯入。";
 "Skipped: %lld." = "已略過：%lld。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "已匯入 %lld 個訂閱。";

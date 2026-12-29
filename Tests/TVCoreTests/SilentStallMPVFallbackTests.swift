@@ -17,37 +17,47 @@ struct SilentStallMPVFallbackTests {
 
     @Test func automaticRelayClaimsOnce() {
         var fallback = SilentStallMPVFallback()
-        #expect(claim(&fallback))
+        let claimed1 = claim(&fallback)
+        #expect(claimed1)
         #expect(fallback.tried)
-        #expect(!claim(&fallback))
+        let claimed2 = claim(&fallback)
+        #expect(!claimed2)
     }
 
     @Test func nonAutomaticDoesNotClaim() {
         var fallback = SilentStallMPVFallback()
-        #expect(!claim(&fallback, automatic: false))
+        let claimed3 = claim(&fallback, automatic: false)
+        #expect(!claimed3)
         #expect(!fallback.tried)
     }
 
     @Test func mpvDisabledDoesNotClaim() {
         var fallback = SilentStallMPVFallback()
-        #expect(!claim(&fallback, mpvEnabled: false))
+        let claimed4 = claim(&fallback, mpvEnabled: false)
+        #expect(!claimed4)
         #expect(!fallback.tried)
     }
 
     @Test func liveDownloadReplayAndDirectLinksDoNotClaim() {
         var fallback = SilentStallMPVFallback()
-        #expect(!claim(&fallback, isLive: true))
-        #expect(!claim(&fallback, savedDownload: true))
-        #expect(!claim(&fallback, hasReplay: true))
-        #expect(!claim(&fallback, isRelay: false))
+        let claimed5 = claim(&fallback, isLive: true)
+        #expect(!claimed5)
+        let claimed6 = claim(&fallback, savedDownload: true)
+        #expect(!claimed6)
+        let claimed7 = claim(&fallback, hasReplay: true)
+        #expect(!claimed7)
+        let claimed8 = claim(&fallback, isRelay: false)
+        #expect(!claimed8)
         #expect(!fallback.tried)
     }
 
     @Test func newPlaybackStartsAgain() {
         var fallback = SilentStallMPVFallback()
-        #expect(claim(&fallback))
+        let claimed9 = claim(&fallback)
+        #expect(claimed9)
         fallback.reset()
         #expect(!fallback.tried)
-        #expect(claim(&fallback))
+        let claimed10 = claim(&fallback)
+        #expect(claimed10)
     }
 }
