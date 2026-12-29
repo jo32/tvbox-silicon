@@ -8,7 +8,7 @@ import UIKit
 // plays. In SwiftUI the whole bar, its glass time label included, was built again for each of those frames.
 
 /// Observes a `PlayerClock` for a UIKit view: `changed` runs once per turn of the main loop after anything `read` changed.
-@MainActor private final class ClockWatch {
+@MainActor final class ClockWatch {
     private var generation = 0
 
     func start(_ read: @escaping @MainActor () -> Void, changed: @escaping @MainActor () -> Void) {
@@ -83,6 +83,8 @@ private final class TimelineTrack: UIView {
         }
         UIView.animate(withDuration: glide, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) { self.place() }
     }
+
+    func set(tint: UIColor) { played.backgroundColor = tint; knob.backgroundColor = tint }
 
     /// How many points `fraction` is from where the handle was last sent.
     func distance(to fraction: CGFloat) -> CGFloat { abs(min(1, max(0, fraction)) - self.fraction) * bounds.width }
@@ -401,8 +403,20 @@ final class SeekBarView: UIView {
 
     // MARK: Dragging
 
-    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
-        let location = press.location(in: self)
+    /// What a finger is dragged along: the bar, or a view of a player layout (`drag(_:across:)`).
+    private var lane: (start: CGFloat, width: CGFloat) { other.map { ($0.minX, $0.width) } ?? (track.frame.minX, track.frame.width) }
+    private var other: CGRect?
+
+    /// A drag across another view moves through the video as one on the bar does.
+    func drag(_ press: UILongPressGestureRecognizer, across view: UIView) {
+        other = view.bounds
+        handle(press, at: press.location(in: view))
+        if drag == nil { other = nil }
+    }
+    func set(tint: UIColor) { track.set(tint: tint) }
+
+    @objc private func pressed(_ press: UILongPressGestureRecognizer) { other = nil; handle(press, at: press.location(in: self)) }
+    private func handle(_ press: UILongPressGestureRecognizer, at location: CGPoint) {
         switch press.state {
         case .began: begin(at: location)
         case .changed: follow(location)
@@ -415,7 +429,7 @@ final class SeekBarView: UIView {
     }
 
     private func begin(at location: CGPoint) {
-        guard clock.duration > 0, track.frame.width > 0 else { return }
+        guard clock.duration > 0, lane.width > 0 else { return }
         // From where the video is, wherever the finger lands; a tap that doesn't slide jumps (`finish`).
         let value = min(max(0, clock.scrubbing ?? clock.currentPosition), clock.duration)
         drag = (value, location)
@@ -425,14 +439,14 @@ final class SeekBarView: UIView {
         selection.prepare()
         hold(true)
         updateWatch()
-        clock.scrub(to: value, secondsPerPoint: clock.duration / track.frame.width)
+        clock.scrub(to: value, secondsPerPoint: clock.duration / lane.width)
         refresh(glides: false)
     }
 
     private func follow(_ location: CGPoint) {
         guard let begin = drag else { return }
         let duration = clock.duration
-        guard duration > 0, track.frame.width > 0 else { return }
+        guard duration > 0, lane.width > 0 else { return }
         let away = abs(location.y - touched.y)
         let wanted = away > 150 ? 0.1 : away > 100 ? 0.25 : away > 50 ? 0.5 : 1
         if wanted != fineness {
@@ -443,17 +457,17 @@ final class SeekBarView: UIView {
             return refresh(glides: false)
         }
         let old = clock.scrubbing ?? begin.position
-        let target = min(max(0, begin.position + (location.x - begin.location.x) / track.frame.width * duration * fineness), duration)
+        let target = min(max(0, begin.position + (location.x - begin.location.x) / lane.width * duration * fineness), duration)
         guard target != old else { return }
         if ScrubPreview.ticks(from: old, to: target, marks: state.marks, duration: duration) { selection.selectionChanged() }
-        clock.scrub(to: target, secondsPerPoint: duration / track.frame.width * fineness)
+        clock.scrub(to: target, secondsPerPoint: duration / lane.width * fineness)
         refresh(glides: false)
     }
 
     private func finish(tapped: Bool) {
         guard drag != nil else { return }
-        if tapped, track.frame.width > 0, clock.duration > 0 {
-            clock.scrub(to: clock.duration * min(max(0, (touched.x - track.frame.minX) / track.frame.width), 1), secondsPerPoint: clock.duration / track.frame.width)
+        if tapped, lane.width > 0, clock.duration > 0 {
+            clock.scrub(to: clock.duration * min(max(0, (touched.x - lane.start) / lane.width), 1), secondsPerPoint: clock.duration / lane.width)
         }
         drag = nil
         fineness = 1

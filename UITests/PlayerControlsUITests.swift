@@ -15,6 +15,8 @@ final class PlayerControlsUITests: XCTestCase {
         if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
         // Passed as an argument, the switch can't be changed from the player.
         if danmaku, let off = app.launchArguments.firstIndex(of: "-danmakuEnabled") { app.launchArguments.removeSubrange(off...off + 1) }
+        // `LAYOUT=template Scripts/test-player-ui.sh`: the same touches on the standard layout run as a script.
+        if let layout = ProcessInfo.processInfo.environment["PLAYER_LAYOUT"], !layout.isEmpty, !more.contains("-qaPlayerLayout") { app.launchArguments += ["-qaPlayerLayout", layout] }
         app.launch()
         guard playing else { return app }
         XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 60))
@@ -50,6 +52,50 @@ final class PlayerControlsUITests: XCTestCase {
             }
             app.terminate()
         }
+    }
+
+    /// A layout of one's own (Sources › Player Layouts): its button asks the player and changes what shows, its seek bar
+    /// moves the video, the player's own parts still work, and a broken one gives way to the standard layout.
+    @MainActor func testPlayerLayoutOfOnesOwn() throws {
+        let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("layout.js")
+        try """
+            export default ({ player, state }) => {
+              const more = state(false);
+              return VStack(
+                HStack(Back(), Title(), Spacer(), Settings().glass()).topBar(),
+                Spacer(), PlayPause().size(56), Spacer(),
+                more.value && HStack(Speed()).glass(),
+                HStack(Text(player.time), Button("ellipsis", () => more.toggle(), { label: "Extras" }).glass(), Button("star", () => player.skip(100), { label: "Far" })),
+                ZStack({ align: "leading" }, Capsule().fill("#ffffff40").height(6), Capsule().fill("#ff5a5f").height(6).width(player.progress))
+                  .height(44).onDrag(player.scrub),
+              ).padding(16);
+            };
+            """.write(to: file, atomically: true, encoding: .utf8)
+        let app = launch(["-qaPlayerControls", "1", "-qaPlayerLayout", file.path])
+        wait("plays") { self.position(app) > 1 }
+        let more = app.buttons["Extras"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["player.speed"].exists)
+        XCTAssertFalse(app.otherElements["player.seek"].isHittable, "the layout has no seek bar of the player's")
+        app.buttons["player.playPause"].tap()
+        more.tap()
+        XCTAssertTrue(app.buttons["player.speed"].waitForExistence(timeout: 3))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "layout"; add(shot)
+        let before = position(app)
+        app.buttons["Far"].tap()
+        wait("skips") { self.position(app) > before + 90 }
+        // A tap in the middle of its bar goes to the middle of the ten minutes.
+        let window = app.windows.firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.midX, dy: more.frame.maxY + 8 + 22)).tap()
+        wait("goes to the middle") { abs(self.position(app) - 300) < 30 }
+        app.buttons["player.close"].tap()
+        wait("closes") { !app.buttons["player.close"].exists }
+        app.terminate()
+
+        try "export default () => { while (true) {} }".write(to: file, atomically: true, encoding: .utf8)
+        let broken = launch(["-qaPlayerControls", "1", "-qaPlayerLayout", file.path])
+        XCTAssertTrue(broken.buttons["player.rotate"].waitForExistence(timeout: 5), "the standard layout shows")
+        broken.buttons["player.playPause"].tap()
     }
 
     @MainActor func testButtonsSeekBarAndLock() {
