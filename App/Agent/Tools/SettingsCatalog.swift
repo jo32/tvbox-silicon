@@ -210,6 +210,11 @@ import TVCore
         list.append(flag("home_hero_poster", HomeHeroPosterPreference.key, "Show Home Hero Poster", page: general,
                          standard: HomeHeroPosterPreference.standard, anchor: "homeHeroPoster",
                          keywords: ["home", "hero", "poster", "hide", "watch now", "主页", "大海报", "首页", "现在观看"]))
+        #if os(tvOS)
+        list.append(flag("top_shelf_carousel", TopShelfPublisher.carouselKey, "Discover Carousel on Apple TV Home Screen",
+                         page: general, standard: false, anchor: "topShelfCarousel",
+                         keywords: ["top shelf", "discover", "carousel", "主屏幕", "轮播", "海报"]))
+        #endif
         list.append(texts("icon_style", IconStyle.key, "Icon Style", page: general, standard: IconStyle.kubai.rawValue,
                           choices: { IconStyle.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: "iconStyle", keywords: ["icons", "kubai", "sf symbols", "图标", "图标样式"]))
