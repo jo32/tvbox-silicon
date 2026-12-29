@@ -3469,9 +3469,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
+        // Played into the credits counts as finished here too (#10620), with this title's marked
+        // outro where it has one: Continue goes on to the next episode instead of the credit roll.
+        let skip = EpisodeSkipSettings.load(scope: entry.id, defaults: playbackDefaults)
+        let finished = entry.finished(outro: skip)
         // A source may have disappeared since this online row was saved; a matching complete download still resumes locally.
         // Not a finished episode: that one goes on to the next episode, which the source has to list.
-        if !entry.completed, let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
+        if !finished, let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
             playing = savedChannel(saved)
             return
         }
@@ -3492,7 +3496,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let site = client.site
         // An episode saved on this device plays from it, where it stopped, with no request to the source (#960).
         let savedEpisode = Episode(id: entry.context.episodeID, name: entry.context.episodeName, address: "", flag: entry.context.episodeFlag)
-        if !entry.completed, let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
+        if !finished, let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
            saved.status == .completed {
             playing = savedChannel(saved)
             return
@@ -3512,7 +3516,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 try Task.checkCancellation()
                 video = try await client.detail(entry.context.videoID)
             }
-            guard var episode = cached ?? entry.context.resumeEpisode(inFreshDetail: video.episodes) else {
+            // A finished episode goes on to the next one on its line; the line's last, or one the
+            // details no longer list, falls back to the saved episode from its start, as before.
+            let next = finished ? entry.continuation(in: video.episodes, outro: skip) : nil
+            guard var episode = next ?? cached ?? entry.context.resumeEpisode(inFreshDetail: video.episodes) else {
                 missing = entry.context.missingEpisodeReason(in: video.episodes)
                 // Which episode it was and how far in: the record is dropped here, so the message is all that is left
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
@@ -3557,7 +3564,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
             // A source whose details carry no poster keeps the one saved with the entry.
             playing = catalogChannel(channel, video: video.keepingPoster(entry.context.poster, headers: entry.context.posterHeaders),
-                                     episode: episode, client: client, resumePosition: entry.resumePosition)
+                                     episode: episode, client: client, resumePosition: finished ? 0 : entry.resumePosition)
         } catch {
             guard !(error is CancellationError), !Task.isCancelled else { return }
             // A source whose titles last only as long as its plugin runs (#3938) answers nothing for the saved one after
@@ -3566,7 +3573,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
                 Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) found again by search")
                 playing = catalogChannel(found.channel, video: found.video.keepingPoster(entry.context.poster, headers: entry.context.posterHeaders),
-                                         episode: found.episode, client: client, resumePosition: entry.resumePosition)
+                                         episode: found.episode, client: client, resumePosition: finished ? 0 : entry.resumePosition)
                 return
             }
             guard !Task.isCancelled else { return }
