@@ -63,15 +63,22 @@ public enum ImportedFiles {
         #endif
     }
 
-    /// Which of several picked files are added as subscriptions. With a subscription among them (a JSON, a playlist),
-    /// only the first one is: scripts picked alongside it are its supporting files, which a bare `api` like `视频.js`
-    /// needs beside it (#2902). Picked on their own, every script is a spider of its own (#4408).
-    public static func subscriptions(among files: [URL]) -> [URL] {
-        if let subscription = files.first(where: { !isScript($0) }) { return [subscription] }
-        return files
+    /// Which of several picked files are added as subscriptions: every one of them, in the order picked (#10789,
+    /// #10799). Several subscription files picked together (JSON, playlists) each go in, and so does a script
+    /// picked beside one; before, only the first file that was not a script went in and the rest were silently
+    /// left out, though the picker let the viewer tick them all. A script that is only a subscription's supporting
+    /// file, which a bare `api` like `视频.js` needs beside it (#2902), is still copied in with the rest and kept
+    /// there when it does not import as a spider of its own (`maySupportSubscription(_:among:)`).
+    public static func subscriptions(among files: [URL]) -> [URL] { files }
+
+    /// Whether `file` may be a supporting file of a subscription picked with it (#2902): a script picked beside a
+    /// file that is not a script. Such a script that fails to import as a spider of its own is kept beside the
+    /// subscription it may serve, not put back and not reported as a failed import.
+    public static func maySupportSubscription(_ file: URL, among files: [URL]) -> Bool {
+        isScript(file) && files.contains { !isScript($0) }
     }
 
-    static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
+    public static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
     /// `isScript(_:)` for a picked file's name, before it has an address here.
     static func isScript(name: String) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains((name as NSString).pathExtension.lowercased()) }
 
@@ -245,7 +252,7 @@ public enum ImportedFiles {
     public static func plan(forNames names: [String], existing: Set<String>) -> Plan {
         var taken = Set(existing.map { $0.lowercased() })
         var items: [Plan.Item] = []
-        // The subscription of a pick with one (`subscriptions(among:)`); the other files are its supporting files.
+        // The first subscription file of a pick with one; the other files may be ones it refers to by name.
         let subscription = names.firstIndex { !isScript(name: $0) }
         for raw in names {
             guard let name = storedName(for: raw) else {

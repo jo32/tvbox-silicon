@@ -1598,11 +1598,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// Adds subscriptions from files the viewer picked, taking every file into the app first (#2902): a JSON that
     /// references a sibling script (a bare `api` like `视频1.js`) only works when that script sits next to it in
-    /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
-    /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
-    /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
-    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
-    /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.
+    /// `ImportedFiles`, and the old single-file picker never copied it. Every picked file is imported, one after
+    /// another (#4408, #10789, #10799: only some of them were added); one that fails names its file and the rest
+    /// still go in. A script picked beside a subscription file may be its supporting file: when it does not import
+    /// as a spider of its own it stays beside the subscription and is not a failure. Files that add nothing leave
+    /// no copy behind, and a copy they replaced comes back (#1682). Returns cancelled when the viewer cancels the
+    /// question about a clashing name.
     @discardableResult
     func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
         guard !files.isEmpty else { return .cancelled }
@@ -1664,6 +1665,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             let failure = Task.isCancelled ? CancellationError().localizedDescription
                 : await importTarget(address: imported.absoluteString, group: group)
             if let failure {
+                // A script beside a subscription file may be its supporting file (#2902): kept, not a failure.
+                if !Task.isCancelled, ImportedFiles.maySupportSubscription(imported, among: targets) { continue }
                 failures.append(targets.count > 1 ? "\(imported.lastPathComponent): \(failure)" : failure)
                 do { try batch.restore(targets.count == 1 ? copied : [imported]) }
                 catch { failures.append(error.localizedDescription) }
@@ -1671,8 +1674,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         importError = failures.joined(separator: "\n")
         if importError?.isEmpty == true { importError = nil }
-        // Each spider is one source; the last import's notice only counted its own.
-        if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
+        // Each spider is one source; the last import's notice only counted its own. A subscription file's own
+        // notice counts its sources and playlists, so it stands when one was among the picks.
+        if targets.count > 1, added > 0, targets.allSatisfy(ImportedFiles.isScript) {
+            notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0)
+        }
         else if notice == nil { notice = bookNotice }
         return importError == nil ? .imported : .failed
     }

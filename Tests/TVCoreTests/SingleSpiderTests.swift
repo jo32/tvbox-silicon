@@ -109,16 +109,24 @@ import Testing
     }
 }
 
-// #4408: several scripts picked at once are each added as a spider; a JSON picked with its scripts is still the one
-// subscription, and the scripts sit beside it (#2902).
-@Test func pickedScriptsEachBecomeASubscription() {
+// #4408: several scripts picked at once are each added as a spider. #10789/#10799: several subscription files
+// picked at once each go in too, and a script picked beside one is attempted as its own spider while staying
+// available as its supporting file (#2902).
+@Test func everyPickedFileBecomesASubscription() {
     let file = { (name: String) in URL(fileURLWithPath: "/picked/" + name) }
     let scripts = [file("a.py"), file("b.PY"), file("c.js"), file("d.mjs")]
     #expect(ImportedFiles.subscriptions(among: scripts) == scripts)
-    #expect(ImportedFiles.subscriptions(among: [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]) == [file("sub.json")])
+    let mixed = [file("a.py"), file("sub.json"), file("c.js"), file("live.m3u")]
+    #expect(ImportedFiles.subscriptions(among: mixed) == mixed)
+    let subscriptions = [file("one.json"), file("two.json"), file("live.m3u")]
+    #expect(ImportedFiles.subscriptions(among: subscriptions) == subscriptions)
     #expect(ImportedFiles.subscriptions(among: [file("only.py")]) == [file("only.py")])
     #expect(ImportedFiles.subscriptions(among: [file("list.txt")]) == [file("list.txt")])
     #expect(ImportedFiles.subscriptions(among: []).isEmpty)
+    #expect(ImportedFiles.maySupportSubscription(file("c.js"), among: mixed))
+    #expect(!ImportedFiles.maySupportSubscription(file("sub.json"), among: mixed))
+    #expect(!ImportedFiles.maySupportSubscription(file("a.py"), among: scripts))
+    #expect(!ImportedFiles.maySupportSubscription(file("only.py"), among: [file("only.py")]))
 }
 
 /// A failed file import's diagnostic line names the kind of file, never its content (error group a4bc0d19c6fe).
