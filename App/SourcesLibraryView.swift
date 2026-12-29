@@ -4010,6 +4010,12 @@ struct AddSourceSheet: View {
                 .task(id: text) { await readLinks() }
             }
             .scrollDismissesKeyboard(.interactively)
+            #if os(iOS)
+            // Tapping the blank page puts the keyboard down too (#10790): scrolling and Done already did,
+            // but the page is short enough that there is often nothing to scroll. The fields, buttons and
+            // rows keep their own taps; only a tap that lands on none of them reaches this.
+            .onTapGesture { focused = false; naming = false }
+            #endif
             .background { Backdrop() }
             .navigationTitle(L10n.text("Add a Source"))
             #if os(iOS)
