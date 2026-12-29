@@ -98,6 +98,42 @@ final class PlayerControlsUITests: XCTestCase {
         broken.buttons["player.playPause"].tap()
     }
 
+    /// Sources › Player Layouts: a layout added by address is the one in use, also after a restart; one that doesn't work
+    /// isn't added; Standard brings the usual controls back.
+    @MainActor func testAddingAPlayerLayout() {
+        let server = "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")"
+        let page = ["-qaSection", "sites", "-qaSourcesFilter", "layouts"]
+        let app = launch(page, playing: false)
+        let address = app.textFields["playerLayouts.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 20))
+        address.tap(); address.typeText(server + "/layout.js\n")
+        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Corner")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        XCTAssertTrue(added.isSelected)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "layouts"; add(shot)
+        address.tap(); address.typeText(server + "/broken-layout.js\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The layout wasn't added.")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(added.isSelected)
+        app.terminate()
+
+        let player = launch(["-qaPlayerControls", "1"])
+        XCTAssertTrue(player.buttons["Far"].waitForExistence(timeout: 5))
+        XCTAssertFalse(player.buttons["player.speed"].exists)
+        player.terminate()
+
+        let again = launch(page, playing: false)
+        let standard = again.buttons["Standard"].firstMatch
+        XCTAssertTrue(standard.waitForExistence(timeout: 20))
+        standard.tap()
+        wait("standard chosen") { standard.isSelected }
+        let row = again.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Corner")).firstMatch
+        row.swipeLeft()
+        again.buttons["Remove"].firstMatch.tap()
+        wait("removed") { !row.exists }
+        again.terminate()
+        XCTAssertTrue(launch(["-qaPlayerControls", "1"]).buttons["player.speed"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testButtonsSeekBarAndLock() {
         let app = launch(["-qaPlayerControls", "1"])
         let play = app.buttons["player.playPause"]

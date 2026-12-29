@@ -340,18 +340,19 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
             let text = live.name == .progress || live.name == .buffered ? "\(Int(value(live) * 100))%" : SeekBar<EmptyView>.format(Double(value(live)))
             if label.text != text { label.text = text }
         }
-        var moves: (() -> Void)?
+        var moves: (() -> Void)?, distance: CGFloat = 0
         if let live = item.liveWidth {
             let next = min(1, max(0, value(live)))
-            if next != fraction { fraction = next; moves = { self.placeFill() } }
+            if next != fraction { distance = abs(next - fraction) * bounds.width; fraction = next; moves = { self.placeFill() } }
         }
         if let live = item.liveOffset {
             let next = CGAffineTransform(translationX: min(4, max(-4, value(live))) * min(item.travel, 20_000), y: 0)
-            if next != transform { let before = moves; moves = { before?(); self.transform = next } }
+            if next != transform { distance = max(distance, abs(next.tx - transform.tx)); let before = moves; moves = { before?(); self.transform = next } }
         }
         guard let moves else { return }
-        // From one reading of the clock to the next in one linear move, as the seek bar's handle.
-        if glides, clock.scrubbing == nil, window != nil {
+        // From one reading of the clock to the next in one linear move, as the seek bar's handle; a move within one pixel
+        // has no way to glide, and four animations a second for it kept the screen drawing.
+        if glides, distance > 1 / max(1, traitCollection.displayScale), clock.scrubbing == nil, window != nil {
             UIView.animate(withDuration: 0.27, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction], animations: moves)
         } else { moves() }
     }
