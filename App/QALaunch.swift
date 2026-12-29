@@ -102,6 +102,11 @@ enum QALaunch {
         #endif
         // `-qaBackupWebDAV <address> -qaBackupUser <name> -qaBackupPassword <password>` sets up backups to that server.
         await QABackup.prepare()
+        #if os(iOS)
+        if PlayerLayoutComparison.wanted, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
+            return await PlayerLayoutComparison.run(in: window)
+        }
+        #endif
         guard section != nil || page != nil || UserDefaults.standard.string(forKey: "qaPlay") != nil
                 || UserDefaults.standard.string(forKey: "qaDownload") != nil
                 || UserDefaults.standard.string(forKey: "qaPlayLive") != nil
