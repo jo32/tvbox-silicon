@@ -1297,6 +1297,7 @@
 "Choose what Watch Now shows in Settings." = "Choose what Watch Now shows in Settings.";
 "Name" = "Name";
 "Name (optional)" = "Name (optional)";
+"User-Agent (optional)" = "User-Agent (optional)";
 "Telegram Group" = "Telegram Group";
 "Chat with the developer and other users" = "Chat with the developer and other users";
 "Prefer to chat? Join the Telegram group." = "Prefer to chat? Join the Telegram group.";
@@ -1613,6 +1614,7 @@
 "Bitrate %@" = "Bitrate %@";
 
 "Download %@" = "Download %@";
+"Local" = "Local";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "Uses the official Dandanplay service. You can also enter your own compatible server.";
 "This build is missing its Dandanplay API configuration." = "This build is missing its Dandanplay API configuration.";
@@ -1625,6 +1627,7 @@
 "New Albums" = "New Albums";
 "More Charts" = "More Charts";
 "Add from File…" = "Add from File…";
+"A Legado book source list file (.json). Adding a file with the same name again replaces its list." = "A Legado book source list file (.json). Adding a file with the same name again replaces its list.";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider." = "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider.";
 "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead." = "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead.";
 "LX Music Sources" = "LX Music Sources";
@@ -2090,6 +2093,14 @@
 "Most Favorited" = "Most Favorited";
 "Most Played" = "Most Played";
 "Newest" = "Newest";
+"Add a Comment" = "Add a Comment";
+"Comment as %@" = "Comment as %@";
+"Reply to %@" = "Reply to %@";
+"Reply" = "Reply";
+"Sign in to Bilibili to comment" = "Sign in to Bilibili to comment";
+"Delete this comment?" = "Delete this comment?";
+"It is deleted on Bilibili too." = "It is deleted on Bilibili too.";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website.";
 "No comments yet." = "No comments yet.";
 "Rankings" = "Rankings";
 "Related Videos" = "Related Videos";
@@ -2985,6 +2996,7 @@
 "Read the script" = "Read the script";
 "Reading %@…" = "Reading %@…";
 "Read %@" = "Read %@";
+"Read %lld%%" = "Read %lld%%";
 "Editing the script…" = "Editing the script…";
 "Edited the script" = "Edited the script";
 "Editing %@…" = "Editing %@…";
@@ -3647,6 +3659,7 @@
 "Thumbnails" = "Thumbnails";
 "Play Music Video" = "Play Music Video";
 "No music video was found for this song." = "No music video was found for this song.";
+"None of these songs has a music video." = "None of these songs has a music video.";
 "Play Similar Songs" = "Play Similar Songs";
 "Similar Songs" = "Similar Songs";
 "Finding similar songs…" = "Finding similar songs…";
@@ -5466,6 +5479,18 @@
 "Internet Address" = "Internet Address";
 "Sign In to Yingxia" = "Sign In to Yingxia";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi.";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account." = "The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account.";
+"New address: copy the prompt again" = "New address: copy the prompt again";
+"Cloudflare has no address for now. Trying again at %@." = "Cloudflare has no address for now. Trying again at %@.";
+"Connected through Yingxia for now" = "Connected through Yingxia for now";
+"Cloudflare Tunnel" = "Cloudflare Tunnel";
+"Getting an address…" = "Getting an address…";
+"Connecting to Cloudflare…" = "Connecting to Cloudflare…";
+"Waiting for the address to work (%@ min)…" = "Waiting for the address to work (%@ min)…";
+"Checking the address…" = "Checking the address…";
+"Couldn't connect (%@). Trying again…" = "Couldn't connect (%@). Trying again…";
+"Connected through Cloudflare" = "Connected through Cloudflare";
+"Connected through Yingxia" = "Connected through Yingxia";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent." = "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent.";
 "Ready" = "Ready";
 "This Mac" = "This Mac";
@@ -5486,3 +5511,4 @@
 "Last Read" = "Last Read";
 "From Source" = "From Source";
 "Removes this filter" = "Removes this filter";
+"Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes.";

@@ -602,6 +602,28 @@ import Testing
         #expect(await names(show, line: "Show", in: .alist(AListServer(name: "Emby", address: "http://emby.test", kind: .emby))).isEmpty)
     }
 
+    /// #10690: a `.strm` on a WebDAV share was "other", so it neither scraped as a title nor
+    /// played. It is a video now, playable only where its contents are read back, and the address
+    /// it names keeps the share's account only on the share's own host.
+    @Test func aStrmOnAWebDAVShareIsAVideoThatPlaysItsAddress() throws {
+        let share = AListServer(name: "NAS", address: "https://dav.test", root: "/NAS", username: "me", password: "pw", kind: .webdav)
+        let file = CloudFile(id: "/NAS/Film.strm", name: "Film.strm", isFolder: false)
+        #expect(file.kind == .video && file.isPlayable)
+        #expect(CloudFilesDrive.alist(share).plays(file))
+        #expect(!CloudFilesDrive.pan115.plays(file))
+        #expect(!CloudFilesDrive.alist(AListServer(name: "A", address: "http://nas:5244")).plays(file))
+        let base = URL(string: "https://dav.test/NAS/Film.strm")!
+        // Comments and blank lines first, as generators write them; another host gets no account.
+        let away = WebDAV.strmAddress(in: Data("#EXTM3U\n\nhttps://cdn.test/film.m3u8?token=1\n".utf8), base: base, server: share)
+        #expect(away?.absoluteString == "https://cdn.test/film.m3u8?token=1")
+        // A path on the share itself plays with the share's account, as a playlist there does.
+        let home = WebDAV.strmAddress(in: Data("/NAS/Film.mp4\n".utf8), base: base, server: share)
+        #expect(home?.absoluteString == "https://me:pw@dav.test/NAS/Film.mp4")
+        // Not an address a player opens, and nothing named at all.
+        #expect(WebDAV.strmAddress(in: Data("file:///NAS/Film.mp4".utf8), base: base, server: share) == nil)
+        #expect(WebDAV.strmAddress(in: Data("# only a comment\n".utf8), base: base, server: share) == nil)
+    }
+
     @Test func serversSavedBeforeWebDAVAreAList() throws {
         let saved = Data(#"[{"id":"a","name":"NAS","address":"http://nas:5244","root":"/","username":"","password":"","folderPassword":""}]"#.utf8)
         #expect(try JSONDecoder().decode([AListServer].self, from: saved).first?.isWebDAV == false)
@@ -755,6 +777,25 @@ import Testing
         #expect(await Emby.probe(URL(string: "http://emby.test/site")!, session: EmbyStub.session) == nil)
         // Saved and loaded again, it is still a media server.
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isEmby)
+    }
+
+    /// A server that refuses the anonymous probe (#10736) is found by one sign-in with the account the
+    /// viewer filled in — one, however many address forms were tried, so a wrong password is not retried
+    /// into a lockout. Without an account it stays unfound, as before.
+    @Test func anEmbyServerRefusingTheAnonymousProbeIsFoundByOneSignIn() async throws {
+        EmbyStub.reset()
+        EmbyStub.refusesInfo = true
+        defer { EmbyStub.refusesInfo = false }
+        #expect(await Emby.probe(URL(string: "http://emby.test")!, session: EmbyStub.session) == nil)
+        #expect(!EmbyStub.calls.contains { $0.contains("AuthenticateByName") })
+        let server = try #require(await Emby.probe(URL(string: "http://emby.test")!, username: "me", password: "pw",
+                                                   session: EmbyStub.session))
+        #expect(server.isEmby && server.address == "http://emby.test")
+        #expect(EmbyStub.calls.filter { $0.contains("AuthenticateByName") }.count == 1)
+        EmbyStub.reset()
+        #expect(await Emby.probe(URL(string: "http://emby.test")!, username: "me", password: "no",
+                                 session: EmbyStub.session) == nil)
+        #expect(EmbyStub.calls.filter { $0.contains("AuthenticateByName") }.count == 1)
     }
 
     /// Emby lists an episode's other versions only when they are asked for by name (#9643): a season's page asks.
@@ -1209,6 +1250,8 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var log: [String] = []
     nonisolated(unsafe) private static var requests: [URL] = []
     nonisolated(unsafe) static var infoPath = "/System/Info/Public"
+    /// The server refuses the anonymous probe outright, as in #10736.
+    nonisolated(unsafe) static var refusesInfo = false
     nonisolated(unsafe) private static var issued = 0, valid = 0
     static var calls: [String] { lock.withLock { log } }
     static var requestedURLs: [URL] { lock.withLock { requests } }
@@ -1251,6 +1294,7 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
             Self.log.append("\(request.httpMethod ?? "-") \(target) \(token ?? "-")")
             Self.requests.append(url)
             let signedIn = token.flatMap { Int($0.dropFirst(4)) }.map { $0 > Self.valid && $0 <= Self.issued } ?? false
+            if Self.refusesInfo, path.hasPrefix("/System/Info") { return (403, [:]) }
             if (url.port == 8021 && url.path == (Self.infoPath == "/System/Info" ? "/emby/System/Info" : "/System/Info/Public")) ||
                 (url.port != 8021 && path == "/System/Info/Public") {
                 let zspace = url.port == 8021

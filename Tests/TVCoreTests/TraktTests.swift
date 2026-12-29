@@ -342,6 +342,28 @@ private func watch(_ id: Int, _ date: String, movie: Int? = nil, show: Int? = ni
     #expect(overview.movies == 12 && overview.shows == 3 && overview.episodes == 40)
 }
 
+/// The totals are asked under the account's own name, as Trakt documents them: `users/me/stats` answered
+/// all zeros for the reporter of #10775, so a zero answer there must not be what the page shows. Settings
+/// without a name keep the `me` path.
+@Test func traktTotalsAreAskedUnderTheAccountsName() async throws {
+    let server = FakeTrakt { request in
+        switch request.url!.path {
+        case "/users/settings": (200, json(["user": ["username": "yingxia-fan"]]))
+        case "/users/yingxia-fan/stats": (200, json(["movies": ["watched": 12], "shows": ["watched": 3], "episodes": ["watched": 40]]))
+        default: (200, json(["movies": ["watched": 0], "shows": ["watched": 0], "episodes": ["watched": 0]]))
+        }
+    }
+    let (account, _) = makeAccount(server, tokens: TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: .distantFuture))
+    let overview = try await account.overview()
+    #expect(overview.movies == 12 && overview.shows == 3 && overview.episodes == 40)
+    #expect(server.paths == ["/users/settings", "/users/yingxia-fan/stats"])
+    server.answer { request in
+        request.url!.path == "/users/settings" ? (200, json(["user": [:]])) : (200, json(["movies": ["watched": 1]]))
+    }
+    #expect(try await account.overview().movies == 1)
+    #expect(server.paths.last == "/users/me/stats")
+}
+
 /// The page reads the history again only once Trakt took a stop: not at a start, and not when it couldn't be reached.
 @Test func traktTellsThePageOnceSomethingWasWatched() async throws {
     let server = FakeTrakt { _ in (201, Data()) }

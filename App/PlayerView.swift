@@ -4833,7 +4833,7 @@ struct PlaybackSpeedReadout: View {
             .task {
                 while !Task.isCancelled {
                     let transfer = session.transfer
-                    let next = NetworkSpeedReadout.text(bitrate: transfer.required.map { $0 * 8 }, download: transfer.bytesPerSecond)
+                    let next = NetworkSpeedReadout.text(bitrate: transfer.required.map { $0 * 8 }, download: transfer.bytesPerSecond, local: transfer.local)
                     if next != text { text = next }
                     try? await Task.sleep(for: .seconds(1))
                 }
@@ -5479,6 +5479,7 @@ struct ReplayProgressBar: View {
         let declared = (picture?.dataRate ?? 0) + (sound?.dataRate ?? 0)
         next.bitrate = session.transfer.required.map { $0 * 8 } ?? (declared > 0 ? declared : nil)
         next.download = session.transfer.bytesPerSecond
+        next.local = session.transfer.local
         next.driveCopy = session.driveCopy?.summary
         return next
     }
@@ -5505,6 +5506,7 @@ struct ReplayProgressBar: View {
         next.dolbyVisionComposed = media.dolbyVisionComposed
         next.bitrate = session.transfer.required.map { $0 * 8 }
         next.download = session.transfer.bytesPerSecond
+        next.local = session.transfer.local
         next.driveCopy = session.driveCopy?.summary
         return next
     }

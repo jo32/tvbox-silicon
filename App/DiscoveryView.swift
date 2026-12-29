@@ -291,8 +291,8 @@ struct GlobalSearchView: View {
     @State private var trending: [String] = []
     #if os(iOS)
     /// The actual chart width matters on iPad too: Split View and Stage Manager can shrink its column.
-    @State private var trendingWidth: CGFloat = 0
-    @Environment(\.dynamicTypeSize) private var trendingTypeSize
+    @State private var idleQueryWidth: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var idleQueryTypeSize
     #endif
     /// The viewer turned the chart off (#3556). Per profile, like the searches themselves.
     @StoredSetting("discover.search.trending.off", store: Profiles.shared.currentDefaults) private var trendingOff = false
@@ -1476,7 +1476,7 @@ struct GlobalSearchView: View {
                         Spacer()
                         Button(L10n.text("Clear")) { historyData = Data() }.buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minHeight: 44)
                     }
-                    queryList(history.map { ($0, "clock.arrow.circlepath") }, removable: true)
+                    historyQueries
                 }
                 // What people are watching now (#1110), under the viewer's own searches. The viewer can turn it
                 // off here and ask for it back in the same place (#3556).
@@ -1510,12 +1510,12 @@ struct GlobalSearchView: View {
 
     #if !os(tvOS)
     /// The idle chart fits more ranked titles on a phone or iPad (#4392). A narrow column or accessibility
-    /// text size keeps the original one-column list; history and typed suggestions always use that list.
+    /// text size keeps the original one-column list; typed suggestions always use that list.
     @ViewBuilder private var trendingQueries: some View {
         let items = trending.enumerated().map { (index, title) in (title, "\(index + 1).circle") }
         #if os(iOS)
         Group {
-            if trending.count >= 6, trendingWidth >= 320, !trendingTypeSize.isAccessibilitySize {
+            if trending.count >= 6, idleQueryWidth >= 320, !idleQueryTypeSize.isAccessibilitySize {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 0) {
                     ForEach(Array(trending.enumerated()), id: \.offset) { index, title in
                         Button { useHistory(title) } label: {
@@ -1541,9 +1541,56 @@ struct GlobalSearchView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trendingWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { idleQueryWidth = $0 }
         #else
         queryList(items, removable: false)
+        #endif
+    }
+
+    /// Past searches in the chart's two columns (#10662), under the same conditions: at least six of them, a
+    /// column wide enough for two, and no accessibility text size. Fewer, narrower or larger keeps the list,
+    /// where each row also carries the arrow that fills the field instead of searching. A two-column row keeps
+    /// its remove button; tapping the row itself searches, as a chart row does.
+    @ViewBuilder private var historyQueries: some View {
+        #if os(iOS)
+        Group {
+            if history.count >= 6, idleQueryWidth >= 320, !idleQueryTypeSize.isAccessibilitySize {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 0) {
+                    ForEach(history, id: \.self) { item in
+                        HStack(spacing: 0) {
+                            Button { useHistory(item) } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .font(.body).foregroundStyle(.secondary).frame(width: 22)
+                                        .accessibilityHidden(true)
+                                    Text(item).font(.body).lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.leading, 10).padding(.vertical, 6)
+                                .frame(minHeight: 48).frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Button { removeSearch(item) } label: {
+                                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                    .frame(width: 32, height: 48)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.text("Remove"))
+                        }
+                    }
+                }
+                .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            } else {
+                queryList(history.map { ($0, "clock.arrow.circlepath") }, removable: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { idleQueryWidth = $0 }
+        #else
+        queryList(history.map { ($0, "clock.arrow.circlepath") }, removable: true)
         #endif
     }
 

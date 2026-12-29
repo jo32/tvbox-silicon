@@ -73,7 +73,7 @@ import Testing
     NovelBooks.merge([unrelated, matching], into: &fuzzyHits, keyword: "Quiet Sea")
     #expect(fuzzyHits.map(\.book.url) == ["/match", "/other"])
 
-    let matcher = NovelSearchMatcher(keyword: " \n ", dimension: .title, mode: .exact)
+    let matcher = CatalogSearchMatcher(keyword: " \n ", dimension: .title, mode: .exact)
     #expect(matcher.matches(name: "Anything", author: "Anyone"))
 }
 

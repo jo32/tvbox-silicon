@@ -46,7 +46,7 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
         if ComicNames.imageExtensions.contains((name as NSString).pathExtension.lowercased()) { return .image }
         return switch (name as NSString).pathExtension.lowercased() {
         case "mp4", "m4v", "mov", "mkv", "ts", "m2ts", "mts", "avi", "flv", "f4v", "wmv", "webm", "rmvb", "rm",
-             "mpg", "mpeg", "3gp", "vob", "m3u8", "iso": .video
+             "mpg", "mpeg", "3gp", "vob", "m3u8", "iso", "strm": .video
         case "mp3", "m4a", "m4b", "aac", "flac", "wav", "aif", "aiff", "ape", "ogg", "opus", "wma": .audio
         case "srt", "ass", "ssa", "vtt", "sub": .subtitle
         default: .other
@@ -109,7 +109,14 @@ public enum CloudFilesDrive: Hashable, Identifiable, Sendable {
     /// as they are; 115, Tianyi Cloud, 123pan, Guangya, China Mobile Cloud, Xunlei, an AList server, WebDAV share or media server hands over the file as it is.
     /// A playlist kept on 115 names segments it can't serve.
     public func plays(_ file: CloudFile) -> Bool {
-        switch self {
+        // A `.strm` is a text file naming the address to play (#10690). Only a WebDAV share reads it
+        // back (`WebDAV.stream`); on any other drive it would be offered and then fail, so it is
+        // a video there for naming and posters, but not one that plays.
+        if (file.name as NSString).pathExtension.lowercased() == "strm" {
+            if case .alist(let server) = self { return server.isWebDAV }
+            return false
+        }
+        return switch self {
         case .quark, .uc, .baidu, .aliyun: file.kind == .video || (file.kind == .audio && CloudFile.playsNatively(file.name))
         case .pan115, .tianyi, .pan123, .guangya, .yun139, .xunlei, .alist:
             file.isPlayable && (CloudFile.playsNatively(file.name) || (file.kind == .video && CloudFile.playsOriginal(file.name)))

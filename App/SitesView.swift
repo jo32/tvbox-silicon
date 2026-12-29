@@ -15,6 +15,9 @@ struct SitesView: View {
     /// One group's sources alone (a subscription opened from the library), by its id; nil for every group.
     var only: String? = nil
     @FocusState private var focusedSite: String?
+    #if os(tvOS)
+    @FocusState private var firstActionFocused: Bool
+    #endif
     @State private var query = ""
     /// Groups the viewer folded. Every group starts open, subscriptions and hidden sources included,
     /// so nothing on the page needs finding, and stays as the viewer left it: a fold is saved and comes
@@ -177,6 +180,7 @@ struct SitesView: View {
                             Button { openSubscription(entry) } label: { TVSettingsRowLabel(title: L10n.text("Subscription Settings"), chevron: true) }
                                 .glassRow()
                                 .tvFocusSection()
+                                .focused($firstActionFocused)
                                 .accessibilityIdentifier("sources.subscription.settings")
                         }
                         // In the page, not an alert: over a pushed page an alert never settles on Apple TV (#272).
@@ -193,6 +197,7 @@ struct SitesView: View {
                         if only == nil, pick == nil, query.isEmpty && sites.count > 1 {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
                                 SourceOrderCard(sites: sites) { arranging = true }
+                                    .focused($firstActionFocused)
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
                                 Button { choosingSearched = true } label: {
                                     TVSettingsRowLabel(title: L10n.text("Sources to Search"), value: store.searchSources.isLimited ? L10n.text("Limited") : nil, chevron: true)
@@ -258,6 +263,9 @@ struct SitesView: View {
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
                 .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                #if os(macOS)
+                .macCrossfade(pick == nil ? current(groups) : "")
+                #endif
                 .onChange(of: activeKind) { proxy.scrollTo(Self.pageTop, anchor: .top) }
                 .onChange(of: kinds) { _, new in
                     // A removed or disabled source can take the last member of a kind away.
@@ -378,7 +386,10 @@ struct SitesView: View {
             }
         }
         .screenBackdrop()
-        .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
+        .browseSearchable(text: $query, prompt: L10n.text("Find a source"))
+        #if os(tvOS)
+        .defaultFocus($firstActionFocused, true, priority: .userInitiated)
+        #endif
         .modifier(SitesTitle(picking: pick != nil, pickTitle: pickTitle, title: onlyTitle))
         #if DEBUG
         // `-qaSection sites -qaQuery <text>` shows the Sources page's search.
@@ -1807,6 +1818,7 @@ struct SiteCard: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .opacity(dimmed ? 0.45 : 1)
+        .growsIntoPage(cornerRadius: radius)
     }
 
     /// Which engine runs a source is an implementation detail; only built-in sources say so. A drive or media server
@@ -1818,12 +1830,17 @@ struct SiteCard: View {
 struct TileSurface: View {
     var focused: Bool
     var radius: CGFloat
+    #if os(macOS)
+    @Environment(\.cardFlies) private var flies
+    #endif
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if os(tvOS)
         // Like the system's focused buttons: a quiet tile at rest, a bright plate under focus.
         shape.fill(focused ? Color.white : Color.white.opacity(0.07))
             .overlay { shape.strokeBorder(.white.opacity(focused ? 0 : 0.06), lineWidth: 1) }
+        #elseif os(macOS)
+        if flies { Color.clear } else { Color.clear.contentPanel(cornerRadius: radius) }
         #else
         Color.clear.contentPanel(cornerRadius: radius)
         #endif
@@ -2833,7 +2850,7 @@ private struct SiteContentView: View {
                         Color.clear.frame(height: 0).id(Self.pageTop)
                         #if os(tvOS)
                         // The remote's keyboard has no return key, so typing only edits the query; as in
-                        // the Search tab, a focusable button below the keyboard runs the search.
+                        // the Search tab, a focusable button below the draft runs the search.
                         let pending = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if !pending.isEmpty, pending != browser.query {
                             SearchQueryButton(query: pending) { submitSearch() }
@@ -2860,9 +2877,7 @@ private struct SiteContentView: View {
                         #endif
                         #if os(tvOS)
                         if !browser.categories.isEmpty {
-                            // Opening a source put the focus in the search field and opened the keyboard (#3170): the
-                            // chips take the first focus instead, and the search field is one swipe up. tvOS has no
-                            // isPresented form of searchable, so focus is the only lever.
+                            // Prefer the categories when they load (#3170). Search is one swipe up.
                             categoryBar().focused($contentFocused)
                         } else if initialLoading && folder == nil { ChipSkeletonRow() }
                         #endif
@@ -2954,6 +2969,10 @@ private struct SiteContentView: View {
                     }.pageContainer()
                 }
                 .scrolledDown(past: 120, into: $scrolled)
+                #if os(macOS)
+                // Another category's covers, or the first ones.
+                .macCrossfade(browser.videos.first?.id)
+                #endif
                 #if os(tvOS)
                 // Back from down the poster wall comes back to the top category row first (#9177), so switching
                 // category does not mean leaving the source and waiting for it to load all over again. Only Back
@@ -3010,7 +3029,7 @@ private struct SiteContentView: View {
                     }
                 }
                 #endif
-                .catalogSearchable(text: Binding(get: { query }, set: { value in
+                .browseSearchable(text: Binding(get: { query }, set: { value in
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
                 }), prompt: L10n.text("Search videos"), endsWhenIdle: true)
@@ -3139,24 +3158,38 @@ private struct SiteContentView: View {
         LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
             ForEach(browser.videos) { video in
                 Group {
-                    // An index source (a ranking or list site) names titles; other sources play them. Its
-                    // lists (a chart, a playlist) open as lists of their titles (#3739).
-                    if isIndex && video.namesTitle {
-                        Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
-                    } else if landscape {
-                        RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
-                    } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
-                        // A drive's folders and videos with the posters their names find (#880).
-                        CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+                    #if os(tvOS)
+                    // These entries show a QR for the worker's loopback server as their poster. Offer a
+                    // phone session instead. Other entries can still open one from their detail page.
+                    if site.isCatPawOpen && ["openInternalWebsite", "config-center"].contains(video.id) {
+                        PhonePanelButton(client: client, videoID: video.id)
                     } else {
-                        RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+                        catalogTile(video, landscape: landscape, shape: shape)
                     }
+                    #else
+                    catalogTile(video, landscape: landscape, shape: shape)
+                    #endif
                 }
                 .onAppear { loadMore(after: video) }
             }
         }
         .levelsPosterTitles(allowsFullTitles: true)
     }
+    @ViewBuilder private func catalogTile(_ video: Video, landscape: Bool, shape: Double) -> some View {
+        // An index source (a ranking or list site) names titles; other sources play them. Its
+        // lists (a chart, a playlist) open as lists of their titles (#3739).
+        if isIndex && video.namesTitle {
+            Button { store.searchVideos(video.name) } label: { cover(video, shape: shape) }.cardButton()
+        } else if landscape {
+            RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }.cardButton()
+        } else if site.isCloudFiles, let file = CloudFilesSource.file(of: video) {
+            // A drive's folders and videos with the posters their names find (#880).
+            CloudPosterLink(file: file, client: client, parent: folder?.name) { CatalogDestination(video: video, client: client) }
+        } else {
+            RouteLink { CatalogDestination(video: video, client: client) } label: { cover(video, shape: shape) }.cardButton()
+        }
+    }
+
     /// The last title coming on screen appends the next page, so scrolling never stops at a page boundary. A failed page
     /// waits for the footer's Retry instead.
     private func loadMore(after video: Video) {
@@ -4994,20 +5027,33 @@ struct VideoDetailView: View {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
         #else
-        // Apple TV and the Mac don't open a config center (#651): the app's drive sign-ins reach the source instead.
-        if ConfigCenter.page(of: detail, site: client.site) != nil {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(L10n.text("This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins."))
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }
-                    .controlButton(prominent: true)
-                    .accessibilityIdentifier("detail.cloudDriveAccounts")
+        if let page = ConfigCenter.page(of: detail, site: client.site) {
+            #if os(tvOS)
+            if client.site.isCatPawOpen && ["/website", "/website/"].contains(page.path()) {
+                PhonePanelButton(client: client, videoID: video.id)
+            } else {
+                driveFallback
             }
+            #else
+            driveFallback
+            #endif
         } else {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
         #endif
     }
+
+    #if !os(iOS)
+    private var driveFallback: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L10n.text("This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins."))
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }
+                .controlButton(prominent: true)
+                .accessibilityIdentifier("detail.cloudDriveAccounts")
+        }
+    }
+    #endif
     #if os(iOS)
     /// The config center's address now. Asking the bundle again gives its current port, which changes when iOS took
     /// back its socket while the app was suspended; the page's details can be older than that, or cached.
@@ -6655,8 +6701,11 @@ extension VideoDetailView {
     /// The row itself, edge to edge. On the Mac, whose mouse wheel doesn't scroll sideways, a `ScrollStrip` with arrows.
     @ViewBuilder private func episodeRow(_ items: [Episode], tile: CGFloat?, stills: [Episode.ID: TMDBMatch.EpisodeInfo]) -> some View {
         let marks = watchMarks(items), overviews = TMDBEpisodeTile.hasOverviews(stills.values)
-        let cards = LazyHStack(alignment: .top, spacing: stills.isEmpty && (showsCompactEpisodes || !showsEpisodeCovers) ? 8 : 12) {
-            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, watch: marks.state($0.id)) }
+        // Once any episode in the row shows a TMDB still, every episode uses the same tile so unmatched
+        // items (intros, extras) never leave a 54pt card ahead of 200pt stills (#10681).
+        let pictures = !showsCompactEpisodes && (!stills.isEmpty || showsEpisodeCovers)
+        let cards = LazyHStack(alignment: .top, spacing: pictures ? 12 : 8) {
+            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id)) }
         }
             .scrollTargetLayout()
             .padding(.horizontal, rowInset)
@@ -6821,7 +6870,7 @@ extension VideoDetailView {
 
     /// `card`: the expanded picker's picture card (`EpisodePickerCard`, iPhone and iPad, #6279).
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil, overviews: Bool = false,
-                                  card: Bool = false, list: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
+                                  pictures: Bool = false, card: Bool = false, list: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
@@ -6841,12 +6890,13 @@ extension VideoDetailView {
                 EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                   downloaded: saved?.status == .completed, watch: watch, backdrops: tmdb.episodeBackdrops,
                                   poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
-            } else if !showsCompactEpisodes && (info != nil || showsEpisodeCovers) {
+            } else if !showsCompactEpisodes && (info != nil || pictures || showsEpisodeCovers) {
+                let fallback = tmdb.episodeBackdrops.isEmpty && (pictures || showsEpisodeCovers)
                 TMDBEpisodeTile(name: episodeTitle(episode), info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                 width: fill ? nil : 168,
-                                backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
-                                    ? [pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
-                                backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                backdrops: fallback
+                                    ? [embed?.work.backdrop ?? pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
+                                backdropHeaders: fallback && embed?.work.backdrop == nil
                                     ? pickerPoster.posterHeaders : [:],
                                 showsOverview: embed != nil && overviews, watch: watch, source: episode.name)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -6969,7 +7019,7 @@ extension VideoDetailView {
                         : [GridItem(.adaptive(minimum: pictures ? 160 : tile ?? 150), spacing: pictures ? 12 : 8, alignment: .top)]
                     LazyVGrid(columns: columns, spacing: pictures ? 14 : 8) {
                         ForEach(shownOrder(shown)) {
-                            watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], overviews: TMDBEpisodeTile.hasOverviews(stills.values), card: cards, list: sheetListOnly,
+                            watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], overviews: TMDBEpisodeTile.hasOverviews(stills.values), pictures: pictures, card: cards, list: sheetListOnly,
                                              watch: marks.state($0.id)) { showsAllEpisodes = false }
                                 .accessibilityIdentifier("episodes.sheet.item.\($0.id)")
                         }
@@ -7595,6 +7645,9 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            // A page with a zoom transition (CoverZoom.swift) owns its own interactive dismiss gesture;
+            // re-enabling the stack's slide-pop recognizers on top of it causes the two to fight (#10693).
+            if #available(iOS 18, *), navigationController?.topViewController?.preferredTransition != nil { return }
             guard EdgeSwipeBack.followsFinger else {
                 if edgeSwipe == nil, let stack = navigationController?.view {
                     let swipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped(_:)))
@@ -7636,8 +7689,26 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
                   let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
             // A page that grew out of its cover shrinks back into it (CoverZoom.swift), and its own view stays where it is
             // while the system moves a picture of it: a mask beside it hid the whole bar until the animation had come to
-            // rest, and at times for seconds after (#9274). The system brings the bar in with that animation itself.
-            if #available(iOS 18, *), from.preferredTransition != nil { return }
+            // rest, and at times for seconds after (#9274). Keep the bar masked only while the finger drags so the
+            // previous page's navigation bar and search field do not float over the video (#10693), then clear the mask
+            // as soon as the finger lets go.
+            if #available(iOS 18, *), from.preferredTransition != nil {
+                guard coordinator.isInteractive else { return }
+                let bar = stack.navigationBar
+                // UIKit's own bar transition overwrites `alpha`/`isHidden`; a zero-size mask stays intact while dragging
+                // and is cleared the moment the finger lets go, avoiding the delayed reappear of #9274.
+                let mask = UIView()
+                mask.backgroundColor = .black
+                bar.mask = mask
+                coordinator.notifyWhenInteractionChanges { [weak bar, weak mask] context in
+                    guard !context.isInteractive, !context.isCancelled, let bar, bar.mask === mask else { return }
+                    bar.mask = nil
+                }
+                coordinator.animate(alongsideTransition: nil) { [weak bar, weak mask] _ in
+                    if let bar, bar.mask === mask { bar.mask = nil }
+                }
+                return
+            }
             let bar = stack.navigationBar
             let mask = UIView()
             mask.backgroundColor = .black

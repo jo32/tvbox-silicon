@@ -381,6 +381,22 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         onHistoryChange?()
     }
 
+    /// Dismisses the music page's Continue Playing card on its own, leaving Recently Played and where listening
+    /// stopped untouched (#10600).
+    public func removeMusicResumePoint() {
+        guard musicResumePoint != nil else { return }
+        musicResumePoint = nil
+        scheduleSave()
+    }
+
+    /// Dismisses the music page's Continue Listening card on its own, leaving Recently Played and the songs' card
+    /// untouched (#10600).
+    public func removeListeningResumePoint() {
+        guard listeningResumePoint != nil else { return }
+        listeningResumePoint = nil
+        scheduleSave()
+    }
+
     /// Recently Played as sync carries it, by entry id (#10359): the newest `historyLimit`, as kept here.
     public var historySyncValues: [String: MusicHistoryEntry] {
         Dictionary(history.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

@@ -33,7 +33,16 @@ public actor Emby {
     /// path a reverse proxy serves the server under (`https://host/emby`). 极影视 on ZSpace NAS
     /// exposes the same API on port 8021; its compatible service has been seen with both a root API
     /// and an `/emby` prefix, so probe both forms before rejecting the address.
-    public static func probe(_ url: URL, session: URLSession = .shared) async -> AListServer? {
+    ///
+    /// The probe asks as a client, with the same `MediaBrowser` headers a sign-in sends: some servers
+    /// and the proxies in front of them answer 403 to a bare browser agent, and the address then read
+    /// as no server at all (#10736). When the anonymous probe is refused (401 or 403) and the viewer
+    /// filled in a user name, the account is tried once — one sign-in, at the first address that
+    /// refused, never once per form tried, so a wrong password can't walk the account into a lockout
+    /// the way repeated tries do (#1253). The credentials go only to the address the viewer typed,
+    /// as the check after saving sends them there anyway.
+    public static func probe(_ url: URL, username: String = "", password: String = "",
+                             session: URLSession = .shared) async -> AListServer? {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = url.host(),
               ["http", "https"].contains(parts.scheme?.lowercased() ?? "") else { return nil }
         var segments = parts.path.split(separator: "/").map(String.init)
@@ -42,22 +51,43 @@ public actor Emby {
         parts.query = nil; parts.fragment = nil; parts.user = nil; parts.password = nil
         guard let base = parts.string else { return nil }
         let prefixes = parts.path.isEmpty ? ["", "/emby"] : [""]
+        // The first address that answered by refusing the anonymous probe, for the one signed-in try.
+        var refusedBase: String?
         for prefix in prefixes {
             let serviceBase = base + prefix
             for path in ["/System/Info/Public", "/System/Info"] {
                 guard let endpoint = URL(string: serviceBase + path) else { continue }
                 var request = URLRequest(url: endpoint, timeoutInterval: 8)
-                request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
+                headers(AListServer(name: host, address: serviceBase, kind: .emby), token: nil)
+                    .forEach { request.setValue($1, forHTTPHeaderField: $0) }
+                request.setValue("application/json", forHTTPHeaderField: "Accept")
                 // An address that doesn't answer at all won't on the next path either: the other kinds of server are tried
                 // after this one, and waited for each path's timeout in turn.
-                guard let (data, _) = try? await session.data(for: request) else { return nil }
+                guard let (data, response) = try? await session.data(for: request) else { return nil }
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                if [401, 403].contains(status), refusedBase == nil { refusedBase = serviceBase }
                 guard let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                       info["Id"] is String, info["Version"] is String else { continue }
                 let name = (info["ServerName"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
                 return AListServer(name: name.isEmpty ? host : name, address: serviceBase, kind: .emby)
             }
         }
-        return nil
+        // Refused anonymously, with an account filled in: one sign-in says whether this is that server
+        // (#10736). Once only, however many forms were tried above.
+        let account = username.trimmingCharacters(in: .whitespaces)
+        guard let refusedBase, !account.isEmpty,
+              let endpoint = URL(string: refusedBase + "/Users/AuthenticateByName") else { return nil }
+        var request = URLRequest(url: endpoint, timeoutInterval: 8)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        headers(AListServer(name: host, address: refusedBase, kind: .emby), token: nil)
+            .forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["Username": account, "Pw": password])
+        guard let (data, response) = try? await session.data(for: request),
+              (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 0),
+              let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let token = answer["AccessToken"] as? String, !token.isEmpty else { return nil }
+        return AListServer(name: host, address: refusedBase, kind: .emby)
     }
 
     /// Checks a server before it is saved: the account signs in, even one turned away a moment ago, and its

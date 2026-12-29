@@ -163,6 +163,8 @@ import Testing
                                   // The tab bar's order, which Hide or Show Sections reads to list the sections as the
                                   // bar has them; the editor arranges it, it isn't a setting the assistant sets.
                                   "PhoneTabs.storageKey",
+                                  // More's Send Feedback, hidden with the sections on that page.
+                                  "MoreFeedbackPlacement.hiddenKey",
                                   "PlaybackSpeed.key", "ColorThemes.key", "ColorThemes.customKey",
                                   // The assistant's own switches: it must never turn itself off or stop asking first.
                                   "AgentSettings.enabledKey", "AgentSettings.asksKey", "AgentSettings.chatGPTSignInKey",

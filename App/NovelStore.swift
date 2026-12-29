@@ -29,11 +29,11 @@ import TVCore
         didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
     }
     /// What a novel search matches: the title, or the author (#2974).
-    var searchDimension: NovelSearchDimension = NovelSearchDimension(rawValue: UserDefaults.standard.string(forKey: "novel.searchDimension") ?? "") ?? .title {
+    var searchDimension: CatalogSearchDimension = CatalogSearchDimension(rawValue: UserDefaults.standard.string(forKey: "novel.searchDimension") ?? "") ?? .title {
         didSet { UserDefaults.standard.set(searchDimension.rawValue, forKey: "novel.searchDimension") }
     }
     /// How closely a novel search filters source answers.
-    var searchMode: NovelSearchMode = NovelSearchMode(rawValue: UserDefaults.standard.string(forKey: "novel.searchMode") ?? "") ?? .fuzzy {
+    var searchMode: CatalogSearchMode = CatalogSearchMode(rawValue: UserDefaults.standard.string(forKey: "novel.searchMode") ?? "") ?? .fuzzy {
         didSet { UserDefaults.standard.set(searchMode.rawValue, forKey: "novel.searchMode") }
     }
     /// Search only the source the section is currently exploring (#2873): the picker cannot list every source
@@ -1101,9 +1101,9 @@ struct NovelShelfBookButton<Face: View>: View {
         guard !opening else { return }
         opening = true
         defer { opening = false }
-        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
+        guard let next = await NovelShelf.open(entry, in: appStore, details: { openRoute?(Route(cover: cover) { AnyView(NovelDetailView(book: entry.book)) }) }), reading == nil else { return }
         #if os(macOS)
-        openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
+        openRoute?(Route(cover: cover) { AnyView(NovelReaderView(reading: next)) })
         #else
         openedCover?.zoom = cover
         reading = next

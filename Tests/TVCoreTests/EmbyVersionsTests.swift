@@ -43,6 +43,13 @@ struct EmbyVersionsTests {
         #expect(folder.versions.map { $0.files.map(\.id) } == [["e1@a", "e2", "e3@e"], ["e1@b", "e2", "e3"], ["e1@c", "e2", "e3@f"]])
         #expect(folder.versions.allSatisfy { $0.files.map(\.name) == folder.files.map(\.name) })
         #expect(Emby.folder([items[1]], server: server).versions.isEmpty)
+        // Each version line's episodes say their file's size (#10533), though their names carry no " · ";
+        // the folder's own line keeps its names, so what was watched on it resumes.
+        let sized = Emby.folder([episode(1, [source("a", width: 3840, height: 2160, size: 2_100_000_000),
+                                             source("c", width: 1920, height: 1080, size: 850_000_000)])], server: server)
+        #expect(CloudFilesSource.episode(sized.versions[0].files[0]).hasPrefix("1. Part [2.1 GB]$"))
+        #expect(CloudFilesSource.episode(sized.versions[1].files[0]).hasPrefix("1. Part [850 MB]$"))
+        #expect(CloudFilesSource.episode(sized.files[0]).hasPrefix("1. Part$"))
     }
 
     /// A server that lists one version an episode and names the others on the episode's own page (#10243).

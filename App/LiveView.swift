@@ -69,7 +69,7 @@ struct LiveView: View {
                         }
                     }.pageContainer()
                 }
-                .catalogSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
+                .browseSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
                 #if !os(tvOS)
                 .searchFieldFocused($searchFocused)
                 #endif
@@ -1147,7 +1147,7 @@ struct FavoritesView: View {
                     .animation(ContinuousMotion.settle, value: filterKind)
                     .pageContainer()
                 }
-                .catalogSearchable(text: $query, prompt: L10n.text("Search Favorites"))
+                .browseSearchable(text: $query, prompt: L10n.text("Search Favorites"))
             }
         }
         .screenBackdrop()

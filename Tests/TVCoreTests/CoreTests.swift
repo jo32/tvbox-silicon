@@ -143,6 +143,9 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(channels.count == 2)
     #expect(channels[0].group == "新闻")
     #expect(channels[1].group == "体育")
+    // #10750: an annotated group line still names the group.
+    let annotated = try Playlist.parse("抖音K歌,#genre#,DE=3\n一台,https://example.com/1.m3u8", origin: base)
+    #expect(annotated.first?.group == "抖音K歌")
     #expect(throws: (any Error).self) { try Playlist.parse("<html>502 Bad Gateway</html>", origin: base) }
 }
 /// #679: a channel listed again in its group, or with TVBox's `url1#url2`, is one channel with several lines.

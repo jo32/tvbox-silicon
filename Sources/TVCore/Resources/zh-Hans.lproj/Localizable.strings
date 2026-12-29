@@ -1297,6 +1297,7 @@
 "Choose what Watch Now shows in Settings." = "可在设置中选择“现在观看”显示哪些内容。";
 "Name" = "名称";
 "Name (optional)" = "名称（可选）";
+"User-Agent (optional)" = "User-Agent（可选）";
 "Telegram Group" = "Telegram 群组";
 "Chat with the developer and other users" = "与开发者和其他用户交流";
 "Prefer to chat? Join the Telegram group." = "想直接聊聊？加入 Telegram 群组。";
@@ -1613,6 +1614,7 @@
 "Bitrate %@" = "码率 %@";
 
 "Download %@" = "下载 %@";
+"Local" = "本地";
 
 "Uses the official Dandanplay service. You can also enter your own compatible server." = "使用弹弹play官方服务，也可填入自建兼容服务地址。";
 "This build is missing its Dandanplay API configuration." = "此版本缺少弹弹play API 配置。";
@@ -1625,6 +1627,7 @@
 "New Albums" = "新碟上架";
 "More Charts" = "更多榜单";
 "Add from File…" = "从文件添加…";
+"A Legado book source list file (.json). Adding a file with the same name again replaces its list." = "Legado 书源列表文件（.json）。再次添加同名文件会替换它的列表。";
 "A TVBox JSON subscription, an M3U or TXT live playlist, or one Python (.py) or JavaScript (.js) spider." = "TVBox JSON 订阅、M3U / TXT 直播列表，或单个 Python（.py）或 JavaScript（.js）爬虫。";
 "This source needs %@, a file next to its config. Only the config file itself was added, so add the config by its web address instead." = "此来源需要配置文件旁边的 %@，但添加时只导入了配置文件本身。请改用网址添加此配置。";
 "LX Music Sources" = "洛雪音乐自定义源";
@@ -2090,6 +2093,14 @@
 "Most Favorited" = "最多收藏";
 "Most Played" = "最多播放";
 "Newest" = "最新";
+"Add a Comment" = "写评论";
+"Comment as %@" = "以“%@”评论";
+"Reply to %@" = "回复 %@";
+"Reply" = "回复";
+"Sign in to Bilibili to comment" = "登录哔哩哔哩后即可评论";
+"Delete this comment?" = "删除这条评论？";
+"It is deleted on Bilibili too." = "在哔哩哔哩上也会删除。";
+"Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website." = "哔哩哔哩需要先验证是你本人。请在哔哩哔哩 App 或网站上发表这条评论。";
 "No comments yet." = "还没有评论。";
 "Rankings" = "排行榜";
 "Related Videos" = "相关推荐";
@@ -2985,6 +2996,7 @@
 "Read the script" = "读取了脚本";
 "Reading %@…" = "正在读取 %@…";
 "Read %@" = "读取了 %@";
+"Read %lld%%" = "已读 %lld%%";
 "Editing the script…" = "正在修改脚本…";
 "Edited the script" = "修改了脚本";
 "Editing %@…" = "正在修改 %@…";
@@ -3653,6 +3665,7 @@
 "No Music Videos Yet" = "还没有 MV";
 "Like a song or play one, and it will show here, ready to watch its MV." = "喜欢一首歌或播放一首歌后，它会出现在这里，可以看 MV。";
 "No music video was found for this song." = "没有找到这首歌的 MV。";
+"None of these songs has a music video." = "这些歌曲都没有 MV。";
 "Play Similar Songs" = "播放相似歌曲";
 "Similar Songs" = "相似歌曲";
 "Finding similar songs…" = "正在查找相似歌曲…";
@@ -5464,6 +5477,18 @@
 "Internet Address" = "互联网地址";
 "Sign In to Yingxia" = "登录映匣账号";
 "With your Yingxia account, the computer can be on any network. Messages go through Yingxia's server, which keeps none of them. Otherwise it has to be on the same Wi-Fi." = "登录映匣账号后，电脑在任何网络都能连接。消息经映匣的服务器转发，不会保存。否则电脑要在同一个 Wi-Fi 里。";
+"The computer can be on any network. Messages go through Cloudflare's free tunnel, whose address can take 20 minutes to work. Whenever the tunnel doesn't work, they go through Yingxia's server, if you're signed in to your Yingxia account." = "电脑在任何网络都能连接。消息经 Cloudflare 的免费隧道转发，新地址可能要等 20 分钟才能用。隧道不能用时，如果已登录映匣账号，消息会改经映匣的服务器转发。";
+"New address: copy the prompt again" = "地址已更换：请重新拷贝提示词";
+"Cloudflare has no address for now. Trying again at %@." = "Cloudflare 暂时不给新地址，将于 %@ 重试。";
+"Connected through Yingxia for now" = "暂时通过映匣连接";
+"Cloudflare Tunnel" = "Cloudflare 隧道";
+"Getting an address…" = "正在获取地址…";
+"Connecting to Cloudflare…" = "正在连接 Cloudflare…";
+"Waiting for the address to work (%@ min)…" = "正在等待地址生效（%@ 分钟）…";
+"Checking the address…" = "正在检查地址…";
+"Couldn't connect (%@). Trying again…" = "无法连接（%@），正在重试…";
+"Connected through Cloudflare" = "已通过 Cloudflare 连接";
+"Connected through Yingxia" = "已通过映匣连接";
 "Paste the prompt to your agent, such as Claude Code, Codex or Cursor, on your computer. It holds the key to this app: give it only to your own agent." = "把提示词粘贴给电脑上的 AI 助手，例如 Claude Code、Codex 或 Cursor。提示词里有控制这个 App 的密钥，请只给自己的 AI 助手。";
 "Ready" = "就绪";
 "This Mac" = "这台 Mac";
@@ -5484,3 +5509,4 @@
 "Last Read" = "最近阅读";
 "From Source" = "来源";
 "Removes this filter" = "取消此筛选";
+"Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "请在同一可信局域网内用手机扫码。启用站点并保存后，在电视上选择“完成”刷新。二维码 10 分钟内有效。";

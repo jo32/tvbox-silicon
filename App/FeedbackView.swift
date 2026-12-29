@@ -269,7 +269,7 @@ private struct FeedbackComposer: View {
                     }
                     // Add Details to the chosen issue, when it is one this app can add to (#7234).
                     if holdsReading, let item = group.items.first(where: { $0.number == reading }), item.key != nil {
-                        TVSettingsField(title: L10n.text("Add Details"), text: $detailsDraft, prose: true,
+                        TVSettingsField(title: L10n.text("Reply"), text: $detailsDraft, prose: true,
                                         placeholder: L10n.text("What would you like to add?"))
                         TVSettingsAction(title: addingDetails ? L10n.text("Sending…") : L10n.text("Send"), value: "#\(item.number)", busy: addingDetails) {
                             addDetails(to: item)
@@ -1074,7 +1074,6 @@ private struct FeedbackHistory: View {
     @State private var open: Int?
     /// The kinds folded away, for this visit only.
     @State private var folded: Set<Feedback.Kind> = []
-    @Environment(\.openURL) private var openURL
     private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
     var body: some View {
@@ -1174,42 +1173,74 @@ private struct FeedbackHistory: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if expanded { replies(item, status, tag: tag) }
+            if expanded {
+                FeedbackThread(item: item, status: status, tag: tag, compact: compact, refresh: refresh)
+                    .padding(.leading, compact ? 0 : 26)
+            }
         }
         .padding(compact ? 12 : 14)
     }
+}
 
-    private func replies(_ item: Feedback.Sent, _ status: Feedback.Status?, tag: MemberTag.Kind?) -> some View {
+/// Only fetch a conversation when its account row is expanded.
+struct AccountFeedbackThread: View {
+    let item: Feedback.Sent
+    @State private var status: Feedback.Status?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if failed {
+                Text(L10n.text("Couldn't check for replies. Please try again later.")).foregroundStyle(.secondary)
+            } else if status == nil {
+                ProgressView().appControlSize(.small)
+            }
+            FeedbackThread(item: item, status: status, tag: nil, compact: true, refresh: refresh)
+        }
+        .task(id: item.number) { await refresh() }
+    }
+
+    private func refresh() async {
+        let result = try? await Feedback.statuses(of: [item.number])[item.number]
+        guard !Task.isCancelled else { return }
+        failed = result == nil
+        if let result {
+            status = result
+            Feedback.markSeen(item.number, replies: result.replies.count)
+        }
+    }
+}
+
+private struct FeedbackThread: View {
+    let item: Feedback.Sent
+    let status: Feedback.Status?
+    let tag: MemberTag.Kind?
+    let compact: Bool
+    let refresh: () async -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let tag {
                 Label(tag.note, systemImage: "bolt.fill").font(.footnote.weight(.medium)).foregroundStyle(tag.accent)
             }
-            if let replies = status?.replies, !replies.isEmpty {
-                ForEach(replies, id: \.self) { reply in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: "\(L10n.text("Developer")) · \(reply.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        Text(Feedback.reply(reply.text)).font(compact ? .callout : .body)
-                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(compact ? 10 : 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            } else {
+            let messages = status?.conversation ?? []
+            if messages.isEmpty && status != nil {
                 Text(L10n.text("No replies yet. They'll appear here.")).font(.callout).foregroundStyle(.secondary)
             }
-            // What the viewer added later (Add Details), as it was posted.
-            ForEach(status?.details ?? [], id: \.self) { detail in
+            ForEach(messages.indices, id: \.self) { index in
+                let message = messages[index]
+                let author = message.fromSender ? L10n.text("You") : L10n.text("Developer")
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: "\(L10n.text("You")) · \(detail.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
+                    Text(verbatim: "\(author) · \(message.reply.date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
                         .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(Feedback.reply(detail.text)).font(compact ? .callout : .body)
+                    Text(Feedback.reply(message.reply.text)).font(compact ? .callout : .body)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(compact ? 10 : 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(systemAccent.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(message.fromSender ? systemAccent.opacity(0.08) : Color.primary.opacity(0.04),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             if item.key != nil {
                 FeedbackDetailsComposer(item: item, compact: compact, refresh: refresh)
@@ -1217,7 +1248,6 @@ private struct FeedbackHistory: View {
             Button { openURL(item.url) } label: { Label(L10n.text("View on GitHub"), systemImage: "arrow.up.right") }
                 .buttonStyle(.borderless).font(.callout)
         }
-        .padding(.leading, compact ? 0 : 26)
     }
 }
 
@@ -1316,7 +1346,7 @@ private struct FeedbackDetailsComposer: View {
                 editor
             } else {
                 Button { editing = true; added = false; focused = true } label: {
-                    Label(L10n.text("Add Details"), menuIcon: "square.and.pencil")
+                    Label(L10n.text("Reply"), menuIcon: "square.and.pencil")
                 }
                 .buttonStyle(.borderless).font(.callout)
                 .accessibilityIdentifier("feedback.details.add")

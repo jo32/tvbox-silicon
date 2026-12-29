@@ -31,4 +31,42 @@ public enum MusicListeningSpeed {
     public static func save(_ rate: Double, defaults: UserDefaults = .standard) {
         defaults.set(normalized(rate), forKey: key)
     }
+
+    // MARK: Each book's own speed (#10682)
+
+    /// Where each book's speed is kept, by the book's playback-history identity
+    /// (`PlaybackHistoryContext.id`), as the novel reader keeps each book's read-aloud speed
+    /// (`NovelReadAloudMemory`). The single key above holds the speed chosen last, for a book with
+    /// none of its own, so a speed set before this existed is the one every book starts from.
+    public static let booksKey = "musicAudiobookSpeed.books"
+    static let bookLimit = 200
+
+    private struct BookSpeed: Codable {
+        var rate: Double
+        /// When the book was last set to it: the oldest go once there are more than `bookLimit` books.
+        var used: Date
+    }
+
+    /// `book`'s own speed, or nil when it has none and the last chosen one applies.
+    public static func load(book: String, defaults: UserDefaults = .standard) -> Double? {
+        guard !book.isEmpty, let kept = books(defaults: defaults)[book] else { return nil }
+        return normalized(kept.rate)
+    }
+
+    /// Keeps `rate` as `book`'s own speed, and as the last chosen one for books without their own.
+    public static func save(_ rate: Double, book: String, defaults: UserDefaults = .standard, now: Date = Date()) {
+        save(rate, defaults: defaults)
+        guard !book.isEmpty else { return }
+        var kept = books(defaults: defaults)
+        kept[book] = BookSpeed(rate: normalized(rate), used: now)
+        if kept.count > bookLimit {
+            for (old, _) in kept.sorted(by: { $0.value.used < $1.value.used }).prefix(kept.count - bookLimit) { kept[old] = nil }
+        }
+        if let data = try? JSONEncoder().encode(kept) { defaults.set(data, forKey: booksKey) }
+    }
+
+    private static func books(defaults: UserDefaults) -> [String: BookSpeed] {
+        guard let data = defaults.data(forKey: booksKey) else { return [:] }
+        return (try? JSONDecoder().decode([String: BookSpeed].self, from: data)) ?? [:]
+    }
 }
