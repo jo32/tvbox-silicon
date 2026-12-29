@@ -819,10 +819,16 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func feedbackSection(_ account: Account) -> some View {
-        if !account.feedback.issues.isEmpty {
-            // One summary row: the list of messages opens on its own page, so a member with many
-            // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
-            SettingsGroup {
+        // Sending feedback and reading your own sit in one group, the send row first: the two
+        // belong together, and the list of messages opens on its own page, so a member with many
+        // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
+        SettingsGroup {
+            SettingsLinkRow(symbol: "bubble.left.and.text.bubble.right.fill", tint: Brand.indigo,
+                            title: L10n.text("Send Feedback"),
+                            subtitle: L10n.text("Report a problem or share an idea")) {
+                FeedbackView()
+            }
+            if !account.feedback.issues.isEmpty {
                 SettingsLinkRow(symbol: "paperplane.fill", title: L10n.text("Your Feedback"),
                                 subtitle: L10n.text("%lld sent · %lld adopted", account.feedback.sent, account.feedback.used)) {
                     feedbackPage(account.feedback)
