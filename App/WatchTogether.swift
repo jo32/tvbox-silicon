@@ -356,6 +356,8 @@ struct WatchStation {
             if seek { flash(L10n.text("%@ moved to %@", Self.name(person), EpisodeSkipSettings.formatTime(play.position))) }
             else if before?.playing != play.playing { flash(play.playing ? L10n.text("%@ pressed Play", Self.name(person)) : L10n.text("%@ paused", Self.name(person))) }
         case .title(let title, let play):
+            // Where the last title was says nothing about this one; the room takes it back too, a moment later.
+            if let before = room?.title, !title.isLive, before.name != title.name || before.tmdb != title.tmdb || before.season != title.season { room?.shared = nil }
             withAnimation(ContinuousMotion.settle) { room?.title = title }
             room?.play = play
             sync.reset(); ended = false
@@ -526,6 +528,17 @@ struct WatchStation {
             for _ in 0..<40 where store.subscription == nil { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             guard let config = store.subscription else { return notFound(.noSources) }
+            // On Bilibili the host says which one it is: no search by name, which finds other people's videos.
+            if let id = room?.shared?.bilibili {
+                if let site = config.sites.first(where: \.isBilibili), let copy = await openBilibili(id, site, title, config) {
+                    guard !Task.isCancelled else { return }
+                    self.copy = copy
+                    return found(.ready)
+                }
+                guard !Task.isCancelled else { return }
+                // A film or a show may be in another source of the viewer's; someone's video is nowhere else.
+                if BilibiliAPI.isVideo(id) { return notFound(.missing) }
+            }
             let series = title.kind == "tv" || (title.kind == nil && title.episode != nil)
             // A title TMDB doesn't know still needs an ID of its own: below zero, where TMDB has none.
             let id = title.tmdb ?? -Int(title.name.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value } >> 1) - 1
@@ -607,12 +620,20 @@ struct WatchStation {
         return WatchCopy(client: client, video: video, episode: episode)
     }
 
+    private func openBilibili(_ id: String, _ site: Site, _ title: WatchTitle, _ config: Subscription) async -> WatchCopy? {
+        let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        do {
+            let video = try await AgentToolKit.withTimeout(30, "Opening the title") { try await client.detail(id) }
+            return title.episode(in: video.episodes).map { WatchCopy(client: client, video: video, episode: $0) }
+        } catch { Diagnostics.shared.failure("watch", "the room's Bilibili title", error); return nil }
+    }
+
     // MARK: The host's source, lent to the room
 
     /// Whether what this viewer plays is the host's.
     var usesLent: Bool { title?.isLive == true ? station?.isLent == true : copy?.isLent == true }
     /// Someone whose source this viewer could use here.
-    var offers: WatchPerson? { room?.shared?.by.flatMap { $0 == you ? nil : person($0) } }
+    var offers: WatchPerson? { room?.shared.flatMap { $0.lends ? $0.by : nil }.flatMap { $0 == you ? nil : person($0) } }
     /// A channel of the host's: it goes with the room, so nothing keeps it.
     func isLent(_ channel: Channel) -> Bool {
         guard let station, station.isLent, channel.historyContext == nil else { return false }
@@ -633,13 +654,17 @@ struct WatchStation {
                   let address = entry({ $0.lives.contains { $0.url == source.url } }) else { return nil }
             return WatchShared(address: address, list: source.url.absoluteString)
         }
+        if let copy, !copy.isLent, copy.client.site.isBilibili {
+            return WatchShared(bilibili: copy.video.id, lender: sharesSource ? entry { $0.sites.contains(where: \.isBilibili) } : nil)
+        }
         guard let copy, !copy.isLent, !copy.client.site.isBuiltIn, let address = entry({ $0.origin == copy.client.origin }) else { return nil }
         return WatchShared(address: address, site: copy.client.site.sourceKey, video: copy.video.id)
     }
 
     /// The host's app says where the title is, once it has it and whenever that changes.
     private func share() {
-        guard isHost, sharesSource, let room, hasCopy, !usesLent else { return }
+        // Which Bilibili video it is is told either way: it lends nothing.
+        guard isHost, let room, hasCopy, !usesLent, sharesSource || copy?.client.site.isBilibili == true else { return }
         guard let mine = lendable else {
             // A platform's own room is everyone's already.
             if !saidUnshareable, room.shared == nil, room.title.room == nil {
@@ -650,25 +675,31 @@ struct WatchStation {
         }
         guard !mine.isSame(as: room.shared) else { return }
         connection?.send(.share(mine))
-        if !saidShared { saidShared = true; say(L10n.text("Friends in this room can use your source while you're here.")) }
+        if !saidShared, mine.lends { saidShared = true; say(L10n.text("Friends in this room can use your source while you're here.")) }
     }
     func setSharesSource(_ on: Bool) {
         sharesSource = on
         UserDefaults.standard.set(on, forKey: Self.sharesKey)
-        if on { saidShared = false; saidUnshareable = false; share() }
+        if on || copy?.client.site.isBilibili == true { saidShared = false; saidUnshareable = false; share() }
         else if room?.shared != nil { connection?.send(.share(nil)) }
     }
 
     private func heard(_ shared: WatchShared?, off: Bool) {
         let before = offers
         withAnimation(ContinuousMotion.settle) { room?.shared = shared }
-        if shared != nil {
+        if let shared, shared.lends || !(usesLent || borrowing) {
             borrowFailed = false
+            // Which Bilibili video it is, from the host: in place of a search by name, and of what that found.
+            if let id = shared.bilibili, shared.by != you, !inPlayer, finding != .ready || (BilibiliAPI.isVideo(id) && copy?.video.id != id) {
+                copy = nil
+                return find()
+            }
             // Another title in the source this viewer said yes to.
-            if finding == .missing || finding == .noSources, lender == shared?.by { borrow(asked: false) }
+            if finding == .missing || finding == .noSources, lender == shared.by { borrow(asked: false) }
             return
         }
-        guard off else { return }
+        // Told only where it is now: what was lent is taken back all the same.
+        guard off || shared != nil else { return }
         lender = nil; loan = nil
         guard usesLent || borrowing else { return }
         search?.cancel(); starting?.cancel()
@@ -680,12 +711,12 @@ struct WatchStation {
 
     /// Not in the viewer's own sources: the host's, if they said yes to it before.
     private func notFound(_ result: Finding) {
-        if let lender, room?.shared?.by == lender { borrow(asked: false) } else { found(result) }
+        if let lender, room?.shared?.lends == true, room?.shared?.by == lender { borrow(asked: false) } else { found(result) }
     }
 
     /// The host's source, for this room. `asked`: the viewer pressed the button.
     func borrow(asked: Bool = true) {
-        guard let room, let shared = room.shared, let by = shared.by, by != you, let store else { return }
+        guard let room, let shared = room.shared, shared.lends, let by = shared.by, by != you, let store else { return }
         lender = by
         let title = room.title
         let none: Finding = finding == .noSources ? .noSources : .missing
@@ -698,7 +729,7 @@ struct WatchStation {
                 let (config, isLent) = try await loan(shared, store)
                 if title.isLive {
                     if let station = await openStation(title, shared, config, isLent), !Task.isCancelled { self.station = station; got = true }
-                } else if let site = config.sites.first(where: { $0.sourceKey == shared.site }), !site.isBuiltIn, let id = shared.video {
+                } else if let site = config.sites.first(where: { $0.sourceKey == shared.site }), !site.isBuiltIn || site.isBilibili && shared.bilibili != nil, let id = shared.video {
                     let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
                     let video = try await AgentToolKit.withTimeout(40, "Opening the title") { try await client.detail(id) }
                     if let episode = title.episode(in: video.episodes), !Task.isCancelled {
@@ -956,7 +987,7 @@ struct WatchStation {
     }
 
     #if DEBUG
-    /// `-qaWatchOpen "<name>|<movie or tv or live>|<backdrop>"` opens a room for that title; `-qaWatchJoin <code>` joins one;
+    /// `-qaWatchOpen "<name>|<movie or tv or live>|<backdrop>"` opens a room for that title (live: a platform's room in place of the backdrop); `-qaWatchJoin <code>` joins one;
     /// `-qaWatchStart <seconds>` presses Play that long after the copy is found. With `-qaWatchRooms` and `-qaWatchName`.
     func launchForQA(_ store: Store) async {
         let flags = UserDefaults.standard
@@ -965,8 +996,9 @@ struct WatchStation {
             let parts = text.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
             var title = WatchTitle(name: parts[0], kind: parts.count > 1 ? parts[1] : nil, backdrop: parts.count > 2 ? URL(string: parts[2]) : nil)
             if title.kind == "tv" { title.season = 1; title.episode = 1 }
+            if title.kind == "live", parts.count > 2, let url = URL(string: parts[2]), LiveCatalog.isRoomAddress(url) { title = WatchTitle(Channel(name: parts[0], url: url)) }
             open(title, copy: nil, store: store)
-        } else { return }
+        } else if flags.string(forKey: "qaWatchRooms") == nil { return }
         while room == nil { try? await Task.sleep(for: .milliseconds(100)) }
         try? room?.code.write(to: URL.temporaryDirectory.appending(path: "qa-watch-code.txt"), atomically: true, encoding: .utf8)
         guard flags.object(forKey: "qaWatchStart") != nil else { return }
@@ -996,6 +1028,8 @@ extension WatchTitle {
     }
     /// A title on a source's page, with what TMDB matched it to.
     init(_ video: Video, details: TMDBMatch.Details?) {
+        // Someone's video on Bilibili: its title is its own, whatever season or year is written in it.
+        if BilibiliAPI.isVideo(video.id) { self.init(name: video.name, kind: video.episodes.count > 1 ? "tv" : "movie"); return }
         let parsed = SeasonTitles.parse(video.name), series = details.map { $0.mediaType == .tv } ?? (video.episodes.count > 1)
         self.init(name: details?.name ?? (parsed.core.isEmpty ? video.name : parsed.core), year: details?.year ?? video.year.flatMap { Int($0.prefix(4)) }, tmdb: details?.id,
                   kind: details.map { $0.mediaType == .tv ? "tv" : "movie" }, original: details?.originalName, poster: details?.poster, backdrop: details?.backdrop,

@@ -41,6 +41,34 @@ struct WatchRoomTests {
         #expect(incognito.remembers(.video, origin: origin, sourceKey: "a"))
     }
 
+    @Test func aBilibiliTitleIsToldByItsID() throws {
+        let lent = try #require(WatchShared(bilibili: "BV1xx411c7mD", lender: "https://source.example/sub.json"))
+        #expect(lent.lends && lent.bilibili == "BV1xx411c7mD" && lent.address == "https://source.example/sub.json")
+        // Nothing to lend, or an address at home: only which one it is.
+        for lender in [nil, "http://192.168.1.2/sub.json"] {
+            let told = try #require(WatchShared(bilibili: "season_33802", lender: lender))
+            #expect(!told.lends && told.bilibili == "season_33802" && told.address == "https://www.bilibili.com/bangumi/play/ss33802")
+        }
+        #expect(WatchShared(bilibili: "../x", lender: "https://source.example/sub.json") == nil)
+        #expect(WatchShared(address: "https://source.example/sub.json", site: "a", video: "BV1xx411c7mD")?.bilibili == nil)
+        // Its parts go by name: a number in one may be in another too.
+        let parts = [episode("2024 day 3"), episode("2024 day 3 (extra)")], video = Video(id: "BV1xx411c7mD", name: "Trip", episodes: parts)
+        let title = WatchTitle(name: "Trip").at(parts[1], in: video)
+        #expect(title.episode == nil && title.episode(in: parts) == parts[1])
+    }
+
+    /// A friend's Bilibili source runs without the viewer's own Bilibili sign-in.
+    @Test func aLentBuiltInSourceGetsNoCookie() throws {
+        let id = "lent" + UUID().uuidString.filter(\.isHexDigit).prefix(12), origin = try #require(URL(string: "https://\(id).example/sub.json"))
+        defer { SourceAccount.signOut(id) }
+        try SourceAccount(cookie: "mine=1", name: "M").save(id)
+        let text = #"{"sites":[{"key":"builtin.x","name":"X","type":3,"api":"./x.js","yingxia":{"builtin":true,"account":"ID"}}]}"#.replacingOccurrences(of: "ID", with: id)
+        let site = try #require(try Subscription.parse(Data(text.utf8), origin: origin).sites.first)
+        #expect(try site.pluginExtension(origin: origin)?.object?["cookie"] == .string("mine=1"))
+        LentSubscriptions.shared.add(origin)
+        #expect(try site.pluginExtension(origin: origin)?.object?["cookie"] == .string(""))
+    }
+
     @Test func liveChannelsAreFoundByName() {
         let mine = Channel(name: "CCTV1 HD", url: URL(string: "http://mine.example/1.m3u8")!)
         let title = WatchTitle(Channel(name: "CCTV-1 \u{7EFC}\u{5408}", url: URL(string: "http://theirs.example/key/1")!))
