@@ -787,15 +787,19 @@ public struct CatalogClient: Sendable {
         default: return ["filters": String(decoding: data, as: UTF8.self)]
         }
     }
-    /// The details kept when the video was last played, for some hours.
-    public func storedDetail(_ id: String) -> Video? {
+    /// The details kept when the video was last played, for some hours. The file read and the whole
+    /// `Video` decode run detached: a detail can carry every episode of a long series, and neither
+    /// belongs on the caller's thread (the page that asked is usually on the main actor).
+    public func storedDetail(_ id: String) async -> Video? {
         let scope = EpisodeSkipSettings.scope(origin: origin, source: site.sourceKey, video: id)
-        guard let data = MediaCache.shared.data(for: "detail", kind: .catalog, scope: scope),
-              let video = try? JSONDecoder().decode(Video.self, from: data), video.id == id else { return nil }
-        return video
+        return await Task.detached(priority: .userInitiated) {
+            guard let data = MediaCache.shared.data(for: "detail", kind: .catalog, scope: scope),
+                  let video = try? JSONDecoder().decode(Video.self, from: data), video.id == id else { return nil }
+            return video
+        }.value
     }
     public func detail(_ id: String, cached: Bool = false) async throws -> Video {
-        if cached, let video = storedDetail(id) { return video }
+        if cached, let video = await storedDetail(id) { return video }
         var json = try await request(["ac": "detail", "ids": id])
         if let list = json["list"]?.array {
             json["list"] = .array(list.map { item in
