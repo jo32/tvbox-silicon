@@ -1349,6 +1349,8 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: (() -> Void)?
+    /// Nil until there is something to play.
+    let together: (() -> Void)?
     /// Off where they have a column of their own, on an iPad in landscape (`BilibiliRelatedList`).
     var showsRelated = true
     /// The page's notices: a playback that failed, details that didn't load.
@@ -1461,7 +1463,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
 
     private func caption(_ count: Int?, _ title: String) -> String { count.map { $0 > 0 ? BilibiliAPI.count($0) : title } ?? title }
 
-    /// Like, Coin and Favorite with their counts, Download, and More for the rest: one row of plates across the page.
+    /// Like, Coin and Favorite with their counts, Watch Together, and More for the rest: one row of plates across the page.
     private var plates: some View {
         let state = actions.state
         return HStack(alignment: .top, spacing: 0) {
@@ -1483,11 +1485,10 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
             }
             .accessibilityLabel(L10n.text("Favorite")).accessibilityIdentifier("bilibili.favorite")
             .frame(maxWidth: .infinity)
-            if let download {
-                Button(action: download) { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
-                    .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
-                    .frame(maxWidth: .infinity)
-            }
+            Button { together?() } label: { WatchPlateLabel(symbol: "person.2", caption: L10n.text("Together")) }
+                .disabled(together == nil)
+                .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("detail.watchTogether")
+                .frame(maxWidth: .infinity)
             // A sheet of choices rather than a menu: iOS draws a menu's own glass around its label, a second, larger plate.
             Button { showsMore = true } label: {
                 WatchPlateLabel(symbol: saved ? "heart" : "ellipsis", caption: saved ? L10n.text("Saved") : L10n.text("More"), on: saved)
@@ -1498,6 +1499,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         .buttonStyle(.plain)
         .disabled(state == nil)
         .confirmationDialog(title, isPresented: $showsMore, titleVisibility: .hidden) {
+            if let download { Button(L10n.text("Cache"), action: download) }
             // The video's bilibili.com page through the system's share sheet (#3944): a ShareLink can't be a dialog's button.
             if BilibiliAPI.pageURL(bvid: bvid) != nil { Button(L10n.text("Share")) { sharing = true } }
             Button(L10n.text("Watch Later")) { Task { await actions.watchLater() } }
@@ -1632,6 +1634,8 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: () -> Void
+    /// Nil until there is something to play.
+    let together: (() -> Void)?
     /// More than one part: the parts show.
     let hasParts: Bool
     @Binding var pastHero: Bool
@@ -1743,7 +1747,7 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
 
     private func caption(_ count: Int?, _ title: String) -> String { count.map { $0 > 0 ? BilibiliAPI.count($0) : title } ?? title }
 
-    /// Play, then Like, Coin and Favorite with their counts, Download, and More for the rest, as one row of plates.
+    /// Play, then Like, Coin and Favorite with their counts, Watch Together, and More for the rest, as one row of plates.
     private var videoActions: some View {
         let state = actions.state
         return VStack(alignment: .leading, spacing: 18) {
@@ -1764,9 +1768,12 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
                 }
                 MacPlate(symbol: "star", caption: caption(state?.favorites, L10n.text("Favorite")), on: state?.favorited == true,
                          tint: BilibiliMark.pink, id: "bilibili.favorite") { Task { await actions.favorite() } }
-                MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", action: download)
+                MacPlate(symbol: "person.2", caption: L10n.text("Together"), id: "detail.watchTogether") { together?() }
+                    .disabled(together == nil).help(L10n.text("Watch Together"))
+                // Five, as wide as Play: a sixth ran into the creator beside them.
                 MacPlateMenu(symbol: saved ? "heart" : "ellipsis", caption: saved ? L10n.text("Saved") : L10n.text("More"), on: saved,
                              title: L10n.text("More"), id: "bilibili.more") {
+                    Button(action: download) { Label(L10n.text("Cache"), systemImage: "arrow.down.circle") }
                     if let url = BilibiliAPI.pageURL(bvid: bvid) {
                         ShareLink(item: url, subject: Text(title), preview: SharePreview(title)) {
                             Label(L10n.text("Share"), systemImage: "square.and.arrow.up")
@@ -1947,6 +1954,8 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: () -> Void
+    /// Nil until there is something to play.
+    let together: (() -> Void)?
     /// More than one part: the parts row shows.
     let hasParts: Bool
     @ViewBuilder let play: Play
@@ -1965,7 +1974,7 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
     @State private var showsSignIn = false
     /// What has focus in the hero: while anything there has it, the hero is scrolled fully into view.
     @FocusState private var heroFocus: HeroItem?
-    private enum HeroItem: Hashable { case play, like, coin, favorite, more, creator, live, follow, summary }
+    private enum HeroItem: Hashable { case play, like, coin, favorite, together, more, creator, live, follow, summary }
 
     var body: some View {
         // Coming back up from the rows, the remote's scroll stops once the focused button shows, which left the title
@@ -2084,6 +2093,8 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
                     Task { await actions.favorite() }
                 }
                 .disabled(state == nil)
+                plate("person.2", on: false, count: nil, title: L10n.text("Watch Together"), shown: L10n.text("Together"), id: "detail.watchTogether", focus: .together) { together?() }
+                    .disabled(together == nil)
                 plateMenu("ellipsis", on: false, caption: L10n.text("More"), title: L10n.text("More"), id: "bilibili.more", focus: .more) {
                     Button { Task { await actions.watchLater() } } label: { Label(L10n.text("Watch Later"), systemImage: "clock") }
                     Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), systemImage: "sparkles") }
@@ -2107,14 +2118,14 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func plate(_ symbol: String, on: Bool, count: Int?, title: String, id: String, focus: HeroItem,
+    private func plate(_ symbol: String, on: Bool, count: Int?, title: String, shown: String? = nil, id: String, focus: HeroItem,
                        action: @escaping () -> Void) -> some View {
         VStack(spacing: 12) {
             Button(action: action) { glyph(symbol, on: on) }
                 .buttonStyle(DiscoverTVActionStyle(height: 76, font: 30, corner: 24))
                 .focused($heroFocus, equals: focus)
                 .accessibilityLabel(title).accessibilityIdentifier(id)
-            plateCaption(caption(count, title))
+            plateCaption(caption(count, shown ?? title))
         }
     }
 

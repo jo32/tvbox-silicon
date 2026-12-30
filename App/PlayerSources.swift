@@ -11,6 +11,7 @@ import TVCore
     private(set) var matches: [SourceTitleMatch.Candidate] = []
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     @ObservationIgnored private var order: [String: Int] = [:]
+    @ObservationIgnored private var followsOwnOrder = false
     @ObservationIgnored private var started = false
     var finished: Bool { search.total > 0 && search.completed >= search.total }
 
@@ -19,13 +20,14 @@ import TVCore
         started = true
         let wanted = SourceTitleMatch.Wanted(names: [name], year: year.flatMap { Int($0.prefix(4)) })
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
+        followsOwnOrder = store.sourceOrder.enabled
         search.order = store.sourceOrder
         search.onResult = { [weak self] result in
             guard let self, result.site.key != site, let videos = result.page?.videos, !videos.isEmpty else { return }
             let more = SourceTitleMatch.candidates(videos, site: result.site, wanted: wanted)
             guard !more.isEmpty else { return }
             self.found += more
-            self.matches = SourceTitleMatch.ranked(self.found, sourceOrder: self.order)
+            self.matches = SourceTitleMatch.ranked(self.found, sourceOrder: self.order, followsOwnOrder: self.followsOwnOrder)
         }
         // As Discover's title page: listening sources and sources left out of search aren't asked (#2293, #1552).
         search.search(name, config: config) { [store] candidate in

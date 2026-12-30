@@ -275,7 +275,12 @@ public struct RadioSection: Hashable, Sendable, Identifiable {
             }
         }
         take(own) { _ in L10n.text("My Stations") }
-        for playlist in playlists { take(held[playlist.id] ?? []) { $0.group ?? playlist.title } }
+        for playlist in playlists {
+            let stations = held[playlist.id] ?? []
+            // A name someone gave a playlist stands for its one group (#10894); several groups keep theirs.
+            let isOneGroup = !playlist.name.isEmpty && Set(stations.map(\.group)).count == 1
+            take(stations) { isOneGroup ? playlist.title : $0.group ?? playlist.title }
+        }
         return order.map { RadioSection(title: $0, stations: groups[$0] ?? []) }
     }
 

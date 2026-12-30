@@ -363,6 +363,22 @@ extension FavoriteItem {
         return true
     }
 
+    /// Adds rooms not yet among the favorites after them, in the given order, as one change (#7421). A room counts as
+    /// there whatever user or quality its address carries. At most `limit` are added.
+    public func addLive(_ channels: [Channel], limit: Int) -> (added: Int, left: Int) {
+        func room(_ channel: Channel) -> String {
+            LiveCatalog.isRoomAddress(channel.url) ? (channel.url.scheme?.lowercased() ?? "") + "/" + channel.url.lastPathComponent : channel.id
+        }
+        var seen = Set(liveChannels.map(room))
+        let fresh = channels.filter { seen.insert(room($0)).inserted }
+        let added = fresh.prefix(limit)
+        guard !added.isEmpty else { return (0, fresh.count) }
+        items.append(contentsOf: added.map { FavoriteItem.live($0) })
+        persist()
+        notifyChange()
+        return (added.count, fresh.count - added.count)
+    }
+
     /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
     /// `channelIDs` is the fallback for older favorites saved before channels carried their source (#5655). Only
     /// favorites with no source are matched by address, so a channel re-liked from another source is left alone.

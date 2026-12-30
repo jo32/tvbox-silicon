@@ -32,6 +32,7 @@ struct AssistantExportView: View {
                 .accessibilityIdentifier("assistant.export.share")
                 if messages.contains(where: { !($0.cards ?? []).isEmpty }) {
                     Toggle(isOn: $includesFound) { FormLabel(symbol: "film.stack", tint: .orange, title: L10n.text("Include Titles Found")) }
+                        .settingsSwitch()
                         .accessibilityIdentifier("assistant.export.found")
                 }
             }
