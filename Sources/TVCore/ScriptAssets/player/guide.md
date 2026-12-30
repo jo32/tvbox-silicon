@@ -62,9 +62,10 @@ Text(player.time).font(13, "semibold")
 ## `player`
 
 `width`, `height`, `landscape`, `upright` (a phone held upright, or a narrow window), `pad`, `inline` (in a page, not
-filling the screen), `fullScreen`, `paused`, `live`, `muted`, `locked`, `scrubbing`, `speed`, `transport` (Play shows; not
-while a video loads), `channelSteps` (the channel before and after stand beside Play), `bottom` (`"timeline"`, `"live"`,
-`"replay"`, `"connecting"` or `"none"`), and the viewer's settings `classic`, `lockOnRight` and `timeBeside`.
+filling the screen), `isFullScreen` (whether the player is in full screen), `paused`, `live`, `muted`, `locked`,
+`scrubbing`, `speed`, `transport` (Play shows; not while a video loads), `channelSteps` (the channel before and after
+stand beside Play), `bottom` (`"timeline"`, `"live"`, `"replay"`, `"connecting"` or `"none"`), and the viewer's settings
+`classic`, `lockOnRight` and `timeBeside`.
 
 For your own buttons: `playPause()`, `skip(seconds)`, `next()`, `previous()`, `settings()`, `episodes()`, `channels()`,
 `guide()`, `subtitles()`, `audio()`, `source()`, `favorite()`, `pictureInPicture()`, `rotate()`, `fullScreen()`, `lock()`,

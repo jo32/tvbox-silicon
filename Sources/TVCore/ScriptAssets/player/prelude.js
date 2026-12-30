@@ -191,7 +191,9 @@
   let last = {}, onPage = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
-    const view = onPage ? main({ page: Object.freeze({ ...last, load, open }), state }) : main({ player: Object.freeze({ ...last, ...live, ...actions }), state });
+    const view = onPage
+      ? main({ page: Object.freeze({ ...last, load, open }), state })
+      : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state });
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);
     kept.delete(run_ - 5);
