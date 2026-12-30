@@ -1299,14 +1299,19 @@ struct TMDBEpisodeTile: View {
             let lines = EpisodeTitleStyle.lines(tmdbTitle: episodeTitle, label: shownName, source: source, style: style)
             // The number leads the line where nothing else on the tile says it (#5087); a file name stands as it is.
             let number = lines.primary == (episodeTitle ?? shownName)
-                ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil) : nil
+                ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil, oneLine: oneLine) : nil
             let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, lines.primary].compactMap { $0 }.joined(separator: " · ")
             // Not a title the first line already holds ("3. Name" over "Name"): it pushed the file's size off (#10948).
             let resourceName = lines.secondary.flatMap { lines.primary.contains($0) ? nil : $0 }
             if oneLine {
+                // The number leads the line (#11262); a short label after the title only repeats it, at the end
+                // where the line is cut off anyway.
+                let trailing = resourceName.flatMap { name in
+                    number != nil && name.count <= 8 && TMDBMatch.episodeNumber(name) == number ? nil : name
+                }
                 HStack(spacing: 4) {
                     if watch.isWatched { WatchedCheck(font: .caption2.weight(.bold)) }
-                    Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
+                    Text(([primary] + [trailing].compactMap { $0 }).joined(separator: " · "))
                         .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
                         .truncationMode(style == .fileName ? .middle : .tail)
                 }
