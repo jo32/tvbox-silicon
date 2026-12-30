@@ -180,6 +180,12 @@ private struct FeedbackComposer: View {
     private var sendingTitle: String {
         progress.map { L10n.text("Uploading… %@", $0.formatted(.percent.precision(.fractionLength(0)))) } ?? L10n.text("Sending…")
     }
+    /// The restored draft's first line, so the one-tap offer names what would be sent (#1839).
+    private var draftPreview: String {
+        let line = message.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? message
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.count > 120 ? String(trimmed.prefix(119)) + "…" : trimmed
+    }
 
     #if DEBUG
     private static var qaDrafted = false
@@ -203,6 +209,17 @@ private struct FeedbackComposer: View {
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in draft.saveBeforeQuitting() }
             #endif
             .task(id: sent?.number) { await check() }
+            // A draft restored from disk is offered once per launch, never sent on its own (#1839).
+            // Sending runs the same send() as the Send button, with the draft's saved privacy
+            // choices; the included details are filled in again from today, as the offer says.
+            .alert(L10n.text("Unsent Feedback Draft"),
+                   isPresented: Binding(get: { ownsDraft && draft.shouldPromptToSend },
+                                        set: { if !$0 { draft.dismissSendPrompt() } })) {
+                Button(L10n.text("Send")) { draft.dismissSendPrompt(); send() }
+                Button(L10n.text("Not Now"), role: .cancel) { draft.dismissSendPrompt() }
+            } message: {
+                Text(L10n.text("“%@”\n\nSend it now? It becomes a public issue. The included-details and diagnostic-log choices saved with the draft still apply, and the included details are filled in again from your current subscriptions and recently played. If today's limit has been reached the send is refused and the draft is kept.", draftPreview))
+            }
             #if DEBUG
             // `-qaFeedbackDraft <text>` fills in the message (typing on the TV's keyboard is slow), and
             // `-qaFeedbackSend 1` sends it, to the server named by `-qaFeedback <url>`; `-qaFeedbackAttach
@@ -622,7 +639,7 @@ private struct FeedbackPage: View {
                         #endif
                         .allowsHitTesting(false)
                 }
-                TextEditor(text: $message)
+                TextEditor(text: $message).steady()
                     .scrollContentBackground(.hidden)
                     .focused($editing)
             }
@@ -807,7 +824,7 @@ private struct FeedbackPage: View {
                     .settingsSwitch()
             }
             if includeDetails {
-                TextEditor(text: $context)
+                TextEditor(text: $context).steady()
                     .font(.system(compact ? .footnote : .callout, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .frame(height: compact ? 160 : 180)
@@ -1367,7 +1384,7 @@ private struct FeedbackDetailsComposer: View {
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextEditor(text: $text)
+            TextEditor(text: $text).steady()
                 .focused($focused)
                 .font(compact ? .callout : .body)
                 .scrollContentBackground(.hidden)

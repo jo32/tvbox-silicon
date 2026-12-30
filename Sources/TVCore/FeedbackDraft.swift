@@ -30,6 +30,13 @@ import Observation
     /// The composer still shows its ordinary live context. It is held in memory only while a page is open.
     public private(set) var context = ""
     public private(set) var storageFailed = false
+    /// A non-empty draft was read back from disk and its text is still untouched (#1839): the page may
+    /// offer to send it in one tap. A draft typed in this launch is never marked, and nothing is sent
+    /// without that tap, so a restored draft is never posted silently.
+    public private(set) var restoredUnsent = false
+    /// The offer was answered in this launch. It is not saved: the next launch offers again, while
+    /// reopening the page in this launch does not ask twice.
+    private var sendPromptDismissed = false
 
     public init(file: URL?, includeDetails: Bool = true) {
         disk = file.map(Disk.init)
@@ -44,7 +51,10 @@ import Observation
         do { saved = try await disk.read(); failed = false } catch { saved = nil; failed = true }
         // Another window may have asked too, and be edited by now.
         guard !isLoaded else { return }
-        if let saved { record = saved }
+        if let saved {
+            record = saved
+            restoredUnsent = !saved.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         if failed { readFailed = true; storageFailed = true }
         isLoaded = true
     }
@@ -57,7 +67,24 @@ import Observation
         return submitting.insert(revision).inserted
     }
     public func endSubmission(_ revision: UUID) { submitting.remove(revision) }
-    public var message: String { get { record.message } set { change { $0.message = newValue } } }
+
+    /// Whether the page should offer one-tap sending of the restored draft right now. Editing the
+    /// text, answering the offer, or a send already running each take the offer away; a send the
+    /// server refuses (its caps are only known from that refusal) leaves the draft for the next launch.
+    public var shouldPromptToSend: Bool {
+        restoredUnsent && !sendPromptDismissed && !isSubmitting
+            && !record.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    public func dismissSendPrompt() { sendPromptDismissed = true }
+
+    public var message: String {
+        get { record.message }
+        set {
+            // Once the text is being edited it is an ordinary draft again, not one awaiting the offer.
+            if newValue != record.message { restoredUnsent = false }
+            change { $0.message = newValue }
+        }
+    }
     public var kind: Feedback.Kind { get { record.kind } set { change { $0.kind = newValue } } }
     public var includeDetails: Bool { record.includeDetails }
     public var attachLog: Bool { get { record.attachLog } set { change { $0.attachLog = newValue } } }
@@ -125,6 +152,7 @@ import Observation
             guard record.revision == revision else { return false }
         }
         saveTask?.cancel(); saveTask = nil; unsaved = false
+        restoredUnsent = false; sendPromptDismissed = false
         record = next
         context = openViews.isEmpty ? "" : (freshContext ?? context)
         return true
