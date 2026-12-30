@@ -914,6 +914,18 @@ struct GlobalSearchView: View {
                 // the source chips below, so the remote passed them by. As a section, moving onto the row lands on them.
                 .focusSection()
                 #endif
+                if let scope = model.scope {
+                    HStack(spacing: 12) {
+                        Text(L10n.text("Asking only %@", scope.title)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Button {
+                            model.limit(to: nil)
+                            resubmitAfterScopeChange()
+                        } label: { searchActionLabel(L10n.text("Search Every Source"), symbol: "magnifyingglass") }
+                        .searchAction()
+                        .fixedSize()
+                        .accessibilityIdentifier("search.scope.clear")
+                    }
+                }
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
