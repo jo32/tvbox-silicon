@@ -506,12 +506,47 @@ private struct MangaBookPreview<Items: View>: View {
         .onExitCommand(perform: putBack)
         #endif
         .accessibilityAction(.escape, putBack)
+        #if os(iOS)
+        // The preview is an overlay on the shelf, not a pushed page: Back (and the edge swipe) must put
+        // the book back on the shelf, not leave the shelf altogether (#11078).
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: putBack) {
+                    Image(systemName: "chevron.left").font(.headline)
+                }
+                .accessibilityLabel(L10n.text("Back"))
+                .accessibilityIdentifier("manga.preview.back")
+            }
+        }
+        .background(PreviewPopGestureBlocker())
+        #endif
     }
 
     private func putBack() {
         withAnimation(ContinuousMotion.settle) { landed = false } completion: { gone() }
     }
 }
+
+#if os(iOS)
+/// While a book preview is up, the edge swipe belongs to putting the book back, so the navigation
+/// controller's pop gesture is held off until the preview goes (#11078).
+private struct PreviewPopGestureBlocker: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController { Blocker() }
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+
+    private final class Blocker: UIViewController {
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+        }
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+        }
+    }
+}
+#endif
 #endif
 
 #if os(iOS)
