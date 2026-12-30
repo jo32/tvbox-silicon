@@ -7483,6 +7483,7 @@ extension SubscriptionAuthMode {
     }
 }
 
+#if !os(tvOS)
 /// Settings › Playback › Preferred Cloud Line (#11039): lets the viewer arrange cloud drives in priority order.
 private struct PreferredCloudLineRow: View {
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
@@ -7611,3 +7612,4 @@ private struct PreferredCloudLineSheet: View {
         #endif
     }
 }
+#endif

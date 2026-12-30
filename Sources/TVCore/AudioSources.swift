@@ -142,6 +142,11 @@ public struct RadioSection: Hashable, Sendable, Identifiable {
     /// Added one by one.
     public private(set) var own: [RadioStation]
     public private(set) var playlists: [RadioPlaylist]
+    /// The stations picked out for quick playing (#10893), in the listener's own order (#10891). Kept as
+    /// whole stations, not addresses into a playlist: a favorite stays playable when its playlist is
+    /// refreshed, renamed or let go, and leaves only when it is unfavorited.
+    public private(set) var favorites: [RadioStation]
+    static let favoritesKey = "radio.favorites"
     /// By playlist address.
     private var held: [String: [RadioStation]]
     /// Every station once: a stream in two lists shows where it is first.
@@ -161,6 +166,8 @@ public struct RadioSection: Hashable, Sendable, Identifiable {
         own = RadioStation.load(from: defaults)
         let saved = defaults.data(forKey: RadioPlaylist.storageKey).flatMap { try? JSONDecoder().decode([RadioPlaylist].self, from: $0) } ?? []
         playlists = saved
+        favorites = defaults.data(forKey: Self.favoritesKey)
+            .flatMap { try? JSONDecoder().decode([RadioStation].self, from: $0) } ?? []
         held = saved.isEmpty ? [:] : (try? JSONDecoder().decode([String: [RadioStation]].self, from: Data(contentsOf: file))) ?? [:]
         collect()
     }
@@ -181,6 +188,49 @@ public struct RadioSection: Hashable, Sendable, Identifiable {
     }
 
     public func station(_ stream: URL) -> RadioStation? { all.first { $0.stream == stream } }
+
+    public func isFavorite(_ station: RadioStation) -> Bool { favorites.contains { $0.stream == station.stream } }
+
+    /// Picks a station out, at the end of the favorites, or puts it back. The snapshot is refreshed on
+    /// the way in, so a renamed station is favorited under its current name.
+    public func toggleFavorite(_ station: RadioStation) {
+        if isFavorite(station) { favorites.removeAll { $0.stream == station.stream } }
+        else { favorites.append(station) }
+        saveFavorites()
+    }
+
+    /// The favorites in a new order, as Arrange Favorites leaves them: unknown streams are dropped and
+    /// any favorite the order forgot keeps its place at the end, so arranging never loses one.
+    public func arrangeFavorites(as streams: [String]) {
+        favorites = Self.arranged(favorites, as: streams) { $0.stream.absoluteString }
+        saveFavorites()
+    }
+
+    /// The playlists in a new order (#10891): the Radio page's sections follow it. Same keeping rule
+    /// as `arrangeFavorites`.
+    public func arrangePlaylists(as addresses: [String]) {
+        playlists = Self.arranged(playlists, as: addresses) { $0.address.absoluteString }
+        savePlaylists()
+    }
+
+    /// The stations added one by one in a new order (#10891), as My Stations lists them.
+    public func arrangeOwn(as streams: [String]) {
+        own = Self.arranged(own, as: streams) { $0.stream.absoluteString }
+        RadioStation.save(own, to: defaults)
+        collect()
+    }
+
+    private static func arranged<T>(_ items: [T], as keys: [String], by key: (T) -> String) -> [T] {
+        var byKey: [String: T] = [:]
+        for item in items where byKey[key(item)] == nil { byKey[key(item)] = item }
+        var seen = Set<String>(), ordered: [T] = []
+        for k in keys where seen.insert(k).inserted { if let item = byKey[k] { ordered.append(item) } }
+        return ordered + items.filter { !seen.contains(key($0)) }
+    }
+
+    private func saveFavorites() {
+        defaults.set(try? JSONEncoder().encode(favorites), forKey: Self.favoritesKey)
+    }
 
     public func count(of playlist: RadioPlaylist) -> Int { held[playlist.id]?.count ?? 0 }
 
@@ -261,11 +311,21 @@ public struct RadioSection: Hashable, Sendable, Identifiable {
         }
     }
 
-    /// The page's sections: stations added one by one first, then each playlist's groups in its own order. Playlists that
-    /// share a group's name share its section; a station in no group is under its playlist's name.
+    /// The page's sections: the favorites first (#10893), then stations added one by one, then each playlist's
+    /// groups in its own order. Playlists that share a group's name share its section; a station in no group is
+    /// under its playlist's name. A favorite also stays in its own section: the favorites are a shortcut to it,
+    /// not a move, so they don't mark a station as shown.
     public func sections(matching query: String = "") -> [RadioSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var order: [String] = [], groups: [String: [RadioStation]] = [:], seen = Set<URL>()
+        let picked = favorites.filter {
+            needle.isEmpty || $0.name.localizedCaseInsensitiveContains(needle)
+                || L10n.text("Favorites").localizedCaseInsensitiveContains(needle)
+        }
+        if !picked.isEmpty {
+            order.append(L10n.text("Favorites"))
+            groups[L10n.text("Favorites")] = picked
+        }
         func take(_ stations: [RadioStation], under title: (RadioStation) -> String) {
             for station in stations where seen.insert(station.stream).inserted {
                 let title = title(station)

@@ -744,7 +744,11 @@ struct MangaRepositoryView: View {
             } else if size > 40 {
                 Image(systemName: "book.closed.fill").font(.system(size: size * 0.55)).foregroundStyle(.orange)
             } else {
+                #if os(tvOS)
+                Image(systemName: "book.closed.fill").foregroundStyle(.orange)
+                #else
                 SettingsIcon(symbol: "book.closed.fill", tint: .orange)
+                #endif
             }
         }
         .frame(width: size, height: size)
