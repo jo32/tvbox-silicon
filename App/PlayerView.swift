@@ -376,10 +376,11 @@ struct PlaybackView: View {
             #endif
             status
             #if os(tvOS)
-            WatchTogetherPlayer(channel: channel, session: session, controls: transportBar.visible, top: 0, bottom: 330)
+            WatchTogetherPlayer(channel: channel, session: session, controls: transportBar.visible || session.error != nil, top: 0, bottom: 330)
             #elseif os(iOS)
             if playerLayout != .inline {
-                WatchTogetherPlayer(channel: channel, session: session, controls: chromeVisible && session.error == nil)
+                // Keep the room's faces and chat button up when playback fails (#11093), as on Mac.
+                WatchTogetherPlayer(channel: channel, session: session, controls: chromeVisible)
             }
             #endif
             #if !os(tvOS)
