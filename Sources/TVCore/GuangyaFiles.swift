@@ -22,19 +22,19 @@ actor GuangyaFiles {
 
     init(session: URLSession? = nil, load: (@Sendable () -> GuangyaAccount?)? = nil,
          store: (@Sendable (_ replacing: String, _ account: GuangyaAccount) -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.load = load ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).guangya }
         self.store = store ?? { replacing, account in
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-            // A sign-out or a new sign-in since the refresh began wins.
-            guard accounts.guangya?.refreshToken == replacing else { return }
-            accounts.guangya = account
-            try? accounts.save()
+            do {
+                try CloudDriveAccounts.update { accounts in
+                    // A sign-out or a new sign-in since the refresh began wins.
+                    guard accounts.guangya?.refreshToken == replacing else { return false }
+                    accounts.guangya = account
+                    return true
+                }
+            } catch {
+                Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; refreshed sign-in not saved: \(error)")
+            }
         }
     }
 

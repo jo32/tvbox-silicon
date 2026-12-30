@@ -373,6 +373,37 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     await #expect(throws: MusicProviderError.noResource) { try await nothing.select(track, preference: .losslessPreferred) }
 }
 
+/// #9543: the by-name rescue searches the other music extensions too, never the song's own.
+@Test func aPlaylistSongItsExtensionCantPlayIsLookedUpInOtherExtensions() async throws {
+    let own = MusicExtensionReference.encode(extensionID: "a", ext: "{}")
+    let other = MusicExtensionReference.encode(extensionID: "b", ext: "{}")
+    let track = MusicTrack(platform: .ext, songID: own, title: "倒强", artists: ["五月天"])
+    let extensions = FakeProvider(id: .extension, platforms: [.ext]) { id in
+        guard id == other else { throw MusicProviderError.noResource }
+        return stream("/flac/16/44100/271")
+    }
+    let catalog = FakeCatalog(platform: .ext) { _ in
+        [MusicTrack(platform: .ext, songID: own, title: "倒强", artists: ["五月天"]),
+         MusicTrack(platform: .ext, songID: other, title: "倒强", artists: ["五月天"], duration: 271)]
+    }
+    let resolver = MusicResolver(routes: .test, providers: [extensions],
+                                 prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil),
+                                 companions: MusicCompanionFinder(catalogs: [catalog]))
+    let selection = try await resolver.select(track, preference: .losslessPreferred)
+    #expect(selection.candidate.provider == .extension && selection.track.ids[.ext] == other)
+    // Strict when the song has a length: an extension copy of another length is not joined.
+    let timed = MusicTrack(platform: .spider, songID: "s", title: "倒强", artists: ["五月天"], duration: 271)
+    let wrong = MusicCompanionFinder(catalogs: [FakeCatalog(platform: .ext) { _ in
+        [MusicTrack(platform: .ext, songID: other, title: "倒强", artists: ["五月天"], duration: 200)]
+    }])
+    #expect(await wrong.find(timed) == nil)
+    let right = MusicCompanionFinder(catalogs: [FakeCatalog(platform: .ext) { _ in
+        [MusicTrack(platform: .ext, songID: other, title: "倒强", artists: ["五月天"], duration: 271.5)]
+    }])
+    #expect(await right.find(timed)?.ids[.ext] == other)
+}
+
 /// A script can still be waiting on its own callback when the resolver times it out (#7953).
 @Test func musicTimeoutDoesNotWaitForAnUncooperativeSource() async {
     let reply = Task { try await Task.sleep(for: .seconds(4)) }

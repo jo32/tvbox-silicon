@@ -739,8 +739,8 @@ struct TMDBStudioRow: View {
 
     private func card(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 8) {
-            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack").foregroundStyle(.secondary) }
+            LogoImage(url: MetadataProxy.route(studio.logo), pixels: 256) {
+                Image(systemName: "film.stack").foregroundStyle(.secondary)
             }.frame(width: 88, height: 36)
             Text(studio.name).font(.caption2).lineLimit(1)
         }
@@ -1597,8 +1597,11 @@ struct TMDBArtwork: View {
     static func load(_ url: URL, maxPixels: Int, headers: [String: String] = [:]) async -> CGImage? {
         if let cached = cached(url, atLeast: maxPixels) { return cached }
         var request = URLRequest(url: url)
+        request.timeoutInterval = 20
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
-        guard let (data, _) = try? await MetadataProxy.data(for: request), !Task.isCancelled else { return nil }
+        // A backdrop is a few megabytes; an answer far past that is not artwork to decode whole.
+        guard let (data, _) = try? await MetadataProxy.data(for: request), data.count <= 32 * 1024 * 1024,
+              !Task.isCancelled else { return nil }
         guard let decoded = await Task.detached(priority: .utility) { Self.decode(data, maxPixels: maxPixels) }.value else { return nil }
         // A larger decode of the same picture may have landed while this one ran: it stays, and answers here too.
         if let larger = cached(url, atLeast: maxPixels) { return larger }

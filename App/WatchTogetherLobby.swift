@@ -38,6 +38,18 @@ struct WatchLobby: View {
                         VStack(spacing: 22) {
                             if title != nil { WatchScreen(lit: true).frame(maxWidth: 520).padding(.horizontal, 40) }
                             ProgressView().appControlSize(.large).tint(.white)
+                            #if !os(tvOS)
+                            // Connecting can take a while, and until the room opens there was no way out but
+                            // waiting to get in and leaving from there (#11155). Closing cancels the join:
+                            // `leave()` stops the opening task and the connection, as the message page does.
+                            Button(L10n.text("Close")) { together.leave() }
+                                .buttonStyle(.plain).font(.system(size: WatchLook.words, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.75)).frame(minHeight: 44)
+                                #if os(macOS)
+                                .keyboardShortcut(.cancelAction)
+                                #endif
+                                .accessibilityIdentifier("watch.close")
+                            #endif
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }

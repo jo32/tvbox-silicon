@@ -126,3 +126,19 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(first.folders.map(\.id) == ["y", "z", "x"])
     #expect(Set(first.folders.compactMap(\.position)).count == 3)
 }
+
+@Test @MainActor func groupableSitesMovesWholeSubscriptionIntoFolder() throws {
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://sub.example/list.json")!
+    let doc = try document(origin.absoluteString, keys: ["alpha", "beta"])
+    let folders = SourceFolders(defaults: store)
+    let id = try #require(folders.create(named: "Favorites", with: [], origin: origin))
+
+    let sites = SourceFolders.groupableSites(in: doc)
+    #expect(sites.map(\.key) == ["alpha", "beta"])
+    #expect(sites.allSatisfy { $0.provenance?.origin == origin })
+
+    folders.move(sites, origin: doc.origin, to: id)
+    #expect(folders.folder(id: id)?.keys == sites.map { SourceFolders.key($0, origin: doc.origin) })
+}

@@ -60,15 +60,10 @@ actor BaiduFiles {
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
          wait: (@Sendable (Int) async throws -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            // send() follows redirects itself: it has to fold each hop's Set-Cookie into the jar
-            // before the next request, and stop a /s/<code> <> /share/init loop before URLSession's
-            // own limit turns it into NSURLErrorHTTPTooManyRedirects (-1007).
-            return URLSession(configuration: configuration, delegate: BaiduNoRedirect(), delegateQueue: nil)
-        }()
+        // send() follows redirects itself: it has to fold each hop's Set-Cookie into the jar
+        // before the next request, and stop a /s/<code> <> /share/init loop before URLSession's
+        // own limit turns it into NSURLErrorHTTPTooManyRedirects (-1007).
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false, delegate: BaiduNoRedirect())
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).baiduCookie ?? "" }
         self.wait = wait ?? { try await Task.sleep(for: .seconds($0)) }
     }

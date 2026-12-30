@@ -32,7 +32,7 @@ struct MangaBookshelfView: View {
                            await store.refreshShelf()
                        },
                        read: { open($0, entries, reads: true) }, details: { open($0, entries, reads: false) }) { volume, label in
-            if let entry = entries[volume.id] { RouteLink { MangaDetailView(comic: entry.comic) } label: { label } }
+            if let entry = entries[volume.id] { RouteLink { MangaDetailView(comic: entry.comic, continuesReading: entry.progress != nil) } label: { label } }
         } menu: { volume in
             if let entry = entries[volume.id] { MangaShelfMenu(entry: entry) }
         } empty: {

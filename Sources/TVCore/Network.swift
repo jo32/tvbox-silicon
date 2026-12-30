@@ -1,6 +1,22 @@
 import CryptoKit
 import Foundation
 
+extension URLSession {
+    /// A session that keeps nothing on disk, for the clients that each built the same ephemeral
+    /// configuration inline. Only the properties a caller names are set, so a session made here
+    /// is configured exactly as the inline one it replaces; a caller with a delegate keeps the
+    /// delegate form (and its nil queue), the rest the plain one.
+    static func ephemeral(requestTimeout: TimeInterval? = nil, resourceTimeout: TimeInterval? = nil,
+                          setsCookies: Bool? = nil, delegate: (any URLSessionDelegate)? = nil) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        if let requestTimeout { configuration.timeoutIntervalForRequest = requestTimeout }
+        if let resourceTimeout { configuration.timeoutIntervalForResource = resourceTimeout }
+        if let setsCookies { configuration.httpShouldSetCookies = setsCookies }
+        guard let delegate else { return URLSession(configuration: configuration) }
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+}
+
 public struct HTTPClient: Sendable {
     public static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     // Subscription hosts often send a landing page to browser user agents.

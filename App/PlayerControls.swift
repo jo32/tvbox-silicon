@@ -497,7 +497,7 @@ final class PlayerControlsController: UIViewController {
     /// The list buttons' words are dropped for want of room (`fitWords`), and the row's width with them.
     private var wordsDropped = false
     private var fullRowWidth: CGFloat = 0
-    /// The viewer's own arrangement (Sources › Player Layouts), in charge once its script answered.
+    /// The viewer's own arrangement (Sources › Layouts), in charge once its script answered.
     private var stage: PlayerLayoutStage?
     /// The layout that failed, not to be tried again while this player is open.
     private var failedLayout: Int?
@@ -836,12 +836,12 @@ final class PlayerControlsController: UIViewController {
     /// Off for the standard arrangement alone (`PlayerLayoutComparison`).
     var usesLayouts = true
     /// A script to try out of sight (`PlayerLayoutTrial`) instead of the chosen layout, and how it failed.
-    var trying: String?
+    var trying: LayoutProject?
     private(set) var tryFailure: Error?
     /// They fade on their own.
     private static let apart: Set<String> = ["Lock", "SaveFrame"]
 
-    /// Starts, changes or drops the layout as Sources › Player Layouts says.
+    /// Starts, changes or drops the layout as Sources › Layouts says.
     private func syncLayout() {
         let library = PlayerLayoutLibrary.shared
         guard stage?.revision != library.revision, failedLayout != library.revision else { return }

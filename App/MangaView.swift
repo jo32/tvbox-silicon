@@ -57,6 +57,7 @@ struct MangaView: View {
     #endif
 
     private var section: MangaSection { chosen == .history && !showsHistory ? .library : chosen }
+    private var sections: [MangaSection] { MangaSection.allCases.filter { $0 != .history || showsHistory } }
     private var nothing: Bool {
         store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && store.bookmarks.isEmpty && store.cloudLibraries.libraries.isEmpty
     }
@@ -74,6 +75,9 @@ struct MangaView: View {
                 VStack(spacing: 20) { sectionSwitch.zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
                 #else
                 parts
+                    .sectionSwipe(items: sections,
+                                  chosen: Binding(get: { section }, set: { chosen = $0 }),
+                                  enabled: !(section == .history && picks.editing))
                 #endif
             }
         }
@@ -101,7 +105,7 @@ struct MangaView: View {
     }
 
     private var sectionSwitch: some View {
-        SectionSwitch(items: MangaSection.allCases.filter { $0 != .history || showsHistory }.map { .init(value: $0, title: $0.title, symbol: $0.symbol) },
+        SectionSwitch(items: sections.map { .init(value: $0, title: $0.title, symbol: $0.symbol) },
                       chosen: $chosen, name: "manga") {
             #if os(tvOS)
             if chosen == .library { MangaShelfControlsTV() }
@@ -284,7 +288,7 @@ private struct MangaHistoryPage: View {
             #endif
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { progress in
-                    MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                    MangaComicLink(comic: progress.comic, continuesReading: true, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
                         .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
                         #if !os(tvOS)
                         .modifier(ReadingTick(picks: picks, id: progress.id, title: progress.comic.title))

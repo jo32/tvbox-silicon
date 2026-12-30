@@ -352,6 +352,24 @@ enum DiscoverPreload {
     }
 }
 
+#if os(iOS)
+/// Explore's lists for a layout project's script (PageData): the same ones, loaded and kept as the page's own are.
+struct LayoutPageFeed: ViewModifier {
+    let page: LayoutProject.Page
+    let data: PageData
+    private var model: DiscoverModel { .shared }
+    private static let lists: [(TMDBCatalog.Feed, DiscoverSection?)] = [(.featured, .hero), (.trending, .trending), (.nowPlaying, .nowPlaying), (.onTheAir, .onTheAir), (.animation, .animation), (.topMovies, nil), (.topTelevision, nil), (.netflix, nil), (.disney, nil), (.appleTV, nil), (.hbo, nil)]
+    @ViewBuilder func body(content: Content) -> some View {
+        if page == .explore {
+            content.task { await model.restore(); await model.load() }
+                .onChange(of: Self.lists.map { model.items($0.0).map(\.key) }, initial: true) {
+                    data.explore(Self.lists.map { feed, section in (feed.rawValue, section?.title ?? feed.title, feed == .featured ? model.featured : model.items(feed)) })
+                }
+        } else { content }
+    }
+}
+#endif
+
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {
@@ -2344,9 +2362,8 @@ private struct DiscoverTVRow<Content: View>: View {
 private struct DiscoverTVLogo: View {
     let brand: TMDBCatalog.Brand
     var body: some View {
-        AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
-            if let image = phase.image { image.renderingMode(brand.feed == .warner ? .original : .template).resizable().scaledToFit() }
-            else { Text(brand.name).font(.system(size: 32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6) }
+        LogoImage(url: MetadataProxy.route(brand.logo), pixels: 512, template: brand.feed != .warner) {
+            Text(brand.name).font(.system(size: 32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
         }
     }
 }
@@ -2473,9 +2490,8 @@ private struct DiscoverBrandCard: View {
             }.rotationEffect(.degrees(16)).offset(x: width * 0.38, y: 6)
             LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
             HStack {
-                AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
-                    if let image = phase.image { image.renderingMode(brand.feed == .warner ? .original : .template).resizable().scaledToFit() }
-                    else { Text(brand.name).font(.system(size: 24, weight: .semibold)) }
+                LogoImage(url: MetadataProxy.route(brand.logo), pixels: 384, template: brand.feed != .warner) {
+                    Text(brand.name).font(.system(size: 24, weight: .semibold))
                 }.frame(width: width * 0.44, height: 64)
                 Spacer(minLength: 0)
             }.padding(.leading, 20)

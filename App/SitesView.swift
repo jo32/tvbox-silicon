@@ -2735,6 +2735,7 @@ struct SiteView: View {
 private struct SiteVideoListRow: View {
     let video: Video
     let shape: Double
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
 
     private var meta: String {
         [video.displayRemarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -2744,7 +2745,10 @@ private struct SiteVideoListRow: View {
         let thumbWidth: CGFloat = shape > 1 ? 112 : 68
         HStack(alignment: .top, spacing: 12) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film", shape: shape) }
+                .overlay {
+                    PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film",
+                                shape: coverShapeChoice.letterboxShape(for: shape).map { CGFloat($0) })
+                }
                 .frame(width: thumbWidth)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
@@ -2795,6 +2799,7 @@ private struct SiteContentView: View {
     @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
+    @State private var editsLines = false
     @State private var naming: Site?
     /// Whether this page shows videos in a single-column list so full titles fit (#4546).
     @StoredSetting("site.videos.list") private var listLayout = false
@@ -2898,7 +2903,12 @@ private struct SiteContentView: View {
                         #if os(tvOS)
                         // The source's name sits with its categories instead of in a bar pinned over the search field.
                         if folder == nil, !isBilibiliSpace {
-                            Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                            HStack(spacing: 24) {
+                                Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                // This page shows no toolbar on Apple TV.
+                                if site.mayListDriveLines { SourceLineRuleButton(site: site, origin: origin) }
+                            }
+                            .focusSection()
                         }
                         #endif
                         #if os(tvOS)
@@ -3105,6 +3115,10 @@ private struct SiteContentView: View {
                         // Its own name and note (#7202), with the subscription's name beside them.
                         Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
                             .accessibilityIdentifier("source.alias." + site.key)
+                        if site.mayListDriveLines {
+                            Button { editsLines = true } label: { Label(L10n.text("Cloud Drive Lines"), menuIcon: "arrow.up.arrow.down") }
+                                .accessibilityIdentifier("source.lines." + site.key)
+                        }
                         SourceHistoryMenu(site: site, origin: origin)
                     } label: {
                         Label(L10n.text("More"), toolbarIcon: "ellipsis")
@@ -3147,6 +3161,9 @@ private struct SiteContentView: View {
         // An UP主's space names them in its hero; a title over it only repeated it.
         #if !os(tvOS)
         .sheet(item: $naming) { SourceAliasEditor(site: $0, origin: origin) }
+        #if !os(tvOS)
+        .sheet(isPresented: $editsLines) { SourceLineRulePage(site: site, origin: origin) }
+        #endif
         #endif
         // Under the viewer's name for it, renamed here too (#7202).
         .screenTitle(isBilibiliSpace ? "" : folder?.name ?? shownSite.name, shown: showsTopTitle).task {
@@ -3526,6 +3543,9 @@ struct CategoryFilterBar: View {
     #endif
     #if os(iOS)
     @AppStorage(CategoryFilterRows.key) private var expandsRows = false
+    /// The long filter whose choices are being searched (#11007, item 5), shown as a sheet: a menu
+    /// cannot hold a search box, so a searchable filter's chip opens this instead of its menu.
+    @State private var searching: CategoryFilter?
     #endif
 
     private func value(_ filter: CategoryFilter) -> String { choices[filter.key] ?? filter.initial }
@@ -3619,8 +3639,14 @@ struct CategoryFilterBar: View {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         ForEach(filters) { filter in
-                            Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
-                                .accessibilityIdentifier("site.filter.\(filter.key)")
+                            if filter.isSearchable {
+                                Button { searching = filter } label: { FilterChipLabel(title: title(filter)) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("site.filter.\(filter.key)")
+                            } else {
+                                Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
+                                    .accessibilityIdentifier("site.filter.\(filter.key)")
+                            }
                         }
                         if let offeredLast {
                             Button { choose(offeredLast) } label: {
@@ -3641,6 +3667,9 @@ struct CategoryFilterBar: View {
             .tint(.primary)
             .accessibilityIdentifier("site.filters")
             .onChange(of: memoryKey, initial: true) { loadLast() }
+            .sheet(item: $searching) { filter in
+                CategoryFilterSearchSheet(filter: filter, selected: value(filter)) { pick(filter, $0) }
+            }
         }
         #endif
     }
@@ -3674,6 +3703,15 @@ struct CategoryFilterBar: View {
                             }
                         }.padding(.vertical, 4)
                     }
+                    if filter.isSearchable {
+                        // 400 chips sideways are no easier to search than 400 menu rows (#11007, item 5).
+                        Button { searching = filter } label: {
+                            Image(systemName: "magnifyingglass").frame(width: 38, height: 38)
+                                .glassSurface(.regular, in: Circle())
+                        }
+                        .accessibilityLabel(L10n.text("Search %@", filter.name))
+                        .accessibilityIdentifier("site.filter.\(filter.key).search")
+                    }
                 }
                 .accessibilityIdentifier("site.filter.\(filter.key)")
             }
@@ -3695,24 +3733,20 @@ struct CategoryFilterBar: View {
         .tint(.primary)
         .accessibilityIdentifier("site.filters")
         .onChange(of: memoryKey, initial: true) { loadLast() }
+        .sheet(item: $searching) { filter in
+            CategoryFilterSearchSheet(filter: filter, selected: value(filter)) { pick(filter, $0) }
+        }
     }
     #endif
 
     #if os(macOS)
-    /// The filter's choices as Discover's filter popovers lay them out; a long list (years) scrolls.
+    /// The filter's choices as Discover's filter popovers lay them out; a long list (years) scrolls, and
+    /// a searchable one (#11007, item 5) carries a search box over the grid.
     private func panel(_ filter: CategoryFilter) -> some View {
-        let grid = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            ForEach(filter.options, id: \.value) { option in
-                FilterChoiceButton(title: option.name, selected: value(filter) == option.value) {
-                    pick(filter, option.value)
-                    open = nil
-                }
-            }
-        }.padding(14)
-        return Group {
-            if filter.options.count > 30 { ScrollView { grid }.frame(height: 340) } else { grid }
+        CategoryFilterPanel(filter: filter, selected: value(filter)) { option in
+            pick(filter, option)
+            open = nil
         }
-        .frame(width: 360)
     }
     #else
     private func picker(_ filter: CategoryFilter) -> some View {
@@ -3722,6 +3756,90 @@ struct CategoryFilterBar: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// A long filter's choices as a searchable list (#11007, item 5): typing narrows the 400 names to the
+/// ones containing the text, and tapping one picks it through the same `pick` the menus use. Apple TV
+/// keeps its focus menu instead: typing a name with the remote costs more than scrolling to it, and a
+/// sheet over a pushed page is what the TV pages avoid.
+private struct CategoryFilterSearchSheet: View {
+    let filter: CategoryFilter
+    let selected: String
+    let pick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(filter.matchingOptions(query: query), id: \.value) { option in
+                    Button {
+                        pick(option.value)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(option.name).foregroundStyle(.primary)
+                            Spacer()
+                            if option.value == selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                        }.contentShape(Rectangle())
+                    }
+                }
+                if filter.matchingOptions(query: query).isEmpty {
+                    Text(L10n.text("No Matching Options")).foregroundStyle(.secondary)
+                }
+            }
+            .searchable(text: $query, prompt: Text(L10n.text("Search %@", filter.name)))
+            .navigationTitle(filter.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Cancel")) { dismiss() }
+                }
+            }
+        }
+        .accessibilityIdentifier("site.filter.\(filter.key).searchSheet")
+    }
+}
+#endif
+
+#if os(macOS)
+/// The Mac filter popover's contents: the choices in a grid, a long list scrolling, and past the
+/// searchable line (#11007, item 5) a search box over the grid narrowing it as the viewer types.
+private struct CategoryFilterPanel: View {
+    let filter: CategoryFilter
+    let selected: String
+    let pick: (String) -> Void
+    @State private var query = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if filter.isSearchable {
+                TextField(L10n.text("Search %@", filter.name), text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("site.filter.\(filter.key).search")
+            }
+            if filter.matchingOptions(query: query).isEmpty {
+                Text(L10n.text("No Matching Options")).foregroundStyle(.secondary)
+            } else if filter.options.count > CategoryFilter.searchableOptionCount {
+                ScrollView { grid }.frame(height: 340)
+            } else {
+                grid
+            }
+        }
+        .padding(14)
+        .frame(width: 360)
+    }
+
+    private var grid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(filter.matchingOptions(query: query), id: \.value) { option in
+                FilterChoiceButton(title: option.name, selected: selected == option.value) { pick(option.value) }
+            }
+        }
+    }
+}
+#endif
 
 /// Where a listed title opens: its details, for a drive source's folder the folder's listing, and for a plugin
 /// setting listed among titles (`Video.action`) that setting.
@@ -4399,7 +4517,7 @@ struct VideoDetailView: View {
     @State private var lineTags: [String: MediaTags] = [:]
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
-    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var appHidesFastLines = false
     /// The line the optional preference picked on this visit; a plug-in may still need its own sign-in (#1707).
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
@@ -4498,10 +4616,13 @@ struct VideoDetailView: View {
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
     /// The lines the picker offers: all of them, or only the original-quality ones with Hide Fast Lines on (#4447).
-    private var cloudOrder: [PreferredCloudLine] {
-        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
-                                          rawOrder: preferredCloudOrder)
+    /// The source's own order and Hide Fast Lines, else the app's (#7563).
+    private var lineRule: SourceLineRule {
+        store.sourceLines.resolved(for: client, order: PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                                                         rawOrder: preferredCloudOrder), hideFast: appHidesFastLines)
     }
+    private var cloudOrder: [PreferredCloudLine] { lineRule.order }
+    private var hideFastLines: Bool { lineRule.hideFast }
     private var flags: [String] { PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder) }
     private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
@@ -5023,7 +5144,7 @@ struct VideoDetailView: View {
             if delay > 0, kept == nil { try await Task.sleep(for: .seconds(delay)) }
             #endif
             let value: Video
-            let stored = kept == nil && (client.site.type == 3 || client.site.type == 4) ? client.storedDetail(video.id) : nil
+            let stored = kept == nil && (client.site.type == 3 || client.site.type == 4) ? await client.storedDetail(video.id) : nil
             if let shown = kept ?? stored { value = shown } else { value = try await client.detail(video.id) }
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)
@@ -6486,27 +6607,7 @@ struct VideoDetailView: View {
                     if !splitsPage { watchEpisodes }
                 }
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(shownTitle(currentVideo().name)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                    watchFactsRow
-                    if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
-                    mediaBadgeRow()
-                }
-                sourceExtras
-                // Once the details are in, even with no episodes — and once they have failed, too: the heart
-                // and Change Source need none, as a Bilibili page already allows (#5490).
-                if detail != nil || error != nil { watchPlates }
-                playbackBanner
-                tmdbStatus
-                if let detail { watchSynopsis(detail) }
-                if detail != nil {
-                    if !splitsPage { watchEpisodes }
-                    tmdbExtras.padding(.top, 6)
-                } else if let error {
-                    errorCard(error)
-                } else {
-                    DetailSkeleton()
-                }
+                LayoutDetail(page: .watch, title: layoutTitle, part: layoutPart) { watchBlocks }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -6514,6 +6615,54 @@ struct VideoDetailView: View {
         .environment(\.glassControls, true)
         .animation(.smooth(duration: 0.45), value: tmdb.details)
         .animation(.smooth(duration: 0.3), value: tmdb.phase)
+    }
+
+    @ViewBuilder private var watchBlocks: some View {
+        watchHeading
+        sourceExtras
+        // Once the details are in, even with no episodes — and once they have failed, too: the heart
+        // and Change Source need none, as a Bilibili page already allows (#5490).
+        if detail != nil || error != nil { watchPlates }
+        playbackBanner
+        tmdbStatus
+        if let detail { watchSynopsis(detail) }
+        if detail != nil {
+            if !splitsPage { watchEpisodes }
+            tmdbExtras.padding(.top, 6)
+        } else if let error {
+            errorCard(error)
+        } else {
+            DetailSkeleton()
+        }
+    }
+    private var watchHeading: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(shownTitle(currentVideo().name)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+            watchFactsRow
+            if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
+            mediaBadgeRow()
+        }
+    }
+
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private var layoutTitle: PageData.Title {
+        let video = currentVideo()
+        return .init(name: shownTitle(video.name), overview: detail.map(synopsisText) ?? "", genres: tmdb.details?.genres.joined(separator: " / ") ?? "", source: SourceLabel(client.site.name).text,
+                     year: tmdb.details?.year ?? video.year.flatMap(Int.init), rating: tmdb.details?.rating, minutes: tmdb.details?.runtime.map { Double($0) },
+                     poster: tmdb.details?.poster ?? video.poster, backdrop: tmdb.details?.backdrop)
+    }
+    /// The page's blocks by the names a script has for them; they stand inside the page's margins.
+    private func layoutPart(_ name: String) -> AnyView? {
+        switch name {
+        case "Heading": AnyView(VStack(alignment: .leading, spacing: 20) { watchHeading; sourceExtras; playbackBanner; tmdbStatus }.frame(maxWidth: .infinity, alignment: .leading))
+        case "Actions": detail != nil || error != nil ? AnyView(watchPlates) : nil
+        case "Overview": detail.map { video in AnyView(VStack(alignment: .leading, spacing: 8) { watchSynopsis(video) }) }
+        case "Episodes":
+            if detail != nil { splitsPage ? nil : watchEpisodes } else if let error { AnyView(errorCard(error)) } else { AnyView(DetailSkeleton()) }
+        case "Related": detail == nil ? nil : AnyView(tmdbExtras)
+        default: nil
+        }
     }
 
     #if DEBUG
@@ -8139,7 +8288,7 @@ enum CloudDrive {
     /// determine that it doesn't need a sign-in. Plugin-owned accounts (Baidu / Aliyun / 115 / Xunlei) remain manual.
     static func canAutoPlayPreferred(_ preferred: PreferredCloudLine) -> Bool {
         switch preferred {
-        case .baidu, .aliyun, .pan115, .xunlei: false
+        case .baidu, .aliyun, .pan115, .xunlei, .pan123, .tianyi, .mobile, .guangya: false
         case .quark: canAutoPlay("夸克")
         case .uc: canAutoPlay("UC")
         case .automatic: true
@@ -9288,6 +9437,7 @@ struct SeasonsSheet: View {
 /// season whose details fail, or come back with no episodes, is left out and named below the list. Picking an
 /// episode closes the sheet and plays it as the page behind would, under its own season's title.
 private struct MergedSeasonsView: View {
+    @Environment(Store.self) private var store
     let seasons: [SeasonTitles.Found]
     let client: CatalogClient
     let play: (Video, Episode) -> Void
@@ -9385,9 +9535,9 @@ private struct MergedSeasonsView: View {
             for episode in detail.episodes where !flags.contains(episode.flag) { flags.append(episode.flag) }
             // Every season is a new title; its picker is a manual choice, so the preferred visible line can
             // be offered here too. Without a matching preference, leave the existing policy untouched.
-            let order = PreferredCloudLine.currentOrder()
-            let orderedFlags = PreferredCloudLine.ordered(flags, by: order)
-            let flag = PreferredCloudLine.match(flags, hideFast: PlaybackLineFilter.isHideFast(), order: order)?.flag
+            let rule = store.sourceLines.resolved(for: client, order: PreferredCloudLine.currentOrder(), hideFast: PlaybackLineFilter.isHideFast())
+            let orderedFlags = PreferredCloudLine.ordered(flags, by: rule.order)
+            let flag = PreferredCloudLine.match(flags, hideFast: rule.hideFast, order: rule.order)?.flag
                 ?? CloudDrive.preferredFlag(orderedFlags) ?? orderedFlags.first ?? ""
             // The details may answer under another id than the season was found by; history keeps the found one,
             // as a season's own page keeps the id it was opened with.

@@ -25,6 +25,7 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     defaults.set(try JSONEncoder().encode(saved), forKey: "favorites")
     let favorites = Favorites(defaults: defaults)
     #expect(favorites.liveChannels.map(\.name) == ["First", "Second"])
+    favorites.waitForPendingWrites()
     let document = try JSONDecoder().decode(FavoriteDocument.self, from: try #require(defaults.data(forKey: "favorites")))
     #expect(document.version == 2)
     #expect(Favorites(defaults: defaults).liveChannels.map(\.name) == ["First", "Second"])
@@ -48,6 +49,7 @@ private func episode(_ id: String, flag: String, name: String, episodeID: String
     let shows = favorites.items.compactMap { item -> FavoriteVideo? in if case .video(let show) = item { show } else { nil } }
     #expect(shows.map(\.sourceKey) == ["shows", "movies"])
     #expect(shows.allSatisfy { $0.videoName == "Series" && $0.year == "2024" && $0.poster == video.poster })
+    favorites.waitForPendingWrites()
     #expect(String(decoding: try #require(defaults.data(forKey: "favorites")), as: UTF8.self).contains("m3u8") == false)
 
     favorites.toggle(.video(shows[0]))

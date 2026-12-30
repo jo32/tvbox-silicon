@@ -407,33 +407,15 @@ struct DiscoverDetailView: View {
                 DiscoverDetailBackground(model: model, width: width, height: coverHeight, leads: leads,
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown && !changingSources)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
-                        // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
-                        VStack(alignment: .leading, spacing: 30) {
-                            if leads {
-                                wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
-                            } else {
-                                identity(width: width)
-                            }
-                            if let failure = model.failure {
-                                DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
-                            }
-                            discoverEpisodes(showsCalendar: !leads)
-                        }
-                        if let details {
-                            if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
-                            if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
-                            if let studios = details.studios, !studios.isEmpty { studioRail(studios) }
-                            if !details.genres.isEmpty { genreRail(details) }
-                            if let images = details.stills, !images.isEmpty { stillRail(images) }
-                            if details.trailer != nil { trailerCard(wide: leads || Self.isWide(width)) }
-                            if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
-                            facts(details, columns: leads || Self.isWide(width) ? 4 : 2)
-                            if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
-                            Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
-                                .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
-                        }
-                    }.padding(.bottom, 40)
+                    #if os(iOS)
+                    LayoutDetail(page: .detail, title: layoutTitle, part: { layoutPart($0, width: width) }) { blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size) }
+                    if PlayerLayoutLibrary.shared.project?.pages[.detail] != nil, let details {
+                        Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
+                            .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
+                    }
+                    #else
+                    blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size)
+                    #endif
                 }
                 .scrollIndicators(.hidden)
                 .modifier(DiscoverDetailScroll(model: model))
@@ -478,6 +460,77 @@ struct DiscoverDetailView: View {
         }
         #endif
     }
+
+    #if !os(tvOS)
+    private func blocks(width: CGFloat, coverHeight: CGFloat, leads: Bool, room: CGSize) -> some View {
+        LazyVStack(alignment: .leading, spacing: 30) {
+            // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
+            VStack(alignment: .leading, spacing: 30) {
+                if leads {
+                    wideIdentity(width: width, height: min(room.height * 0.86, coverHeight + 60))
+                } else {
+                    identity(width: width)
+                }
+                if let failure = model.failure {
+                    DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
+                }
+                discoverEpisodes(showsCalendar: !leads)
+            }
+            if let details {
+                if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
+                if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
+                if let studios = details.studios, !studios.isEmpty { studioRail(studios) }
+                if !details.genres.isEmpty { genreRail(details) }
+                if let images = details.stills, !images.isEmpty { stillRail(images) }
+                if details.trailer != nil { trailerCard(wide: leads || Self.isWide(width)) }
+                if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
+                facts(details, columns: leads || Self.isWide(width) ? 4 : 2)
+                if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
+                Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
+                    .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
+            }
+        }.padding(.bottom, 40)
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private var layoutTitle: PageData.Title {
+        .init(name: ContentText.display(details?.name ?? item.name), overview: overview, kind: item.mediaType.rawValue, genres: details?.genres.joined(separator: " / ") ?? item.genreNames,
+              year: details?.year ?? item.year, rating: details?.rating ?? item.rating, minutes: details?.runtime.map { Double($0) }, poster: existingCover, backdrop: details?.backdrop ?? item.backdrop)
+    }
+    /// The page's blocks by the names a script has for them. Each keeps its own margins.
+    private func layoutPart(_ name: String, width: CGFloat) -> AnyView? {
+        switch name {
+        case "Heading":
+            AnyView(VStack(spacing: 10) {
+                if let logo = details?.logo { TMDBArtwork(url: logo, maxPixels: 1000, fill: false).frame(width: min(width * 0.82, 440), height: 116).accessibilityLabel(details?.name ?? item.name) }
+                else { Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6) }
+                Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
+                if model.loading, details == nil { ProgressView().padding(10) }
+                if let failure = model.failure { DiscoverLoadFailure(error: failure) { detailsAttempt += 1 } }
+            }.frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Actions": AnyView(HStack(spacing: 12) { sourceButton; actionButtons }.frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Overview": overview.isEmpty ? nil : AnyView(Button { overviewShown = true } label: {
+            Text(overview).font(.system(size: 14)).lineSpacing(2).lineLimit(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).padding(.horizontal, 20))
+        case "Ratings": AnyView(ratings(size: 15).frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Audience": AnyView(AudienceRow(item: followItem).padding(.horizontal, 20))
+        case "Episodes": AnyView(VStack(alignment: .leading, spacing: 30) { discoverEpisodes(showsCalendar: true) })
+        case "Cast": details.flatMap { $0.cast.isEmpty ? nil : AnyView(people($0.cast, title: L10n.text("Cast"))) }
+        case "Crew": details.flatMap { one in one.crew.contains { $0.profile != nil } ? AnyView(people(one.crew, title: L10n.text("Crew"))) : nil }
+        case "Studios": details?.studios.flatMap { $0.isEmpty ? nil : AnyView(studioRail($0)) }
+        case "Genres": details.flatMap { $0.genres.isEmpty ? nil : AnyView(genreRail($0)) }
+        case "Stills": details?.stills.flatMap { $0.isEmpty ? nil : AnyView(stillRail($0)) }
+        case "Trailer": details?.trailer == nil ? nil : AnyView(trailerCard(wide: Self.isWide(width)))
+        case "Notes": model.notes.notes.isEmpty ? nil : AnyView(TitleNotesSection(item: followItem, model: model.notes))
+        case "Facts": details.map { AnyView(facts($0, columns: Self.isWide(width) ? 4 : 2)) }
+        case "Related": details?.recommendations.flatMap { $0.isEmpty ? nil : AnyView(related($0)) }
+        default: nil
+        }
+    }
+    #endif
 
     /// After Recommend closes, the notes row asks again, so a note just written, changed or removed shows there.
     private func reloadNotes() {
@@ -1027,9 +1080,8 @@ struct DiscoverDetailView: View {
 
     private func studioCard(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 10) {
-            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack") }
-            }.frame(width: 100, height: 44)
+            LogoImage(url: MetadataProxy.route(studio.logo), pixels: 320) { Image(systemName: "film.stack") }
+                .frame(width: 100, height: 44)
             Text(studio.name).font(.system(size: 11)).lineLimit(1)
         }.padding(15).frame(width: 145).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
@@ -1409,6 +1461,10 @@ private struct DiscoverSeasonPicker: View {
     /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
     private let titleKey: String
     @ObservationIgnored private var rememberedSource: String?
+    /// The remembered source is among the sources this search asks, and whether it has answered (#5853).
+    @ObservationIgnored private var rememberedAsked = false
+    @ObservationIgnored private var answeredSources: Set<String> = []
+    @ObservationIgnored private var graceExpired = false
     /// The subscription being searched, for the sources the first search left out.
     @ObservationIgnored private var subscribed: Subscription?
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
@@ -1531,7 +1587,7 @@ private struct DiscoverSeasonPicker: View {
         guard isCurrent, let config = store.subscription else { return }
         subscribed = config
         // `rememberedSource` is a match: its source, then its title there. The source last played is asked even when it is further down than the first sources asked (#4925, #4726).
-        search.keeping = rememberedSource.map { [String($0.prefix { $0 != "\u{1F}" })] } ?? []
+        search.keeping = rememberedSource.map { [TitleChoice.sourceKey(of: $0)] } ?? []
         let identity = "\(config.origin)|\(config.importedAt.timeIntervalSince1970)"
         // The viewer's keyword and source for the title (#8141); with neither, the search is the one it always was.
         let current = self.choice
@@ -1546,12 +1602,21 @@ private struct DiscoverSeasonPicker: View {
         let signature = query + "\u{1F}" + (asks.map { $0.origin + "\u{1F}" + $0.key } ?? "")
             + "\u{1F}" + (groupKeys.map { $0.sorted().joined(separator: ",") } ?? "")
         let unavailable = asks != nil && only == nil || groupSites?.isEmpty == true
+        let rememberedKey = rememberedSource.map { TitleChoice.sourceKey(of: $0) }
+        if let only { rememberedAsked = only.key == rememberedKey }
+        else if let groupKeys { rememberedAsked = rememberedKey.map { groupKeys.contains($0) } ?? false }
+        else {
+            rememberedAsked = sites.contains {
+                $0.key == rememberedKey && !store.leftOutOfSearch($0, origin: config.origin)
+            }
+        }
         if subscription != identity || searchedWith != signature || chosenSourceGone != unavailable {
             subscription = identity
             searchedWith = signature
             generation += 1; pending = 0
             grace?.cancel(); grace = nil
             found = []; matches = []; chosen = nil; pickedByViewer = false; finished = false; userStopped = false
+            answeredSources = []; graceExpired = false
             wanted = SourceTitleMatch.Wanted(names: TitleSearchOverride.names(ownNames + otherNames, choice: current),
                                              year: year, numberedSeasons: numberedSeasons, kind: kind)
             search.reset()
@@ -1596,7 +1661,11 @@ private struct DiscoverSeasonPicker: View {
     /// The Search Range changed: every source is asked again under it, and the source watched stays chosen if it is still
     /// searched and still has the title.
     func restart(_ store: Store) {
-        if let chosen { rememberedSource = chosen.id }
+        // An automatic fallback is not the viewer's last choice: it must not replace the remembered source (#5853).
+        if let chosen, pickedByViewer || rememberedSource == nil
+            || TitleChoice.isRemembered(chosen.id, remembered: rememberedSource) {
+            rememberedSource = chosen.id
+        }
         subscription = nil
         start(store)
     }
@@ -1629,7 +1698,11 @@ private struct DiscoverSeasonPicker: View {
         grace?.cancel(); grace = nil
         chosen = candidate
         if byViewer { pickedByViewer = true }
-        // The source the page played from is the one it opens on next time (#4726).
+        // The source the page played from is the one it opens on next time (#4726). An automatic fallback from
+        // another source while the remembered one is slow or failing must not overwrite it (#5853); the
+        // viewer's own pick, a first pick, and the same source's new copy all update it.
+        if !byViewer, rememberedSource != nil,
+           !TitleChoice.isRemembered(candidate.id, remembered: rememberedSource) { return }
         rememberedSource = candidate.id
         if isCurrent, context.session == nil, let config = subscribed,
            Incognito.remembers(.video, origin: candidate.site.origin(or: config.origin), sourceKey: candidate.site.sourceKey) {
@@ -1658,14 +1731,16 @@ private struct DiscoverSeasonPicker: View {
         otherNames += names
         generation += 1
         pending = 0
-        grace?.cancel(); grace = nil
+        grace?.cancel(); grace = nil; graceExpired = false; answeredSources = []
         found = []; matches = []
         for result in search.results { absorb(result) }
         settle()
     }
 
     private func absorb(_ result: SearchSourceResult) {
-        guard let videos = result.page?.videos, !videos.isEmpty else { settle(); return }
+        guard let videos = result.page?.videos, !videos.isEmpty else {
+            answeredSources.insert(result.site.key); settle(); return
+        }
         let site = result.site, wanted = wanted, generation = generation
         pending += 1
         Task {
@@ -1673,6 +1748,7 @@ private struct DiscoverSeasonPicker: View {
             let more = await Task.detached(priority: .userInitiated) { SourceTitleMatch.candidates(videos, site: site, wanted: wanted) }.value
             guard generation == self.generation else { return }
             pending -= 1
+            answeredSources.insert(site.key)
             if !more.isEmpty {
                 found += more
                 matches = SourceTitleMatch.ranked(found, sourceOrder: order, followsOwnOrder: followsOwnOrder)
@@ -1695,19 +1771,28 @@ private struct DiscoverSeasonPicker: View {
         }
         if finished != done { finished = done }
         guard chosen == nil, let best = preferred() else { return }
-        if done || best.decisive || best.id == rememberedSource { choose(best); return }
+        // The last chosen source is given the grace to answer before another source settles the page, however
+        // decisive that other match is (#5853); then the best match shows as before.
+        let waiting = rememberedAsked && TitleChoice.waitsForRemembered(
+            remembered: rememberedSource, among: matches.map(\.id), finished: done, graceExpired: graceExpired,
+            rememberedAnswered: rememberedSource.map { answeredSources.contains(TitleChoice.sourceKey(of: $0)) } ?? false)
+        if done || TitleChoice.isRemembered(best.id, remembered: rememberedSource)
+            || (!waiting && best.decisive) { choose(best); return }
         guard grace == nil else { return }
         grace = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.preferred() else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.grace = nil; self.graceExpired = true
+            guard self.chosen == nil, let best = self.preferred() else { return }
             self.choose(best)
         }
     }
 
-    /// The source last played for this title, when it has the title again; else the search's best.
+    /// The source last chosen for this title, when it has the title again (under any of its copies); else the
+    /// search's best.
     private func preferred() -> SourceTitleMatch.Candidate? {
-        if let rememberedSource, let match = matches.first(where: { $0.id == rememberedSource }) { return match }
-        return matches.first
+        guard let id = TitleChoice.preferred(remembered: rememberedSource, among: matches.map(\.id)) else { return nil }
+        return matches.first { $0.id == id }
     }
 }
 

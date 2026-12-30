@@ -274,6 +274,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     @ObservationIgnored private var indexFile: Database?
     @ObservationIgnored private let indexRows = DownloadIndex.List<DownloadItem>("downloads", id: \.id)
     @ObservationIgnored private var indexByID: [String: Int] = [:]
+    /// The JSON list couldn't be decoded at load and was set aside (`DamagedFile`): an empty list is not written
+    /// back over where it lived until the library holds something again.
+    @ObservationIgnored private var indexWasDamaged = false
     @ObservationIgnored private var indexBySource: [SourceKey: Int] = [:]
     @ObservationIgnored private var updatingProgress = false
 
@@ -445,8 +448,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
         var stale = (try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? []
         // Sweep orphaned download folders outside the index (e.g. from a cancelled transfer or a crash, #11055).
-        // Only with an index that could be read: without one, every download would look orphaned.
-        if indexFile != nil {
+        // Only with an index that could be read: without one, every download would look orphaned. A set-aside
+        // damaged list counts as unread too: its downloads are the ones that would look orphaned.
+        if indexFile != nil, !DamagedFile.exists(beside: index), !DamagedFile.exists(beside: index, stem: "downloads-rows") {
             let known = Set(items.map(\.id))
             let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
             for url in entries where UUID(uuidString: url.lastPathComponent) != nil && !known.contains(url.lastPathComponent) {
@@ -929,7 +933,18 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             indexFile = database
             stored = rows
         } else {
-            guard let data = try? Data(contentsOf: index), let decoded = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return }
+            guard let data = try? Data(contentsOf: index) else {
+                // Set aside as damaged on the way here (the import above), or an earlier launch: the empty list
+                // is not the truth, and is not written back over the place the list lived.
+                indexWasDamaged = DamagedFile.exists(beside: index)
+                return
+            }
+            guard let decoded = try? JSONDecoder().decode([DownloadItem].self, from: data) else {
+                DamagedFile.setAside(index)
+                indexWasDamaged = true
+                Diagnostics.shared.record(.warning, "download", "downloads list can't be decoded; set aside")
+                return
+            }
             stored = decoded
         }
         items = stored.compactMap { item in
@@ -950,9 +965,11 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if let database = DownloadIndex.current(&indexFile, root: root, lists: [indexRows]) {
             return DownloadIndex.write([indexRows.changes(items)], to: database)
         }
+        guard !indexWasDamaged || !items.isEmpty else { return }
         guard let data = try? JSONEncoder().encode(items) else { return }
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: index, options: .atomic)
+        if !items.isEmpty { indexWasDamaged = false }
     }
 }

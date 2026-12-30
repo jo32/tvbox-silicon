@@ -87,6 +87,53 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         guard !line.contains(where: { TMDBMatch.episodeNumber($0.name) != nil }) else { return nil }
         return episode >= 1 && episode <= line.count ? line[episode - 1] : nil
     }
+}
+
+/// The offset a viewer lined their copy up by, remembered on this device per title: the same copy's intro is the same
+/// length next episode and next room, so it is kept by title and season, not by episode. Live has no offset to line up.
+public struct WatchAheadMemory: Codable, Equatable, Sendable {
+    public static let limit = 100
+    public private(set) var offsets: [String: Double] = [:]
+    /// Oldest first, so the least recently lined up goes when the memory is full.
+    public private(set) var order: [String] = []
+    public init() {}
+
+    /// Nothing kept before (an older app never wrote this), or nothing readable: an empty memory, never a crash.
+    public static func decoded(from data: Data?) -> WatchAheadMemory {
+        guard let data, var memory = try? JSONDecoder().decode(WatchAheadMemory.self, from: data) else { return WatchAheadMemory() }
+        memory.sanitize()
+        return memory
+    }
+    public func encoded() -> Data? { try? JSONEncoder().encode(self) }
+
+    public func ahead(for title: WatchTitle) -> Double { title.aheadKey.flatMap { offsets[$0] }.map(Self.clamped) ?? 0 }
+    public mutating func remember(_ ahead: Double, for title: WatchTitle) {
+        guard let key = title.aheadKey else { return }
+        order.removeAll { $0 == key }
+        guard ahead.isFinite, ahead != 0 else { offsets[key] = nil; return }
+        offsets[key] = Self.clamped(ahead)
+        order.append(key)
+        while order.count > Self.limit { offsets[order.removeFirst()] = nil }
+    }
+    private mutating func sanitize() {
+        offsets = offsets.filter { $0.value.isFinite && $0.value != 0 }.mapValues(Self.clamped)
+        var seen = Set<String>()
+        order = order.filter { offsets[$0] != nil && seen.insert($0).inserted }
+        order += offsets.keys.filter { !order.contains($0) }.sorted()
+        while order.count > Self.limit { offsets[order.removeFirst()] = nil }
+    }
+    private static func clamped(_ ahead: Double) -> Double { min(600, max(-600, ahead)) }
+}
+
+extension WatchTitle {
+    /// Which title an offset is remembered for. TMDB's id when known, else the name as the room calls it; a title known
+    /// one way one time and the other way the next simply starts at zero again, never at another title's offset.
+    var aheadKey: String? {
+        guard !isLive else { return nil }
+        let parts = tmdb.map { ["tmdb", kind ?? "", String($0), String(season ?? 0)] }
+            ?? ["name", kind ?? "", name, String(year ?? 0), String(season ?? 0)]
+        return parts.joined(separator: "\u{1F}")
+    }
 
     /// Match each line separately so a missing drive never changes the episode or crosses seasons.
     /// A borrowed subscription gets no drive grants, even when this viewer has signed in locally.
@@ -98,7 +145,7 @@ public struct WatchTitle: Codable, Hashable, Sendable {
             guard seen.insert(flag).inserted, let line = lines[flag] else { return nil }
             if let season, let numbered = SeasonTitles.parse(flag).season, numbered != season { return nil }
             guard let match = episode(in: line) else { return nil }
-            if let drive = PreferredCloudLine.provider(of: flag), drive != .xunlei {
+            if let drive = PreferredCloudLine.provider(of: flag), ![.xunlei, .pan123, .tianyi, .mobile, .guangya].contains(drive) {
                 if lent { return nil }
                 // Not signed in here, but the source's own plugin may be: after the lines sure to play.
                 if !signedIn(drive) { later.append(match); return nil }
