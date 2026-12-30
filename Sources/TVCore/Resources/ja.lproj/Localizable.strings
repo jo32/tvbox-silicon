@@ -1225,6 +1225,8 @@
 "Forward %@ seconds" = "%@ 秒進む";
 "Picture Size" = "画面サイズ";
 "Picture Aspect Ratio" = "画面の縦横比";
+"Aspect Ratio by Orientation" = "向きごとに画面比率を記憶";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "横向きの動画と縦向きの動画で画面比率を別々に記憶します。";
 "Original Aspect Ratio" = "元の縦横比";
 "Fit" = "全体を表示";
 "Fill" = "画面いっぱい";

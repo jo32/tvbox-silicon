@@ -134,7 +134,8 @@ struct BackupSettingsView: View {
     /// How the player looks and plays, which a backup leaves out as a matter of the device. By name: some are of one
     /// platform only. Only switches and choices belong here, never what the viewer typed, picked for a title or saved.
     private static let playerSettings: Set<String> = [
-        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureInPicture", "player.hideFastLines",
+        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureAspect.landscape",
+        "player.pictureAspect.portrait", "player.pictureAspect.byOrientation", "player.pictureInPicture", "player.hideFastLines",
         "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
         "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
         "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",

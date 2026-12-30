@@ -1229,6 +1229,8 @@
 "Forward %@ seconds" = "Forward %@ seconds";
 "Picture Size" = "Picture Size";
 "Picture Aspect Ratio" = "Picture Aspect Ratio";
+"Aspect Ratio by Orientation" = "Aspect Ratio by Orientation";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "Remember a picture aspect ratio for landscape videos and another for portrait videos.";
 "Original Aspect Ratio" = "Original Aspect Ratio";
 "Fit" = "Fit";
 "Fill" = "Fill";

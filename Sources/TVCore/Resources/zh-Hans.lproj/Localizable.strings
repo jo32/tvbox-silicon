@@ -1228,6 +1228,8 @@
 "Forward %@ seconds" = "前进 %@ 秒";
 "Picture Size" = "画面尺寸";
 "Picture Aspect Ratio" = "画面比例";
+"Aspect Ratio by Orientation" = "按横竖记住画面比例";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "横屏视频和竖屏视频分别记住画面比例。";
 "Original Aspect Ratio" = "原始比例";
 "Fit" = "适应屏幕";
 "Fill" = "填满屏幕";

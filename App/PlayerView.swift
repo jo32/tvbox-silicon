@@ -192,7 +192,29 @@ struct PlaybackView: View {
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
     /// fitted each time the player opened again, from a video page's next episode, say.
     @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The ratio for this video, from its orientation bucket once its size locks one (#10776); the shared
+    /// choice until then, and a hand pick is remembered for the bucket.
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @State private var pictureAspect = PictureAspect.shared()
+    @State private var aspectLock = AspectOrientationLock()
+    private var pictureAspectBinding: Binding<PictureAspect> {
+        Binding(get: { pictureAspect }, set: { aspect in
+            pictureAspect = aspect
+            aspectLock.pickedByHand(aspect)
+            if aspectByOrientation, let orientation = aspectLock.orientation {
+                PictureAspect.remember(aspect, for: orientation)
+            } else {
+                UserDefaults.standard.set(aspect.rawValue, forKey: PictureAspect.key)
+            }
+        })
+    }
+    private func aspectSizeArrived(_ size: CGSize) {
+        guard aspectByOrientation, let event = aspectLock.sizeArrived(size) else { return }
+        switch event {
+        case .apply(let orientation): pictureAspect = PictureAspect.remembered(for: orientation)
+        case .remember(let orientation, let aspect): PictureAspect.remember(aspect, for: orientation)
+        }
+    }
     private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
@@ -262,7 +284,7 @@ struct PlaybackView: View {
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
                                  speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) },
-                                 fills: fillsScreen, aspect: $pictureAspect, danmakuArea: $danmakuArea,
+                                 fills: fillsScreen, aspect: pictureAspectBinding, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
@@ -524,6 +546,13 @@ struct PlaybackView: View {
             guard watch?.fullScreen == false, delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled { toggleFullScreen() }
+        }
+        #endif
+        #if os(tvOS)
+        // The next video decides its orientation bucket afresh (#10776).
+        .onChange(of: channel.id) { _, _ in aspectLock.reset(); pictureAspect = PictureAspect.shared() }
+        .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
+            aspectSizeArrived(size)
         }
         #endif
         .onChange(of: channel) { _, channel in
@@ -3509,7 +3538,29 @@ private struct DesktopPlaybackView: View {
     @State private var fillsFrame = false
     /// Turned by hand (#1912), until another video plays.
     @State private var turn = PictureTurn.none
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The ratio for this video, from its orientation bucket once its size locks one (#10776), as on iPhone
+    /// and Apple TV; the shared choice until then, and a hand pick is remembered for the bucket.
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @State private var pictureAspect = PictureAspect.shared()
+    @State private var aspectLock = AspectOrientationLock()
+    private var pictureAspectBinding: Binding<PictureAspect> {
+        Binding(get: { pictureAspect }, set: { aspect in
+            pictureAspect = aspect
+            aspectLock.pickedByHand(aspect)
+            if aspectByOrientation, let orientation = aspectLock.orientation {
+                PictureAspect.remember(aspect, for: orientation)
+            } else {
+                UserDefaults.standard.set(aspect.rawValue, forKey: PictureAspect.key)
+            }
+        })
+    }
+    private func aspectSizeArrived(_ size: CGSize) {
+        guard aspectByOrientation, let event = aspectLock.sizeArrived(size) else { return }
+        switch event {
+        case .apply(let orientation): pictureAspect = PictureAspect.remembered(for: orientation)
+        case .remember(let orientation, let aspect): PictureAspect.remember(aspect, for: orientation)
+        }
+    }
     @State private var floats = false
     @State private var idle = ChromeIdle()
     /// The seek bar's position and the frame over its handle, as on iPhone.
@@ -3719,6 +3770,11 @@ private struct DesktopPlaybackView: View {
         .onChange(of: floats) { _, value in window.level = value ? .floating : .normal }
         .onChange(of: fillsFrame, initial: true) { _, value in window.fillsFrame = value }
         .onChange(of: pictureAspect, initial: true) { _, value in window.pictureAspect = value }
+        // The next video decides its orientation bucket afresh (#10776).
+        .onChange(of: channel.id) { _, _ in aspectLock.reset(); pictureAspect = PictureAspect.shared() }
+        .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
+            aspectSizeArrived(size)
+        }
         // Each picture that appears (the next episode too) shapes the window; the size arrives a moment after it.
         .task(id: session.showsPicture) {
             guard session.showsPicture else { return }
@@ -4087,14 +4143,14 @@ private struct DesktopPlaybackView: View {
 
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: pictureAspectBinding, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: pictureAspectBinding, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn,
                            asContextMenu: true)
             .equatable()
