@@ -132,7 +132,7 @@ public enum DanmakuSource {
         guard let url = URL(string: feed) else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: CatalogDanmakuParser.maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200,
               let parsed = try? CatalogDanmakuParser.parse(data) else { return [] }
         let comments = parsed.map { Danmaku($0) }
         Diagnostics.shared.record(.info, "danmaku", "feed=\(feed) comments=\(comments.count)")
@@ -207,7 +207,7 @@ enum BilibiliDanmaku {
         components.queryItems = [URLQueryItem(name: "type", value: "1"), URLQueryItem(name: "oid", value: cid), URLQueryItem(name: "segment_index", value: String(index))]
         var request = URLRequest(url: components.url!, timeoutInterval: 15)
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return .comments([]) }
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: CatalogDanmakuParser.maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200 else { return .comments([]) }
         return isRefusal(data) ? .refused : .comments(parse(data))
     }
 
@@ -216,7 +216,7 @@ enum BilibiliDanmaku {
         guard let url = URL(string: "https://comment.bilibili.com/\(cid).xml") else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 15)
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: CatalogDanmakuParser.maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200,
               let comments = try? CatalogDanmakuParser.parse(data) else { return [] }
         return comments.map { Danmaku($0) }
     }

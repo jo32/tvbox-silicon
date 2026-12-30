@@ -49,6 +49,7 @@ public enum WebDAVBackupError: LocalizedError, Sendable, Equatable {
     case unreachable(String)
     case untrusted(String)
     case notFound
+    case tooLarge
     case noFolder
     case full
     case server(Int)
@@ -60,6 +61,7 @@ public enum WebDAVBackupError: LocalizedError, Sendable, Equatable {
         case .unreachable(let host): L10n.text("Couldn't reach %@. Check the address and your network.", host)
         case .untrusted(let host): L10n.text("%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate.", host)
         case .notFound: L10n.text("That backup is no longer on the server.")
+        case .tooLarge: L10n.text("The file is larger than %lld MB.", LANDrop.backupLimit / 1_000_000)
         case .noFolder: L10n.text("The server has no folder at that address. Check the path after the server's name.")
         case .full: L10n.text("The server has no room for the backup.")
         case .server(let status): L10n.text("The server answered with an error (HTTP %lld).", status)
@@ -72,6 +74,8 @@ public enum WebDAVBackupError: LocalizedError, Sendable, Equatable {
 public actor WebDAVBackupClient {
     /// How many backups the folder keeps: the newest.
     public static let kept = 10
+    /// The most a DELETE or MKCOL answer may carry: its body is discarded, only the status is read.
+    private static let answerLimit = 1024 * 1024
     let server: WebDAVBackupServer
     private let credentials: Credentials
     private let session: URLSession
@@ -109,8 +113,13 @@ public actor WebDAVBackupClient {
         try await makeFolder(folder)
         var put = request(folder.appending(path: name), method: "PUT")
         put.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        put.httpBody = data
         let request = put
-        let (_, response) = try await perform { try await self.session.upload(for: request, from: data, delegate: self.credentials) }
+        // The backup is already whole in memory; the answer's body is discarded, so it is bounded too.
+        let (_, response) = try await perform {
+            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: Self.answerLimit,
+                                           delegate: self.credentials)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw failure(status, step: "put") }
         try await prune()
@@ -119,7 +128,12 @@ public actor WebDAVBackupClient {
     public func download(_ name: String) async throws -> Data {
         guard let folder = server.folder else { throw WebDAVBackupError.invalidAddress }
         let request = request(folder.appending(path: name), method: "GET")
-        let (data, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
+        // A backup is at most what the LAN drop takes (`LANDrop.backupLimit`); a larger answer is not one,
+        // and reading it whole would hold it all in memory before the parser refuses it.
+        let (data, response) = try await perform {
+            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: LANDrop.backupLimit,
+                                           delegate: self.credentials)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 { throw WebDAVBackupError.notFound }
         guard (200..<300).contains(status) else { throw failure(status, step: "get") }
@@ -129,7 +143,10 @@ public actor WebDAVBackupClient {
     public func delete(_ name: String) async throws {
         guard let folder = server.folder else { throw WebDAVBackupError.invalidAddress }
         let request = request(folder.appending(path: name), method: "DELETE")
-        let (_, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
+        let (_, response) = try await perform {
+            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: Self.answerLimit,
+                                           delegate: self.credentials)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) || status == 404 else { throw failure(status, step: "delete") }
     }
@@ -161,7 +178,10 @@ public actor WebDAVBackupClient {
 
     private func mkcol(_ folder: URL) async throws -> Int {
         let request = request(folder, method: "MKCOL")
-        let (_, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
+        let (_, response) = try await perform {
+            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: Self.answerLimit,
+                                           delegate: self.credentials)
+        }
         return (response as? HTTPURLResponse)?.statusCode ?? 0
     }
 
@@ -171,7 +191,11 @@ public actor WebDAVBackupClient {
         find.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
         find.httpBody = Data(#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>"#.utf8)
         let request = find
-        let (data, response) = try await perform { try await self.session.data(for: request, delegate: self.credentials) }
+        // A listing of the backup folder (the newest `kept` are this app's); far more than that is not a listing.
+        let (data, response) = try await perform {
+            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: 8 * 1024 * 1024,
+                                           delegate: self.credentials)
+        }
         return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
     }
 
@@ -190,6 +214,7 @@ public actor WebDAVBackupClient {
         } catch let error as URLError {
             Diagnostics.shared.record(.warning, "backup", "webdav request failed code=\(error.code.rawValue)")
             switch error.code {
+            case .dataLengthExceedsMaximum: throw WebDAVBackupError.tooLarge
             case .userAuthenticationRequired, .userCancelledAuthentication: throw WebDAVBackupError.unauthorized
             case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid:
                 throw WebDAVBackupError.untrusted(host)
