@@ -178,6 +178,35 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.items.map(\.id) == [songs[1].id])
 }
 
+/// A failed song's menu (#11042, #11047) names why caching stopped and retries it: the reason is the
+/// stored failure, shown only while failed, and Retry queues the song again with the reason cleared.
+/// A finished song is left alone by Retry, even with an old failure text still stored.
+@MainActor @Test func failedSongMenuReasonAndRetry() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "music-downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let failed = MusicTrack(platform: .qq, songID: "f1", title: "Failed", artists: ["A"])
+    let done = MusicTrack(platform: .qq, songID: "d1", title: "Done", artists: ["A"])
+    let items = [
+        MusicDownload(track: failed, created: Date(), status: .failed, failure: " Unsupported audio format "),
+        MusicDownload(track: done, created: Date(), status: .completed, failure: "Unsupported audio format", media: "audio.flac"),
+    ]
+    #expect(items[0].failureReason == "Unsupported audio format")
+    #expect(items[1].failureReason == nil)
+    #expect(MusicDownload(track: failed, created: Date(), status: .failed, failure: "  ").failureReason == nil)
+    #expect(MusicDownload(track: failed, created: Date(), status: .failed).failureReason == nil)
+    let folder = root.appending(path: items[1].id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("fLaC".utf8).write(to: folder.appending(path: "audio.flac"))
+    try JSONEncoder().encode(items).write(to: root.appending(path: "music-downloads.json"))
+    let library = MusicDownloadLibrary(root: root)
+    library.resolver = { _ in throw MusicProviderError.rateLimited(until: Date().addingTimeInterval(3600)) }
+    library.retry(done.id)
+    #expect(library.item(id: done.id)?.status == .completed)
+    library.retry(failed.id)
+    let retried = try #require(library.item(id: failed.id))
+    #expect(retried.status == .queued || retried.status == .downloading)
+    #expect(retried.failureReason == nil)
+}
 
 /// Songs past the channels' request budgets wait in the queue, and hold back the songs after them, rather than failing
 /// at once with every song after them: an album of 145 failed in half a minute (error group 57e0ec4f6e1a). A song that

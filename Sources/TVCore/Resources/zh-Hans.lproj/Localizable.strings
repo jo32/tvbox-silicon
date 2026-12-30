@@ -603,6 +603,7 @@
 "Finishing…" = "正在完成…";
 "Paused" = "已暂停";
 "Caching failed" = "缓存失败";
+"Caching failed: %@" = "缓存失败：%@";
 "1 episode" = "1 集";
 "%lld episodes" = "%lld 集";
 "Play %@" = "播放 %@";
