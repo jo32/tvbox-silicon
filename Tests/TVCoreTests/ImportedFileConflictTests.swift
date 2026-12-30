@@ -142,3 +142,24 @@ private func scratchFolder() throws -> URL {
     #expect(try ImportedFiles.data(at: original) == Data("new".utf8))
     #expect(try Data(contentsOf: batch.backups.appending(path: name)) == Data("old".utf8))
 }
+
+/// A file only another profile added is no clash in this one (#11015).
+@Test func importSettlesFilesOnlyAnotherProfileAdded() {
+    let existing: Set<String> = ["tv.json", "tv 2.json", "a.js"]
+    func settled(_ names: [String], own: Set<String> = [], same: Set<String> = []) -> [Int: ImportedFiles.Settled] {
+        ImportedFiles.settledNames(for: names, existing: existing, own: own, others: ["tv.json", "tv 2.json"]) { same.contains($1) }
+    }
+    #expect(settled(["TV.json"], same: ["tv.json"]) == [0: .init(name: "tv.json")])
+    #expect(settled(["tv.json"]) == [0: .init(name: "tv 3.json")])
+    #expect(settled(["tv.json"], same: ["tv 2.json"]) == [0: .init(name: "tv 2.json")])
+    #expect(settled(["tv.json"], own: ["tv.json"]).isEmpty)
+    #expect(settled(["tv.json"], own: ["tv 2.json"]) == [0: .init(name: "tv 2.json", asks: true)])
+    #expect(settled(["tv.json", "a.js"], same: ["tv.json", "a.js"]) == [0: .init(name: "tv.json"), 1: .init(name: "a.js")])
+    #expect(settled(["tv.json", "a.js"], same: ["tv.json"]) == [0: .init(name: "tv.json")])
+
+    let shared = ImportedFiles.plan(forNames: ["tv.json"], existing: existing, settled: settled(["tv.json"], same: ["tv.json"]))
+    #expect(!shared.hasConflicts && shared.items[0].name == "tv.json")
+    let again = ImportedFiles.plan(forNames: ["tv.json"], existing: existing, settled: settled(["tv.json"], own: ["tv 2.json"]))
+    #expect(again.conflictingNames == ["tv 2.json"])
+    #expect(ImportedFiles.storedNames(of: [ImportedFiles.address(named: "TV 1.json").absoluteString, "https://example.com/b.json"]) == ["tv 1.json"])
+}
