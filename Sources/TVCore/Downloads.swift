@@ -154,6 +154,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         EpisodeLabels.clean(episode) == EpisodeLabels.clean(other.episode)
     }
 
+    /// How many episodes `items` hold, the same episode saved from different lines counting once
+    /// (#10864): what a show's badge and summary say, where `items.count` would count copies.
+    public static func episodeCount(in items: [DownloadItem]) -> Int {
+        Set(items.map { EpisodeLabels.clean($0.episode) }).count
+    }
+
     /// What a cached show's Play goes on with (#4484), as Continue does on a video's page: the episode watched last, or
     /// once that one is finished, the one saved after it. Nil when none has been watched, or the last one watched is
     /// finished and was the last saved, so Play starts from the first. `episodes` are in episode order; `progress` is
