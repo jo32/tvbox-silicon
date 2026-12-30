@@ -50,11 +50,13 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     }
 
     public enum TextColor: String, Codable, CaseIterable, Sendable {
-        case white, yellow, cyan, green, pink, darkGray
+        case white, softWhite, lightGray, yellow, cyan, green, pink, darkGray
         /// Red, green and blue from 0 to 1.
         public var rgb: (red: Double, green: Double, blue: Double) {
             switch self {
             case .white: (1, 1, 1)
+            case .softWhite: (0.8, 0.8, 0.8)
+            case .lightGray: (0.62, 0.62, 0.62)
             case .yellow: (1, 0.86, 0.2)
             case .cyan: (0.45, 0.88, 1)
             case .green: (0.55, 0.95, 0.55)
@@ -65,6 +67,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         public var title: String {
             switch self {
             case .white: L10n.text("White")
+            case .softWhite: L10n.text("Soft White")
+            case .lightGray: L10n.text("Light Gray")
             case .yellow: L10n.text("Yellow")
             case .cyan: L10n.text("Cyan")
             case .green: L10n.text("Green")
@@ -162,6 +166,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public var hdrEnabled = false
     /// Luminance relative to SDR white, applied to text and decoded subtitle pictures alike.
     public var hdrBrightness = 2.0
+    /// Apply custom subtitle color, font, and size over authored ASS/SSA styles (#10649, #11008).
+    public var overridesASS = false
     /// The script the lines are shown in (#2725): a Simplified Chinese subtitle can be read in Traditional characters,
     /// and the other way round. Converted after `lines(_:)` has broken the cues up, by `NovelScript`'s own transform.
     public var script = NovelScript.original
@@ -282,7 +288,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case x, y, size, font, bold, italic, color, edge, backdrop, script, positionWasChosen
         case opacity, usesCustomStyle, customColor, backgroundColor, outlineColor, shadowColor, outlineWidth, shadowRadius, correctsPGSAspectRatio
-        case hdrEnabled, hdrBrightness, followsPrimary
+        case hdrEnabled, hdrBrightness, overridesASS, followsPrimary
     }
 
     /// Fields a newer or older app didn't save keep their standard values, and unknown choices fall back to them.
@@ -310,6 +316,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         correctsPGSAspectRatio = (try? container.decodeIfPresent(Bool.self, forKey: .correctsPGSAspectRatio)) ?? standard.correctsPGSAspectRatio
         hdrEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .hdrEnabled)) ?? standard.hdrEnabled
         hdrBrightness = (try? container.decodeIfPresent(Double.self, forKey: .hdrBrightness)) ?? standard.hdrBrightness
+        overridesASS = (try? container.decodeIfPresent(Bool.self, forKey: .overridesASS)) ?? standard.overridesASS
         // Saved before #2725, so the key is missing: the subtitle keeps the script it arrived in.
         script = (try? container.decodeIfPresent(NovelScript.self, forKey: .script)) ?? standard.script
         followsPrimary = (try? container.decodeIfPresent(Bool.self, forKey: .followsPrimary)) ?? false
@@ -364,6 +371,7 @@ extension SubtitleStyle {
         // mpv's 100 is its own place, a margin above the foot; below that, the foot of the lines.
         let foot = style.y + (1 - style.y) * style.size / 100 * 1.25
         properties.append(("sub-pos", followsSourcePosition ? "100" : number(min(max(foot * 100, 0), 100))))
+        properties.append(("sub-ass-override", overridesASS ? "force" : "yes"))
         return properties
     }
 }

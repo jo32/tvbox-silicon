@@ -5750,3 +5750,8 @@
 "%@ can use your source while you're here." = "내가 방에 있는 동안 %@님이 내 소스를 사용할 수 있습니다.";
 "Your source changed, so it isn't lent any more." = "소스가 바뀌어 더 이상 빌려주지 않습니다.";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@님에게 이 작품이 없습니다. 상대방의 사진을 선택해 소스를 빌려줄 수 있습니다.";
+
+/* #10649 */
+"Soft White" = "부드러운 흰색";
+"Light Gray" = "밝은 회색";
+"Override ASS Style" = "ASS 자막 스타일 덮어쓰기";

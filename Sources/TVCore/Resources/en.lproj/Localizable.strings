@@ -5750,3 +5750,8 @@
 "%@ can use your source while you're here." = "%@ can use your source while you're here.";
 "Your source changed, so it isn't lent any more." = "Your source changed, so it isn't lent any more.";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ doesn't have this title. Choose their picture to lend your source.";
+
+/* #10649 */
+"Soft White" = "Soft White";
+"Light Gray" = "Light Gray";
+"Override ASS Style" = "Override ASS Style";
