@@ -10,19 +10,34 @@ public struct MusicQueue: Codable, Equatable, Sendable {
     public var source: String?
     /// The album or playlist it plays, which the history records instead of each song.
     public var collection: MusicCollection?
+    /// The listener's own playlist (`MusicPlaylist.id`) it was started from, to go back to (#9627). Unlike
+    /// `collection`, it leaves the history recording each song.
+    public var playlistID: String?
 
-    public init(tracks: [MusicTrack], start: Int = 0, source: String? = nil, collection: MusicCollection? = nil) {
+    public init(tracks: [MusicTrack], start: Int = 0, source: String? = nil, collection: MusicCollection? = nil, playlistID: String? = nil) {
         self.tracks = tracks
         index = tracks.isEmpty ? 0 : min(max(0, start), tracks.count - 1)
         self.source = source ?? collection?.title
         self.collection = collection
+        self.playlistID = playlistID
+    }
+
+    /// The playlist a queue plays, as Go to Playlist opens it.
+    public enum Origin: Equatable, Sendable {
+        case playlist(String), collection(MusicCollection)
+    }
+    /// Nil for a queue from anything else. An album is left out: Go to Album opens each song's own.
+    public var playlistOrigin: Origin? {
+        if let playlistID { return .playlist(playlistID) }
+        if let collection, collection.kind == .playlist { return .collection(collection) }
+        return nil
     }
 
     /// The same tracks in random order, starting with `first` when given.
-    public static func shuffled(_ tracks: [MusicTrack], first: MusicTrack? = nil, source: String? = nil, collection: MusicCollection? = nil) -> MusicQueue {
+    public static func shuffled(_ tracks: [MusicTrack], first: MusicTrack? = nil, source: String? = nil, collection: MusicCollection? = nil, playlistID: String? = nil) -> MusicQueue {
         var order = tracks.shuffled()
         if let first, let at = order.firstIndex(of: first) { order.swapAt(0, at) }
-        return MusicQueue(tracks: order, start: 0, source: source, collection: collection)
+        return MusicQueue(tracks: order, start: 0, source: source, collection: collection, playlistID: playlistID)
     }
 
     public var current: MusicTrack? { tracks.indices.contains(index) ? tracks[index] : nil }
@@ -305,9 +320,15 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         case (nil, nil): nil
         }
     }
-    /// A queue of a source's episodes is listening; a queue of songs is music.
+    /// A queue of a source's episodes is listening; a queue of songs is music. A radio station is
+    /// neither: it is live, with no place to continue from (#11107).
     static func isListening(_ point: MusicResumePoint) -> Bool {
-        (point.queue.current ?? point.queue.tracks.first)?.source != nil
+        guard let source = (point.queue.current ?? point.queue.tracks.first)?.source else { return false }
+        return !source.isRadio
+    }
+    /// Whether a point is a radio station's, which is never kept as a place to continue from.
+    static func isRadio(_ point: MusicResumePoint) -> Bool {
+        (point.queue.current ?? point.queue.tracks.first)?.source?.isRadio == true
     }
     private let file: URL?
     private var saveTask: Task<Void, Never>?
@@ -326,8 +347,11 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         if let file, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             history = saved.history
             // A point saved before the two were kept apart (#10353) goes to its own kind's place.
-            if let point = saved.resumePoint, Self.isListening(point) { listeningResumePoint = point } else { musicResumePoint = saved.resumePoint }
-            listeningResumePoint = saved.listeningResumePoint ?? listeningResumePoint
+            // A radio station's point, saved before #11107, is dropped rather than shown as a book's.
+            if let point = saved.resumePoint, !Self.isRadio(point) {
+                if Self.isListening(point) { listeningResumePoint = point } else { musicResumePoint = point }
+            }
+            if let point = saved.listeningResumePoint, !Self.isRadio(point) { listeningResumePoint = point }
         }
     }
 
@@ -351,7 +375,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func record(_ entry: MusicHistoryEntry) {
-        guard incognito.remembers(playing: entry.track?.source?.context) else { return }
+        guard incognito.remembers(music: entry.track?.source?.context) else { return }
         history.removeAll { $0.id == entry.id }
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -412,8 +436,10 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
+        // A radio station is live: it keeps no place, and must not overwrite a book's or a song's (#11107).
+        if let point, Self.isRadio(point) { return }
         // Clearing it follows what it would clear.
-        guard incognito.remembers(playing: (point ?? resumePoint)?.queue.tracks.first?.source?.context) else { return }
+        guard incognito.remembers(music: (point ?? resumePoint)?.queue.tracks.first?.source?.context) else { return }
         // Each kind keeps its own point (#10353): a song stopping never overwrites where a book stopped.
         if let point, Self.isListening(point) {
             guard point != listeningResumePoint else { return }
