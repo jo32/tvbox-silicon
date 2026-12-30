@@ -296,7 +296,7 @@ import UIKit
         let code = L10n.resolvedLanguage()
         let language = Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
         #if os(iOS)
-        let layouts = ", and rearrange or restyle the video player's controls with a layout (layout_read, layout_edit)"
+        let layouts = ", and rearrange, restyle or redraw the video player's controls, Watch Now, Explore and the pages of titles and videos with a layout (layout_read, layout_edit)"
         #else
         let layouts = ""
         #endif

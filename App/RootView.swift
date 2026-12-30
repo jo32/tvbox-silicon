@@ -994,7 +994,12 @@ struct SectionPage: View {
     @ViewBuilder private var page: some View {
         switch section {
         case .home: HomeView()
-        case .discover: DiscoverView()
+        case .discover:
+            #if os(iOS)
+            LayoutPage(page: .explore) { DiscoverView() }
+            #else
+            DiscoverView()
+            #endif
         case .search: GlobalSearchView()
         case .live: LiveView()
         case .music: MusicView()

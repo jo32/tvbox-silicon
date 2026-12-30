@@ -49,8 +49,8 @@ import TVCore
     var titles: [String: TMDBCatalog.Item] = [:]
     /// RSS articles the last rss_articles listed, by article id.
     var articles: [String: FeedArticle] = [:]
-    /// Player layouts written with a mistake, by the id they will have: kept to be mended.
-    var layoutDrafts: [String: String] = [:]
+    /// The files of layouts written with a mistake, by the id they will have: kept to be mended.
+    var layoutDrafts: [String: [String: String]] = [:]
     /// The assistant's own music search, so Music's search page keeps the viewer's.
     lazy var musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     init(store: Store) {

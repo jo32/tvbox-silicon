@@ -44,9 +44,11 @@ struct HomeView: View {
         #elseif os(iOS)
         // iPhone (and an iPad's narrow window) lays Watch Now out as Discover; a full iPad keeps its grid for now.
         if let config = store.subscription, settled, sizeClass == .compact {
-            WatchNowPhonePage(config: config, sections: shownSections)
+            LayoutPage(page: .watchNow) {
+                WatchNowPhonePage(config: config, sections: shownSections)
+                    .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
+            }
                 .historyDetailsDestination()
-                .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
                 // A liked song in Favorites plays from here (#1596): before iOS 26.1 there is no tab bar accessory, so
                 // without the strip the tap showed nothing at all, not even a song that failed. Empty from 26.1.
                 .musicPlayerInset()

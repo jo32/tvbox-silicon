@@ -1,7 +1,7 @@
 # Player layouts
 
 A player layout is a JavaScript file that says where the video player's controls go on iPhone and iPad. Write or paste it
-in **Sources › Player Layouts**, open it there as a file, or add its web address. The assistant, and agents connected
+in **Sources › Layouts**, open it there as a file, or add its web address. The assistant, and agents connected
 to Yingxia, can write and change one too. It needs New Player Controls (Settings › Playback, on
 unless turned off). The Mac's and Apple TV's players don't use layouts.
 
@@ -127,7 +127,7 @@ In order, as in SwiftUI: `.padding(8).glass()` has glass around the padding.
 ## What a layout can't do
 
 It has no network, files, accounts, timers or other modules. Every answer has to hold `Back`; without it, or when the
-script fails or takes longer than half a second, the player shows the standard layout and Sources › Player Layouts says
+script fails or takes longer than half a second, the player shows the standard layout and Sources › Layouts says
 why. While the controls are locked with no `Lock` in the layout, the standard lock shows. A layout can hold 600 views and
 32 MB of memory, and its file can be 256 KB.
 
