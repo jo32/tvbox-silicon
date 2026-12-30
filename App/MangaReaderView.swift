@@ -653,6 +653,7 @@ struct MangaReaderView: View {
     @State private var slowOpen = false
     @State private var opened = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
     @Environment(Store.self) private var store
     #elseif os(iOS)
@@ -798,6 +799,9 @@ struct MangaReaderView: View {
             if !Task.isCancelled { slowOpen = model.opening }
         }
         .onDisappear { model.cancelPrefetch(); model.coloring.stop(); model.save(force: true) }
+        // Progress saves are throttled and a throttled save is dropped, not deferred: going to the
+        // background is the last chance to keep the pages just turned, as the novel reader does.
+        .onChange(of: scenePhase) { _, phase in if phase == .background { model.save(force: true) } }
         #if DEBUG
         // `-qaMangaColorDevice 1`: AI Coloring on from the start.
         .task { if UserDefaults.standard.bool(forKey: "qaMangaColorDevice"), !model.coloring.on { model.coloring.toggle() } }
