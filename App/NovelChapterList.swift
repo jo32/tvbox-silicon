@@ -107,6 +107,8 @@ struct NovelChapterList: View {
     @State private var query = ""
     /// Kept for every book, as the video page keeps its episode order (#9397).
     @AppStorage("novelChaptersReversed") private var newestFirst = false
+    /// How many chapters a jump group holds (#11142), kept for every book as the order is.
+    @AppStorage("novelChapterGroupSize") private var groupSize = 100
     @State private var scrolled = false
     /// The row of the chapter being read has been on screen: the list opened there (#3997).
     @State private var currentShown = false
@@ -391,10 +393,63 @@ struct NovelChapterList: View {
                     }
                 }
             }
+            chapterGroups(proxy)
         }
         .padding(.horizontal, 14)
         .padding(.top, 12).padding(.bottom, 10)
         .tvFocusSection()
+    }
+
+    /// Jumps through a long book by groups of 50 or 100 chapters (#11142), as the Apple TV grid's
+    /// hundreds do: a group is a stretch of the chapters as shown, so newest first (#11143) its
+    /// first group is the book's last chapters. The group holding the chapter being read is marked.
+    /// Nothing for a book that fits in one group.
+    @ViewBuilder private func chapterGroups(_ proxy: ScrollViewProxy) -> some View {
+        let size = NovelChapterGroups.size(groupSize)
+        let groups = NovelChapterGroups.make(count: count, size: size, newestFirst: newestFirst)
+        if !groups.isEmpty {
+            let rows = shown.flatMap(\.rows)
+            let currentGroup = current.flatMap { chapter in
+                rows.firstIndex { $0.index == chapter }
+            }.flatMap { NovelChapterGroups.group(ofPlace: $0, count: count, size: size) }
+            HStack(spacing: 8) {
+                // The size itself, 50 or 100, beside the groups it makes.
+                HStack(spacing: 2) {
+                    ForEach(NovelChapterGroups.sizes, id: \.self) { offered in
+                        Button { withAnimation(.smooth) { groupSize = offered } } label: {
+                            Text("\(offered)").monospacedDigit()
+                                .font(.footnote.weight(.medium))
+                                .padding(.horizontal, 9).padding(.vertical, 6)
+                                .background(colors.text.opacity(offered == size ? 0.16 : 0), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.text("%lld chapters a group", offered))
+                        .accessibilityAddTraits(offered == size ? .isSelected : [])
+                    }
+                }
+                .background(colors.text.opacity(0.07), in: Capsule())
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(Array(groups.enumerated()), id: \.element.id) { place, group in
+                            Button {
+                                withAnimation(.smooth) { proxy.scrollTo(rows[group.offset].index, anchor: .top) }
+                            } label: {
+                                Text(group.label).monospacedDigit()
+                                    .font(.footnote.weight(place == currentGroup ? .semibold : .medium))
+                                    .padding(.horizontal, 11).padding(.vertical, 7)
+                                    .background(place == currentGroup ? colors.accent.opacity(0.18) : colors.text.opacity(0.07),
+                                                in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.text("Chapters %@", group.label))
+                            .accessibilityAddTraits(place == currentGroup ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(L10n.text("Chapter Groups"))
+        }
     }
 
     private var coverSize: CGSize {

@@ -388,3 +388,41 @@ public extension NovelContent {
 
     static func isImageMarker(_ paragraph: String) -> Bool { paragraph == imageMarker }
 }
+
+/// The table of contents in groups of 50 or 100 chapters, to jump through a long book instead of
+/// scrolling it a screen at a time (#11142). A group is a stretch of the chapters as shown, so the
+/// order chosen (oldest or newest first, #11143) decides which chapters a group holds; its label
+/// is the chapters' places in the book, as the Apple TV grid's hundreds are labelled.
+public enum NovelChapterGroups {
+    public struct Group: Identifiable, Hashable, Sendable {
+        /// Where the group starts among the chapters as shown.
+        public let offset: Int
+        /// "1–100", or "1757–1658" newest first.
+        public let label: String
+        public var id: Int { offset }
+        public init(offset: Int, label: String) { self.offset = offset; self.label = label }
+    }
+
+    /// The sizes offered; anything else stored falls back to 100.
+    public static let sizes = [50, 100]
+    public static func size(_ stored: Int) -> Int { sizes.contains(stored) ? stored : 100 }
+
+    /// The groups of a book of `count` chapters. One group is no choice, so a book that fits in
+    /// one group has none to jump between.
+    public static func make(count: Int, size: Int, newestFirst: Bool) -> [Group] {
+        let size = self.size(size)
+        guard count > size else { return [] }
+        return stride(from: 0, to: count, by: size).map { offset in
+            let first = offset + 1, last = min(offset + size, count)
+            return Group(offset: offset,
+                         label: newestFirst ? "\(count - first + 1)–\(count - last + 1)" : "\(first)–\(last)")
+        }
+    }
+
+    /// Which group the chapter at `place` among those shown falls in, or nil when there are no groups.
+    public static func group(ofPlace place: Int, count: Int, size: Int) -> Int? {
+        let size = self.size(size)
+        guard count > size, (0..<count).contains(place) else { return nil }
+        return place / size
+    }
+}
