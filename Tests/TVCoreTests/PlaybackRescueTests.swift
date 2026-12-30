@@ -57,6 +57,17 @@ struct PlaybackRescueTests {
         #expect(PlaybackRescue.sniff(Data([0x47] + [UInt8](repeating: 0x11, count: 600))) == .file)
     }
 
+    @Test func rejectsPlainTextErrorAnswers() {
+        // A 200 answer with printable text or JSON is an error message, not a file to relay and repackage.
+        #expect(PlaybackRescue.sniff(Data("Invalid share link".utf8), contentType: "text/plain") == .page)
+        #expect(PlaybackRescue.sniff(Data("分享已失效".utf8), contentType: "text/plain; charset=utf-8") == .page)
+        #expect(PlaybackRescue.sniff(Data("{\"code\":403}".utf8), contentType: "application/json") == .page)
+        // A playlist or manifest mislabelled as text still plays; binary media mislabelled as text stays a file.
+        #expect(PlaybackRescue.sniff(Data("#EXTM3U\n#EXT-X-VERSION:3\n".utf8), contentType: "text/plain") == .playlist)
+        #expect(PlaybackRescue.sniff(Data("<MPD type=\"static\"><Period>".utf8), contentType: "text/plain") == .dashManifest)
+        #expect(PlaybackRescue.sniff(Data([0, 0, 0, 0x20]) + Data("ftypisom".utf8) + Data(count: 32), contentType: "text/plain") == .file)
+    }
+
     // MARK: Playlists through the relay
 
     @Test func sendsEveryAddressOfAMasterBackThroughTheRelay() {
