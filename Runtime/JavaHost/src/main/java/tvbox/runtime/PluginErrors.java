@@ -10,19 +10,28 @@ import java.util.Deque;
 public final class PluginErrors {
     private record Failure(long time, Throwable error) { }
     private static final Deque<Failure> recent = new ArrayDeque<>();
-    private static boolean installed;
+    private static final class Handler implements Thread.UncaughtExceptionHandler {
+        private final Thread.UncaughtExceptionHandler previous;
+        Handler(Thread.UncaughtExceptionHandler previous) { this.previous = previous; }
+        @Override public void uncaughtException(Thread thread, Throwable error) {
+            record(error);
+            if (previous != null) previous.uncaughtException(thread, error);
+            else { System.err.print("Exception in thread \"" + thread.getName() + "\" "); error.printStackTrace(); }
+        }
+    }
     private PluginErrors() { }
 
     /** Hears every uncaught exception, still printing it as the JVM does. */
     public static synchronized void install() {
-        if (installed) return;
-        installed = true;
-        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            record(error);
-            if (previous != null) previous.uncaughtException(thread, error);
-            else { System.err.print("Exception in thread \"" + thread.getName() + "\" "); error.printStackTrace(); }
-        });
+        Thread.UncaughtExceptionHandler current = Thread.getDefaultUncaughtExceptionHandler();
+        if (current instanceof Handler) return;
+        // Another runtime's copy of this class is replaced, not chained: a chain keeps every closed runtime loaded.
+        boolean another = current != null && current.getClass().getName().equals(Handler.class.getName());
+        Thread.setDefaultUncaughtExceptionHandler(new Handler(another ? null : current));
+    }
+    /** This runtime closes: the JVM's handler must not keep it loaded. */
+    public static synchronized void uninstall() {
+        if (Thread.getDefaultUncaughtExceptionHandler() instanceof Handler mine) Thread.setDefaultUncaughtExceptionHandler(mine.previous);
     }
     static synchronized void record(Throwable error) {
         recent.addLast(new Failure(System.currentTimeMillis(), error));

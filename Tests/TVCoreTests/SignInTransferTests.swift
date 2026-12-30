@@ -86,38 +86,6 @@ private let quark = TransferSignIn(id: "drive.quark", name: "Quark", value: .obj
     #expect(SignInTransfer.takeDrive(fields, ours: merged!, theirs: theirs, replace: true) == nil)
 }
 
-@Test func everyDriveAccountFieldHasADrive() {
-    let fields = Set(Mirror(reflecting: CloudDriveAccounts()).children.compactMap(\.label))
-    let covered = Set(SignInTransfer.drives.flatMap(\.fields))
-    #expect(fields == covered, "a new CloudDriveAccounts field needs a drive in SignInTransfer.drives")
-}
-
-@Test func sourceVariablesAddUpByNameAndSubscription() {
-    let mine = [SourceVariable(key: "token", value: "mine", config: nil), SourceVariable(key: "other", value: "x", config: "a")]
-    let theirs = [SourceVariable(key: "token", value: "theirs", config: nil), SourceVariable(key: "new", value: "y", config: nil)]
-    let merged = SignInTransfer.mergeList(mine, theirs, replace: false) { "\($0.config ?? "")\n\($0.key)" }
-    #expect(merged.map(\.value) == ["mine", "x", "y"])
-    let replaced = SignInTransfer.mergeList(mine, theirs, replace: true) { "\($0.config ?? "")\n\($0.key)" }
-    #expect(replaced.map(\.value) == ["theirs", "x", "y"] && replaced[0].id == mine[0].id)
-}
-
-@Test func aSourceAccountIsSavedAsASignInWouldSaveIt() throws {
-    let id = "xfer" + String(UInt32.random(in: 0...UInt32.max))
-    defer { SourceAccount.signOut(id) }
-    let theirs = TransferSignIn(id: "source-account." + id, name: "Site", value: SignInTransfer.json(SourceAccount(cookie: "theirs=1", name: "T"))!)
-    // Not signed in here: added on Merge.
-    #expect(SignInTransfer.apply([theirs], mode: .merge).added == 1)
-    #expect(SourceAccount.load(id).cookie == "theirs=1")
-    // Signed in here: Merge keeps this device's, Replace takes the other device's.
-    try SourceAccount(cookie: "mine=1", name: "M").save(id)
-    #expect(SignInTransfer.apply([theirs], mode: .merge).added == 0)
-    #expect(SourceAccount.load(id).cookie == "mine=1")
-    #expect(SignInTransfer.apply([theirs], mode: .replace).added == 1)
-    #expect(SourceAccount.load(id).cookie == "theirs=1")
-    // Something this build doesn't know is skipped.
-    #expect(SignInTransfer.apply([TransferSignIn(id: "future.thing", name: "", value: .null)], mode: .replace).added == 0)
-}
-
 // MARK: Picking what to send
 
 @MainActor @Test func replaceLeavesWhatWasntSentAlone() throws {

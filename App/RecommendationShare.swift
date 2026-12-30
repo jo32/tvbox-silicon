@@ -661,7 +661,7 @@ struct RecommendSheet: View {
                 }
             }
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $note)
+                TextEditor(text: $note).steady()
                     .font(.system(size: 20, design: .serif)).lineSpacing(6)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 96, maxHeight: 240)

@@ -139,3 +139,29 @@ import Observation
         onChange?()
     }
 }
+
+/// How an iPad's adaptable tab view opens on launch (#10919): remember the last placement, or always open in the
+/// sidebar or top tab bar.
+public enum IPadSidebarPlacement: String, CaseIterable, Sendable {
+    case remember, sidebar, topBar
+
+    public static let key = "ipadSidebarPlacement"
+    public static let standard = IPadSidebarPlacement.remember
+
+    public var title: String {
+        switch self {
+        case .remember: L10n.text("Remember Last")
+        case .sidebar: L10n.text("Sidebar")
+        case .topBar: L10n.text("Top Tab Bar")
+        }
+    }
+
+    /// Whether launch should hide the sidebar and show the top tab bar given the last recorded state.
+    public func startsInTopBar(remembered: Bool) -> Bool {
+        switch self {
+        case .remember: remembered
+        case .sidebar: false
+        case .topBar: true
+        }
+    }
+}

@@ -7,7 +7,7 @@ import Observation
 /// answers also reach `MusicHealth`, as a song's do, so a source that fails is asked after the others.
 @MainActor @Observable public final class MusicSourceCheck {
     public static let shared = MusicSourceCheck()
-    /// Each source is a script in an engine of its own, and all of them share one request budget (`MusicHealth.budgets`).
+    /// Each source is a script in an engine of its own, with a request budget of its own (`MusicHealth.budget`).
     public nonisolated static let width = 2
     /// Seconds a source has to answer.
     public nonisolated static let deadline = 20

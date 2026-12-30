@@ -32,7 +32,7 @@ struct MangaBookshelfView: View {
                            await store.refreshShelf()
                        },
                        read: { open($0, entries, reads: true) }, details: { open($0, entries, reads: false) }) { volume, label in
-            if let entry = entries[volume.id] { RouteLink { MangaDetailView(comic: entry.comic) } label: { label } }
+            if let entry = entries[volume.id] { RouteLink { MangaDetailView(comic: entry.comic, continuesReading: entry.progress != nil) } label: { label } }
         } menu: { volume in
             if let entry = entries[volume.id] { MangaShelfMenu(entry: entry) }
         } empty: {
@@ -62,6 +62,93 @@ extension MangaBookshelf.Entry {
                     fraction: fraction, started: progress != nil)
     }
 }
+
+#if !os(tvOS)
+/// The shelf as a grid to choose from (#10742), as the bookshelf's Select Books page is for novels: every
+/// favorite, comic being read and bookmarked comic stands here whatever category or row the shelf itself
+/// is showing, a card ticks instead of opening while choosing, and the bar takes the ticked ones off
+/// together. Cached-only comics are not here: nothing of theirs is on the shelf to remove, and their
+/// chapters are the Cached Comics page's to delete.
+struct MangaShelfSelectView: View {
+    @State private var store = MangaStore.shared
+    @State private var picks = ReadingPicks()
+    @State private var started = false
+    /// A full shelf is long: a search finds a comic by its title or author, as typed or by pinyin.
+    @State private var query = ""
+    @StoredSetting(MangaLibrary.FavoriteSort.shelfKey) private var sort = MangaLibrary.FavoriteSort.recentlyRead
+
+    private var entries: [MangaBookshelf.Entry] {
+        MangaBookshelf.entries(category: .all, favorites: store.favorites, history: store.history, bookmarks: store.bookmarks,
+                               cached: [], updates: store.updates, sort: sort, showsFavorites: true, showsHistory: true)
+    }
+    private var shown: [MangaBookshelf.Entry] {
+        var shown = picks.filter(entries, key: { $0.comic.sourceKey }, updated: { $0.progress?.updated ?? $0.added ?? .distantPast })
+        let typed = SourceNameMatch.Query(query)
+        guard !typed.isEmpty else { return shown }
+        SourceNameMatch.warm(shown.flatMap { [$0.comic.title, $0.comic.subtitle] })
+        shown = shown.filter { SourceNameMatch.matches(typed, $0.comic.title) || SourceNameMatch.matches(typed, $0.comic.subtitle) }
+        return shown
+    }
+    private var sources: [String] { ReadingHistoryFilter.sourceKeys(entries) { $0.comic.sourceKey } }
+
+    var body: some View {
+        let shown = shown
+        ScrollView {
+            ReadingFilterTags(picks: picks, name: store.name(of:)).padding(.top, Layout.gutter)
+                .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+            if entries.isEmpty {
+                EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"),
+                             message: L10n.text("Comics you read or favorite stand on this shelf.")).padding(.top, 60)
+            } else if shown.isEmpty, !query.isEmpty {
+                EmptyResults.search(query)
+            } else if shown.isEmpty, picks.filters {
+                EmptyResults(symbol: "line.3.horizontal.decrease", title: L10n.text("No Matches"), action: L10n.text("Show All"),
+                             actionSymbol: "xmark") { withAnimation(ContinuousMotion.rows) { picks.showAll() } }
+            }
+            LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                ForEach(shown) { entry in
+                    MangaComicLink(comic: entry.comic, caption: entry.progress.map(MangaProgressText.short),
+                                   newChapters: entry.newChapters, remainingChapters: entry.progress?.remainingChapters ?? 0)
+                        .contextMenu { MangaShelfMenu(entry: entry) }
+                        .modifier(ReadingTick(picks: picks, id: entry.id, title: entry.comic.title))
+                }
+            }
+            .padding(Layout.gutter)
+            .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+        }
+        .browseSearchable(text: $query, prompt: L10n.text("Comic title or author"))
+        .background { Backdrop() }
+        .screenTitle(L10n.text("Bookshelf"))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                HStack(spacing: 14) {
+                    ReadingFilterButton(picks: picks, sources: sources, name: store.name(of:))
+                    if picks.editing {
+                        Button(L10n.text("Done")) { picks.finish() }.accessibilityIdentifier("manga.shelf.done")
+                    } else {
+                        Button(L10n.text("Edit")) { picks.editing = true }.accessibilityIdentifier("manga.shelf.edit")
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if picks.editing {
+                ReadingSelectionBar(picks: picks, shown: shown.map(\.id), action: L10n.text("Remove %lld comics", picks.selected.count),
+                                    question: L10n.text("Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.", picks.selected.count),
+                                    confirm: L10n.text("Remove from Bookshelf")) {
+                    withAnimation(ContinuousMotion.rows) { store.removeFromShelf(picks.selected) }
+                    picks.finish()
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: picks.editing)
+        .onAppear { if !started { started = true; picks.editing = true } }
+        // Not while a search is typed: comics are ticked over several searches.
+        .onChange(of: shown.map(\.id)) { _, ids in if query.isEmpty, !picks.selected.isEmpty { picks.keep(ids) } }
+        .onChange(of: sources) { _, keys in picks.keepSource(among: keys) }
+    }
+}
+#endif
 
 // MARK: - The shelf's controls
 
