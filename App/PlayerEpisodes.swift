@@ -75,6 +75,7 @@ struct PlayerEpisodesSheet: View {
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
     /// This sheet and the watch page's All sheet share a compact, image-free layout choice (#2071).
     @StoredSetting(EpisodeSheetLayoutButton.key, store: Profiles.shared.currentDefaults) private var listOnly = false
     /// The viewer chose an episode here: the sheet closes once it plays.
@@ -144,7 +145,7 @@ struct PlayerEpisodesSheet: View {
                 Text(L10n.text("Episodes")).font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
                 EpisodeSheetLayoutButton(listOnly: $listOnly).buttonStyle(DockedCircleStyle())
-                Button(action: close) { Image(systemName: "xmark") }
+                Button(action: close) { PlayerIcon.image("xmark") }
                     .buttonStyle(DockedCircleStyle())
                     .keyboardShortcut(.cancelAction)
                     .accessibilityLabel(L10n.text("Close"))
@@ -203,9 +204,11 @@ struct PlayerEpisodesSheet: View {
         let current = allItems.first { $0.id == playing.url.host() }
         var seen = Set<String>()
         let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
-        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                           rawOrder: preferredCloudOrder)
+        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines,
-                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
+                                                    cloudOrder: cloudOrder) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
@@ -218,7 +221,7 @@ struct PlayerEpisodesSheet: View {
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     Button { reversesEpisodes.toggle(); page = nil } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        PlayerIcon.image("arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
                             .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -251,7 +254,7 @@ struct PlayerEpisodesSheet: View {
                                 uniquingKeysWith: { first, _ in first })
         // Sized as the online sheet's tiles are (`grid`). The line is the strip above, as there, not a second line on
         // every tile.
-        let short = (titles.values.map(\.count).max() ?? 0) <= 6
+        let short = titles.values.allSatisfy(Self.fitsShortTile)
         let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.episode, withDetail: false) }
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
@@ -301,7 +304,7 @@ struct PlayerEpisodesSheet: View {
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     Button { reversesEpisodes.toggle(); page = nil } label: {
-                        Image(systemName: "arrow.up.arrow.down")
+                        PlayerIcon.image("arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
                             .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -326,7 +329,7 @@ struct PlayerEpisodesSheet: View {
         let titles = Dictionary(items.map { ($0.id, EpisodeLabels.displayLabel(EpisodeRow.title($0.name))) },
                                 uniquingKeysWith: { first, _ in first })
         // Sized as the cached sheet's tiles are (`cachedGrid`).
-        let short = (titles.values.map(\.count).max() ?? 0) <= 6
+        let short = titles.values.allSatisfy(Self.fitsShortTile)
         let rows = !short && items.contains { Self.overflowsCard(titles[$0.id] ?? $0.name, withDetail: false) }
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
         let minimum = wide ? Self.wideShortTile : short ? Self.shortTile : Self.longTile
@@ -362,10 +365,14 @@ struct PlayerEpisodesSheet: View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
-        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let appOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                         rawOrder: preferredCloudOrder)
+        // The source's own order, else the app's (#7563).
+        let rule = store.sourceLines.resolved(for: catalog.client, order: appOrder, hideFast: hideFastLines)
+        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: rule.hideFast), by: rule.order)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
-                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: rule.hideFast,
+                                                    cloudOrder: rule.order) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
@@ -441,7 +448,7 @@ struct PlayerEpisodesSheet: View {
                 Button { showsSeasons = true } label: {
                     HStack(spacing: 3) {
                         Text(L10n.text("Other Seasons"))
-                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                        PlayerIcon.image("chevron.down").font(.caption.weight(.semibold))
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Brand.accent)
@@ -455,7 +462,7 @@ struct PlayerEpisodesSheet: View {
             if tmdb.details != nil { TMDBBadge() }
             if offersCovers {
                 Button { showsEpisodeCovers.toggle() } label: {
-                    Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
+                    PlayerIcon.image(showsEpisodeCovers ? "photo.fill" : "photo")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(showsEpisodeCovers ? Brand.accent : Color.secondary)
                         .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -467,7 +474,7 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityIdentifier("episodes.covers")
             }
             Button { reversesEpisodes.toggle(); page = nil } label: {
-                Image(systemName: "arrow.up.arrow.down")
+                PlayerIcon.image("arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
                     .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
@@ -493,7 +500,7 @@ struct PlayerEpisodesSheet: View {
         // 第1集, 01, 4K国语: small tiles. Longer titles: two-line cards. File names a card would cut short: a row
         // each, the whole name, because what tells two files of a film apart (HDR, the audio, the subtitles) is at the
         // end of the name, where a card's … was (#897).
-        let short = (titles.values.map(\.count).max() ?? 0) <= 6
+        let short = titles.values.allSatisfy(Self.fitsShortTile)
         let rows = !showsStills && !short && titles.contains { Self.overflowsCard($0.value, withDetail: details[$0.key] != nil) }
         // A Chinese or Japanese character is about twice as wide as a digit: 第307集 needs a wider tile than 01 (#3153).
         let wide = short && titles.values.contains { $0.unicodeScalars.contains { $0.value >= 0x2E80 } }
@@ -548,6 +555,8 @@ struct PlayerEpisodesSheet: View {
     private static let stillTile: CGFloat = 160, shortTile: CGFloat = 76, wideShortTile: CGFloat = 96, longTile: CGFloat = 220
     #endif
 
+    private static func fitsShortTile(_ title: String) -> Bool { title.count <= 6 || EpisodeCompactTiles.isShortTitle(title) }
+
     /// Whether a card at its narrowest shows less than the whole title: one line above the file's detail, two without
     /// it. A card's line holds about 26 Latin letters or digits, or 13 Chinese characters.
     static func overflowsCard(_ title: String, withDetail: Bool) -> Bool {
@@ -575,7 +584,9 @@ struct EpisodeSheetLayoutButton: View {
 
     var body: some View {
         Button { listOnly.toggle() } label: {
-            Image(systemName: listOnly ? "square.grid.2x2" : "list.bullet")
+            PlayerIcon.image(listOnly ? "square.grid.2x2" : "list.bullet")
+                .renderingMode(.template)
+                .foregroundStyle(.primary)
         }
         .help(title)
         .accessibilityLabel(title)

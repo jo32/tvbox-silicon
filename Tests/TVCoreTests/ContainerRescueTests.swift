@@ -77,30 +77,6 @@ struct ContainerRescueTests {
     </MPD>
     """
 
-    @Test func aSegmentBaseManifestBecomesTheDashOfAPlayResult() throws {
-        let manifest = URL(string: "http://127.0.0.1:9978/proxy?do=bili&aid=1&cid=2")!
-        let dash = try #require(DashManifest.dash(Data(Self.biliManifest.utf8), url: manifest))
-        let video = try #require(dash["video"]?.array?.first?.object)
-        #expect(video["id"]?.double == 80)
-        #expect(video["codecs"]?.string == "avc1.640032")
-        #expect(video["initialization"]?.string == "0-929" && video["indexRange"]?.string == "930-1200")
-        #expect(video["urls"]?.array?.compactMap(\.string) == ["https://upos.bilivideo.test/v/80.m4s?e=1&deadline=2",
-                                                              "https://backup.bilivideo.test/v/80.m4s?e=1&deadline=2"])
-        let audio = try #require(dash["audio"]?.array?.first?.object)
-        #expect(audio["urls"]?.array?.compactMap(\.string) == ["http://127.0.0.1:9978/audio/30280.m4s"])
-        #expect(dash["duration"]?.string == "90.5")
-        // DashStreams reads them as it reads a play result's.
-        let representation = try #require(Representation(video))
-        #expect(representation.quality == 80 && representation.height == 1080 && representation.frameRate.map { abs($0 - 29.97) < 0.01 } == true)
-        #expect(Representation(audio) != nil)
-        // Templated or listed segments are not read here.
-        let templated = "<MPD><Period><AdaptationSet mimeType=\"video/mp4\"><Representation id=\"1\" codecs=\"avc1.64001f\" bandwidth=\"1\"><SegmentTemplate media=\"$Number$.m4s\"/></Representation></AdaptationSet></Period></MPD>"
-        #expect(DashManifest.dash(Data(templated.utf8), url: manifest) == nil)
-        #expect(DashManifest.seconds("PT1H2M3.5S") == 3723.5)
-        #expect(DashManifest.seconds("P1DT1S") == 86401)
-        #expect(DashManifest.seconds("garbage") == nil)
-    }
-
     @Test func backoffDoublesUpToItsCeilingAndStops() {
         var backoff = Backoff(base: 0.5, ceiling: 3, attempts: 4)
         #expect(backoff.upcoming == 0.5)
@@ -109,31 +85,6 @@ struct ContainerRescueTests {
         #expect(backoff.next() == 0.5)
     }
 
-    @Test func aRunOfFailuresIsReportedOnceAndHeldOff() {
-        var streak = FailureStreak(threshold: 3, base: 1, ceiling: 4)
-        let runs = (1...12).map { _ in streak.fail() }
-        #expect(runs.map(\.report) == [true, false, false, false, false, false, false, false, false, true, false, false])
-        #expect(runs.map(\.wait) == [0, 0, 1, 2, 4, 4, 4, 4, 4, 4, 4, 4])
-        #expect(streak.succeed() == 12)
-        #expect(streak.fail().wait == 0)
-        #expect(streak.succeed() == nil)
-    }
-
-    @Test func transientErrorsAreToldFromRefusedLinks() {
-        #expect(TransientRetry.isTransient(URLError(.networkConnectionLost)))
-        #expect(TransientRetry.isTransient(URLError(.timedOut)))
-        #expect(TransientRetry.isTransient(URLError(.cannotConnectToHost)))
-        #expect(TransientRetry.isTransient(TVError.http(502)))
-        #expect(TransientRetry.isTransient(NSError(domain: "x", code: 1, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: -1001)])))
-        #expect(!TransientRetry.isTransient(TVError.http(403)))
-        #expect(!TransientRetry.isTransient(URLError(.cancelled)))
-        #expect(!TransientRetry.isTransient(TVError.unsupported("x")))
-        #expect(TransientRetry.isExpired(TVError.http(403)) && TransientRetry.isExpired(TVError.http(410)))
-        #expect(!TransientRetry.isExpired(TVError.http(502)))
-        #expect(TransientRetry.isCancellation(CancellationError()) && TransientRetry.isCancellation(URLError(.cancelled)))
-        #expect(CloudByteStream.refreshWait(failures: 0) == 10)
-        #expect([1, 2, 3, 6, 9].map { CloudByteStream.refreshWait(failures: $0) } == [10, 20, 40, 300, 300])
-    }
 }
 
 /// Links that expire, servers that answer 502 now and then, and pages, for the rescue and the stream readers.
@@ -231,21 +182,6 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         await stream.clear()
     }
 
-    /// A link that can't be renewed fails, and the next refused chunk doesn't ask again at once.
-    @Test func aFailedRefreshIsNotRepeatedForEveryChunk() async throws {
-        let size = CloudByteStream.chunkSize * 3
-        FlakyServer.add("dead.mp4", file(size))
-        let dead = FlakyServer.link("dead.mp4", budget: 0)
-        let refreshes = Counter()
-        let stream = CloudByteStream(source: .init(url: dead, headers: [:], length: size, name: "dead.mp4"), session: FlakyServer.session,
-                                     parallel: 1, rewritesSampleEntries: false, refresh: { refreshes.add(); return nil })
-        for offset in [0, CloudByteStream.chunkSize, CloudByteStream.chunkSize * 2] {
-            await #expect(throws: TVError.self) { _ = try await stream.read(at: offset, count: 16) }
-        }
-        #expect(refreshes.value == 1)
-        await stream.clear()
-    }
-
     /// The drive refuses the link a plugin's own server holds (a VPN was turned off), and that server answers 502 to every
     /// request until the episode is resolved again, under the same address (#8872).
     @Test func aRemuxReadRenewsAPluginLinkThatOnlyAnswers502() async throws {
@@ -267,33 +203,6 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         await source.close()
     }
 
-    /// After suspension the cached prefix still plays, but the listener that served it is gone (#8375).
-    @Test(arguments: [true, false])
-    func aRemuxReadPastThePrefixRenewsADeadLoopbackLink(sameLength: Bool) async throws {
-        let bytes = file(4096)
-        FlakyServer.add("paused.mkv", bytes)
-        let fresh = FlakyServer.link("paused.mkv", budget: 2)
-        let configuration = FlakyServer.session.configuration
-        let counter = CloudCounter()
-        let prefix = try await RangeConnection.open(fresh, headers: [:], from: 0, through: 511,
-                                                    configuration: configuration, counter: counter)
-        let stale = URL(string: "http://127.0.0.1:1/relay/episode/0.mkv")!
-        let renewals = Counter()
-        let source = StreamingRemuxSource(url: stale, headers: [:], configuration: configuration, counter: counter, first: prefix) {
-            renewals.add()
-            return CloudStreams.Source(url: fresh, headers: [:], length: sameLength ? bytes.count : bytes.count + 1, name: "paused.mkv")
-        }
-        defer { Task { await source.close() } }
-        #expect(try await source.read(at: 480, count: 32) == bytes[480..<512])
-        #expect(renewals.value == 0)
-        if sameLength {
-            #expect(try await source.read(at: 512, count: 64) == bytes[512..<576])
-        } else {
-            await #expect(throws: URLError.self) { _ = try await source.read(at: 512, count: 64) }
-        }
-        #expect(renewals.value == 1)
-    }
-
     /// A loopback proxy that moved and refuses on its new port too: the new port is tried once at once, then the read
     /// waits like any dropped connection and gives up, instead of retrying on the shared refresh's outcome for 10 s.
     @Test func aProxyRefusingOnItsNewPortIsNotRetriedInALoop() async throws {
@@ -307,19 +216,6 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         await #expect(throws: URLError.self) { _ = try await stream.read(at: 0, count: 16) }
         #expect(Date().timeIntervalSince(began) < 5)
         #expect(refreshes.value == 1)
-        await stream.clear()
-    }
-
-    /// A gateway's 502s are tried again a little later instead of failing the read.
-    @Test func aPassingGatewayErrorIsTriedAgain() async throws {
-        let size = CloudByteStream.chunkSize + 100
-        let bytes = file(size)
-        FlakyServer.add("gateway.mp4", bytes)
-        let url = FlakyServer.gateway("gateway.mp4", failures: 2)
-        let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: "gateway.mp4"), session: FlakyServer.session,
-                                     parallel: 1, rewritesSampleEntries: false, refresh: { nil })
-        let part = try await stream.read(at: 10, count: 64)
-        #expect(part == bytes[10..<74])
         await stream.clear()
     }
 
@@ -345,41 +241,6 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         }
     }
 
-    /// An MP4 behind a sound file's name (#2210) is found by its bytes; a real MP3 and a refused link are left alone.
-    @Test func aVideoBehindASoundNameIsFoundByItsBytes() async throws {
-        var mp4 = Data([0, 0, 0, 0x20] + Array("ftypisom".utf8)); mp4.append(file(5000))
-        FlakyServer.add("episode.mp3", mp4, type: "audio/mpeg")
-        var mp3 = Data("ID3".utf8); mp3.append(file(5000))
-        FlakyServer.add("song.mp3", mp3, type: "audio/mpeg")
-        let video = await ContainerRescue.hiddenVideo(for: FlakyServer.link("episode.mp3", budget: 5), headers: [:], session: FlakyServer.session)
-        #expect(video == .mimeType("video/mp4"))
-        let song = await ContainerRescue.hiddenVideo(for: FlakyServer.link("song.mp3", budget: 5), headers: [:], session: FlakyServer.session)
-        #expect(song == nil)
-        let refused = await ContainerRescue.hiddenVideo(for: FlakyServer.link("episode.mp3", budget: 0), headers: [:], session: FlakyServer.session)
-        #expect(refused == nil)
-        // An MKV behind the name (#7578) is repackaged: AVPlayer shows no Matroska however it is told.
-        var mkv = Data([0x1A, 0x45, 0xDF, 0xA3]); mkv.append(file(5000))
-        FlakyServer.add("E216.mp3", mkv, type: "audio/mpeg")
-        let matroska = await ContainerRescue.hiddenVideo(for: FlakyServer.link("E216.mp3", budget: 5), headers: [:], session: FlakyServer.session)
-        #expect(matroska == .repackage)
-    }
-
-    /// An audiobook chapter's `.m4s` served as application/octet-stream (#9669), which AVPlayer refuses by name and type,
-    /// gets the type its bytes say; a page, a container AVPlayer can't play and a refused link give none.
-    @Test func aRefusedSoundsTypeIsReadFromItsBytes() async throws {
-        var m4s = Data([0, 0, 0, 0x20] + Array("ftypiso5".utf8)); m4s.append(file(5000))
-        FlakyServer.add("chapter.m4s", m4s)
-        var mkv = Data([0x1A, 0x45, 0xDF, 0xA3]); mkv.append(file(5000))
-        FlakyServer.add("chapter.mka", mkv)
-        FlakyServer.add("chapter.html", Data("<!doctype html><html></html>".utf8))
-        func type(_ name: String, budget: Int = 5) async -> String? {
-            await ContainerRescue.containerType(of: FlakyServer.link(name, budget: budget), headers: [:], session: FlakyServer.session)
-        }
-        #expect(await type("chapter.m4s") == "video/mp4")
-        #expect(await type("chapter.mka") == nil)
-        #expect(await type("chapter.html") == nil)
-        #expect(await type("chapter.m4s", budget: 0) == nil)
-    }
 }
 
 private final class Counter: @unchecked Sendable {

@@ -263,8 +263,18 @@ public enum AgentScriptText {
         public let first: Int
         public let last: Int
         public let total: Int
-        /// Lines after `last` were left out to keep the answer small; `last + 1` reads on.
+        /// More follows what is shown: lines after `last`, or the rest of `last` when `nextColumn` is set.
         public let truncated: Bool
+        /// Shown lines that are only partly there (cut by the byte budget or by `column`), with their full length
+        /// in characters. Never write a script back from an excerpt naming one of these.
+        public let longLines: [LongLine]
+        /// Where to read on in line `last` (1-based character column) when that line was cut; nil when it was whole.
+        public let nextColumn: Int?
+
+        public struct LongLine: Equatable, Sendable {
+            public let line: Int
+            public let length: Int
+        }
     }
 
     public static func lines(_ text: String) -> [Substring] {
@@ -276,24 +286,58 @@ public enum AgentScriptText {
     }
 
     /// Lines `from` through `to` (1-based, inclusive), numbered, at most `maxLines` lines and about `maxBytes` bytes.
-    public static func excerpt(_ text: String, from: Int?, to: Int?, maxLines: Int = 200, maxBytes: Int = 6_000) throws -> Excerpt {
+    /// A line longer than the budget is shown in column-sized parts, never cut silently: the part shown is named in
+    /// `longLines`, `truncated` is set, and `nextColumn` (passed back as `column`, with `from` that line) reads the
+    /// rest, so the parts join back to the exact line. `column` (1-based, in characters) applies to line `from` only.
+    public static func excerpt(_ text: String, from: Int?, to: Int?, column: Int? = nil,
+                               maxLines: Int = 200, maxBytes: Int = 6_000) throws -> Excerpt {
         let all = lines(text)
         let total = text.isEmpty ? 0 : all.count
-        guard total > 0 else { return Excerpt(text: "", first: 0, last: 0, total: 0, truncated: false) }
+        guard total > 0 else {
+            return Excerpt(text: "", first: 0, last: 0, total: 0, truncated: false, longLines: [], nextColumn: nil)
+        }
         let first = from ?? 1
         guard first >= 1, first <= total else { throw AgentToolError("`start_line` must be between 1 and \(total).") }
         let wanted = min(to ?? total, total)
         guard wanted >= first else { throw AgentToolError("`end_line` must not be before `start_line`.") }
+        let startColumn = column ?? 1, firstLength = all[first - 1].count
+        guard startColumn >= 1, startColumn <= max(1, firstLength + 1) else {
+            throw AgentToolError("`start_column` must be between 1 and \(max(1, firstLength + 1)) for line \(first).")
+        }
         let width = String(total).count
         var output: [String] = [], bytes = 0, last = first - 1
+        var longLines: [Excerpt.LongLine] = [], nextColumn: Int?
         for number in first...wanted {
-            let line = String(all[number - 1])
-            let shown = line.count > 400 ? String(line.prefix(399)) + "…" : line
-            let row = String(repeating: " ", count: width - String(number).count) + "\(number)| " + shown
-            if output.count >= maxLines || (bytes + row.utf8.count > maxBytes && !output.isEmpty) { break }
-            output.append(row); bytes += row.utf8.count + 1; last = number
+            if output.count >= maxLines { break }
+            let line = String(all[number - 1]), offset = number == first ? startColumn - 1 : 0
+            let rest = String(line.dropFirst(offset))
+            let prefix = String(repeating: " ", count: width - String(number).count) + "\(number)| "
+            // The whole line when it fits what is left of the budget; a line that does not fit is left for the next
+            // read, unless nothing is shown yet, when as much of it as fits is shown and the rest is paged by column.
+            let room = maxBytes - bytes - prefix.utf8.count
+            var shown = rest, cut = false
+            if rest.utf8.count > room {
+                if !output.isEmpty { break }
+                shown = Self.prefix(rest, fittingBytes: max(1, room)); cut = shown.count < rest.count
+            }
+            if offset > 0 || cut { longLines.append(.init(line: number, length: line.count)) }
+            output.append(prefix + shown); bytes += prefix.utf8.count + shown.utf8.count + 1; last = number
+            if cut { nextColumn = offset + shown.count + 1; break }
         }
-        return Excerpt(text: output.joined(separator: "\n"), first: first, last: last, total: total, truncated: last < wanted)
+        return Excerpt(text: output.joined(separator: "\n"), first: first, last: last, total: total,
+                       truncated: nextColumn != nil || last < wanted, longLines: longLines, nextColumn: nextColumn)
+    }
+
+    /// The longest prefix of `text` whose UTF-8 form fits `bytes`, never splitting a character; at least one character.
+    private static func prefix(_ text: String, fittingBytes bytes: Int) -> String {
+        var used = 0, end = text.startIndex
+        while end < text.endIndex {
+            let next = text.index(after: end), size = text[end..<next].utf8.count
+            if used + size > bytes, used > 0 { break }
+            used += size; end = next
+            if used >= bytes { break }
+        }
+        return String(text[..<end])
     }
 
     /// Replaces `find` with `replacement`. With `expected`, exactly that many occurrences must be there; without, it

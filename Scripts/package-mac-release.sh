@@ -117,6 +117,8 @@ if [ -n "$PROFILE" ]; then
   ALLOWED_KVS=$(pb ':Entitlements:com.apple.developer.ubiquity-kvstore-identifier' "$PROFILE_PLIST")
   # Sign in with Apple (Settings › Account) when the profile has it; Info.plist's YingxiaAppleSignIn tells the app.
   SIWA=$(pb ':Entitlements:com.apple.developer.applesignin:0' "$PROFILE_PLIST")
+  # SharePlay in Watch Together, likewise: YingxiaGroupActivities.
+  GROUP_SESSION=$(pb ':Entitlements:com.apple.developer.group-session' "$PROFILE_PLIST")
   problems=()
   APP_ID=$(pb ':Entitlements:com.apple.application-identifier' "$PROFILE_PLIST")
   [ "${APP_ID:-$(pb ':Entitlements:application-identifier' "$PROFILE_PLIST")}" = "$TEAM.$BUNDLE" ] || problems+=("not for $BUNDLE")
@@ -158,6 +160,12 @@ if [ -n "$PROFILE" ]; then
 </dict>
 </plist>
 ENT
+  if [ "$GROUP_SESSION" = true ]; then
+    /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.group-session bool true' "$APP_ENT"
+    /usr/libexec/PlistBuddy -c 'Set :YingxiaGroupActivities YES' "$UNIVERSAL/Contents/Info.plist" 2>/dev/null \
+      || /usr/libexec/PlistBuddy -c 'Add :YingxiaGroupActivities string YES' "$UNIVERSAL/Contents/Info.plist"
+    echo "SharePlay on"
+  fi
   if [ -n "$SIWA" ]; then
     /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.applesignin array' -c "Add :com.apple.developer.applesignin:0 string $SIWA" "$APP_ENT"
     /usr/libexec/PlistBuddy -c 'Set :YingxiaAppleSignIn YES' "$UNIVERSAL/Contents/Info.plist" 2>/dev/null \

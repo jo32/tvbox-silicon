@@ -27,6 +27,14 @@ public struct MusicDownload: Codable, Identifiable, Hashable, Sendable {
         guard let expected, expected > 0 else { return 0 }
         return min(1, Double(received) / Double(expected))
     }
+    /// Why caching stopped, for the song's menu (#11042, #11047): the stored failure, trimmed, and
+    /// only while the song stands failed, so a finished or retried song never shows a stale reason.
+    /// Nil when no reason was stored; the menu then says only that caching failed.
+    public var failureReason: String? {
+        guard status == .failed else { return nil }
+        let reason = failure?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return reason?.isEmpty == false ? reason : nil
+    }
     public var isActive: Bool { status == .downloading || status == .finishing }
     /// Not finished: running, waiting or failed.
     public var isPending: Bool { status != .completed }
@@ -59,6 +67,10 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
     @ObservationIgnored private var savedAt = Date.distantPast
     /// The songs' and albums' rows (`DownloadIndex`); nil keeps them in their JSON files.
     @ObservationIgnored private var indexFile: Database?
+    /// A JSON list that couldn't be decoded at load and was set aside (`DamagedFile`): an empty list is not
+    /// written back over where it lived until the library holds something again.
+    @ObservationIgnored private var indexWasDamaged = false
+    @ObservationIgnored private var collectionIndexWasDamaged = false
     @ObservationIgnored private let songRows = DownloadIndex.List<MusicDownload>("songs", id: \.id)
     @ObservationIgnored private let collectionRows = DownloadIndex.List<MusicDownloadedCollection>("collections", id: \.id)
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
@@ -597,10 +609,27 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             collections = rows.1
             stored = rows.0
         } else {
-            if let data = try? Data(contentsOf: collectionIndex), let decoded = try? JSONDecoder().decode([MusicDownloadedCollection].self, from: data) {
-                collections = decoded
+            if let data = try? Data(contentsOf: collectionIndex) {
+                if let decoded = try? JSONDecoder().decode([MusicDownloadedCollection].self, from: data) {
+                    collections = decoded
+                } else {
+                    DamagedFile.setAside(collectionIndex)
+                    collectionIndexWasDamaged = true
+                    Diagnostics.shared.record(.warning, "download", "music collections list can't be decoded; set aside")
+                }
+            } else {
+                collectionIndexWasDamaged = DamagedFile.exists(beside: collectionIndex)
             }
-            guard let data = try? Data(contentsOf: index), let decoded = try? JSONDecoder().decode([MusicDownload].self, from: data) else { return }
+            guard let data = try? Data(contentsOf: index) else {
+                indexWasDamaged = DamagedFile.exists(beside: index)
+                return
+            }
+            guard let decoded = try? JSONDecoder().decode([MusicDownload].self, from: data) else {
+                DamagedFile.setAside(index)
+                indexWasDamaged = true
+                Diagnostics.shared.record(.warning, "download", "music downloads list can't be decoded; set aside")
+                return
+            }
             stored = decoded
         }
         items = stored.compactMap { item in
@@ -648,19 +677,23 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         if let database = DownloadIndex.current(&indexFile, root: root, lists: [songRows, collectionRows]) {
             return DownloadIndex.write([songRows.changes(items)], to: database)
         }
+        guard !indexWasDamaged || !items.isEmpty else { return }
         guard let data = try? JSONEncoder().encode(items) else { return }
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: index, options: .atomic)
+        if !items.isEmpty { indexWasDamaged = false }
     }
 
     private func saveCollections() {
         if let database = DownloadIndex.current(&indexFile, root: root, lists: [songRows, collectionRows]) {
             return DownloadIndex.write([collectionRows.changes(collections)], to: database)
         }
+        guard !collectionIndexWasDamaged || !collections.isEmpty else { return }
         guard let data = try? JSONEncoder().encode(collections) else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: collectionIndex, options: .atomic)
+        if !collections.isEmpty { collectionIndexWasDamaged = false }
     }
 }
 
