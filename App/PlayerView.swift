@@ -197,6 +197,8 @@ struct PlaybackView: View {
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    /// Up and Down Switch Episodes (#10846).
+    @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     private var backArmed: Bool { transportBar.backDeadline != nil }
     #endif
     #if os(macOS)
@@ -271,6 +273,7 @@ struct PlaybackView: View {
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
                                  chapters: session.chapters,
                                  exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack, zap: channelZap,
+                                 episodeSteps: episodeSteps,
                                  episodes: episodeChoices, channels: channelChoices,
                                  lines: store.lineNames(session.lines, of: channel), line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
@@ -657,6 +660,24 @@ struct PlaybackView: View {
         return { [store, channel] direction in
             if let other = LiveChannelZap.target(from: channel, in: store.lineup(for: channel), going: direction) { store.playing = other }
         }
+    }
+
+    /// Up and down on the remote while an episode plays with the picture bare (#10846): the previous or next episode,
+    /// the same switch as the Previous and Next Episode buttons. Empty unless turned on in Settings.
+    private var episodeSteps: [Bool: @MainActor () -> Void] {
+        guard RemoteEpisodeStep.offered(enabled: remoteStepsEpisodes, live: session.isLive, showsPicture: session.showsPicture,
+                                        failed: session.error != nil) else { return [:] }
+        var steps: [Bool: @MainActor () -> Void] = [:]
+        for back in [true, false] {
+            let step = store.step(back: back, from: channel, session: session)
+            guard RemoteEpisodeStep.takes(hasStep: step?.channel == false, busy: step?.busy ?? false) else { continue }
+            steps[back] = { [store, channel, session] in
+                // Looked up again at the click: another episode may be opening by then.
+                let now = store.step(back: back, from: channel, session: session)
+                if RemoteEpisodeStep.takes(hasStep: now?.channel == false, busy: now?.busy ?? false) { now?.go() }
+            }
+        }
+        return steps
     }
 
     /// Finding danmaku by hand from the player's Danmaku menu (#1089). None for live channels: their comments are the room's.
@@ -1721,6 +1742,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The remote's up and down clicks while a live channel plays bare (#5044, #4538): the channel above or below in its
     /// list. Nil while it loads, for a replay or a list of one: the clicks are AVKit's then.
     var zap: (@MainActor (LiveChannelZap.Direction) -> Void)? = nil
+    /// The same clicks on an episode (#10846), by whether they go back. A direction missing here stays AVKit's.
+    var episodeSteps: [Bool: @MainActor () -> Void] = [:]
     var episodes: EpisodeChoices? = nil
     var channels: ChannelChoices? = nil
     /// A live channel's lines, for the Lines menu (#679), and the one playing.
@@ -1884,6 +1907,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         /// reaches them, so swiping down still opens the info panel.
         let zapUp = UITapGestureRecognizer(), zapDown = UITapGestureRecognizer()
         var zap: (@MainActor (LiveChannelZap.Direction) -> Void)?
+        var episodeSteps: [Bool: @MainActor () -> Void] = [:]
         /// The Select click with the picture bare: the channel list (`LiveChannelZap.selectKey`).
         let list = UITapGestureRecognizer()
         var showList: (@MainActor () -> Void)?
@@ -1908,7 +1932,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         @objc private func pressedDown() { zapped(up: false) }
         @objc private func pressedSelect() { MainActor.assumeIsolated { showList?() } }
         private func zapped(up: Bool) {
-            MainActor.assumeIsolated { zap?(LiveChannelZap.Direction(up: up)) }
+            MainActor.assumeIsolated {
+                if let zap { zap(LiveChannelZap.Direction(up: up)) } else { episodeSteps[up]?() }
+            }
         }
         private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown || recognizer === list }
         /// Checked at each click, not only when SwiftUI updates the view: the transport bar and the info panel come and
@@ -1916,7 +1942,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard isZap(gestureRecognizer) else { return true }
             return MainActor.assumeIsolated {
-                LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil, controlsShown: transportBar?.visible == true,
+                // Skip Intro or Skip Outro over the picture keeps the clicks, so the remote can still reach it.
+                let steps = episodeSteps[gestureRecognizer === zapUp] != nil && controller?.contextualActions.isEmpty != false
+                return LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil || steps, controlsShown: transportBar?.visible == true,
                                        presenting: controller?.presentedViewController != nil)
             }
         }
@@ -2079,8 +2107,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
         context.coordinator.zap = zap
-        context.coordinator.zapUp.isEnabled = zap != nil
-        context.coordinator.zapDown.isEnabled = zap != nil
+        context.coordinator.episodeSteps = episodeSteps
+        context.coordinator.zapUp.isEnabled = zap != nil || episodeSteps[true] != nil
+        context.coordinator.zapDown.isEnabled = zap != nil || episodeSteps[false] != nil
         // Offered with the up and down clicks: a live channel playing, with others to switch to.
         let opensList = zap != nil && channels != nil && (UserDefaults.standard.object(forKey: LiveChannelZap.selectKey) as? Bool ?? true)
         if opensList, let channels {
