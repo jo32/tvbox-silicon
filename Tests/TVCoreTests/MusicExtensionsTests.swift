@@ -18,6 +18,7 @@ const appConfig = {
     { name: '热门歌手', type: 'artist', ui: 0, ext: { gid: 'artists' } },
     { name: '每日推荐', type: 'song', ext: { gid: 'daily' } },
     { name: '空的', type: 'album', ext: { gid: 'nothing' } },
+    { name: 'MV', type: 'mv', ext: { gid: 'mvs' } },
   ] },
 }
 function song(id, page) {
@@ -59,6 +60,15 @@ async function getSongInfo(ext) {
     return jsonify({ urls: [], status, data })
   }
   return jsonify({ urls: [`https://audio.example/${songmid}.mp3`], headers: [{ Referer: 'https://audio.example/' }] })
+}
+async function getMusicVideos(ext) {
+  const { gid } = argsify(ext)
+  if (gid !== 'mvs') return jsonify({ list: [] })
+  return jsonify({ list: [{ name: 'Song 1 MV', singer: 'Singer A', cover: 'https://img.example/mv.jpg', ext: { vid: 'v1' } }] })
+}
+async function getMusicVideo(ext) {
+  const { ext: own } = argsify(ext)
+  return jsonify({ url: `https://video.example/${own?.vid ?? 'song'}.mp4`, quality: '720p' })
 }
 """#
 
@@ -128,6 +138,8 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     let runtime = MusicExtensionRuntime(library: library, lx: FakeLX())
     let item = try await library.add(script: fakeExtension, origin: URL(string: "https://scripts.example/fake.js"), runtime: runtime)
     #expect(item.name == "Fake FM" && item.has("getSongInfo") && item.has("getConfig") && library.enabled.map(\.id) == [item.id])
+    // The optional MV functions are registered too (#10935), or the catalog never asks for them.
+    #expect(item.has("getMusicVideo") && item.has("getMusicVideos"))
     let catalog = MusicExtensionCatalog(library: library, runtime: runtime)
 
     // Library groups become shelves named with the extension; an empty group is left out.
@@ -159,6 +171,12 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     // $fetch answers {data, status} even when the server can't be reached.
     let fetched = try await runtime.call(item, "getSongInfo", #"{"songmid":"fetch"}"#, seconds: 20)
     #expect(MusicExtensionItems.json(fetched)?["status"]?.int == 0 && MusicExtensionItems.json(fetched)?["data"]?.string == "")
+
+    // Its MV shelf lists, a listed MV resolves through getMusicVideo, and a song's MV is asked of it.
+    let videos = try await catalog.latestVideos()
+    #expect(videos.map(\.title) == ["Song 1 MV"] && videos[0].artist == "Singer A")
+    #expect(await catalog.video(for: videos[0])?.url.absoluteString == "https://video.example/v1.mp4")
+    #expect(try await catalog.video(for: artistSongs[0])?.quality == "720p")
 
     // Turned off, it lists, searches and plays nothing.
     library.setEnabled(item.id, false)
