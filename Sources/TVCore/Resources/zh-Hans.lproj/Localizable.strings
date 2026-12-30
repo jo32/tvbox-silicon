@@ -5699,3 +5699,4 @@
 /* Hide Off-Air Rooms strings (#11085) */
 "Hide Off-Air Rooms" = "隐藏未开播直播间";
 "All favorite live rooms are off air." = "收藏的直播间均未开播。";
+"Discover Carousel on Apple TV Home Screen" = "在 Apple TV 主屏幕轮播「发现」海报";

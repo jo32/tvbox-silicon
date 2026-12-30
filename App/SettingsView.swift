@@ -5710,6 +5710,7 @@ private struct DiagnosticDetail: View {
 // and anything that needs typing or choosing opens a page of its own.
 
 struct TVSettingsView: View {
+    @AppStorage(TopShelfPublisher.carouselKey) private var carousel = false
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
     private var openSection = SectionOpener()
@@ -5817,6 +5818,8 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 HomeHeroPosterSettingRow()
+                TVSettingsToggle(title: L10n.text("Discover Carousel on Apple TV Home Screen"), isOn: $carousel)
+                    .accessibilityIdentifier("settings.topShelfCarousel")
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }

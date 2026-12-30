@@ -5700,3 +5700,4 @@
 /* Hide Off-Air Rooms strings (#11085) */
 "Hide Off-Air Rooms" = "방송 중이 아닌 방 숨기기";
 "All favorite live rooms are off air." = "즐겨찾기한 라이브 방이 모두 방송 중이 아닙니다.";
+"Discover Carousel on Apple TV Home Screen" = "Apple TV 홈 화면에서 추천 포스터 자동 넘기기";
