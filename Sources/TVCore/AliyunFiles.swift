@@ -62,11 +62,16 @@ actor AliyunFiles {
         }()
         self.load = load ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).token }
         self.store = store ?? { replacing, token in
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-            // A sign-out or a new sign-in since the refresh began wins.
-            guard accounts.token == replacing else { return }
-            accounts.token = token
-            try? accounts.save()
+            do {
+                try CloudDriveAccounts.update { accounts in
+                    // A sign-out or a new sign-in since the refresh began wins.
+                    guard accounts.token == replacing else { return false }
+                    accounts.token = token
+                    return true
+                }
+            } catch {
+                Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; refreshed sign-in not saved: \(error)")
+            }
         }
     }
 

@@ -2016,7 +2016,12 @@ struct LibraryAccount: Identifiable {
 extension CloudProvider {
     /// Forgets the drive's sign-in, and the copy a plugin kept of it, then restarts plugin sessions.
     @MainActor static func signOut(_ provider: CloudProvider) {
-        var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        // A saved copy that cannot be read is not an empty one: clearing one drive from
+        // empty and saving would sign every other drive out too.
+        guard var accounts = try? CloudDriveAccounts.load() else {
+            Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; sign-out not saved")
+            return
+        }
         provider.clear(&accounts)
         EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)
         try? accounts.save()

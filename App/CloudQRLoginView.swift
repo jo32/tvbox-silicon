@@ -156,7 +156,7 @@ struct CloudQRLoginView: View {
                     signedIn()
                     return
                 case .signedIn(let credentials):
-                    var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+                    var accounts = try CloudDriveAccounts.load()
                     switch drive {
                     case .quark:
                         accounts.quarkCookie = credentials.cookie
