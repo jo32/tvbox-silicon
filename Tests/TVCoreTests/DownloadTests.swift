@@ -304,7 +304,6 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
 }
-
 /// #11055: cancelling every download left gigabytes counted as cache. What a failed deletion left in `Removed`
 /// after launch is retried when a storage page measures (and when a download ends, which also measures), and
 /// measuring never counts it: only the listed downloads are summed.
