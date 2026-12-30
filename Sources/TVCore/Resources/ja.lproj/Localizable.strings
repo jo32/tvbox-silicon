@@ -5654,3 +5654,6 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "テンプレートは標準のレイアウトをスクリプトにしたものです。変更してWeb上に置き、そのアドレスをここに追加してください。";
 "The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
 "Button" = "ボタン";
+
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "この配信設定内だけで動画を探す";
