@@ -241,7 +241,7 @@ actor BaiduFiles {
             var request = URLRequest(url: target)
             for (field, value) in ["Cookie": jar.header, "User-Agent": agent, "Range": "bytes=0-0"] { request.setValue(value, forHTTPHeaderField: field) }
             // Only the headers matter: a server that ignores the range would send the whole file.
-            guard let (bytes, response) = try? await session.bytes(for: request), let http = response as? HTTPURLResponse else { return nil }
+            guard let (bytes, response) = try? await session.httpBytes(for: request), let http = response as? HTTPURLResponse else { return nil }
             bytes.task.cancel()
             guard (300..<400).contains(http.statusCode), let location = http.value(forHTTPHeaderField: "Location"),
                   let next = URL(string: location, relativeTo: target) else { return http.statusCode }

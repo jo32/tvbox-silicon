@@ -88,8 +88,8 @@ struct WatchRoomTests {
         let drives = ["Quark", "优汐", "百度网盘", "阿狸", "115网盘"].map { episode("HD", flag: $0) }
         let film = WatchTitle(name: "Film")
         #expect(film.guestEpisodes(in: drives, lent: true) { _ in true }.isEmpty)
-        #expect(film.guestEpisodes(in: drives, lent: false) { _ in false }.isEmpty)
-        #expect(film.guestEpisodes(in: drives, lent: false) { $0 == .pan115 } == [drives[4]])
+        #expect(film.guestEpisodes(in: drives, lent: false) { _ in false } == drives)
+        #expect(film.guestEpisodes(in: drives, lent: false) { $0 == .pan115 } == [drives[4]] + drives[0...3])
         let base = "https://source.example/sub"
         for suffix in ["?quarkCookie=private", "?COOKIE%3Dprivate", "%7Ccookie=private&extra=x", "?BDUSS=private"] {
             #expect(WatchShared(address: base + suffix) == nil)

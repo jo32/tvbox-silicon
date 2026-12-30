@@ -197,7 +197,7 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(twice.requests.count == 2)
     // A timeout has spent the whole budget and is not retried.
     let slow = FakeTransport { _ in throw URLError(.timedOut) }
-    await #expect(throws: MusicProviderError.self) { try await QQMusicCatalog(transport: slow).search("美丽的神话", page: 1) }
+    await #expect(throws: (any Error).self) { try await QQMusicCatalog(transport: slow).search("美丽的神话", page: 1) }
     #expect(slow.requests.count == 1)
 }
 

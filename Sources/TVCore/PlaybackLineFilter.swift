@@ -146,7 +146,8 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
         guard flag.utf8.count <= 512 else { return nil }
         let name = flag.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
         func word(_ value: String) -> Bool {
-            name.range(of: "(?<![a-z0-9])" + value + "(?![a-z0-9])", options: .regularExpression) != nil
+            // A number after the name counts lines (UC1, UC2) or gives a quality (quark4k).
+            name.range(of: "(?<![a-z0-9])" + value + "(?![a-z])", options: .regularExpression) != nil
         }
         func contains(_ values: [String]) -> Bool { values.contains { name.contains($0) } }
         var matches: [Self] = []
