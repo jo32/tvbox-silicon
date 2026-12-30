@@ -21,7 +21,7 @@ export const MAC_INTEL_DOWNLOAD = "https://download.getmegaportal.com/yingxia/1.
 /** iPhone/iPad and Apple TV IPAs for sideloading, next to the Mac release. */
 export const DOWNLOADS = {
   mac: MAC_DOWNLOAD,
-  ios: "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-ios.ipa",
+  ios: "https://download.getmegaportal.com/yingxia/1.8.71/Yingxia-1.8.71-ios.ipa",
   tv: "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-tvos.ipa",
 } as const;
 
