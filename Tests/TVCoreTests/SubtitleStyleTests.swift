@@ -40,4 +40,15 @@ struct SubtitleStyleTests {
         #expect(SubtitleStyle.load(defaults) == SubtitleStyle())
     }
 
+    @Test func assOverrideAndDimPresets() {
+        var style = SubtitleStyle()
+        #expect(style.mpvProperties.first { $0.name == "sub-ass-override" }?.value == "yes")
+        style.overridesASS = true
+        style.color = .softWhite
+        #expect(style.mpvProperties.first { $0.name == "sub-ass-override" }?.value == "force")
+        #expect(style.foregroundRGBA == SubtitleStyle.RGBA(red: 0.8, green: 0.8, blue: 0.8))
+        style.color = .lightGray
+        #expect(style.foregroundRGBA == SubtitleStyle.RGBA(red: 0.62, green: 0.62, blue: 0.62))
+    }
+
 }
