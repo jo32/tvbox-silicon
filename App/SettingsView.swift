@@ -485,7 +485,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         switch target {
         case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses:
             .about
-        case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
+        case .watchNow, .followAlerts, .appIcon, .colorTheme,
              .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
              .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
@@ -508,7 +508,8 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
-        case .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+        // The assistant is an AI/agent feature, not appearance (#10943); subtitle translation leads to it.
+        case .assistant, .subtitleTranslation, .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
              .metadataProxy, .keepSourceIntro:
             .advanced
         default:
@@ -1749,11 +1750,6 @@ struct FormSettingsView: View {
             Section {
                 FormLink(symbol: AppSection.home.icon, tint: Brand.cyan, title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 .settingsAnchor(.watchNow)
-                FormLink(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) {
-                    AssistantSettingsView()
-                }
-                .accessibilityIdentifier("settings.assistant")
-                .settingsAnchor(.assistant)
                 if AppIcons.isAvailable {
                     FormLink(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                     .accessibilityIdentifier("settings.appIcon")
@@ -2204,6 +2200,12 @@ struct FormSettingsView: View {
         }
         if showing(.advanced) {
             Section {
+                // An AI/agent feature, not appearance (#10943): it sits with the other advanced tools.
+                FormLink(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) {
+                    AssistantSettingsView()
+                }
+                .accessibilityIdentifier("settings.assistant")
+                .settingsAnchor(.assistant)
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                 .settingsAnchor(.localCache)
                 if store.extrasUnlocked {
