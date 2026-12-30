@@ -398,7 +398,7 @@ struct PlayerPanel: View {
                     Text(L10n.text("Slide up to speed up, down to slow down."))
                 }
             }
-            PlayerSpeedPicker(session: session, playingFirst: false, choose: setSpeed, offersSlider: true)
+            PlayerSpeedPicker(session: session, centered: false, choose: setSpeed, offersSlider: true)
         }
     }
 
@@ -812,10 +812,11 @@ struct PlayerPanelBackdrop: View {
 }
 
 /// The speeds, under a line saying so when the video can't play as fast as some of them (`PlaybackSession.speedLimit`).
-/// The speed button's menu lists the one playing first (#5174); the panel's page keeps them in order.
+/// The speed button's menu turns the list so the one playing sits in the middle (#11213); the panel's page keeps
+/// them in order.
 struct PlayerSpeedPicker: View {
     let session: PlaybackSession
-    var playingFirst = true
+    var centered = true
     let choose: (Float) -> Void
     /// The fine speed's slider is offered (the speed page shows it, the speed button opens it): with fine control on,
     /// the list keeps to the usual speeds and the speed playing (#5363). Off, or where there is no slider (Settings),
@@ -833,7 +834,7 @@ struct PlayerSpeedPicker: View {
         let speed = session.chosenSpeed
         let slider = offersSlider && PlaybackSpeed.fineControlEnabled()
         let speeds = slider ? FineSpeedSlider.menuSpeeds(playing: speed) : PlaybackSpeed.menuSpeeds()
-        let offered = playingFirst && speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
+        let offered = centered ? PlaybackSpeed.menuOrder(speeds, playing: speed) : speeds
         // A line of its own: iOS leaves out the titles of a menu's sections.
         if let limit = session.speedLimit { Text(L10n.text("This video plays at up to %@", Self.label(limit))) }
         Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: choose)) {

@@ -30,6 +30,17 @@ public enum PlaybackSpeed {
         fineControlEnabled(defaults: defaults) ? fineSpeeds : speeds
     }
 
+    /// `speeds` turned so the one playing sits in the middle, its slower and faster neighbours beside it in their
+    /// usual order (#11213). A menu can't be scrolled to a row, and listing the one playing first (#5174) put it
+    /// at the far end from the speeds next to it, so switching meant hunting through the whole list. Turning the
+    /// list keeps every speed next to the ones it sits between and puts the current one where the menu opens.
+    /// A speed the list doesn't offer leaves the order as it is.
+    public static func menuOrder(_ speeds: [Float], playing: Float) -> [Float] {
+        guard let index = speeds.firstIndex(of: playing), speeds.count > 1 else { return speeds }
+        let start = (index - speeds.count / 2 + speeds.count) % speeds.count
+        return Array(speeds[start...]) + Array(speeds[..<start])
+    }
+
     /// A speed is kept only when the current menus offer it, so an old fine value survives a switch back to coarse.
     public static func isValid(_ speed: Float, defaults: UserDefaults = .standard) -> Bool {
         speeds.contains(speed) || (fineControlEnabled(defaults: defaults) && fineSpeeds.contains(speed))

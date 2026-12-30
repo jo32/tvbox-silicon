@@ -2160,7 +2160,7 @@ struct MobilePlayerView: View {
     private func speedMenu() -> [UIMenuElement] {
         let slider = PlaybackSpeed.fineControlEnabled()
         let speeds = slider ? FineSpeedSlider.menuSpeeds(playing: speed) : PlaybackSpeed.menuSpeeds()
-        let offered = speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
+        let offered = PlaybackSpeed.menuOrder(speeds, playing: speed)
         var elements: [UIMenuElement] = []
         if let limit = session.speedLimit {
             elements.append(UIAction(title: L10n.text("This video plays at up to %@", Self.speedLabel(limit)), attributes: .disabled) { _ in })
