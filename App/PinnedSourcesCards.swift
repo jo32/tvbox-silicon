@@ -5,10 +5,13 @@ import TVCore
 /// source is still one press away. The choice is kept, and is the same on every layout of the page.
 enum PinnedSourcesFold {
     static let key = "watchNow.pinnedSourcesCollapsed"
+    /// Two compact cards per row on iPhone (#10839), matching All Sources' Two Columns option (#5792).
+    static let twoColumnsKey = "watchNow.pinnedSourcesTwoColumns"
     /// Folding is offered once the cards take more than one row; `width` is nil until the page has been measured.
-    static func offered(_ count: Int, width: CGFloat?) -> Bool {
-        guard let width, width > 0 else { return count > 1 }
-        return count > max(1, Int((width + Layout.cardSpacing) / (Layout.cardMin + Layout.cardSpacing)))
+    static func offered(_ count: Int, width: CGFloat?, twoColumns: Bool = false) -> Bool {
+        guard let width, width > 0 else { return count > (twoColumns ? 2 : 1) }
+        let fit = max(1, Int((width + Layout.cardSpacing) / (Layout.cardMin + Layout.cardSpacing)))
+        return count > (twoColumns ? max(2, fit) : fit)
     }
 }
 
@@ -22,12 +25,19 @@ struct PinnedSourcesCards<Heading: View>: View {
     var discoverHeading = false
     @ViewBuilder let heading: () -> Heading
     @StoredSetting(PinnedSourcesFold.key) private var collapsed = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @StoredSetting(PinnedSourcesFold.twoColumnsKey) private var twoAcross = false
+    private var compactGrid: Bool { sizeClass == .compact && twoAcross }
+    #else
+    private let compactGrid = false
+    #endif
     @State private var width: CGFloat?
     #if os(tvOS)
     @FocusState private var focus: String?
     #endif
 
-    private var folds: Bool { PinnedSourcesFold.offered(pinned.count, width: width) }
+    private var folds: Bool { PinnedSourcesFold.offered(pinned.count, width: width, twoColumns: compactGrid) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
@@ -35,10 +45,17 @@ struct PinnedSourcesCards<Heading: View>: View {
             heading()
             #else
             heading().overlay(alignment: discoverHeading ? .topTrailing : .trailing) {
-                if folds {
-                    // Centred on the words: half the difference between the button and their line.
-                    fold.padding(.trailing, gutter + (discoverHeading ? 22 : 0)).offset(y: discoverHeading ? (DiscoverLayout.heading * 1.2 - 26) / 2 : 0)
+                HStack(spacing: 8) {
+                    #if os(iOS)
+                    if sizeClass == .compact, pinned.count > 1, !(folds && collapsed) {
+                        twoColumnsToggle
+                    }
+                    #endif
+                    if folds { fold }
                 }
+                // Centred on the words: half the difference between the button and their line.
+                .padding(.trailing, gutter + (discoverHeading ? 22 : 0))
+                .offset(y: discoverHeading ? (DiscoverLayout.heading * 1.2 - 26) / 2 : 0)
             }
             #endif
             if folds, collapsed {
@@ -54,8 +71,12 @@ struct PinnedSourcesCards<Heading: View>: View {
     }
 
     private var grid: some View {
-        LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-            ForEach(pinned) { site in card(site) { SiteCard(site: site, marksPinned: false) } }
+        let columns = compactGrid
+            ? [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+            : Layout.cardColumns
+        let spacing: CGFloat = compactGrid ? 10 : Layout.cardSpacing
+        return LazyVGrid(columns: columns, spacing: spacing) {
+            ForEach(pinned) { site in card(site) { SiteCard(site: site, marksPinned: false, compact: compactGrid) } }
         }
         .padding(.horizontal, gutter)
         #if os(tvOS)
@@ -93,6 +114,11 @@ struct PinnedSourcesCards<Heading: View>: View {
                     }
                 }
                 #endif
+                #if os(iOS)
+                if sizeClass == .compact, pinned.count > 1 {
+                    Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
+                }
+                #endif
                 PinSourceButton(site: site, origin: config.origin)
             }
             #if os(tvOS)
@@ -110,6 +136,22 @@ struct PinnedSourcesCards<Heading: View>: View {
         Task { focus = site.key }
     }
     #else
+    #if os(iOS)
+    private var twoColumnsToggle: some View {
+        Button { withAnimation(ContinuousMotion.settle) { twoAcross.toggle() } } label: {
+            Image(systemName: twoAcross ? "rectangle.grid.1x2" : "square.grid.2x2")
+                .font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
+                .frame(width: 26, height: 26).background(.quaternary, in: Circle())
+                .padding(9).contentShape(Rectangle()).padding(-9)
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("Two Columns"))
+        .accessibilityLabel(L10n.text("Two Columns"))
+        .accessibilityAddTraits(twoAcross ? .isSelected : [])
+        .accessibilityIdentifier("home.pinnedSources.twoColumns")
+    }
+    #endif
+
     private var fold: some View {
         Button { withAnimation(ContinuousMotion.settle) { collapsed.toggle() } } label: {
             Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
