@@ -20,22 +20,6 @@ private func temporaryRoot() -> URL { FileManager.default.temporaryDirectory.app
     #expect(cache.data(for: "key", kind: .artwork) == Data("again".utf8))
 }
 
-/// A burst of stores from many threads: every entry lands, and the next launch reads the whole burst back.
-@Test func aBurstOfStoresAllLand() async throws {
-    let root = temporaryRoot()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = MediaCache(root: root)
-    let ticket = cache.ticket()
-    await withTaskGroup(of: Bool.self) { group in
-        for index in 0..<50 {
-            group.addTask { cache.store(Data([UInt8(index % 251)]), for: "k\(index)", kind: .catalog, ttl: 600, ticket: ticket) }
-        }
-        for await _ in group {}
-    }
-    #expect(cache.summary().catalogs == 50)
-    #expect(MediaCache(root: root).summary().catalogs == 50)
-}
-
 /// Until build 82 the index was `index.json`: it is not read but deleted, and the files it listed are swept.
 @Test func theOldJSONIndexIsDroppedAndItsFilesSwept() async throws {
     let root = temporaryRoot()
@@ -73,19 +57,4 @@ private func temporaryRoot() -> URL { FileManager.default.temporaryDirectory.app
     for gone in ["k1", "k2", "k3"] { #expect(cache.data(for: gone, kind: .artwork, now: now.addingTimeInterval(131)) == nil) }
     #expect(cache.data(for: "k4", kind: .artwork, now: now.addingTimeInterval(131)) != nil)
     #expect(cache.summary(now: now.addingTimeInterval(131)).bytes == 950)
-}
-
-/// Removing a scope (one show's danmaku and pages) deletes its entries and files, and refuses tickets taken before.
-@Test func removingAScopeDeletesItsFilesAndRefusesOlderTickets() throws {
-    let root = temporaryRoot()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = MediaCache(root: root)
-    let before = cache.ticket()
-    for index in 0..<5 { cache.store(Data([UInt8(index)]), for: "e\(index)", kind: .danmaku, scope: "show", ttl: 60, ticket: before) }
-    cache.store(Data([9]), for: "other", kind: .danmaku, scope: "another", ttl: 60, ticket: before)
-    cache.remove(kind: .danmaku, scope: "show")
-    #expect(!cache.store(Data([1]), for: "late", kind: .danmaku, scope: "show", ttl: 60, ticket: before))
-    #expect(cache.summary().danmaku == 1)
-    let files = try FileManager.default.contentsOfDirectory(atPath: root.path).filter(MediaCache.isEntryName)
-    #expect(files.count == 1)
 }

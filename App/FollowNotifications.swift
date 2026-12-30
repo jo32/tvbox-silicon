@@ -445,6 +445,7 @@ enum FollowNotifications {
         guard Incognito.remembers(.novels) else { return }
         let store = NovelStore.shared, defaults = UserDefaults.standard
         let books = store.shelf.map(\.book).filter { !NovelLibrary.isLocal($0) }
+        let generation = store.shelfGeneration
         guard !books.isEmpty else { return }
         let start = defaults.integer(forKey: nextBookKey) % books.count
         var queue = (0..<min(booksPerCheck, books.count)).map { books[(start + $0) % books.count] }[...]
@@ -456,7 +457,8 @@ enum FollowNotifications {
             }
             for _ in 0..<3 { next() }
             for await (book, chapters) in group {
-                guard !Task.isCancelled else { break }
+                // Nor past a profile switch (#7599).
+                guard !Task.isCancelled, store.shelfGeneration == generation else { break }
                 answered += 1
                 if let entry = store.syncChapters(chapters, for: book) {
                     announce("novel-\(entry.id)-\(entry.chapterCount)", title: entry.book.name, newChapters: entry.newChapters)

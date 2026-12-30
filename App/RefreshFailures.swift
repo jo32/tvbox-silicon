@@ -137,6 +137,12 @@ private struct RefreshFailureRow: View {
             MangaSourcesView()
         case .livePlugin, .livePluginSource:
             LivePluginsView()
+        case .playerLayout:
+            #if os(iOS)
+            PlayerLayoutsView()
+            #else
+            SourcesLibraryView()
+            #endif
         }
     }
 }
