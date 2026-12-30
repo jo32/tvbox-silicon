@@ -357,8 +357,10 @@ struct PlaybackHistoryView: View {
 
     /// The visible titles whose newest record is within the last given number of seconds.
     private func recentEntries(within seconds: TimeInterval) -> [PlaybackHistoryEntry] {
-        let since = Date().addingTimeInterval(-seconds)
-        return visibleEntries.filter { $0.updatedAt >= since }
+        let now = Date()
+        let since = now.addingTimeInterval(-seconds)
+        let until = now.addingTimeInterval(PlaybackHistory.futureClockTolerance)
+        return visibleEntries.filter { $0.updatedAt >= since && $0.updatedAt <= until }
     }
 
     /// Selects or deselects while managing; otherwise the card resumes the title itself.

@@ -303,6 +303,13 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
         self.updatedAt = updatedAt
     }
 
+    /// The same entry with its time brought back from an impossible future clock (#10999 B-7).
+    func withUpdatedAt(_ date: Date) -> Self {
+        var copy = PlaybackHistoryEntry(context: context, position: position, duration: duration, updatedAt: date)
+        copy.watched = watched; copy.watchedEpisodes = watchedEpisodes
+        return copy
+    }
+
     public static func resumeTarget(_ position: Double, duration: Double) -> Double? {
         guard position.isFinite, position >= 0, duration.isFinite, duration > 0 else { return nil }
         return min(position, max(0, duration - 0.25))
@@ -345,6 +352,23 @@ public enum WatchNowQueue {
 @MainActor @Observable public final class PlaybackHistory {
     public static let shared = PlaybackHistory()
     public nonisolated static let limit = 200
+    /// How far ahead of this device a saved or synced time may be before it is treated as a future clock. A record
+    /// dated years ahead would win over every real playback in iCloud sync and stay inside every "today / this week"
+    /// filter forever; small skew between devices keeps its order (#10999 B-7).
+    public nonisolated static let futureClockTolerance: TimeInterval = 60
+
+    /// Brings an impossible future time back to `now`, leaving normal clock skew alone.
+    public nonisolated static func bounded(_ date: Date, now: Date = Date()) -> Date {
+        guard date.timeIntervalSince1970.isFinite else { return now }
+        return date.timeIntervalSince(now) > futureClockTolerance ? now : date
+    }
+
+    private nonisolated static func boundingFuture(_ entries: [PlaybackHistoryEntry], now: Date = Date()) -> [PlaybackHistoryEntry] {
+        entries.map { entry in
+            let bounded = Self.bounded(entry.updatedAt, now: now)
+            return bounded == entry.updatedAt ? entry : entry.withUpdatedAt(bounded)
+        }
+    }
     public private(set) var entries: [PlaybackHistoryEntry] = [] { didSet { revision &+= 1 } }
     /// Bumps whenever `entries` changes, so a list worked out from them can be kept until then (`Store.visibleHistory`).
     public private(set) var revision = 0
@@ -375,7 +399,7 @@ public enum WatchNowQueue {
         self.file = file ?? directory.appending(path: "playback-history-v1.json")
         self.persistence = PlaybackHistoryPersistence.writer(for: self.file, database: file == nil ? database ?? UserDatabase.mainURL : database, log: log)
         if let latest = persistence.latestEntries {
-            entries = latest; entriesRevision = persistence.latestRevision
+            entries = Self.boundingFuture(latest); entriesRevision = persistence.latestRevision
         } else if let saved = persistence.load() {
             entries = Self.normalized(saved)
         } else if let saved = PlaybackHistoryPersistence.entries(inFile: self.file, log: log) {
@@ -385,9 +409,9 @@ public enum WatchNowQueue {
     }
 
     /// Valid entries, newest first, each title once, no more than `limit`.
-    nonisolated static func normalized(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
+    nonisolated static func normalized(_ entries: [PlaybackHistoryEntry], now: Date = Date()) -> [PlaybackHistoryEntry] {
         var seen = Set<String>()
-        return Array(entries.filter { valid($0) }.sorted { $0.updatedAt > $1.updatedAt }
+        return Array(boundingFuture(entries, now: now).filter { valid($0) }.sorted { $0.updatedAt > $1.updatedAt }
             .filter { seen.insert($0.id).inserted }.prefix(limit))
     }
 
@@ -398,7 +422,7 @@ public enum WatchNowQueue {
         // A real local playback change follows the history already seen, even when this device's clock is behind.
         // Sync uses this date, not the later time at which a delayed upload happens.
         let previous = entries.first { $0.id == context.id }
-        let changedAt = previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now
+        let changedAt = Self.bounded(previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now, now: now)
         let entry = PlaybackHistoryEntry(context: context, position: duration > 0 ? min(position, duration) : position,
                                          duration: duration, updatedAt: changedAt).carryingWatchedEpisodes(from: previous)
         guard Self.valid(entry) else { return skipped(context.sourceKey.isEmpty ? "no source" : context.videoID.isEmpty ? "no video id" : "no valid time") }
@@ -470,7 +494,7 @@ public enum WatchNowQueue {
         let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0
         let length = known.isFinite && known >= 1 ? known : 1
         var entry = PlaybackHistoryEntry(context: context, position: length, duration: length,
-                                         updatedAt: previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now)
+                                         updatedAt: Self.bounded(previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now, now: now))
         entry.watched = title ? true : nil
         entry = entry.carryingWatchedEpisodes(from: previous)
         guard Self.valid(entry) else { return }
@@ -608,7 +632,7 @@ public enum WatchNowQueue {
     private func refreshPendingEntries() {
         let revision = persistence.latestRevision
         guard revision != entriesRevision, let latest = persistence.latestEntries else { return }
-        entries = latest
+        entries = Self.boundingFuture(latest)
         entriesRevision = revision
     }
 
