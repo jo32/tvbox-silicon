@@ -51,3 +51,29 @@ private struct Failure: Error {}
     health.record(source("a", "A"), origin: origin, seconds: 1, error: Failure())
     #expect(health.paused(source("a", "A"), origin: origin))
 }
+
+@MainActor @Test func revisionMovesOnlyWhenTheChipsWouldChange() {
+    let health = SourceHealth(file: nil), site = source("a", "A"), now = Date()
+    // A first success shows no warning dot and pauses nothing: no new revision, but the status changed.
+    health.record(site, origin: origin, seconds: 1, error: nil, now: now)
+    #expect(health.revision == 0)
+    health.flushCoolingChanges()
+    #expect(health.statusChanges == 1)
+    // Another success only refreshes the latency: neither moves.
+    health.record(site, origin: origin, seconds: 2, error: nil, now: now)
+    health.flushCoolingChanges()
+    #expect(health.revision == 0)
+    #expect(health.statusChanges == 1)
+    // One failure warns, the second pauses, a third extends the pause: each is a new revision.
+    health.record(site, origin: origin, seconds: 1, error: Failure(), now: now)
+    #expect(health.revision == 1)
+    health.record(site, origin: origin, seconds: 1, error: Failure(), now: now)
+    #expect(health.revision == 2)
+    health.record(site, origin: origin, seconds: 1, error: Failure(), now: now)
+    #expect(health.revision == 3)
+    // Answering again clears the warning and the pause.
+    health.record(site, origin: origin, seconds: 1, error: nil, now: now)
+    #expect(health.revision == 4)
+    health.flushCoolingChanges()
+    #expect(health.statusChanges == 2)
+}

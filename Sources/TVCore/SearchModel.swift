@@ -117,7 +117,9 @@ import Observation
     /// Each source's position in `SourceStrategy` order, or the viewer's own; matches are listed in this order.
     private var rank: [String: Int] = [:] { didSet { revision &+= 1 } }
     /// Changes with `results`, `batches` and `rank`, so what is worked out from them is worked out once per change.
-    @ObservationIgnored private var revision = 0
+    /// Read by the search page to key its source-chip cache (`SearchSourceItemsCache`); not observed, as the page
+    /// already redraws from `results`/`batches` themselves.
+    @ObservationIgnored public private(set) var revision = 0
     /// The answers in source order and each source's videos, for `revision`. The search page reads them several
     /// times per redraw, once per source chip too, and it redraws each time a source starts or answers: sorting
     /// every answer each time kept the main thread busy for nearly half of a 200-source search, and scrolling
