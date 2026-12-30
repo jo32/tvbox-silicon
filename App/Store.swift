@@ -95,6 +95,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var subscriptionName = ""
     /// Every subscription the viewer added, in the order they merge.
     var subscriptions: [SubscriptionEntry] = []
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list is
+    /// not saved (or synced) over it until the viewer adds a subscription again.
+    @ObservationIgnored private var subscriptionListWasDamaged = false
     /// Why a subscription last failed to refresh, by address; its last good copy stays in use.
     var subscriptionErrors: [String: String] = [:]
     /// The last good copy of each subscription, by address.
@@ -953,28 +956,56 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The main profile reads the standard defaults itself, so adopt is a no-op for it.
         RecommendationSource.adopt(from: baseDefaults, into: defaults)
         SubscriptionAutoUpdate.migrate()
-        let saved = defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
+        let rawList = defaults.data(forKey: "subscriptions")
+        let saved = rawList.flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
+        // A list that is there but can't be decoded is not an empty list: its bytes are set aside beside the
+        // copies, and no empty list is saved or synced over it (`saveSubscriptionList`).
+        subscriptionListWasDamaged = false
+        if let rawList, !rawList.isEmpty, saved == nil {
+            subscriptionListWasDamaged = true
+            if persistsChanges {
+                DamagedFile.preserve(rawList, as: "subscriptions-list", in: (profileFolder ?? Self.subscriptionDirectory).appending(path: "subscriptions"))
+            }
+            Diagnostics.shared.record(.warning, "subscriptions", "saved list can't be decoded; set aside")
+        }
         var entries = saved ?? [], copies: [String: Subscription] = [:]
         for entry in entries {
-            if let data = try? Data(contentsOf: file(for: entry)),
-               let value = try? JSONDecoder().decode(Subscription.self, from: data) { copies[entry.address] = value }
+            // A copy that is there but can't be decoded is set aside before the refetch that replaces it, so the
+            // last bytes of it survive; a missing copy (tvOS purged Caches) is simply refetched.
+            guard let data = try? Data(contentsOf: file(for: entry)) else { continue }
+            if let value = try? JSONDecoder().decode(Subscription.self, from: data) {
+                copies[entry.address] = value
+            } else if persistsChanges {
+                DamagedFile.setAside(file(for: entry))
+                Diagnostics.shared.record(.warning, "subscriptions", "saved copy can't be decoded; set aside")
+            }
         }
-        // Builds before several subscriptions kept one, in subscription.json, and before that in defaults.
-        let legacyAddress = saved == nil && profile.isMain ? defaults.string(forKey: "subscriptionAddress") : nil
-        let legacy = legacyAddress == nil ? nil : (try? Data(contentsOf: Self.legacyFile)) ?? defaults.data(forKey: "subscription")
+        // Builds before several subscriptions kept one, in subscription.json, and before that in defaults. Only
+        // when no list was ever saved: a damaged list must not fall through to the legacy address and be replaced.
+        let legacyAddress = rawList == nil && profile.isMain ? defaults.string(forKey: "subscriptionAddress") : nil
+        let legacyFileData = legacyAddress == nil ? nil : try? Data(contentsOf: Self.legacyFile)
+        let legacy = legacyAddress == nil ? nil : legacyFileData ?? defaults.data(forKey: "subscription")
         if let legacyAddress {
             entries = [SubscriptionEntry(address: legacyAddress)]
             copies[legacyAddress] = legacy.flatMap { try? JSONDecoder().decode(Subscription.self, from: $0) }
+            if let legacy, !legacy.isEmpty, copies[legacyAddress] == nil, persistsChanges {
+                // Set aside, not deleted below: the refetch writes a fresh copy, the damaged bytes stay.
+                if legacyFileData != nil { DamagedFile.setAside(Self.legacyFile) }
+                else { DamagedFile.preserve(legacy, as: "subscription-legacy", in: Self.subscriptionDirectory) }
+                Diagnostics.shared.record(.warning, "subscriptions", "legacy copy can't be decoded; set aside")
+            }
         }
         subscriptions = entries
         documents = copies
         for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
-            if let legacy, copies[legacyAddress] != nil { try? Self.save(legacy, to: file(for: entries[0])) }
+            if let legacy, copies[legacyAddress] != nil {
+                try? Self.save(legacy, to: file(for: entries[0]))
+                try? FileManager.default.removeItem(at: Self.legacyFile)
+                defaults.removeObject(forKey: "subscription")
+            }
             saveSubscriptionList()
-            try? FileManager.default.removeItem(at: Self.legacyFile)
-            defaults.removeObject(forKey: "subscription")
         }
         rebuildSubscription(resetting: resetting)
     }
@@ -2220,7 +2251,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     private func saveSubscriptionList() {
         guard persistsChanges else { return }
+        // Never an empty list over a damaged one: that would finish the loss the set-aside copy was kept from,
+        // and sync the empty list to the viewer's other devices. A list with something in it saves as usual.
+        guard !subscriptionListWasDamaged || !subscriptions.isEmpty else { return }
         defaults.set(try? JSONEncoder().encode(subscriptions), forKey: "subscriptions")
+        if !subscriptions.isEmpty { subscriptionListWasDamaged = false }
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
     }
