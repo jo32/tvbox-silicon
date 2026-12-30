@@ -386,6 +386,15 @@ public enum WatchNowQueue {
         prioritizeCaches()
     }
 
+    /// When a local change is stamped: after the entry already seen, so a device whose clock is
+    /// behind still wins its own sync — unless that entry is dated far in the future (a clock set
+    /// wrong on another device, synced here), which would otherwise be followed forever and lock
+    /// the title's progress at that future date (#10864). A day covers honest clock differences.
+    nonisolated static func changedAt(previous: PlaybackHistoryEntry?, now: Date) -> Date {
+        guard let previous, previous.updatedAt <= now.addingTimeInterval(86400) else { return now }
+        return max(now, previous.updatedAt.addingTimeInterval(0.001))
+    }
+
     /// Valid entries, newest first, each title once, no more than `limit`.
     nonisolated static func normalized(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
         var seen = Set<String>()
@@ -400,7 +409,7 @@ public enum WatchNowQueue {
         // A real local playback change follows the history already seen, even when this device's clock is behind.
         // Sync uses this date, not the later time at which a delayed upload happens.
         let previous = entries.first { $0.id == context.id }
-        let changedAt = previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now
+        let changedAt = Self.changedAt(previous: previous, now: now)
         let entry = PlaybackHistoryEntry(context: context, position: duration > 0 ? min(position, duration) : position,
                                          duration: duration, updatedAt: changedAt).carryingWatchedEpisodes(from: previous)
         guard Self.valid(entry) else { return skipped(context.sourceKey.isEmpty ? "no source" : context.videoID.isEmpty ? "no video id" : "no valid time") }
@@ -472,7 +481,7 @@ public enum WatchNowQueue {
         let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0
         let length = known.isFinite && known >= 1 ? known : 1
         var entry = PlaybackHistoryEntry(context: context, position: length, duration: length,
-                                         updatedAt: previous.map { max(now, $0.updatedAt.addingTimeInterval(0.001)) } ?? now)
+                                         updatedAt: Self.changedAt(previous: previous, now: now))
         entry.watched = title ? true : nil
         entry = entry.carryingWatchedEpisodes(from: previous)
         guard Self.valid(entry) else { return }
