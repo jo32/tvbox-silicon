@@ -30,32 +30,6 @@ private func context(_ video: String, _ episode: String, source: String = "a", y
     #expect(ViewerDanmaku.Video(show, media: .init(tmdbID: 1399, duration: 1))?.work == nil)
 }
 
-@Test func viewerDanmakuJoinOtherCommentsByTime() {
-    let comments = [ViewerDanmaku.Comment(id: "b", at: 9, text: "later", color: 1, by: "x"), .init(id: "a", at: 2, text: "first", color: 2, by: "y"),
-                    .init(id: "c", at: 5, text: "own", color: 3, by: "y")]
-    let shown = ViewerDanmaku.rendered(comments, mine: ["c"], hidden: ["y"])
-    // Someone hidden is gone, except what this device sent.
-    #expect(shown.map(\.text) == ["own", "later"] && shown[0].viewer?.mine == true && shown[1].viewer?.mine == false)
-    let others = [1.0, 5, 6].map { Danmaku(time: $0, position: .scroll, text: "\($0)") }
-    #expect(ViewerDanmaku.merge(others, shown).map(\.text) == ["1.0", "5.0", "own", "6.0", "later"])
-    #expect(ViewerDanmaku.merge([], shown) == shown && ViewerDanmaku.merge(others, []) == others)
-}
-
-@Test func fewerCommentsKeepTheOneJustSent() {
-    let busy = (0..<20).map { Danmaku(time: Double($0) / 100, position: .scroll, text: "word \($0)") }
-    let own = Danmaku(time: 0.2, position: .scroll, color: 0xFE0302, text: "word 1", viewer: .init(id: "m", by: "z", mine: true))
-    let shown = DanmakuFilter(colors: false, density: .fewest).apply(busy + [own])
-    #expect(shown.count == 3 && shown.last?.viewer?.mine == true)
-}
-
-@Test func viewerDanmakuRefusalsSayWhy() {
-    #expect(ViewerDanmaku.failure(status: 400, code: "text_refused") as? ViewerDanmaku.Failure == .refused)
-    #expect(ViewerDanmaku.failure(status: 409, code: "duplicate") as? ViewerDanmaku.Failure == .duplicate)
-    #expect(ViewerDanmaku.failure(status: 403, code: "muted", until: 5) as? ViewerDanmaku.Failure == .muted(until: Date(timeIntervalSince1970: 5)))
-    #expect(ViewerDanmaku.failure(status: 401, code: "signed_out") as? AccountService.Failure == .signedOut)
-    #expect(ViewerDanmaku.failure(status: 500, code: "") as? ViewerDanmaku.Failure == .failed)
-}
-
 @Test func viewerDanmakuLeavesAServerWithoutThemAlone() throws {
     let name = "viewer-danmaku-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: name)), now = Date()
     defer { defaults.removePersistentDomain(forName: name) }

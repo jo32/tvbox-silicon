@@ -8,7 +8,7 @@ import UIKit
 // plays. In SwiftUI the whole bar, its glass time label included, was built again for each of those frames.
 
 /// Observes a `PlayerClock` for a UIKit view: `changed` runs once per turn of the main loop after anything `read` changed.
-@MainActor private final class ClockWatch {
+@MainActor final class ClockWatch {
     private var generation = 0
 
     func start(_ read: @escaping @MainActor () -> Void, changed: @escaping @MainActor () -> Void) {
@@ -33,7 +33,8 @@ private final class TimelineTrack: UIView {
     private let rail = UIView(), played = UIView(), knob = UIView()
     private let loaded = CAShapeLayer()
     private var dots: [UIView] = []
-    private let thickness: (idle: CGFloat, held: CGFloat), knobSize: (idle: CGFloat, held: CGFloat)
+    private var thickness: (idle: CGFloat, held: CGFloat), knobSize: (idle: CGFloat, held: CGFloat)
+    private let standard: (thickness: (CGFloat, CGFloat), knob: (CGFloat, CGFloat), rail: CGFloat)
     private(set) var held = false
     private var fraction: CGFloat = 0
     private var ranges: [Range<Double>] = [], marks: [Double] = [], duration = 0.0
@@ -41,6 +42,7 @@ private final class TimelineTrack: UIView {
     init(thickness: (CGFloat, CGFloat), knob size: (CGFloat, CGFloat), rail opacity: CGFloat) {
         self.thickness = thickness
         knobSize = size
+        standard = (thickness, size, opacity)
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         rail.backgroundColor = .white.withAlphaComponent(opacity)
@@ -54,10 +56,7 @@ private final class TimelineTrack: UIView {
         knob.layer.shadowOpacity = 0.35
         knob.layer.shadowRadius = 3
         knob.layer.shadowOffset = .zero
-        // Drawn at its largest and scaled down, so growing under the finger is a transform.
-        knob.bounds = CGRect(x: 0, y: 0, width: size.1, height: size.1)
-        knob.layer.cornerRadius = size.1 / 2
-        knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
+        shapeKnob()
         addSubview(rail)
         addSubview(knob)
         applyHeld()
@@ -84,6 +83,28 @@ private final class TimelineTrack: UIView {
         UIView.animate(withDuration: glide, delay: 0, options: [.curveLinear, .beginFromCurrentState, .allowUserInteraction]) { self.place() }
     }
 
+    /// Drawn at its largest and scaled down, so growing under the finger is a transform.
+    private func shapeKnob() {
+        knob.bounds = CGRect(x: 0, y: 0, width: knobSize.held, height: knobSize.held)
+        knob.layer.cornerRadius = knobSize.held / 2
+        knob.layer.shadowPath = UIBezierPath(ovalIn: knob.bounds).cgPath
+    }
+
+    /// As a player layout wants it; nil is as it always is. A knob of 0 shows only while the bar is held.
+    func restyle(tint: UIColor?, rail color: UIColor?, thickness line: CGFloat?, knob size: CGFloat?) {
+        played.backgroundColor = tint ?? .white; knob.backgroundColor = tint ?? .white
+        rail.backgroundColor = color ?? .white.withAlphaComponent(standard.rail)
+        let line = line.map { min(24, max(1, $0)) }, size = size.map { min(32, max(0, $0)) }
+        let thick = line.map { ($0, $0 * standard.thickness.1 / standard.thickness.0) } ?? standard.thickness
+        let round = size.map { ($0, $0 == 0 ? standard.knob.1 : $0 * standard.knob.1 / standard.knob.0) } ?? standard.knob
+        guard thick != thickness || round != knobSize else { return }
+        thickness = thick; knobSize = round
+        // At once: under a scale the bounds are the held size's.
+        knob.transform = .identity
+        shapeKnob()
+        setNeedsLayout()
+    }
+
     /// How many points `fraction` is from where the handle was last sent.
     func distance(to fraction: CGFloat) -> CGFloat { abs(min(1, max(0, fraction)) - self.fraction) * bounds.width }
 
@@ -104,8 +125,9 @@ private final class TimelineTrack: UIView {
         rail.frame = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
         rail.layer.cornerRadius = height / 2
         played.frame = CGRect(x: 0, y: 0, width: bounds.width * fraction, height: height)
-        let scale = held ? 1 : knobSize.idle / knobSize.held
+        let scale = held ? 1 : max(0.01, knobSize.idle / knobSize.held)
         knob.transform = CGAffineTransform(scaleX: scale, y: scale)
+        knob.alpha = held || knobSize.idle > 0 ? 1 : 0
     }
 
     private func place() {
@@ -160,11 +182,21 @@ private final class TimeCapsule: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func setFont() {
-        let size = UIFont.preferredFont(forTextStyle: style, compatibleWith: traitCollection).pointSize
-        label.font = .monospacedDigitSystemFont(ofSize: size, weight: weight)
+        let size = own.map { UIFontMetrics(forTextStyle: style).scaledValue(for: $0.size, compatibleWith: traitCollection) }
+            ?? UIFont.preferredFont(forTextStyle: style, compatibleWith: traitCollection).pointSize
+        label.font = .monospacedDigitSystemFont(ofSize: size, weight: own?.weight ?? weight)
     }
 
-    func setClassic(_ classic: Bool) {
+    // What a player layout asks for: another type, no glass.
+    private var own: (size: CGFloat, weight: UIFont.Weight)?, plain = false, asked = false
+    func restyle(font: (size: CGFloat, weight: UIFont.Weight)?, plain: Bool) {
+        if font?.size != own?.size || font?.weight != own?.weight { own = font; setFont(); write() }
+        if plain != self.plain { self.plain = plain; setClassic(asked) }
+    }
+
+    func setClassic(_ wanted: Bool) {
+        asked = wanted
+        let classic = wanted || plain
         guard classic != self.classic else { return }
         self.classic = classic
         surface?.removeFromSuperview(); surface = nil
@@ -401,8 +433,24 @@ final class SeekBarView: UIView {
 
     // MARK: Dragging
 
-    @objc private func pressed(_ press: UILongPressGestureRecognizer) {
-        let location = press.location(in: self)
+    /// What a finger is dragged along: the bar, or a view of a player layout (`drag(_:across:)`).
+    private var lane: (start: CGFloat, width: CGFloat) { other.map { ($0.minX, $0.width) } ?? (track.frame.minX, track.frame.width) }
+    private var other: CGRect?
+
+    /// A drag across another view moves through the video as one on the bar does.
+    func drag(_ press: UILongPressGestureRecognizer, across view: UIView) {
+        other = view.bounds
+        handle(press, at: press.location(in: view))
+        if drag == nil { other = nil }
+    }
+    /// As a player layout wants it (`SeekBar({ thickness, knob, track }).font(13).color("#ff5a5f").glass(false)`).
+    func restyle(tint: UIColor?, rail: UIColor?, thickness: CGFloat?, knob: CGFloat?, font: (size: CGFloat, weight: UIFont.Weight)?, plain: Bool) {
+        track.restyle(tint: tint, rail: rail, thickness: thickness, knob: knob)
+        for view in [time, played, left] { view.restyle(font: font.map { (min(22, max(8, $0.size)), $0.weight) }, plain: plain) }
+    }
+
+    @objc private func pressed(_ press: UILongPressGestureRecognizer) { other = nil; handle(press, at: press.location(in: self)) }
+    private func handle(_ press: UILongPressGestureRecognizer, at location: CGPoint) {
         switch press.state {
         case .began: begin(at: location)
         case .changed: follow(location)
@@ -415,7 +463,7 @@ final class SeekBarView: UIView {
     }
 
     private func begin(at location: CGPoint) {
-        guard clock.duration > 0, track.frame.width > 0 else { return }
+        guard clock.duration > 0, lane.width > 0 else { return }
         // From where the video is, wherever the finger lands; a tap that doesn't slide jumps (`finish`).
         let value = min(max(0, clock.scrubbing ?? clock.currentPosition), clock.duration)
         drag = (value, location)
@@ -425,14 +473,14 @@ final class SeekBarView: UIView {
         selection.prepare()
         hold(true)
         updateWatch()
-        clock.scrub(to: value, secondsPerPoint: clock.duration / track.frame.width)
+        clock.scrub(to: value, secondsPerPoint: clock.duration / lane.width)
         refresh(glides: false)
     }
 
     private func follow(_ location: CGPoint) {
         guard let begin = drag else { return }
         let duration = clock.duration
-        guard duration > 0, track.frame.width > 0 else { return }
+        guard duration > 0, lane.width > 0 else { return }
         let away = abs(location.y - touched.y)
         let wanted = away > 150 ? 0.1 : away > 100 ? 0.25 : away > 50 ? 0.5 : 1
         if wanted != fineness {
@@ -443,17 +491,17 @@ final class SeekBarView: UIView {
             return refresh(glides: false)
         }
         let old = clock.scrubbing ?? begin.position
-        let target = min(max(0, begin.position + (location.x - begin.location.x) / track.frame.width * duration * fineness), duration)
+        let target = min(max(0, begin.position + (location.x - begin.location.x) / lane.width * duration * fineness), duration)
         guard target != old else { return }
         if ScrubPreview.ticks(from: old, to: target, marks: state.marks, duration: duration) { selection.selectionChanged() }
-        clock.scrub(to: target, secondsPerPoint: duration / track.frame.width * fineness)
+        clock.scrub(to: target, secondsPerPoint: duration / lane.width * fineness)
         refresh(glides: false)
     }
 
     private func finish(tapped: Bool) {
         guard drag != nil else { return }
-        if tapped, track.frame.width > 0, clock.duration > 0 {
-            clock.scrub(to: clock.duration * min(max(0, (touched.x - track.frame.minX) / track.frame.width), 1), secondsPerPoint: clock.duration / track.frame.width)
+        if tapped, lane.width > 0, clock.duration > 0 {
+            clock.scrub(to: clock.duration * min(max(0, (touched.x - lane.start) / lane.width), 1), secondsPerPoint: clock.duration / lane.width)
         }
         drag = nil
         fineness = 1

@@ -18,10 +18,3 @@ extension MusicRoutes {
         Route(.qq, .lx), Route(.netease, .lx), Route(.kuwo, .lx), Route(.migu, .lx),
     ], primaries: 4)
 }
-
-/// A channel that has nothing: for tests of the order channels are asked in.
-struct EmptyMusicProvider: MusicStreamProvider {
-    let id: MusicProviderID
-    let platforms: Set<MusicPlatform>
-    func resolve(_ songID: String, platform: MusicPlatform, quality: MusicAudioQuality) async throws -> ResolvedMusicStream { throw MusicProviderError.noResource }
-}

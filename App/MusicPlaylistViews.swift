@@ -260,7 +260,7 @@ struct MusicPlaylistsView: View {
                     // On Apple TV, a long press.
                     .contextMenu {
                         // In the order its page shows (#6236).
-                        Button { store.music.play(MusicQueue(tracks: playlist.tracks(in: store.playlists.order(for: playlist.id)), start: 0, source: playlist.name)) } label: {
+                        Button { store.music.play(MusicQueue(tracks: playlist.tracks(in: store.playlists.order(for: playlist.id)), start: 0, source: playlist.name, playlistID: playlist.id)) } label: {
                             Label(L10n.text("Play"), menuIcon: "play.fill")
                         }
                         .disabled(playlist.tracks.isEmpty)
@@ -352,7 +352,7 @@ struct MusicPlaylistView: View {
                     MusicTrackRow(track: track, picker: picker, pickable: shown, removeFromPlaylist: { withAnimation(ContinuousMotion.rows) { store.playlists.remove(track, from: id) } }) {
                         // The whole playlist stays the queue, even when the field narrows what shows: playing a song
                         // found by searching goes on to its neighbours in the playlist.
-                        store.music.play(MusicQueue(tracks: tracks, start: tracks.firstIndex(of: track) ?? 0, source: title))
+                        store.music.play(MusicQueue(tracks: tracks, start: tracks.firstIndex(of: track) ?? 0, source: title, playlistID: id))
                     }
                     .id(track.id)
                 }
@@ -451,12 +451,12 @@ struct MusicPlaylistView: View {
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
                     Group {
-                        Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: title)) } label: {
+                        Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: title, playlistID: id)) } label: {
                             Label(L10n.text("Play"), systemImage: "play.fill")
                         }
                         .labelStyle(TitledLabelStyle(titled: playTitled))
                         .controlButton(prominent: true)
-                        Button { store.music.play(MusicQueue.shuffled(tracks, source: title)) } label: {
+                        Button { store.music.play(MusicQueue.shuffled(tracks, source: title, playlistID: id)) } label: {
                             Label(L10n.text("Shuffle"), systemImage: "shuffle")
                         }
                         .labelStyle(TitledLabelStyle(titled: shuffleTitled))
