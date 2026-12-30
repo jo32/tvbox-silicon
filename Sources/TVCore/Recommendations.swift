@@ -114,6 +114,22 @@ public struct RecommendationHome: Codable, Sendable {
     }
 }
 
+/// Rows on Watch Now that only repeat a row above them (#8361), as the Music page's shelves already drop a shelf
+/// repeating an earlier one. Only an exact repeat goes: a row holding anything of its own, or only part of an
+/// earlier row, stays, and an empty row (still loading, or nothing to show) is left to its own empty handling.
+public enum DuplicateRows {
+    /// The indices of `rows` to keep, in order: the first of each set of title IDs, and every empty row.
+    public static func keepingFirst(_ rows: [[String]]) -> [Int] {
+        var shown: [Set<String>] = []
+        return rows.enumerated().compactMap { index, row in
+            let ids = Set(row)
+            guard !ids.isEmpty else { return index }
+            defer { shown.append(ids) }
+            return shown.contains(ids) ? nil : index
+        }
+    }
+}
+
 @MainActor @Observable public final class RecommendationModel {
     public private(set) var items: [Recommendation] = []
     /// The source's own categories, browsable beside its recommendations.

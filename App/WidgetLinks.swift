@@ -206,6 +206,8 @@ import WidgetData
             // Just launched: the page shows at once, the search once the subscription has loaded.
             guard let config = await subscription(store) else { return .done }
             let model = store.searchModel
+            // A link searches everything, whatever subscription the page was last limited to.
+            model.limit(to: nil)
             model.draft = text
             model.search(text, config: config) { [store] site in store.leftOutOfSearch(site, origin: config.origin) }
             return .done
@@ -222,6 +224,9 @@ import WidgetData
         case let .play(url):
             // As Settings › Play a URL: `AppLink` let only an http or https address through.
             store.playing = Channel(name: L10n.text("URL Playback"), url: url)
+            return .done
+        case let .watch(code):
+            WatchTogether.shared.join(code, store: store)
             return .done
         case .continueWatching:
             _ = await subscription(store)

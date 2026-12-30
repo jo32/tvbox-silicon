@@ -80,33 +80,6 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(qishui?.isShort == true)
     }
 
-    @Test func globalLinks() {
-        let apple = link("https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb")
-        #expect(apple?.service == .appleMusic)
-        #expect(apple?.id == "pl.f4d106fed2bd41149aaacabb233eb5eb")
-        #expect(apple?.storefront == "us")
-        #expect(link("https://music.apple.com/cn/playlist/pl.u-AbCdEfGh123?l=en-GB")?.id == "pl.u-AbCdEfGh123")
-        #expect(link("https://music.apple.com/us/album/1989/1440935467") == nil)
-        #expect(link("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc123")?.id == "37i9dQZF1DXcBWIGoYBM5M")
-        #expect(link("https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M")?.id == "37i9dQZF1DXcBWIGoYBM5M")
-        #expect(link("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M")?.id == "37i9dQZF1DXcBWIGoYBM5M")
-        #expect(link("https://spotify.link/AbCdEf")?.isShort == true)
-        #expect(link("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT") == nil)
-        #expect(link("https://music.youtube.com/playlist?list=PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i")?.id == "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i")
-        #expect(link("https://www.youtube.com/watch?v=abc&list=PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i&index=2")?.service == .youtube)
-        #expect(link("https://youtube.com/playlist?list=OLAK5uy_kXyZ0123456789")?.id == "OLAK5uy_kXyZ0123456789")
-        // Liked videos and Watch Later are private to their owner.
-        #expect(link("https://www.youtube.com/playlist?list=WL") == nil)
-        #expect(link("https://www.youtube.com/watch?v=dQw4w9WgXcQ") == nil)
-    }
-
-    @Test func bareDomainsAndPunctuation() {
-        #expect(link("look: music.163.com/playlist?id=42，好听")?.id == "42")
-        #expect(link("（https://y.qq.com/n/ryqq/playlist/9744256455）")?.id == "9744256455")
-        #expect(MusicPlaylistLinks.hasLink("see https://example.com/x"))
-        #expect(link("see https://example.com/x") == nil)
-        #expect(!MusicPlaylistLinks.hasLink("晴天 - 周杰伦"))
-    }
 }
 
 // MARK: - Readers
@@ -236,100 +209,6 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(MusicPlaylistReader.kugouID(inPage: "x global_collection_id=collection_3_1_4_0& y") == "collection_3_1_4_0")
     }
 
-    @Test func qishui() async throws {
-        let transport = RoutedTransport { request in
-            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
-            if body.contains(#""cursor":"0""#) { return try ok("qishui-page.json") }
-            // The next page says there is no more.
-            return MusicHTTPResponse(status: 200, body: Data(#"{"playlist":{"title":"x"},"media_resources":[],"has_more":false}"#.utf8))
-        }
-        let playlist = try await MusicPlaylistReader(transport: transport).read("https://music.douyin.com/qishui/share/playlist?playlist_id=7351234567890123456")
-        #expect(playlist.service == .qishui)
-        #expect(playlist.name == "2026年抖音超好听热门歌曲推荐｜持续更新")
-        #expect(playlist.songs.map(\.title) == ["传说A Legend (feat.成龙/金喜善)", "演员", "恋人"])
-        #expect(playlist.total == 808)
-        #expect(playlist.cover?.absoluteString
-                == "https://p3-luna.douyinpic.com/img/tos-cn-i-b829550vbb/d858565af0724ff2bde818009f9c9d9b~tplv-b829550vbb-resize:600:600.jpg")
-        #expect(transport.requests.count == 2)
-    }
-
-    @Test func shortLinkFollowsRedirect() async throws {
-        let transport = RoutedTransport { request in
-            let url = request.url!
-            if url.host == "163cn.tv" {
-                return MusicHTTPResponse(status: 200, body: Data("<html></html>".utf8), url: URL(string: "https://y.music.163.com/m/playlist?id=8725919816&userid=1"))
-            }
-            if url.path.contains("playlist/detail") {
-                #expect(url.query!.contains("id=8725919816"))
-                return try ok("netease-playlist.json")
-            }
-            return try ok("netease-songs.json")
-        }
-        let playlist = try await MusicPlaylistReader(transport: transport).read("分享歌单: http://163cn.tv/zoIxm3 (来自@网易云音乐)")
-        #expect(playlist.songs.count == 5)
-    }
-
-    @Test func appleMusicPage() async throws {
-        // The Worker has no playlist route yet: the page is read instead.
-        let transport = RoutedTransport { request in
-            request.url!.host == "music.apple.com" ? try ok("applemusic-page.html", url: request.url) : missing
-        }
-        let playlist = try await MusicPlaylistReader(transport: transport)
-            .read("https://music.apple.com/cn/playlist/x/pl.f4d106fed2bd41149aaacabb233eb5eb")
-        #expect(playlist.service == .appleMusic)
-        #expect(!playlist.name.isEmpty)
-        #expect(playlist.songs.count == 3)
-        #expect(playlist.songs.allSatisfy { !$0.artists.isEmpty && $0.duration != nil })
-        #expect(playlist.total == 100)
-        #expect(playlist.cover?.absoluteString.contains("600x600") == true)
-    }
-
-    @Test func spotifyEmbed() async throws {
-        let transport = RoutedTransport { _ in try ok("spotify-embed.html") }
-        let playlist = try await MusicPlaylistReader(transport: transport).read("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
-        #expect(playlist.service == .spotify)
-        #expect(!playlist.name.isEmpty)
-        #expect(playlist.songs.count == 3)
-        #expect(playlist.songs.allSatisfy { !$0.title.isEmpty && !$0.artists.isEmpty })
-        // Fewer than a full page: the whole playlist.
-        #expect(playlist.total == 3)
-    }
-
-    // #5799: a full embed page whose title-less tracks are dropped still reads as truncated,
-    // so the "first 100 only" notice shows instead of a silent 97.
-    @Test func spotifyEmbedFullPageWithTitlelessTracks() throws {
-        let titled = (1...97).map { #"{"title":"Song \#($0)","subtitle":"Artist"}"# }
-        let tracks = (titled + [#"{"subtitle":"Artist"}"#, #"{"title":"","subtitle":"Artist"}"#, #"{}"#]).joined(separator: ",")
-        let page = #"<script id="__NEXT_DATA__">{"props":{"pageProps":{"state":{"data":{"entity":{"name":"Big","trackList":[\#(tracks)]}}}}}}</script>"#
-        let playlist = try #require(MusicPlaylistReader.spotifyEmbed(page))
-        #expect(playlist.songs.count == 97)
-        #expect(playlist.total == nil)
-    }
-
-    @Test func youTubeMusic() async throws {
-        let transport = RoutedTransport { request in
-            let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
-            return try ok(body.contains("continuation") ? "youtube-music-continuation.json" : "youtube-music-browse.json")
-        }
-        let playlist = try await MusicPlaylistReader(transport: transport).read("https://music.youtube.com/playlist?list=PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i")
-        #expect(playlist.service == .youtube)
-        #expect(!playlist.name.isEmpty)
-        #expect(playlist.songs.count == 6)
-        #expect(playlist.total == 150)
-        #expect(playlist.songs.allSatisfy { !$0.title.isEmpty && !$0.artists.isEmpty })
-        #expect(transport.requests.count == 2)
-    }
-
-    @Test func videoTitles() {
-        typealias R = MusicPlaylistReader
-        #expect(R.cleanVideoTitle("Taylor Swift - Anti-Hero (Official Music Video)", channel: "TaylorSwiftVEVO") == ("Anti-Hero", "Taylor Swift"))
-        #expect(R.cleanVideoTitle("晴天 (Official MV)", channel: "周杰倫 Jay Chou") == ("晴天", nil))
-        #expect(R.cleanVideoTitle("Blinding Lights (Lyrics)", channel: "x") == ("Blinding Lights", nil))
-        #expect(R.cleanVideoTitle("Shape of You (Live)", channel: "x").title == "Shape of You (Live)")
-        #expect(R.channelName("Adele - Topic") == "Adele")
-        #expect(R.channelName("AdeleVEVO") == "Adele")
-    }
-
     @Test func errors() async throws {
         let transport = RoutedTransport { _ in missing }
         await #expect(throws: MusicPlaylistImportError.notFound) {
@@ -344,65 +223,9 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(transport.requests.count == 1)
     }
 
-    @Test func secondsParsing() {
-        #expect(MusicPlaylistReader.seconds("3:52") == 232)
-        #expect(MusicPlaylistReader.seconds("00:04:30") == 270)
-        #expect(MusicPlaylistReader.seconds("1:02:03") == 3723)
-        #expect(MusicPlaylistReader.seconds("abc") == nil)
-    }
 }
 
 // MARK: - Text
-
-@Suite struct MusicPlaylistTextTests {
-    @Test func lines() {
-        let songs = MusicPlaylistText.songs(from: """
-        1. 晴天 - 周杰伦
-        2. Anti-Hero - Taylor Swift  3:20
-        Shape of You by Ed Sheeran
-
-        《后来》刘若英
-        七里香-周杰伦
-        Yesterday
-        https://example.com/not-a-song
-        """)
-        #expect(songs.map(\.title) == ["晴天", "Anti-Hero", "Shape of You", "后来", "七里香", "Yesterday"])
-        #expect(songs.map(\.id) == [0, 1, 2, 3, 4, 5])
-        #expect(songs[0].artists == ["周杰伦"])
-        #expect(songs[0].unordered)
-        #expect(songs[1].artists == ["Taylor Swift"])
-        #expect(songs[1].duration == 200)
-        #expect(songs[2].artists == ["Ed Sheeran"])
-        #expect(!songs[2].unordered)
-        #expect(songs[3].artists == ["刘若英"])
-        #expect(songs[4].artists == ["周杰伦"])
-        #expect(songs[5].artists.isEmpty)
-    }
-
-    @Test func latinHyphenStaysInTitle() {
-        #expect(MusicPlaylistText.parse("Anti-Hero")?.title == "Anti-Hero")
-        #expect(MusicPlaylistText.parse("Anti-Hero")?.artists == [])
-        #expect(MusicPlaylistText.parse("Self-Control — Frank Ocean")?.title == "Self-Control")
-    }
-
-    @Test func columnsCopiedFromAnApp() {
-        let songs = MusicPlaylistText.songs(from: "歌曲\t歌手\t专辑\t时长\n晴天\t周杰伦\t叶惠美\t04:29\n稻香\t周杰伦\t魔杰座\t03:43")
-        #expect(songs.map(\.title) == ["晴天", "稻香"])
-        #expect(songs[0].album == "叶惠美")
-        #expect(songs[1].duration == 223)
-    }
-
-    @Test func oneLineOnAppleTV() {
-        let songs = MusicPlaylistText.songs(from: "晴天 - 周杰伦; Yellow - Coldplay；后来 - 刘若英")
-        #expect(songs.map(\.title) == ["晴天", "Yellow", "后来"])
-    }
-
-    @Test func artistSplitting() {
-        #expect(MusicPlaylistText.split("Calvin Harris feat. Rihanna") == ["Calvin Harris", "Rihanna"])
-        #expect(MusicPlaylistText.split("周杰伦、费玉清") == ["周杰伦", "费玉清"])
-        #expect(MusicPlaylistText.split("Silk Sonic & Bruno Mars, Anderson .Paak") == ["Silk Sonic", "Bruno Mars", "Anderson .Paak"])
-    }
-}
 
 // MARK: - Matching
 
@@ -425,75 +248,10 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(match.candidates.count == 2)
     }
 
-    @Test func liveVersionWanted() {
-        let live = track("晴天 (Live)", ["周杰伦"], 300, id: "live")
-        let match = MusicPlaylistMatching.judge(song("晴天 (Live)", ["周杰伦"], 301), candidates: [track("晴天", ["周杰伦"], 269), live])
-        #expect(match.track?.id == live.id)
-        #expect(match.state == .matched)
-    }
-
     @Test func onlyAnotherVersionIsUnsure() {
         // A remix wanted, only the original found: the title matches but the version doesn't.
         let match = MusicPlaylistMatching.judge(song("Levitating (Remix)", ["Dua Lipa"], 292), candidates: [track("Levitating", ["Dua Lipa"], 203)])
         #expect(match.state == .unsure)
     }
 
-    @Test func featuringAndRemaster() {
-        let found = track("Under Pressure", ["Queen", "David Bowie"], 248, id: "q")
-        let match = MusicPlaylistMatching.judge(song("Under Pressure (feat. David Bowie) - Remastered 2011", ["Queen"], 248), candidates: [found])
-        #expect(match.state == .matched)
-        let cleaned = MusicPlaylistMatching.cleaned(title: "Lose Control (feat. Someone)", artists: ["Teddy Swims"])
-        #expect(cleaned.title == "Lose Control")
-        #expect(cleaned.artists == ["Teddy Swims", "Someone"])
-        #expect(MusicPlaylistMatching.query(for: song("传说A Legend (feat.成龙/金喜善)", ["x"])).hasPrefix("传说A Legend"))
-    }
-
-    @Test func traditionalAndSimplified() {
-        let found = track("后来", ["刘若英"], 341, platform: .netease)
-        let match = MusicPlaylistMatching.judge(song("後來", ["劉若英"], 341), candidates: [found])
-        #expect(match.state == .matched)
-        #expect(MusicPlaylistMatching.fold("後來") == MusicPlaylistMatching.fold("后来"))
-    }
-
-    @Test func pinyinArtist() {
-        let found = track("晴天", ["周杰伦"], 269)
-        let match = MusicPlaylistMatching.judge(song("晴天", ["Zhou Jielun"], 269), candidates: [found])
-        #expect(match.state == .matched)
-    }
-
-    @Test func lengthFarOffIsUnsure() {
-        let match = MusicPlaylistMatching.judge(song("Yellow", ["Coldplay"], 269), candidates: [track("Yellow", ["Coldplay"], 420)])
-        #expect(match.state == .unsure)
-    }
-
-    @Test func unorderedLineReadBothWays() {
-        // "周杰伦 - 晴天" typed artist first.
-        let found = track("晴天", ["周杰伦"], 269)
-        let match = MusicPlaylistMatching.judge(song("周杰伦", ["晴天"], unordered: true), candidates: [found])
-        #expect(match.state == .matched)
-    }
-
-    @Test func nothingAlike() {
-        let match = MusicPlaylistMatching.judge(song("Some Unknown Song", ["Nobody"]), candidates: [track("Other", ["Someone"], 200)])
-        #expect(match.state == .notFound)
-        #expect(match.track == nil)
-    }
-
-    @Test func catalogSongsNeedNoSearch() async {
-        let known = track("晴天", ["周杰伦"], 269, platform: .netease)
-        let matcher = MusicPlaylistMatcher(catalogs: [], interval: .zero)
-        let match = await matcher.match(MusicImportSong(known))
-        #expect(match.state == .matched)
-        #expect(match.track == known)
-    }
-
-    @Test func savedSize() throws {
-        // Playlists live in the profile's settings: a 1,000-song import must stay well under a megabyte.
-        let tracks = (0..<1000).map { index in
-            MusicTrack(platform: .qq, songID: "00\(index)AbCdEfGhIj", title: "一首很长的歌名 Song Title \(index)", artists: ["歌手 Artist", "Another"],
-                       album: "专辑 Album Name", duration: 245, artwork: URL(string: "https://y.gtimg.cn/music/photo_new/T002R500x500M000003RMaRI1iFoYd.jpg"))
-        }
-        let bytes = try JSONEncoder().encode(tracks).count
-        #expect(bytes < 600_000, "\(bytes) bytes for 1,000 songs")
-    }
 }

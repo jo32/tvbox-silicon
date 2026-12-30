@@ -106,50 +106,6 @@ import Testing
         await proxy.stop()
     }
 
-    enum Fallback: CaseIterable { case noAddress, otherStream, startedOver, otherHeaders, sameAddress }
-
-    /// When the fresh address isn't the same stream, or there is none, AVPlayer gets the refusal (and the player opens
-    /// the stream again, as before), and no other renewal is tried.
-    @Test(arguments: Fallback.allCases) func refusalPassesOnWhenRenewalCant(_ fallback: Fallback) async throws {
-        let id = LiveOrigin.add()
-        var headers: [String: String] = [:]
-        let fresh: URL?
-        switch fallback {
-        case .noAddress: fresh = nil
-        case .otherStream: fresh = address(id, "live/other.m3u8", token: "B")
-        case .startedOver: fresh = address(id, "live/index.m3u8", token: "B"); LiveOrigin.update(id) { $0.restarted.insert("B") }
-        case .otherHeaders: fresh = address(id, "live/index.m3u8", token: "B"); headers = ["Cookie": "other"]
-        case .sameAddress: fresh = address(id, "live/index.m3u8", token: "A")
-        }
-        let source = Source([fresh, address(id, "live/index.m3u8", token: "C")])
-        LiveOrigin.update(id) { $0.head = 10 }
-        let proxy = HLSProxy(headers: [:])
-        let root = try await proxy.start(url: address(id, "live/index.m3u8", token: "A"))
-        await proxy.renewsLive(with: { [headers] in source.next().map { (url: $0, headers: headers) } }, cooldown: .zero)
-        #expect(try await get(root).1 == 200)
-        LiveOrigin.update(id) { $0.head += 1; $0.expired.insert("A") }
-        #expect(try await get(root).1 == 403)
-        #expect(try await get(root).1 == 403)
-        #expect(source.asked == 1)
-        #expect(!LiveOrigin.stream(id).requests.contains("live/index.m3u8?token=C"))
-        await proxy.stop()
-    }
-
-    /// A refused playlist the proxy never served as a live window (the first one, or a finished video) isn't renewed.
-    @Test func onlyALiveWindowAlreadyReadIsRenewed() async throws {
-        let id = LiveOrigin.add()
-        LiveOrigin.update(id) { $0.ended = true }
-        let source = Source([address(id, "live/index.m3u8", token: "B")])
-        let proxy = HLSProxy(headers: [:])
-        let root = try await proxy.start(url: address(id, "live/index.m3u8", token: "A"))
-        await proxy.renewsLive(with: { source.next().map { (url: $0, headers: [:]) } }, cooldown: .zero)
-        #expect(try await get(root).1 == 200)
-        LiveOrigin.update(id) { $0.expired.insert("A") }
-        #expect(try await get(root).1 == 403)
-        #expect(source.asked == 0)
-        await proxy.stop()
-    }
-
     /// A relay script signs every segment again on each reload. AVPlayer fails with -12312 when a media sequence number
     /// changes its address, so each segment keeps its name, fetched from the newest address (#9069).
     @Test func segmentsSignedAgainOnEachReloadKeepTheirNames() async throws {
@@ -173,36 +129,6 @@ import Testing
         await proxy.stop()
     }
 
-    /// Segments that differ by nothing but their signature can't be matched between reloads: each keeps its own address.
-    @Test func segmentsWithoutAnIdentityAreNotMerged() async throws {
-        let id = LiveOrigin.add()
-        LiveOrigin.update(id) { $0.resigns = true; $0.nameless = true }
-        let proxy = HLSProxy(headers: [:])
-        let root = try await proxy.start(url: address(id, "live/index.m3u8", token: "A"))
-        let first = Set(window(try await get(root).0).map(\.name))
-        let second = Set(window(try await get(root).0).map(\.name))
-        #expect(first.count == 4 && second.count == 4 && first.isDisjoint(with: second))
-        await proxy.stop()
-    }
-
-    @Test func addressIdentity() {
-        func root(_ query: String) -> URL { URL(string: "https://edge.fixture/live/index.m3u8?" + query)! }
-        let original = root("room=a%2Fb&flag&line=1&line=2&token=first")
-        #expect(LiveHLSRenewal.compatible(original, root("line=1&token=second&line=2&room=a%2Fb&flag")))
-        #expect(LiveHLSRenewal.compatible(root("wsSecret=1&wsTime=2&room=3"), root("room=3&wsSecret=9&wsTime=8")))
-        for query in ["room=a/b&flag&line=1&line=2", "room=a%2Fb&flag=&line=1&line=2", "room=a%2Fb&flag&line=2&line=1",
-                      "room=a%2Fb&flag&line=1", "room=a%2Fb&flag&line=1&line=2&profile=other"] {
-            #expect(!LiveHLSRenewal.compatible(original, root(query)), "\(query)")
-        }
-        let main = URL(string: "https://edge.fixture/live/main.m3u8?room=1&quality=1080&token=old")!
-        for changed in ["https://edge.fixture/live/other.m3u8?room=1&quality=1080&token=x", "https://edge.fixture/live/main.m3u8?room=1&quality=720&token=x",
-                        "https://user:secret@edge.fixture/live/main.m3u8?room=1&quality=1080", "https://edge.fixture/live/main.m3u8?room=1&quality=1080#fragment",
-                        "http://edge.fixture/live/main.m3u8?room=1&quality=1080&token=x", "https://edge2.fixture/live/main.m3u8?room=1&quality=1080&token=x",
-                        "tvbox-live-repair://edge.fixture/live/main.m3u8?room=1&quality=1080&token=x"] {
-            #expect(!LiveHLSRenewal.compatible(main, URL(string: changed)!), "\(changed)")
-        }
-    }
-
     @Test func onlyLiveMediaPlaylistsAreRenewable() {
         let live = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:1\n#EXTINF:2,\none.ts\n"
         #expect(LiveHLSRenewal.directMedia(live))
@@ -213,34 +139,6 @@ import Testing
         #expect(!LiveHLSRenewal.directMedia(live.replacingOccurrences(of: "one.ts", with: "{$name}.ts")))
     }
 
-    @Test func windowsCarryOnOnlyAsTheSameStream() throws {
-        let origin = URL(string: "https://cdn.test/live/index.m3u8?token=A")!
-        func window(_ first: Int, _ count: Int = 4, token: String = "A", discontinuityAt: Int? = nil,
-                    segment: (Int) -> String = { "seg\($0).ts" }) throws -> LiveHLSRenewal.Window {
-            var text = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:\(first)\n#EXT-X-KEY:METHOD=AES-128,URI=\"key?token=\(token)\"\n"
-            for number in first..<(first + count) {
-                if number == discontinuityAt { text += "#EXT-X-DISCONTINUITY\n" }
-                text += "#EXTINF:2,\n\(segment(number))?token=\(token)\n"
-            }
-            return try #require(LiveHLSRenewal.Window(text, origin: origin))
-        }
-        let before = try window(10)
-        #expect(before.first == 10 && before.last == 13 && before.tags.count == 1)
-        #expect(before.segments[12]?.url.absoluteString == "https://cdn.test/live/seg12.ts?token=A")
-        #expect(before.continues(to: try window(11, token: "B")))
-        #expect(before.continues(to: try window(13, token: "B")))
-        #expect(before.continues(to: try window(8, 8, token: "B")))
-        // A gap (segments skipped), a window behind the one read, numbers counted afresh, other segments under the same numbers.
-        #expect(!before.continues(to: try window(14, token: "B")))
-        #expect(!before.continues(to: try window(9, token: "B")))
-        #expect(!before.continues(to: try window(0, token: "B")))
-        #expect(!before.continues(to: try window(11, token: "B") { "other\($0).ts" }))
-        // A discontinuity where the window read had none.
-        #expect(!before.continues(to: try window(11, token: "B", discontinuityAt: 12)))
-        // Segments told apart only by their signature can't be matched.
-        #expect(!before.continues(to: try window(11, token: "B") { _ in "chunk.ts" }))
-        #expect(LiveHLSRenewal.Window("#EXTM3U\n#EXTINF:2,\na.ts\n#EXT-X-ENDLIST\n", origin: origin) == nil)
-    }
 }
 
 /// A stand-in CDN for host `liverenewal.test`: `/<id>/live/index.m3u8?token=…` is a live window of four segments

@@ -101,6 +101,11 @@ enum QALaunch {
         #endif
         // `-qaBackupWebDAV <address> -qaBackupUser <name> -qaBackupPassword <password>` sets up backups to that server.
         await QABackup.prepare()
+        #if os(iOS)
+        if PlayerLayoutComparison.wanted, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first {
+            return await PlayerLayoutComparison.run(in: window)
+        }
+        #endif
         guard section != nil || page != nil || UserDefaults.standard.string(forKey: "qaPlay") != nil
                 || UserDefaults.standard.string(forKey: "qaDownload") != nil
                 || UserDefaults.standard.string(forKey: "qaPlayLive") != nil
@@ -582,7 +587,10 @@ enum QALaunch {
     /// The pushed page to show as the section's root, so detail screens can be captured without taps.
     @MainActor @ViewBuilder static func page(for section: AppSection, store: Store) -> some View {
         // Pages that need no subscription, so an App Store build (`-qaAppStore 1`) can show them before one is added.
-        if section == self.section, page == "bangumi" {
+        if section == self.section, page == "open-empty" {
+            // No controls to take focus after the push, as on an empty source page.
+            RouteLink { Text("Empty page") } label: { Text("Open empty page") }
+        } else if section == self.section, page == "bangumi" {
             // `-qaPage bangumi`: Settings › Bangumi, against `-qaBangumi http://127.0.0.1:<port>`; `-qaBangumiUser <name>` signs in.
             BangumiAccountView()
         } else if section == self.section, store.subscription == nil, page == "cloud-accounts" {
@@ -913,7 +921,7 @@ enum QALaunch {
     static func overrides(_ section: AppSection) -> Bool {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
-        if page.hasPrefix("downloads-show:") { return true }
+        if page == "open-empty" || page.hasPrefix("downloads-show:") { return true }
         return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }

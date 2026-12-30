@@ -417,6 +417,21 @@ public enum NovelLocalBook {
         }
         guard !ordered.isEmpty else { throw Failure.damaged }
 
+        // The book's own table of contents, by chapter file: EPUB 3's nav page, else EPUB 2's NCX. Read only when a
+        // chapter's text doesn't open with a heading.
+        lazy var contents: [String: String] = {
+            let items = document.filter { $0.name == "item" && $0.ancestors.contains("manifest") }
+            let nav = items.first { $0.attributes["properties"]?.split(separator: " ").contains("nav") == true }
+            let ncx = items.first { $0.attributes["media-type"] == "application/x-dtbncx+xml" }
+            for href in [nav, ncx].compactMap({ $0?.attributes["href"] }) {
+                let path = resolve(href)
+                guard let page = text(path), let elements = EpubXML.elements(page) else { continue }
+                let titles = Self.contents(elements, folder: (path as NSString).deletingLastPathComponent)
+                if !titles.isEmpty { return titles }
+            }
+            return [:]
+        }()
+
         var chapters: [Chapter] = []
         var images: [ImageResource] = []
         var imageBytes = 0
@@ -463,7 +478,8 @@ public enum NovelLocalBook {
                     chapterTitle = heading
                     paragraphs.removeFirst()
                 } else {
-                    chapterTitle = (path as NSString).lastPathComponent
+                    // Not the file's name: some books scramble those (#10889).
+                    chapterTitle = contents[path] ?? L10n.text("Chapter %lld", chapters.count + 1)
                 }
                 guard !paragraphs.isEmpty else { return nil }
                 return (Chapter(title: chapterTitle, paragraphs: paragraphs, images: chapterImages), chapterImages)
@@ -480,6 +496,23 @@ public enum NovelLocalBook {
                                 images: images, language: language, identifier: identifier)
         if !images.isEmpty { parsed.pictures = ArchivePictures(data: data, entries: entries, limits: limits) }
         return parsed
+    }
+
+    /// The first title a table of contents gives each file: `navPoint`s of an NCX, or the links of a nav page.
+    private static func contents(_ elements: [EpubXML.Element], folder: String) -> [String: String] {
+        var titles: [String: String] = [:], label = ""
+        func take(_ title: String, _ href: String?) {
+            let title = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard let href, !title.isEmpty else { return }
+            let path = resolve(href, relativeTo: folder)
+            if titles[path] == nil { titles[path] = title }
+        }
+        for element in elements {
+            if element.name == "text", element.ancestors.last == "navLabel" { label = element.text }
+            else if element.name == "content", element.ancestors.last == "navPoint" { take(label, element.attributes["src"]); label = "" }
+            else if element.name == "a", element.ancestors.contains("nav") { take(element.text, element.attributes["href"]) }
+        }
+        return titles
     }
 
     /// An `<img>` / `<image>` reference, with the raw `src` and its `alt` text.
@@ -638,5 +671,7 @@ private final class EpubXML: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         if let last = open.last { found[last].text += string }
+        // A link's text in reading order, whatever it is wrapped in.
+        for link in open.dropLast() where found[link].name == "a" { found[link].text += string }
     }
 }
