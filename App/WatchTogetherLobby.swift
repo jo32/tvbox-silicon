@@ -86,7 +86,13 @@ struct WatchLobby: View {
         }
         #if !os(macOS)
         .onAppear { store.catalogSearchSheets.append(token) }
-        .onDisappear { store.catalogSearchSheets.removeAll { $0 == token }; if !together.showsLobby { together.lobbyGone() } }
+        .onDisappear {
+            store.catalogSearchSheets.removeAll { $0 == token }
+            // #11026: whether the old lobby goes away before or after the pill asks for it again is
+            // one of the things that separates the possible causes; say which it was.
+            Diagnostics.shared.record(.info, "watch", "lobby disappeared showsLobby=\(together.showsLobby) inRoom=\(together.inRoom)")
+            if !together.showsLobby { together.lobbyGone() }
+        }
         // The player opens from here, out of the dark, and closes back to the room (as in `DiscoverSearchView`).
         .fullScreenCover(item: Binding(get: { store.catalogSearchSheets.last == token ? store.playing.map(PlayerSlot.init) : nil },
                                        set: { if $0 == nil { store.playing = nil } })) {
@@ -686,10 +692,28 @@ private struct FollowsAppPhase: ViewModifier {
     static let shared = WatchLobbyPresenter()
     private weak var host: UIViewController?
     private var task: Task<Void, Never>?
+    /// A dismissal is still running. The pill is back as soon as the lobby starts going (#11026:
+    /// back, then tap the pill, and the app froze), so a tap can ask for the lobby again while
+    /// UIKit is still taking the old one away. `host` stays set until that finishes, and a
+    /// request made meanwhile waits here instead of presenting over the dismissal.
+    private var dismissing = false
+    private var wanted: Store?
 
     func present(_ store: Store) {
+        if dismissing {
+            guard wanted == nil else {
+                Diagnostics.shared.record(.warning, "watch", "lobby present asked again while dismissal runs; ignored")
+                return
+            }
+            wanted = store
+            Diagnostics.shared.record(.warning, "watch", "lobby present asked while dismissal runs; waiting for it")
+            return
+        }
         task?.cancel()
-        guard host == nil else { return }
+        guard host == nil else {
+            Diagnostics.shared.record(.warning, "watch", "lobby present asked while a lobby host is still set; ignored")
+            return
+        }
         task = Task {
             // A page still opening or a player still closing goes first; at launch, the window and the app's lock do.
             for _ in 0..<150 {
@@ -701,18 +725,40 @@ private struct FollowsAppPhase: ViewModifier {
                     lobby.overrideUserInterfaceStyle = .dark
                     if UIAccessibility.isReduceMotionEnabled { lobby.modalTransitionStyle = .crossDissolve }
                     host = lobby
+                    Diagnostics.shared.record(.info, "watch", "lobby presenting over \(type(of: top))")
                     top.present(lobby, animated: true)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
+            Diagnostics.shared.record(.warning, "watch", "lobby never found a presenter; giving up")
             WatchTogether.shared.lobbyGone()
         }
     }
     func dismiss() {
-        task?.cancel()
-        host?.dismiss(animated: true)
-        host = nil
+        task?.cancel(); task = nil
+        wanted = nil
+        guard let closing = host else {
+            Diagnostics.shared.record(.warning, "watch", "lobby dismiss asked with no host set")
+            return
+        }
+        guard !dismissing else {
+            Diagnostics.shared.record(.warning, "watch", "lobby dismiss asked again while dismissal runs; ignored")
+            return
+        }
+        dismissing = true
+        Diagnostics.shared.record(.info, "watch", "lobby dismissal started")
+        // `closing` is held by the completion, and `host` is only cleared there: clearing it up
+        // front let a pill tap present a new lobby over this dismissal (#11026).
+        closing.dismiss(animated: true) { [weak self] in
+            guard let self else { return }
+            self.dismissing = false
+            if self.host === closing { self.host = nil }
+            Diagnostics.shared.record(.info, "watch", "lobby dismissal finished wanted=\(self.wanted != nil) showsLobby=\(WatchTogether.shared.showsLobby)")
+            guard let wanted = self.wanted, WatchTogether.shared.showsLobby else { self.wanted = nil; return }
+            self.wanted = nil
+            self.present(wanted)
+        }
     }
 
     /// The view controller in front, unless something is still coming or going.
@@ -732,7 +778,10 @@ struct WatchTogetherPill: View {
     var body: some View {
         ZStack {
             if together.inRoom, !together.showsLobby {
-                Button { together.show() } label: {
+                Button {
+                    Diagnostics.shared.record(.info, "watch", "lobby pill tapped inRoom=\(together.inRoom) showsLobby=\(together.showsLobby)")
+                    together.show()
+                } label: {
                     HStack(spacing: 10) {
                         WatchFaceStack(people: together.people, size: 30, shown: 3)
                         Text(together.title.map { ContentText.display($0.name) } ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1).frame(maxWidth: 130, alignment: .leading).fixedSize(horizontal: true, vertical: false)
