@@ -226,7 +226,9 @@ struct DanmakuComposer: View {
             .onExitCommand(perform: close)
         #else
         ZStack(alignment: .bottom) {
-            Color.black.opacity(0.001).ignoresSafeArea().contentShape(Rectangle()).onTapGesture(perform: close)
+            // A tap on the picture puts the keyboard away first; a second tap closes the composer (#11069).
+            Color.black.opacity(0.001).ignoresSafeArea().contentShape(Rectangle())
+                .onTapGesture { if writing { writing = false } else { close() } }
                 .accessibilityLabel(L10n.text("Close")).accessibilityAddTraits(.isButton)
             bar
                 .padding(compact ? 10 : 14)
@@ -243,6 +245,11 @@ struct DanmakuComposer: View {
         guard ready else { return }
         let words = trimmed
         failure = nil; sent = false
+        #if !os(tvOS)
+        // The keyboard goes away as Send is tapped, not only once the comment lands (#11069):
+        // a slow send left it covering the picture. On failure the words stay for another tap.
+        writing = false
+        #endif
         Task { @MainActor in
             do {
                 try await model.send(words, color: color, toBilibili: toBilibili, position: position)
