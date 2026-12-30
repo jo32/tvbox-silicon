@@ -819,6 +819,12 @@ enum Layout {
     static func coverColumns(_ ratio: Double) -> [GridItem] {
         ratio > 1 ? [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] : posterColumns
     }
+    /// The same grid with the covers drawn larger or smaller (#1889).
+    static func coverColumns(_ ratio: Double, size: CatalogPosterSize) -> [GridItem] {
+        guard size != .medium else { return coverColumns(ratio) }
+        let width = CGFloat(size.minimumWidth(standard: Double(ratio > 1 ? tileMin : posterMin)))
+        return [GridItem(.adaptive(minimum: width), spacing: gridSpacing, alignment: .top)]
+    }
     #if os(tvOS)
     static let maxWidth: CGFloat = 1800
     static let settingsWidth: CGFloat = 1200
@@ -2424,8 +2430,9 @@ struct PosterSkeletonGrid: View {
     var count = 12
     /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
     var landscape = false
+    var size = CatalogPosterSize.medium
     var body: some View {
-        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(CoverShape.poster, size: size), spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)

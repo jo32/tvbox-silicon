@@ -2774,6 +2774,8 @@ private struct SiteContentView: View {
     @State private var naming: Site?
     /// Whether this page shows videos in a single-column list so full titles fit (#4546).
     @StoredSetting("site.videos.list") private var listLayout = false
+    /// How big the grid's covers are (#1889).
+    @StoredSetting(CatalogPosterSize.key) private var posterSize = CatalogPosterSize.medium
     #endif
     /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
     private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
@@ -2908,7 +2910,7 @@ private struct SiteContentView: View {
                         if browser.busy {
                             LoadingCard { .source(site, origin: origin, title: L10n.text("Loading source content…")) }
                         }
-                        if initialLoading { PosterSkeletonGrid(landscape: expectsBilibiliTiles).loadingFocus { dismiss() } }
+                        if initialLoading { PosterSkeletonGrid(landscape: expectsBilibiliTiles, size: gridSize).loadingFocus { dismiss() } }
                         if let error = browser.error {
                             let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
                             // A drive that refused its saved sign-in says so and leads to signing in again (#8208); a
@@ -3061,6 +3063,20 @@ private struct SiteContentView: View {
                                 Label(L10n.text(listLayout ? "Show as Grid" : "Show as List"), menuIcon: listLayout ? "square.grid.2x2" : "list.bullet")
                             }
                             .accessibilityIdentifier("source.layout")
+                            if !listLayout {
+                                Picker(L10n.text("Poster Size"), menuIcon: "square.grid.3x3",
+                                       selection: Binding(get: { posterSize }, set: { size in withAnimation(ContinuousMotion.settle) { posterSize = size } })) {
+                                    ForEach(CatalogPosterSize.allCases) { size in
+                                        switch size {
+                                        case .large: Text(L10n.text("Large")).tag(size)
+                                        case .medium: Text(L10n.text("Medium")).tag(size)
+                                        case .small: Text(L10n.text("Small")).tag(size)
+                                        }
+                                    }
+                                }
+                                .pickerStyle(.menu)
+                                .accessibilityIdentifier("source.posterSize")
+                            }
                         }
                         // Its own name and note (#7202), with the subscription's name beside them.
                         Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
@@ -3155,7 +3171,7 @@ private struct SiteContentView: View {
         [origin.absoluteString, site.key, folder?.id ?? "", browser.category, browser.query].joined(separator: "\u{1}")
     }
     private func videoGrid(landscape: Bool, shape: Double) -> some View {
-        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape, size: gridSize), spacing: Layout.gridRowSpacing) {
             ForEach(browser.videos) { video in
                 Group {
                     #if os(tvOS)
@@ -3201,6 +3217,14 @@ private struct SiteContentView: View {
     private var offersList: Bool { !showsBilibiliTiles && !site.isCloudFiles }
     private var showsList: Bool { listLayout && offersList }
     #endif
+    /// The size chosen for the grid; the layouts that have no list keep their own.
+    private var gridSize: CatalogPosterSize {
+        #if os(tvOS)
+        return .medium
+        #else
+        return offersList ? posterSize : .medium
+        #endif
+    }
     private func cover(_ video: Video, shape: Double) -> PosterCard {
         let key = coverKey, listed = browser.videos.count, covers = covers
         var card = PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
