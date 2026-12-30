@@ -84,6 +84,13 @@ public enum PlaybackRescue {
         if Remux.handles(Data(bytes)) { return .container }
         // Before the page test: a manifest begins with `<?xml` too.
         if DashManifest.names(Data(bytes)) { return .dashManifest }
+        // A 200 answer that sends printable text instead of media (a share link's error message): the relay would
+        // copy it and the repackager would fail on it, so call it a page rather than a playable file.
+        let type = contentType?.split(separator: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if type.hasPrefix("text/") || type == "application/json",
+           bytes.prefix(512).allSatisfy({ $0 >= 0x20 || $0 == 0x09 || $0 == 0x0A || $0 == 0x0D }) {
+            return .page
+        }
         let lower = text.prefix(256).lowercased()
         if lower.hasPrefix("<!doctype") || lower.hasPrefix("<html") || lower.hasPrefix("<?xml") || lower.hasPrefix("{") || lower.hasPrefix("<head") {
             return .page
