@@ -5373,6 +5373,9 @@
 "We'll remind you the day it opens" = "We'll remind you the day it opens";
 "Remind Me" = "Remind Me";
 "Turn Off Reminder" = "Turn Off Reminder";
+"Batch Reminders" = "Batch Reminders";
+"Remind Me (%lld)" = "Remind Me (%lld)";
+"%lld reminders set" = "%lld reminders set";
 "In theaters today" = "In theaters today";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI Models";

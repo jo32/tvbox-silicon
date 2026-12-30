@@ -53,6 +53,12 @@ struct DiscoverUpcomingCard: View {
     let item: TMDBCatalog.Item
     /// On the full page, dark whatever the appearance (#7392).
     var onDark = false
+    /// Batch reservation (#10832): while picking, a tap ticks the card instead of opening it, and a work already
+    /// reserved shows its filled bell and cannot be ticked, so the batch only ever adds.
+    var picking = false
+    var picked = false
+    var reserved = false
+    var pick: (() -> Void)? = nil
     var body: some View {
         RouteLink { DiscoverDetailView(item: item) } label: {
             VStack(alignment: .leading, spacing: 0) {
@@ -73,8 +79,32 @@ struct DiscoverUpcomingCard: View {
             .accessibilityElement(children: .combine)
         }
         .tmdbCardButton()
+        .opacity(picking && reserved ? 0.55 : 1)
+        .allowsHitTesting(!picking)
+        .accessibilityHidden(picking)
         .accessibilityIdentifier("discover.upcoming.\(item.key)")
-        .overlay(alignment: .topTrailing) { DiscoverReminderBell(item: item) }
+        .overlay(alignment: .topTrailing) { if !picking { DiscoverReminderBell(item: item) } }
+        .overlay {
+            if picking {
+                Button { pick?() } label: {
+                    Image(systemName: reserved ? "bell.fill" : picked ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22, weight: .semibold))
+                        .contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(.black.opacity(0.45)))
+                        .padding(6)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(reserved)
+                .sensoryFeedback(.selection, trigger: picked)
+                .accessibilityLabel(item.displayName)
+                .accessibilityAddTraits(picked ? .isSelected : [])
+                .accessibilityIdentifier("discover.upcoming.pick.\(item.key)")
+            }
+        }
     }
 }
 
@@ -114,7 +144,55 @@ struct DiscoverUpcomingView: View {
     /// The one kind shown (#10622); nil shows them all.
     @State private var kind: TMDBUpcoming.Kind? = nil
     #if !os(tvOS)
+    @Environment(Store.self) private var store
     @StoredSetting(DiscoverGridSize.key) private var gridSize = DiscoverGridSize.large
+    /// Batch reservation (#10832): ticking several works, then one tap reserves them all.
+    @State private var picking = false
+    @State private var picked: Set<String> = []
+
+    private func isReserved(_ item: TMDBCatalog.Item) -> Bool {
+        item.mediaType == .movie ? store.followedTitles.contains(item.id) : store.followedShows.contains(item.id)
+    }
+
+    /// What Select All reaches and the batch can still add: everything shown (the kind picked, #10622) not
+    /// already reserved, so Select All never ticks a work the filter is hiding.
+    private var unreserved: [TMDBCatalog.Item] {
+        TMDBUpcoming.unreserved(TMDBUpcoming.items(items, of: kind),
+                                followedShows: Set(store.followedShows.shows.map(\.id)),
+                                followedTitles: Set(store.followedTitles.titles.map(\.id)))
+    }
+
+    private func togglePick(_ item: TMDBCatalog.Item) {
+        if !picked.insert(item.key).inserted { picked.remove(item.key) }
+    }
+
+    /// Select All over the unreserved works, and the one tap that reserves the ticked ones.
+    private var pickBar: some View {
+        let all = !unreserved.isEmpty && picked.isSuperset(of: unreserved.map(\.key))
+        return GlassGroup(spacing: 12) {
+            HStack(spacing: 12) {
+                Button(L10n.text(all ? "Deselect All" : "Select All")) {
+                    picked = all ? picked.subtracting(unreserved.map(\.key)) : picked.union(unreserved.map(\.key))
+                }
+                .controlButton().disabled(unreserved.isEmpty)
+                .accessibilityIdentifier("discover.upcoming.selectAll")
+                Spacer(minLength: 8)
+                Button {
+                    DiscoverFollowing.reserve(items.filter { picked.contains($0.key) }, in: store)
+                    withAnimation(.snappy(duration: 0.2)) { picking = false; picked = [] }
+                } label: {
+                    Label(L10n.text("Remind Me (%lld)", picked.count), systemImage: "bell.fill")
+                        .lineLimit(1).monospacedDigit()
+                }
+                .controlButton(prominent: true).disabled(picked.isEmpty)
+                .accessibilityIdentifier("discover.upcoming.confirmBatch")
+            }
+        }
+        .appControlSize(.large)
+        .padding(.horizontal, DiscoverLayout.gutter).padding(.top, 10).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
     #endif
 
     private func options(_ kinds: [TMDBUpcoming.Kind]) -> [TMDBUpcoming.Kind?] { [.none] + kinds.map { Optional($0) } }
@@ -158,7 +236,12 @@ struct DiscoverUpcomingView: View {
             LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                 ForEach(DiscoverUpcoming.months(TMDBUpcoming.items(items, of: kind)), id: \.month) { month in
                     Section {
-                        ForEach(month.items, id: \.key) { DiscoverUpcomingCard(item: $0, onDark: true) }
+                        ForEach(month.items, id: \.key) { item in
+                            DiscoverUpcomingCard(item: item, onDark: true, picking: picking,
+                                                 picked: picked.contains(item.key), reserved: isReserved(item)) {
+                                togglePick(item)
+                            }
+                        }
                     } header: {
                         Text(DiscoverFollowing.format(month.month + "-01", Date.FormatStyle().year().month(.wide)))
                             .font(.system(size: DiscoverLayout.heading, weight: .semibold))
@@ -179,7 +262,21 @@ struct DiscoverUpcomingView: View {
         #else
         .barsColorScheme(.dark)
         #endif
-        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
+        .safeAreaInset(edge: .bottom) { if picking { pickBar } }
+        .animation(.snappy(duration: 0.2), value: picking)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(picking ? L10n.text("Cancel") : L10n.text("Batch Reminders")) {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        picking.toggle()
+                        if !picking { picked = [] }
+                    }
+                }
+                .disabled(!picking && unreserved.isEmpty)
+                .accessibilityIdentifier("discover.upcoming.batch")
+            }
+            ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) }
+        }
         .modifier(DiscoverToastHost())
         #endif
     }

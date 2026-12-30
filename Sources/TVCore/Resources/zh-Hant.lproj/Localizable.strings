@@ -5371,6 +5371,9 @@
 "We'll remind you the day it opens" = "上映當天會提醒你";
 "Remind Me" = "提醒我";
 "Turn Off Reminder" = "取消提醒";
+"Batch Reminders" = "批量預約";
+"Remind Me (%lld)" = "提醒我（%lld）";
+"%lld reminders set" = "已預約 %lld 部";
 "In theaters today" = "今天上映";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI 模型";
