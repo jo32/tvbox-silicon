@@ -304,8 +304,8 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
       if (!isHost || !next) return [];
-      delete room.check;
       room.host = next.id;
+      delete room.check;
       return [people(room)];
     }
     case "remove":
