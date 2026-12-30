@@ -127,6 +127,19 @@ struct PageScene: UIViewRepresentable {
                 return element
             }
         }
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            let turn: (Double, Double)
+            switch direction {
+            case .up: turn = (0, -1)
+            case .down, .next: turn = (0, 1)
+            case .previous: turn = (0, -1)
+            case .left: turn = (1, 0)
+            case .right: turn = (-1, 0)
+            @unknown default: return false
+            }
+            send(["turn": .array([.number(turn.0), .number(turn.1)])])
+            return true
+        }
         private final class SceneButton: UIAccessibilityElement {
             var action: (() -> Void)?
             override func accessibilityActivate() -> Bool { action?(); return true }

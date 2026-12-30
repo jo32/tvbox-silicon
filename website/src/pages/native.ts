@@ -18,9 +18,9 @@ for (const kind of [function () {}, async function () {}, function* () {}, async
 
 type Place = { top: number; bottom: number; left: number; right: number };
 type Look = { dark: boolean; still: boolean; safe: Place };
-type Kept = { x: number; y: number; saved: Record<string, unknown> };
+type Kept = { x: number; y: number; rails?: Record<string, number>; saved: Record<string, unknown> };
 type Open = Look & { files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
-type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; answer?: { id: number; value?: unknown; error?: string } };
+type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
 type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
 
@@ -60,6 +60,13 @@ class Scroll {
     this.held = false; this.rate = 12;
     if (this.stops.length) return this.stop(this.at - this.from);
     if (this.step <= 0) return;
+    // One at a time, as pages are turned: a short pull is enough, however slow.
+    const moved = this.at - this.from;
+    if (this.far === 1 && Math.abs(moved) > Math.min(44, this.step * 0.2) && this.speed * moved >= 0) {
+      this.goal = clamp((Math.round(this.from / this.step) + Math.sign(moved)) * this.step, 0, this.max);
+      if (Math.abs(this.at - this.from) > this.step) this.goal = clamp(Math.round(this.at / this.step) * this.step, 0, this.max);
+      return;
+    }
     const most = this.step * this.far, thrown = clamp(this.speed * (this.far > 1 ? 0.45 : 0.25), -most, most);
     this.goal = clamp(Math.round((this.at + thrown) / this.step) * this.step, 0, this.max);
     // Slows down onto it from the finger's own speed.
@@ -140,7 +147,12 @@ function text(value: string, { size = 17, weight = 600, color = "#fff", width = 
     if (part === "\n" || (width && line && c.measureText(line + part).width > width)) { rows.push(line.trimEnd()); line = part.trim(); } else line += part;
   }
   rows.push(line);
-  if (rows.length > lines) { rows.length = lines; rows[lines - 1] += "\u2026"; }
+  if (rows.length > lines) {
+    // The last line goes on to the edge, within a word if need be.
+    const [last, next] = rows.slice(lines - 1);
+    rows.length = lines;
+    rows[lines - 1] = `${last}${/[\u2e80-\uffef]$/.test(last) ? "" : " "}${next}\u2026`;
+  }
   if (width) for (const [i, row] of rows.entries()) { let cut = [...row]; while (cut.length > 1 && c.measureText(cut.join("")).width > width) cut = [...cut.slice(0, -2), "\u2026"]; rows[i] = cut.join(""); }
   const wide = Math.max(1, Math.ceil(width || Math.max(...rows.map((row) => c.measureText(row).width)))), step = Math.ceil(size * 1.28), tall = step * rows.length;
   canvas.width = Math.min(4096, wide * sharpness); canvas.height = Math.min(4096, tall * sharpness);
@@ -201,8 +213,23 @@ function ask(name: string, options: object = {}): Promise<unknown> {
   return new Promise((done, not) => { waiting.set(id, [done, not]); say({ ask: id, name: String(name), options }); });
 }
 
+/** Rows that scroll sideways by themselves. `hit` says whether a finger at that place is on it. The same key gives the same row. */
+const rails = new Map<string, Scroll & { hit: (x: number, y: number) => boolean }>();
+let left: Record<string, number> = {}, pressed: THREE.Object3D | null = null;
+function rail(key: string, hit: (x: number, y: number) => boolean) {
+  let found = rails.get(key);
+  if (!found) {
+    if (rails.size >= 100) throw new Error("A page can have 100 rails");
+    found = Object.assign(new Scroll(), { hit, at: Number(left[key]) || 0 });
+    rails.set(key, found);
+  }
+  found.hit = hit;
+  return found;
+}
+const across = (px: number, py: number): Scroll => [...rails.values()].find((one) => one.max > 0 && one.hit(px, py)) ?? (x.max > 0 ? x : y);
+
 const page = {
-  scene, camera, image, drop, text, remove, wake, scroll: y, slide: x, stage, show, canvas,
+  scene, camera, image, drop, text, remove, wake, scroll: y, slide: x, rail, stage, show, canvas,
   texture: (from: HTMLCanvasElement) => sharp(new THREE.CanvasTexture(from)),
   /** Soft light from all around, for what shines: `scene.environment = page.room(0.03)`. */
   room(blur = 0.03) { const maker = new THREE.PMREMGenerator(renderer), made = maker.fromScene(new RoomEnvironment.RoomEnvironment(), blur).texture; maker.dispose(); return made; },
@@ -219,6 +246,8 @@ const page = {
   },
   /** The script's own notes, as JSON: they are there again when the page is, as `scroll` and `slide` are. */
   saved: {} as Record<string, unknown>,
+  /** What a finger is on, until it moves or leaves. */
+  get pressed() { return pressed; },
   get data() { return shown; }, get width() { return innerWidth; }, get height() { return innerHeight; },
   get dark() { return look.dark; }, get still() { return look.still; }, get safe() { return look.safe; },
 };
@@ -265,7 +294,7 @@ function tell() {
 let kept = "", keptAt = 0;
 function keep() {
   const saved = JSON.stringify(page.saved) ?? "{}", color = scene.background as THREE.Color | null, light = color?.isColor ? 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b : null;
-  const now = { kept: { x: x.at, y: y.at, saved: saved.length < 20000 ? JSON.parse(saved) : {} }, night: light === null ? null : light < 0.18 }, words = JSON.stringify(now);
+  const now = { kept: { x: x.at, y: y.at, rails: Object.fromEntries([...rails].filter(([, one]) => one.at > 0).map(([key, one]) => [key, Math.round(one.at)])), saved: saved.length < 20000 ? JSON.parse(saved) : {} }, night: light === null ? null : light < 0.18 }, words = JSON.stringify(now);
   keptAt = performance.now();
   if (words !== kept) { kept = words; say(now); }
 }
@@ -290,7 +319,7 @@ async function open(event: Open) {
   allow(true);
   missed = false;
   // The page starts anew when it comes back from another: as it was left.
-  if (event.kept) page.saved = event.kept.saved;
+  if (event.kept) { page.saved = event.kept.saved; left = event.kept.rails ?? {}; }
   made = ((await module.default(page)) ?? {}) as Made;
   if (event.kept) { x.at = clamp(event.kept.x, 0, x.max); y.at = clamp(event.kept.y, 0, y.max); }
   if (missed) { allow(true); made.data?.(shown); }
@@ -307,7 +336,7 @@ function tick(now: number) {
   const passed = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
   last = now; awake--; told = false;
   try {
-    const moves = [x.run(passed), y.run(passed)].some(Boolean);
+    const moves = [x, y, ...rails.values()].map((one) => one.run(passed)).some(Boolean);
     allow();
     if (made?.update?.(passed) === true || moves) wake();
     draw();
@@ -318,7 +347,7 @@ function tick(now: number) {
 }
 
 // A finger: a tap, or a scroll along the way it first went.
-let touch: { x: number; y: number; px: number; py: number; at: number; way: Scroll | null; moved: boolean; caught: boolean } | null = null;
+let touch: { x: number; y: number; px: number; py: number; at: number; way: Scroll | null; sideways: boolean; moved: boolean; caught: boolean } | null = null;
 function act(target: Target | undefined) { if (!target) return; allow(true); target.action(); wake(); }
 host.__shellEvent = (event) => {
   if (event.type !== "film") return;
@@ -331,22 +360,30 @@ host.__shellEvent = (event) => {
     if (event.data !== undefined) { shown = event.data; allow(true); made.data?.(shown); }
     if (event.answer) { const { id, value, error } = event.answer, one = waiting.get(id); waiting.delete(id); allow(true); if (error === undefined) one?.[0](value); else one?.[1](new Error(error)); }
     if (event.down) {
-      const [px, py] = event.down, caught = Math.abs(x.speed) > 40 || Math.abs(y.speed) > 40;
-      x.speed = y.speed = 0;
-      touch = { x: px, y: py, px, py, at: now, way: null, moved: false, caught };
+      const [px, py] = event.down, all = [x, y, ...rails.values()], caught = all.some((one) => Math.abs(one.speed) > 40);
+      for (const one of all) one.speed = 0;
+      pressed = caught ? null : under(px, py)?.object ?? null;
+      touch = { x: px, y: py, px, py, at: now, way: null, sideways: false, moved: false, caught };
     }
     if (event.move && touch) {
       const [px, py] = event.move, dx = px - touch.x, dy = py - touch.y;
-      if (!touch.moved && Math.hypot(dx, dy) > 8) { touch.moved = true; touch.way = Math.abs(dx) > Math.abs(dy) ? x : y; if (touch.way.max <= 0) touch.way = null; touch.way?.hold(); }
-      if (touch.moved) touch.way?.drag(touch.way === x ? px - touch.px : py - touch.py, (now - touch.at) / 1000);
+      if (!touch.moved && Math.hypot(dx, dy) > 8) { touch.moved = true; pressed = null; touch.way = Math.abs(dx) > Math.abs(dy) ? across(touch.x, touch.y) : y.max > 0 ? y : null; touch.sideways = touch.way !== y; touch.way?.hold(); }
+      if (touch.moved) touch.way?.drag(touch.sideways ? px - touch.px : py - touch.py, (now - touch.at) / 1000);
       touch.px = px; touch.py = py; touch.at = now;
     }
     if ((event.up || event.cancel) && touch) {
       const ended = touch;
-      touch = null;
+      touch = pressed = null;
       // A finger that rested before it left throws nothing.
       if (ended.way) { if (now - ended.at > 80) ended.way.speed = 0; ended.way.let(); }
       else if (!event.cancel && !ended.moved && !ended.caught) act(under(ended.x, ended.y));
+    }
+    // VoiceOver's three fingers: most of a screen on, or along the row in the middle.
+    if (event.turn) {
+      const [dx, dy] = event.turn;
+      if (dy) y.to(y.at + dy * innerHeight * 0.7);
+      const row = dx ? across(innerWidth / 2, innerHeight / 2) : y;
+      if (row !== y) row.to(row.at + dx * innerWidth * 0.8);
     }
     if (event.press !== undefined) act(targets.find((target) => target.id === event.press));
     wake();
