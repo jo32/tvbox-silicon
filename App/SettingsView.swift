@@ -1409,6 +1409,7 @@ struct FormSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
+    @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
@@ -1843,9 +1844,17 @@ struct FormSettingsView: View {
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
                 } label: {
-                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"), subtitle: BufferAhead.note())
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"),
+                              subtitle: BufferAhead.note(cap: BufferAhead.diskCap(for: bufferCap)))
                 }
                 .settingsAnchor(.playbackRow("bufferAhead"))
+                // The most storage those minutes may take (#11014).
+                Picker(selection: $bufferCap) {
+                    ForEach(BufferAhead.capChoices, id: \.self) { Text(BufferAhead.capLabel($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Storage Limit"))
+                }
+                .settingsAnchor(.playbackRow("bufferCap"))
                 // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here.
                 Toggle(isOn: $autoPlays) {
                     FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"),
@@ -3211,6 +3220,8 @@ private extension FormSettingsView {
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
             keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
+        add(.playbackRow("bufferCap"), title: L10n.text("Buffer Storage Limit"), section: secPlayback,
+            keywords: ["buffer", "cache", "limit", "cap", "storage", "size", "gb", "缓存", "上限", "缓冲", "空间", "大小"])
         add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
             keywords: ["tags", "4k", "h265", "标签"])
         add(.playbackRow("tagStyle"), title: L10n.text("Video Tag Style"), section: secPlayback,
@@ -3305,6 +3316,8 @@ private extension FormSettingsView {
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
             keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
+        add(.playbackRow("bufferCap"), title: L10n.text("Buffer Storage Limit"), section: secPlayback,
+            keywords: ["buffer", "cache", "limit", "cap", "storage", "size", "gb", "缓存", "上限", "缓冲", "空间", "大小"])
         add(.playbackRow("tagStyle"), title: L10n.text("Video Tag Style"), section: secPlayback,
             keywords: ["tags", "badges", "style", "color", "size", "标签", "勋章", "样式", "颜色"])
         add(.playbackRow("fineSpeed"), title: L10n.text("Fine Playback Speed"), section: secPlayback,
@@ -3589,6 +3602,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
+    @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
@@ -3796,7 +3810,7 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("videoQuality"))
             }
             // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
-            SettingsGroup(footer: BufferAhead.note()) {
+            SettingsGroup(footer: BufferAhead.note(cap: BufferAhead.diskCap(for: bufferCap))) {
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
                 } label: {
@@ -3804,6 +3818,14 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.bufferAhead")
                 .settingsAnchor(.playbackRow("bufferAhead"))
+                // The most storage those minutes may take (#11014).
+                Picker(selection: $bufferCap) {
+                    ForEach(BufferAhead.capChoices, id: \.self) { Text(BufferAhead.capLabel($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Storage Limit"))
+                }
+                .accessibilityIdentifier("settings.bufferCap")
+                .settingsAnchor(.playbackRow("bufferCap"))
             }
             // The last episode or a film ended: back to the video's page, as Apple TV does (#1827, #8293).
             SettingsGroup(footer: PlaybackEndReturn.note) {
@@ -5701,6 +5723,7 @@ struct TVSettingsView: View {
     @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
+    @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -5900,12 +5923,18 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.cachesNext")
             }
             // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
-            TVSettingsSection(footer: BufferAhead.note()) {
+            TVSettingsSection(footer: BufferAhead.note(cap: BufferAhead.diskCap(for: bufferCap))) {
                 TVSettingsAction(title: L10n.text("Buffer Ahead"), value: BufferAhead.label(bufferAhead)) {
                     let all = BufferAhead.choices
                     bufferAhead = all[((all.firstIndex(of: bufferAhead) ?? 0) + 1) % all.count]
                 }
                 .accessibilityIdentifier("settings.bufferAhead")
+                // The most storage those minutes may take (#11014).
+                TVSettingsAction(title: L10n.text("Buffer Storage Limit"), value: BufferAhead.capLabel(bufferCap)) {
+                    let all = BufferAhead.capChoices
+                    bufferCap = all[((all.firstIndex(of: bufferCap) ?? 0) + 1) % all.count]
+                }
+                .accessibilityIdentifier("settings.bufferCap")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {

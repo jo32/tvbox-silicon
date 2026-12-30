@@ -366,6 +366,10 @@ import TVCore
                             choices: { BufferAhead.choices.map(Double.init) }, label: { BufferAhead.label(Int($0)) },
                             anchor: AppTools.platform == "macOS" ? "playback.bufferAhead" : "playback",
                             keywords: ["buffer", "cache", "preload", "seek", "stall", "缓冲", "预加载", "卡顿"]))
+        list.append(numbers("buffer_storage_limit_gb", BufferAhead.capKey, "Buffer Storage Limit", page: playback, standard: 0,
+                            choices: { BufferAhead.capChoices.map(Double.init) }, label: { BufferAhead.capLabel(Int($0)) },
+                            anchor: AppTools.platform == "macOS" ? "playback.bufferCap" : "playback",
+                            keywords: ["buffer", "cache", "limit", "cap", "storage", "disk", "缓存", "上限", "空间"]))
         // The Live TV rows: whether favorited live rooms show if they are on the air.
         list.append(flag("live_on_air_badges", LiveStatusProbe.enabledKey, "On-Air Badges", page: playback, standard: true,
                          anchor: AppTools.platform == "macOS" ? "playback.liveOnAirBadges" : "playback",

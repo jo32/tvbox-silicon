@@ -5661,3 +5661,6 @@
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "その他のドライブ";
 "Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "優先順にドライブを選択します。上位のドライブの回線が先頭に表示され、新しい動画で優先されます。";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "先読みバッファの容量上限";
+"Default (%@)" = "デフォルト（%@）";

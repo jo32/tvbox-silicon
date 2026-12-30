@@ -5659,3 +5659,6 @@
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "其他网盘";
 "Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "按优先级排列网盘。靠前网盘的线路会排在前面，并在打开新影片时优先选用。";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "预缓冲空间上限";
+"Default (%@)" = "默认（%@）";

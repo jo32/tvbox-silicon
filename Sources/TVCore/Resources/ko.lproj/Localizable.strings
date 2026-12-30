@@ -5661,3 +5661,6 @@
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "기타 드라이브";
 "Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "우선순위대로 드라이브를 선택하세요. 앞선 드라이브의 회선이 먼저 표시되며 새 영상에서 우선 선택됩니다.";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "미리 버퍼링 저장 공간 한도";
+"Default (%@)" = "기본(%@)";
