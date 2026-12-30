@@ -352,8 +352,8 @@ import TVCore
         lines = []
         self.timing = timing
         updateTranslator()
-        // Translated, an ASS track shows as plain lines: libass would draw the words as they were.
-        styled.show(translator == nil ? track.make?() : nil, track: track.name)
+        // Translated or overridden, an ASS track shows as plain lines styled by SubtitleStyle (#10649, #11008).
+        styled.show(translator == nil && !style.overridesASS ? track.make?() : nil, track: track.name)
         clockChanged()
         if let time { advance(to: time) }
     }
@@ -362,14 +362,14 @@ import TVCore
     /// The script is read off the main thread: a karaoke-heavy one runs to megabytes.
     private func showStyled(_ document: SubtitleDocument?, at time: Double?) {
         styled.show(nil)
-        guard let document, let script = document.styledScript, ASSRenderer.isAvailable, translator == nil else {
+        guard let document, let script = document.styledScript, ASSRenderer.isAvailable, translator == nil, !style.overridesASS else {
             // A file put away: the item's own ASS track, if one is on, is drawn again.
             if document == nil { lookForStyledTrack() }
             return
         }
         Task { [weak self] in
             let renderer = await Task.detached(priority: .userInitiated) { ASSRenderer(script: script) }.value
-            guard let self, self.document == document, self.translator == nil else { return }
+            guard let self, self.document == document, self.translator == nil, !self.style.overridesASS else { return }
             guard let renderer else {
                 Diagnostics.shared.record(.warning, "subtitles", "libass refused file=\(document.format.rawValue)")
                 if let time = self.lastAdvanced ?? time { self.advance(to: time) }
@@ -386,7 +386,7 @@ import TVCore
     /// bitmap track (PGS, VobSub) of a repackaged file. Stops when another (or none) is chosen.
     private func lookForStyledTrack() {
         guard let item, document == nil, let url = (item.asset as? AVURLAsset)?.url else { return }
-        let tracks = Self.styledTracks(url)
+        let tracks = Self.styledTracks(url, includeASS: !style.overridesASS)
         guard !tracks.isEmpty || styled.trackName != nil else { return }
         Task { [weak self, weak item] in
             guard let item, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
@@ -415,8 +415,8 @@ import TVCore
         let make: () -> (any StyledSubtitleSource)?
     }
 
-    private static func styledTracks(_ url: URL) -> [StyledTrack] {
-        let ass = ASSRenderer.isAvailable ? Remux.styledSubtitles(url).map { track in
+    private static func styledTracks(_ url: URL, includeASS: Bool = true) -> [StyledTrack] {
+        let ass = includeASS && ASSRenderer.isAvailable ? Remux.styledSubtitles(url).map { track in
             StyledTrack(name: track.name, position: track.position, detail: "ass fonts=\(track.fonts.count) events=\(track.count)") { ASSRenderer(track: track) }
         } : []
         let bitmaps = Remux.bitmapSubtitles(url).map { track in
@@ -440,7 +440,17 @@ import TVCore
         // A file's lines can be worked out again from where the player is, so a new script (#2725) applies to the line
         // on screen at once. AVPlayer's own lines are converted as they arrive and the schedule keeps them converted,
         // so those change with the next cue instead of being converted a second time.
-        if style.script != previous.script, document != nil || secondaryTrackID != nil, let lastAdvanced { advance(to: lastAdvanced) }
+        if style.overridesASS != previous.overridesASS {
+            if let track = secondaryTrack {
+                styled.show(translator == nil && !style.overridesASS ? track.make?() : nil, track: track.name)
+                clockChanged()
+            } else {
+                showStyled(document, at: lastAdvanced)
+            }
+            if let lastAdvanced { advance(to: lastAdvanced) }
+        } else if style.script != previous.script, document != nil || secondaryTrackID != nil, let lastAdvanced {
+            advance(to: lastAdvanced)
+        }
     }
 
     /// The item's own lines `delay` seconds later (negative: earlier), handed over `lookAhead` seconds sooner than

@@ -49,6 +49,7 @@ import TVCore
         StaleWindowFrames.remove()
         #endif
         #if os(iOS)
+        PadAppOnMac.keepSearchFromCrashing()
         _ = MusicRemoteControl.shared
         // A widget's music button can start the app in the background: its intent needs the store before any scene.
         WidgetBridge.connect(Store.shared)
@@ -86,7 +87,7 @@ import TVCore
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
                 #if os(macOS)
                 // History is written in the background; quitting waits for the last position to reach the disk.
-                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination { store.playbackHistory } }
+                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination({ store.playbackHistory }, favorites: { store.favorites }) }
                 // The main window comes back the size and place it was left at (#1060).
                 .background { MacWindowFrameAutosave() }
                 #endif
@@ -276,6 +277,11 @@ import TVCore
                         Task { await store.playbackHistory.flushPersistence() }
                         #endif
                         Task { _ = await Diagnostics.shared.snapshot(); ErrorReports.shared.save() }
+                        // The lists saved off the main actor (favorites, the music library, the
+                        // bookshelf) are on disk before the app is suspended.
+                        MusicLibrary.shared.flush()
+                        store.favorites.waitForPendingWrites()
+                        NovelStore.shared.flushShelf()
                         store.cloudSync?.flushPending()
                         BackupCenter.shared.backUpIfDue(store)
                     }
@@ -364,11 +370,7 @@ import TVCore
         .windowLevel(.floating)
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
-        .defaultWindowPlacement { content, context in
-            let size = content.sizeThatFits(.unspecified)
-            let screen = context.defaultDisplay.visibleRect
-            return WindowPlacement(CGPoint(x: screen.maxX - size.width - 20, y: screen.maxY - size.height - 20), size: size)
-        }
+        .defaultPosition(.bottomTrailing)
         .keyboardShortcut("m", modifiers: [.command, .shift])
         #endif
     }
@@ -895,6 +897,23 @@ struct MacPlaybackMenu: View {
         guard task != .invalid, id == nil || id == task else { return }
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid
+    }
+}
+#endif
+
+#if os(iOS)
+/// The iPad app running on a Mac.
+enum PadAppOnMac {
+    /// Opening a search field closed the app before macOS 27.3 (#10653, #10672). To lay the field out, UIKit takes the
+    /// screen's bounds: from the screen itself in an app with several windows, but in an app with one window from the
+    /// screen's focused window, which raises "Accessing the focus system through UIScreen is no longer supported".
+    /// Said to have several windows, the app gets the first answer; what it offers still follows its Info.plist.
+    static func keepSearchFromCrashing() {
+        guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+        if #available(iOS 27.3, *) { return }
+        guard let getter = class_getInstanceMethod(UIApplication.self, #selector(getter: UIApplication.supportsMultipleScenes)) else { return }
+        let several: @convention(block) (UIApplication) -> Bool = { _ in true }
+        method_setImplementation(getter, imp_implementationWithBlock(several))
     }
 }
 #endif

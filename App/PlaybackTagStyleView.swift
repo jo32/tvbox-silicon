@@ -19,6 +19,15 @@ struct PlaybackTagStyleView: View {
     /// Bumped by Refresh Badge Pack (#6386): the pack is fetched again without leaving the page, for a pack
     /// whose pictures failed to load or whose file changed at the same address.
     @State private var packRefresh = 0
+    /// The packs kept to switch between (#6240).
+    @StoredSetting(BadgePackLibrary.key) private var libraryText = ""
+    /// The downloaded copy of the pack in use, and the download under way.
+    @State private var kept: BadgePackDownloads.Status?
+    @State private var downloading: BadgePackDownloads.Status?
+    @State private var downloadTask: Task<Void, Never>?
+    @State private var downloadRun: UUID?
+    /// The address whose pack the preview last showed.
+    @State private var loadedAddress: String?
 
     private var packFooter: String {
         let about = L10n.text("A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges.")
@@ -40,6 +49,7 @@ struct PlaybackTagStyleView: View {
         let address = badgePack.trimmingCharacters(in: .whitespacesAndNewlines)
         packStatus = ""
         packBadges = []
+        loadedAddress = nil
         guard !address.isEmpty else { return }
         guard let url = URL(string: address), url.scheme?.hasPrefix("http") == true else {
             try? await Task.sleep(for: .milliseconds(600))
@@ -78,14 +88,98 @@ struct PlaybackTagStyleView: View {
     /// Fetches the pack and its pictures again: the ones already drawn are kept in memory by address, and a picture that
     /// changed there would stay the old one until the app restarts.
     private func refreshPack() {
+        if kept != nil {
+            // The downloaded pictures are replaced as new ones arrive rather than dropped first.
+            downloadPack(fresh: true)
+            return
+        }
         PlaybackBadgeRow.forget(packBadges.map(\.image))
         packRefresh += 1
     }
+
+    // MARK: Saved packs (#6240)
+
+    private var library: BadgePackLibrary { BadgePackLibrary(libraryText) }
+    /// Whether the pack at the address was read, so only a working pack is kept or downloaded.
+    private var packUsable: Bool { style.look == .badges && loadedAddress == badgePack && BadgePackLibrary.url(badgePack) != nil }
+
+    private func editLibrary(_ change: (inout BadgePackLibrary) -> Void) {
+        var next = library
+        change(&next)
+        libraryText = next.text
+    }
+
+    private var nameBinding: Binding<String> {
+        Binding(get: { library.pack(badgePack)?.name ?? "" }, set: { name in editLibrary { $0.rename(badgePack, to: name) } })
+    }
+
+    private func removeSavedPack() {
+        guard let saved = library.pack(badgePack) else { return }
+        removeDownload()
+        var after = BadgePack.defaultAddress
+        editLibrary { after = $0.remove(saved.address) }
+        addressBinding.wrappedValue = after
+    }
+
+    private func readDownload() async {
+        stopDownload()
+        kept = nil
+        guard style.look == .badges, let url = BadgePackLibrary.url(badgePack) else { return }
+        let status = await BadgePackDownloads.status(url)
+        guard !Task.isCancelled else { return }
+        kept = status
+    }
+
+    private func stopDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        downloading = nil
+        downloadRun = nil
+    }
+
+    private func downloadPack(fresh: Bool = false) {
+        guard downloadTask == nil, let url = BadgePackLibrary.url(badgePack) else { return }
+        let run = UUID()
+        downloadRun = run
+        downloading = BadgePackDownloads.Status(done: 0, total: 0)
+        downloadTask = Task {
+            let status = await BadgePackDownloads.download(url, fresh: fresh) { step in
+                if downloadRun == run { downloading = step }
+            }
+            guard downloadRun == run else { return }
+            kept = status
+            stopDownload()
+            packRefresh += 1
+        }
+    }
+
+    private func removeDownload() {
+        let stopping = downloadTask
+        stopDownload()
+        guard let url = BadgePackLibrary.url(badgePack), kept != nil || stopping != nil else { return }
+        let address = badgePack
+        kept = nil
+        Task {
+            await stopping?.value
+            PlaybackBadgeRow.forget(await BadgePackDownloads.remove(url))
+            if badgePack == address { packRefresh += 1 }
+        }
+    }
+
+    private var downloadNote: String? {
+        if let downloading {
+            return downloading.total == 0 ? L10n.text("Downloading…") : L10n.text("Downloading… %@ of %@", String(downloading.done), String(downloading.total))
+        }
+        return kept.map { L10n.text("%1$@ of %2$@ badge pictures downloaded", String($0.done), String($0.total)) }
+    }
+
+    private var offersDownload: Bool { packUsable && downloading == nil && kept?.complete != true }
 
     /// Shows `pack` in the preview: its badge count, and its badges for the sample tags.
     private func show(_ pack: BadgePack) async {
         guard !Task.isCancelled else { return }
         packStatus = L10n.text("%@ badges", String(pack.count))
+        loadedAddress = badgePack
         let text = BadgePack.text(episode: nil, line: nil, address: nil, tags: PlaybackTagStyle.samples.map(\.text), sound: "E-AC-3 5.1")
         let badges = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
         guard !Task.isCancelled else { return }
@@ -156,8 +250,30 @@ struct PlaybackTagStyleView: View {
                 TVSettingsAction(title: L10n.text("Refresh Badge Pack"), action: refreshPack)
                     .disabled(style.look != .badges || badgePack.trimmingCharacters(in: .whitespaces).isEmpty)
             }
+            if style.look == .badges {
+                TVSettingsSection(title: L10n.text("Saved Badge Packs"), footer: downloadNote ?? L10n.text("Save this pack to switch back to it later.")) {
+                    ForEach(library.packs) { pack in
+                        TVSettingsAction(title: pack.title, value: pack.address == badgePack ? "✓" : nil) { addressBinding.wrappedValue = pack.address }
+                    }
+                    if let saved = library.pack(badgePack) {
+                        TVSettingsField(title: L10n.text("Name"), text: nameBinding, prose: true,
+                                        emptyValue: BadgePackLibrary.Pack.fallback(saved.address))
+                        TVSettingsAction(title: L10n.text("Remove from Saved Packs"), destructive: true, action: removeSavedPack)
+                    } else if packUsable {
+                        TVSettingsAction(title: L10n.text("Save Badge Pack")) { editLibrary { $0.add(badgePack) } }
+                    }
+                    if offersDownload {
+                        TVSettingsAction(title: L10n.text("Download Badge Pack")) { downloadPack() }
+                    }
+                    if kept != nil || downloading != nil {
+                        TVSettingsAction(title: L10n.text("Delete Downloaded Badges"), destructive: true, action: removeDownload)
+                    }
+                }
+            }
         }
         .task(id: packTaskID) { await checkPack() }
+        .task(id: "\(style.look.rawValue)\n\(badgePack)") { await readDownload() }
+        .onDisappear { stopDownload() }
         #else
         SettingsPage(title: L10n.text("Video Tag Style"), symbol: "tag", glassCards: true) {
             SettingsGroup {
@@ -217,8 +333,50 @@ struct PlaybackTagStyleView: View {
                 .disabled(style.look != .badges || badgePack.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityIdentifier("settings.tagStyle.badgePackRefresh")
             }
+            if style.look == .badges, packUsable || !library.packs.isEmpty || kept != nil || downloading != nil {
+                SettingsGroup(title: L10n.text("Saved Badge Packs"), footer: downloadNote ?? L10n.text("Save this pack to switch back to it later.")) {
+                    ForEach(library.packs) { pack in
+                        Button { addressBinding.wrappedValue = pack.address } label: {
+                            HStack {
+                                FormLabel(symbol: "tag.fill", tint: .blue, title: pack.title, subtitle: pack.address)
+                                Spacer()
+                                if pack.address == badgePack { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(pack.address == badgePack ? .isSelected : [])
+                    }
+                    if let saved = library.pack(badgePack) {
+                        TextField(L10n.text("Name"), text: nameBinding, prompt: Text(BadgePackLibrary.Pack.fallback(saved.address)))
+                            .accessibilityLabel(L10n.text("Name"))
+                            .accessibilityIdentifier("settings.tagStyle.badgePackName")
+                        Button(role: .destructive, action: removeSavedPack) {
+                            FormLabel(symbol: "trash", tint: .red, title: L10n.text("Remove from Saved Packs"))
+                        }
+                    } else if packUsable {
+                        Button { editLibrary { $0.add(badgePack) } } label: {
+                            FormLabel(symbol: "plus.circle.fill", tint: .green, title: L10n.text("Save Badge Pack"))
+                        }
+                        .accessibilityIdentifier("settings.tagStyle.badgePackSave")
+                    }
+                    if offersDownload {
+                        Button { downloadPack() } label: {
+                            FormLabel(symbol: "arrow.down.circle.fill", tint: .blue, title: L10n.text("Download Badge Pack"))
+                        }
+                        .accessibilityIdentifier("settings.tagStyle.badgePackDownload")
+                    }
+                    if kept != nil || downloading != nil {
+                        Button(role: .destructive, action: removeDownload) {
+                            FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Delete Downloaded Badges"))
+                        }
+                        .accessibilityIdentifier("settings.tagStyle.badgePackDeleteDownload")
+                    }
+                }
+            }
         }
         .task(id: packTaskID) { await checkPack() }
+        .task(id: "\(style.look.rawValue)\n\(badgePack)") { await readDownload() }
+        .onDisappear { stopDownload() }
         #endif
     }
 

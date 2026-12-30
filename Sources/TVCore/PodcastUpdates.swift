@@ -149,7 +149,7 @@ public enum PodcastUpdates {
     @discardableResult
     public static func check(shows: [PodcastShow], episodes: [String: [PodcastEpisode]], defaults: UserDefaults,
                              now: Date, alerting: Bool, incognito: Incognito) -> [PodcastUpdate] {
-        guard incognito.remembers else { return [] }
+        guard incognito.remembers(.music) else { return [] }
         guard alerting else {
             saveBaseline([:], to: defaults)
             return []
