@@ -7,16 +7,26 @@ import Foundation
 /// synchronous: it runs on a queue of its own, and each read waits there for the async read it asked for.
 enum ComicLibArchive {
     private static let queue = DispatchQueue(label: "tvbox.comics.libarchive", qos: .userInitiated, attributes: .concurrent)
+    /// The most one entry may unpack to in memory: the same bound a ZIP page already has
+    /// (`ComicZip.data`), so a RAR page is not the one format with no ceiling.
+    private static let memoryLimit: Int64 = 512 << 20
+    /// The most unpacking to files may write, one entry or a whole solid archive: the comics cache's
+    /// own limit, which trimming only enforces between unpacks, never during one.
+    private static let fileLimit: Int64 = ComicCache.limit
 
     /// A 7-Zip archive's files. Its directory is at the end; libarchive seeks to it.
     static func index7z(_ bytes: any RandomAccessBytes) async throws -> ComicArchiveIndex {
         try await run(bytes) { archive, input in
             var entries: [ComicArchiveEntry] = [], ordinal = 0
             while true {
+                if input.stop.isStopped { throw CancellationError() }
                 var entry: OpaquePointer?
                 let status = archive_read_next_header(archive, &entry)
                 if status == CARCHIVE_EOF { break }
                 guard status >= CARCHIVE_WARN, let entry else { throw input.failure ?? failure(archive) }
+                // The same entry bound a ZIP directory has: a crafted 7-Zip header must not grow
+                // this list without limit.
+                guard ordinal <= 400_000 else { throw ComicArchiveError.tooLarge }
                 if archive_entry_filetype(entry) & S_IFMT == S_IFREG, let path = name(entry) {
                     entries.append(ComicArchiveEntry(path: path, size: archive_entry_size(entry), packed: archive_entry_size(entry), offset: 0,
                                                      dataOffset: nil, method: 1, encrypted: archive_entry_is_encrypted(entry) != 0, ordinal: ordinal))
@@ -32,9 +42,17 @@ enum ComicLibArchive {
     static func unpackAlone(_ entry: ComicArchiveEntry, of index: ComicArchiveIndex, in bytes: any RandomAccessBytes,
                             to file: FileHandle? = nil) async throws -> Data {
         guard let dataOffset = entry.dataOffset else { throw ComicArchiveError.unsupported }
+        guard entry.size >= 0, entry.packed >= 0, entry.offset >= 0, dataOffset >= 0 else { throw ComicArchiveError.damaged }
+        // Refused from its declared size, before anything is read or reserved: into memory a page
+        // gets the ZIP page bound, into a file (a nested archive) the cache's bound. What actually
+        // comes out is counted against the same bound in `copy`, so a header that lies about its
+        // size is stopped as it arrives, not after it has filled memory or disk.
+        let limit = file == nil ? Self.memoryLimit : Self.fileLimit
+        guard entry.size <= limit else { throw ComicArchiveError.tooLarge }
         // libarchive reads a little past an entry's data before handing it over: what follows in the archive (the next
         // header) comes too, and zeros where the archive ends.
-        let end = dataOffset + entry.packed
+        let (end, overflow) = dataOffset.addingReportingOverflow(entry.packed)
+        guard !overflow else { throw ComicArchiveError.damaged }
         let joined = JoinedBytes(parts: [bytes.slice(0, index.head), bytes.slice(entry.offset, end - entry.offset + 4096),
                                          ZeroBytes(size: 4096).slice(0, max(0, end + 4096 - bytes.size))])
         let sink = file.map(FileSink.init)
@@ -44,11 +62,13 @@ enum ComicLibArchive {
             guard status >= CARCHIVE_WARN, let header else { throw input.failure ?? failure(archive) }
             if archive_entry_is_encrypted(header) != 0 { throw ComicArchiveError.encrypted }
             var data = Data()
-            if sink == nil { data.reserveCapacity(Int(clamping: entry.size)) }
-            try copy(archive, input) { piece in
+            // A capacity hint, not an allocation order from the archive's header: a declared size
+            // of hundreds of megabytes must not be reserved up front. `Data` grows as bytes arrive.
+            if sink == nil { data.reserveCapacity(Int(min(entry.size, 16 << 20))) }
+            let written = try copy(archive, input, limit: min(entry.size, limit)) { piece in
                 if let sink { try sink.handle.write(contentsOf: piece) } else { data.append(piece) }
             }
-            if sink == nil, Int64(data.count) != entry.size { throw ComicArchiveError.damaged }
+            if written != entry.size { throw ComicArchiveError.damaged }
             return data
         }
     }
@@ -63,7 +83,13 @@ enum ComicLibArchive {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return try await run(bytes) { archive, input in
             var ordinal = -1
+            // What this archive has unpacked into `folder`, counting what an earlier run left there:
+            // the whole archive is bounded by the cache limit, so a solid archive of small entries
+            // cannot write past it a page at a time, and resuming does not earn a second allowance.
+            var unpacked = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
+                .reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
             while goOn() {
+                if input.stop.isStopped { throw CancellationError() }
                 var header: OpaquePointer?
                 let status = archive_read_next_header(archive, &header)
                 if status == CARCHIVE_EOF { return true }
@@ -77,7 +103,15 @@ enum ComicLibArchive {
                 FileManager.default.createFile(atPath: part.path, contents: nil)
                 let handle = try FileHandle(forWritingTo: part)
                 do {
-                    try copy(archive, input) { try handle.write(contentsOf: $0) }
+                    // One entry is bounded by its declared size when it declares one, and by what
+                    // is left of the archive's allowance either way; `copy` counts what arrives.
+                    let declared = archive_entry_size_is_set(header) != 0 ? archive_entry_size(header) : nil
+                    if let declared, declared < 0 { throw ComicArchiveError.damaged }
+                    let written = try copy(archive, input, limit: min(declared ?? Self.fileLimit, Self.fileLimit - unpacked)) {
+                        try handle.write(contentsOf: $0)
+                    }
+                    if let declared, written != declared { throw ComicArchiveError.damaged }
+                    unpacked += written
                     try handle.close()
                 } catch {
                     try? handle.close()
@@ -98,14 +132,23 @@ enum ComicLibArchive {
         init(_ handle: FileHandle) { self.handle = handle }
     }
 
-    private static func copy(_ archive: OpaquePointer, _ input: ArchiveInput, _ write: (Data) throws -> Void) throws {
+    /// Copies one entry out, counting what arrives: past `limit` it throws instead of writing, so
+    /// the bound holds however the header described the entry. Cancellation is asked between
+    /// chunks, so a reader who went away stops a long unpack at the next megabyte.
+    @discardableResult
+    private static func copy(_ archive: OpaquePointer, _ input: ArchiveInput, limit: Int64,
+                             _ write: (Data) throws -> Void) throws -> Int64 {
         let size = 1 << 20
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: 16)
         defer { buffer.deallocate() }
+        var total: Int64 = 0
         while true {
+            if input.stop.isStopped { throw CancellationError() }
             let count = archive_read_data(archive, buffer, size)
-            if count == 0 { return }
+            if count == 0 { return total }
             guard count > 0 else { throw input.failure ?? failure(archive) }
+            total += Int64(count)
+            guard total <= limit else { throw ComicArchiveError.tooLarge }
             try write(Data(bytesNoCopy: buffer, count: count, deallocator: .none))
         }
     }
@@ -124,47 +167,76 @@ enum ComicLibArchive {
         return ComicArchiveError.damaged
     }
 
+    /// Runs libarchive on its queue. Cancelling the caller sets `stop`: a read waiting on the
+    /// network gives up at once (`ArchiveInput.read`), and the unpacking itself stops between
+    /// entries and between chunks. libarchive is synchronous, so a single decompression chunk
+    /// already running still finishes before the cancellation lands.
     private static func run<T: Sendable>(_ bytes: any RandomAccessBytes,
                                          _ body: @escaping @Sendable (OpaquePointer, ArchiveInput) throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async {
-                continuation.resume(with: Result {
-                    let input = ArchiveInput(bytes)
-                    return try withExtendedLifetime(input) {
-                        guard let archive = archive_read_new() else { throw ComicArchiveError.damaged }
-                        defer { archive_read_free(archive) }
-                        archive_read_support_format_rar(archive)
-                        archive_read_support_format_rar5(archive)
-                        archive_read_support_format_7zip(archive)
-                        archive_read_set_read_callback(archive, readBytes)
-                        archive_read_set_seek_callback(archive, seekBytes)
-                        archive_read_set_skip_callback(archive, skipBytes)
-                        archive_read_set_callback_data(archive, Unmanaged.passUnretained(input).toOpaque())
-                        guard archive_read_open1(archive) == CARCHIVE_OK else { throw input.failure ?? failure(archive) }
-                        return try body(archive, input)
-                    }
-                })
+        let stop = ArchiveStop()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    continuation.resume(with: Result {
+                        let input = ArchiveInput(bytes, stop: stop)
+                        return try withExtendedLifetime(input) {
+                            guard let archive = archive_read_new() else { throw ComicArchiveError.damaged }
+                            defer { archive_read_free(archive) }
+                            archive_read_support_format_rar(archive)
+                            archive_read_support_format_rar5(archive)
+                            archive_read_support_format_7zip(archive)
+                            archive_read_set_read_callback(archive, readBytes)
+                            archive_read_set_seek_callback(archive, seekBytes)
+                            archive_read_set_skip_callback(archive, skipBytes)
+                            archive_read_set_callback_data(archive, Unmanaged.passUnretained(input).toOpaque())
+                            guard archive_read_open1(archive) == CARCHIVE_OK else { throw input.failure ?? failure(archive) }
+                            return try body(archive, input)
+                        }
+                    })
+                }
             }
+        } onCancel: {
+            stop.stop()
         }
     }
+}
+
+/// Whether the caller still wants this unpacking: set from the cancelling task, read on
+/// libarchive's queue and in its read callback.
+private final class ArchiveStop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+    func stop() { lock.lock(); stopped = true; lock.unlock() }
 }
 
 /// Where libarchive reads: a position in the bytes, and the buffer the last read left for it.
 private final class ArchiveInput: @unchecked Sendable {
     let bytes: any RandomAccessBytes
+    let stop: ArchiveStop
     var position: Int64 = 0
     var failure: Error?
     private static let capacity = 256 << 10
+    /// One read of 256 KB may take this long before the unpacking gives up on it. The whole
+    /// unpacking has no deadline — a large archive on a slow drive is legitimate — but a single
+    /// read that never answers must not hold libarchive's queue (and the reader) forever.
+    private static let readTimeout: TimeInterval = 120
     private let buffer = UnsafeMutableRawPointer.allocate(byteCount: capacity, alignment: 16)
 
-    init(_ bytes: any RandomAccessBytes) { self.bytes = bytes }
+    init(_ bytes: any RandomAccessBytes, stop: ArchiveStop) { self.bytes = bytes; self.stop = stop }
     deinit { buffer.deallocate() }
 
     func read(_ target: UnsafeMutablePointer<UnsafeRawPointer?>) -> Int {
         guard position < bytes.size else { return 0 }
         let bytes = bytes, offset = position, count = Int(min(Int64(Self.capacity), bytes.size - position))
+        let deadline = Date().addingTimeInterval(Self.readTimeout)
         do {
-            let data = try Blocking.wait { try await bytes.read(at: offset, count: count) }
+            // `SpeechWait` polls while it waits, as FFmpeg's reads do: cancellation and the
+            // deadline above both cut a hung read instead of waiting on it without bound.
+            let stopFlag = stop
+            let data = try SpeechWait.run(cancelled: { stopFlag.isStopped || Date() >= deadline }) {
+                try await bytes.read(at: offset, count: count)
+            }
             guard !data.isEmpty else { return 0 }
             // Never more than the buffer holds, whatever a source returns.
             let length = min(data.count, count)
@@ -173,7 +245,8 @@ private final class ArchiveInput: @unchecked Sendable {
             position += Int64(length)
             return length
         } catch {
-            failure = error
+            // A read cut by the deadline is a timeout, not the cancellation `SpeechWait` threw.
+            failure = !stop.isStopped && Date() >= deadline ? URLError(.timedOut) : error
             return Int(CARCHIVE_FATAL)
         }
     }
@@ -222,17 +295,3 @@ struct ZeroBytes: RandomAccessBytes {
     }
 }
 
-/// An async call waited for on a thread that may wait: libarchive's queue, never Swift's own threads.
-enum Blocking {
-    private final class Box<T>: @unchecked Sendable { var result: Result<T, Error>? }
-
-    static func wait<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
-        let box = Box<T>(), done = DispatchSemaphore(value: 0)
-        Task.detached(priority: .userInitiated) {
-            do { box.result = .success(try await work()) } catch { box.result = .failure(error) }
-            done.signal()
-        }
-        done.wait()
-        return try box.result!.get()
-    }
-}
