@@ -321,6 +321,8 @@ struct WatchStation {
         switch event {
         case .hello(let you, let fresh):
             let first = room == nil
+            let missedStart = room?.started == false && fresh.started
+            let lostLoan = (usesLent || borrowing) && (fresh.shared?.by != lender || fresh.shared?.lends != true)
             self.you = you
             let titleChanged = room?.title.isSame(as: fresh.title) == false
             withAnimation(ContinuousMotion.settle) { room = fresh; stage = .room }
@@ -328,7 +330,29 @@ struct WatchStation {
             let known = Set(lines.map(\.id))
             lines += fresh.messages.map(Line.message).filter { !known.contains($0.id) }
             sync.roomChanged(at: now)
-            if first || titleChanged { find() } else { tell(status, always: true); share() }
+            if first { find(); return }
+            if lostLoan { heard(nil, off: true); room?.shared = fresh.shared }
+            if titleChanged {
+                starting?.cancel(); countdown = nil
+                sync.reset(); ended = false
+                follow(fresh.title)
+            } else {
+                tell(status, always: true)
+                share()
+            }
+            // A snapshot replaces events missed during the gap. Keep deliberate lobby visits intact.
+            if missedStart, !inPlayer {
+                sync.reset(); ended = false
+                if hasCopy { start() }
+                else {
+                    let pending = search
+                    starting = Task {
+                        await pending?.value
+                        guard !Task.isCancelled, hasCopy, !inPlayer else { return }
+                        start()
+                    }
+                }
+            }
         case .people(let people, let host):
             guard let before = room else { return }
             let came = people.filter { person in !before.people.contains { $0.id == person.id } }

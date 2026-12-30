@@ -443,6 +443,7 @@ struct WatchLobby: View {
 
     static func words(_ failure: WatchRoomService.Failure) -> (symbol: String, title: String, text: String, retries: Bool) {
         switch failure {
+        case .replaced: ("person.crop.circle", L10n.text("Watch Together"), failure.localizedDescription, false)
         case .gone: ("door.left.hand.closed", L10n.text("This Room Has Closed"), L10n.text("Ask for a new link, or open a room of your own from any title."), false)
         case .full: ("person.3.fill", L10n.text("This Room Is Full"), L10n.text("Ten people are in it already."), true)
         case .removed: ("hand.raised.fill", L10n.text("You Were Removed"), L10n.text("The host asked you to leave this room."), false)
