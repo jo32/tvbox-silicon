@@ -61,10 +61,14 @@ struct MusicMacMiniPlayer: View {
         .contentShape(.rect)
         .gesture(WindowDragGesture())
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .background { MiniWindowTransparency() }
+        .background { MiniWindowSetup() }
         .overlay(alignment: .topLeading) { if hovering { close } }
         .onHover { hovering = $0 }
-        .onAppear { MusicMiniWindow.isOpen = true }
+        .onAppear {
+            MusicMiniWindow.isOpen = true
+            // SwiftUI can reopen the same window after the main window has moved to another display.
+            MusicMiniWindow.place()
+        }
         .onDisappear { MusicMiniWindow.isOpen = false; MusicMiniWindow.openedForMinimize = false }
         // One opened for a minimized window goes with the song.
         .onChange(of: music.track == nil) { _, gone in
@@ -106,16 +110,18 @@ struct MusicMacMiniPlayer: View {
     }
 }
 
-/// The mini player's window itself, made transparent (#10788): the card above is rounded, but a plain
-/// SwiftUI window is opaque, so its grey background showed at the four corners outside the rounding.
-/// The floating lyrics panel sets the same pair on its window (`MusicFloatingLyrics`); the shadow
-/// stays, and now follows the card's shape.
-private struct MiniWindowTransparency: NSViewRepresentable {
+/// Place each new window once. Keep its background clear so the rounded corners show no grey (#10788).
+private struct MiniWindowSetup: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ view: NSView, context: Context) {
         // After this update: the view is in its window by then, as `NowPlayingWindowChrome` relies on.
         DispatchQueue.main.async {
-            guard let window = view.window, window.isOpaque || window.backgroundColor != .clear else { return }
+            guard let window = view.window else { return }
+            if MusicMiniWindow.mini !== window {
+                MusicMiniWindow.mini = window
+                MusicMiniWindow.place(initial: true)
+            }
+            guard window.isOpaque || window.backgroundColor != .clear else { return }
             window.isOpaque = false
             window.backgroundColor = .clear
             window.invalidateShadow()
@@ -130,6 +136,17 @@ private struct MiniWindowTransparency: NSViewRepresentable {
     static var openedForMinimize = false
     /// The window with the app's pages, last seen.
     fileprivate(set) static weak var main: NSWindow?
+    fileprivate static weak var mini: NSWindow?
+
+    /// Use desktop coordinates so the inset also works on displays to the left of the primary one.
+    fileprivate static func place(initial: Bool = false) {
+        guard let window = mini else { return }
+        // Minimizing can make a different window main before the player appears.
+        let active = openedForMinimize ? nil : NSApp.mainWindow?.screen
+        guard let visible = (active ?? main?.screen ?? NSScreen.main)?.visibleFrame else { return }
+        if !initial, visible.contains(window.frame) { return } // Keep a position chosen by dragging.
+        window.setFrameOrigin(NSPoint(x: visible.maxX - window.frame.width - 20, y: visible.minY + 20))
+    }
 
     static func showMain() {
         NSApp.activate()
