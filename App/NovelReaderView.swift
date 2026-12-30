@@ -854,6 +854,8 @@ struct NovelReaderView: View {
     @State private var backgroundFailed = false
     /// The purification rule being typed in the text panel (#8868).
     @State private var purifyDraft = ""
+    /// Reset in the Text panel (#11226), confirmed as in the Novels section's Settings (#7901).
+    @State private var confirmingReset = false
     /// The sentence a press asked to remove from every chapter, which the reader can cut down first (#8868).
     @State private var pressedText = ""
     @State private var removesPressedText = false
@@ -2453,6 +2455,17 @@ struct NovelReaderView: View {
                         get: { highlight }, set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }))
                     if highlight { dialogueColorRows }
                 }
+                TVSettingsSection {
+                    TVSettingsAction(title: L10n.text("Reset"), destructive: true) { confirmingReset = true }
+                        .accessibilityIdentifier("novel.text.reset")
+                }
+        }
+        .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
+            Button(L10n.text("Reset"), role: .destructive) {
+                store.resetReaderSettings()
+                model.reconvert()
+            }
+            Button(L10n.text("Cancel"), role: .cancel) { }
         }
     }
 
@@ -2957,6 +2970,19 @@ struct NovelReaderView: View {
                 Text(L10n.text("This font can't be used.")).font(.caption).opacity(0.75)
             }
             #endif
+            // The same reset the Novels section offers (#7901), where the settings are changed (#11226):
+            // a reader who has tuned the text into a corner needn't leave the book to undo it. The script
+            // goes back to the original text with the rest, so the chapter is reconverted as on a script pick.
+            Button(L10n.text("Reset"), role: .destructive) { confirmingReset = true }
+                .font(.caption.weight(.semibold))
+                .accessibilityIdentifier("novel.text.reset")
+        }
+        .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
+            Button(L10n.text("Reset"), role: .destructive) {
+                store.resetReaderSettings()
+                model.reconvert()
+            }
+            Button(L10n.text("Cancel"), role: .cancel) { }
         }
     }
 
