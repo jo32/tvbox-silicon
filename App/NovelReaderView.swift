@@ -157,6 +157,8 @@ struct NovelPageKey: Equatable {
     /// The longest displacement in the active touch. Tracking the touch must not invalidate the scroll layout.
     @ObservationIgnored var scrollTouchDistance: CGFloat = 0
     @ObservationIgnored private var progress = NovelLibrary.ReaderProgress()
+    /// The shelf this book was opened from (#7599): a reader torn down by a profile switch saves nowhere else.
+    @ObservationIgnored private let shelfGeneration = NovelStore.shared.shelfGeneration
     @ObservationIgnored private var saved = Date.distantPast
     /// Goes up with every chapter opened, so one that fails late doesn't replace the one opened after it.
     @ObservationIgnored private var openings = 0
@@ -532,6 +534,7 @@ struct NovelPageKey: Equatable {
         }
 
         func record(_ chapter: Int, _ displayed: Double) {
+            guard shelfGeneration == NovelStore.shared.shelfGeneration else { return }
             guard progress.moved(to: chapter, position: displayed, relayout: relayout) else { return }
             // Keep the requested fraction on open. The nearest line or character can round it down.
             NovelStore.shared.record(book, chapter: chapters[chapter], count: chapters.count, position: opening ?? displayed,
@@ -750,6 +753,8 @@ private struct NovelPageFrame {
     /// outer screen has its camera on one side only; adding it to both squeezed the text into the middle.
     var leading: CGFloat
     var trailing: CGFloat
+    var chromeLeading: CGFloat
+    var chromeTrailing: CGFloat
     var columns: Int
     var columnWidth: CGFloat
     var gap: CGFloat
@@ -759,7 +764,7 @@ private struct NovelPageFrame {
     var headY: CGFloat
     var footY: CGFloat
 
-    init(size: CGSize, insets: EdgeInsets, margin: CGFloat, vertical: CGFloat = 0) {
+    init(size: CGSize, insets: EdgeInsets, margin: CGFloat, chromeMargin: CGFloat, vertical: CGFloat = 0) {
         self.size = size
         #if os(tvOS)
         band = 90
@@ -774,6 +779,8 @@ private struct NovelPageFrame {
         footY = size.height - insets.bottom - band / 2
         leading = margin + insets.leading
         trailing = margin + insets.trailing
+        chromeLeading = chromeMargin + insets.leading
+        chromeTrailing = chromeMargin + insets.trailing
         let width = max(100, size.width - leading - trailing)
         // Two columns where a line would otherwise run too long to read comfortably.
         columns = width > 1000 ? 2 : 1
@@ -785,6 +792,8 @@ private struct NovelPageFrame {
     /// The width between the margins, and its middle, where the running head and the page count are centred.
     var textWidth: CGFloat { size.width - leading - trailing }
     var midX: CGFloat { leading + textWidth / 2 }
+    var chromeTextWidth: CGFloat { size.width - chromeLeading - chromeTrailing }
+    var chromeMidX: CGFloat { chromeLeading + chromeTextWidth / 2 }
 }
 
 /// The reader. In the page layout a swipe, or a tap at either side, turns the page; the middle shows the controls.
@@ -910,11 +919,11 @@ struct NovelReaderView: View {
     private var lineHeight: CGFloat { store.fontSize * store.lineHeight }
     #if os(tvOS)
     // The running head and page count, read from the couch: 22 pt light at 60% measured about 4:1 on the brown theme.
-    private let chromeFont: CGFloat = 24
+    private var chromeFont: CGFloat { CGFloat(store.chromeFontSize) }
     private let chromeWeight = Font.Weight.regular
     private let chromeOpacity = 0.75
     #else
-    private let chromeFont: CGFloat = 12
+    private var chromeFont: CGFloat { CGFloat(store.chromeFontSize) }
     private let chromeWeight = Font.Weight.light
     private let chromeOpacity = 0.6
     #endif
@@ -1199,7 +1208,8 @@ struct NovelReaderView: View {
 
     private func pagerBody(insets: EdgeInsets) -> some View {
         GeometryReader { geometry in
-            let frame = NovelPageFrame(size: geometry.size, insets: insets, margin: store.margin, vertical: store.verticalMargin)
+            let frame = NovelPageFrame(size: geometry.size, insets: insets, margin: store.margin,
+                                       chromeMargin: store.chromeMargin ?? store.margin, vertical: store.verticalMargin)
             let key = NovelPageKey(style: style, width: frame.columnWidth, height: frame.height, columns: frame.columns)
             ZStack(alignment: .topLeading) {
                 if let place = model.place {
@@ -1384,18 +1394,20 @@ struct NovelReaderView: View {
                           store.showsChapterTitle ? model.title(of: place.chapter) : nil]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: chromeFont, weight: chromeWeight))
+                        .foregroundStyle(store.chromeColor.color ?? colors.text)
                         .lineLimit(1)
                         .padding(.horizontal, store.showTimeAndBattery ? chromeFont * 7 : 0)
                         .opacity(chrome ? 0 : chromeOpacity)
-                        .frame(width: frame.textWidth)
-                        .position(x: frame.midX, y: frame.headY)
+                        .frame(width: frame.chromeTextWidth)
+                        .position(x: frame.chromeMidX, y: frame.headY)
                 }
                 if store.showTimeAndBattery {
                     NovelReaderStatusStrip()
                         .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                        .foregroundStyle(store.chromeColor.color ?? colors.text)
                         .opacity(chrome ? 0 : chromeOpacity)
-                        .frame(width: frame.textWidth, alignment: .trailing)
-                        .position(x: frame.midX, y: frame.headY)
+                        .frame(width: frame.chromeTextWidth, alignment: .trailing)
+                        .position(x: frame.chromeMidX, y: frame.headY)
                 }
                 // The next chapter's spinner stays with the page count hidden: it is what a turn is waiting for.
                 if store.showsPageCount || store.showsReadingProgress || model.fetching != nil {
@@ -1412,10 +1424,11 @@ struct NovelReaderView: View {
                         if store.showsPageCount { Text("\(spread + 1) / \(pages.spreadCount)") }
                     }
                     .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                    .foregroundStyle(store.chromeColor.color ?? colors.text)
                     .lineLimit(1)
                     .opacity(chrome ? 0 : chromeOpacity)
-                    .frame(width: frame.textWidth)
-                    .position(x: frame.midX, y: frame.footY)
+                    .frame(width: frame.chromeTextWidth)
+                    .position(x: frame.chromeMidX, y: frame.footY)
                 }
             } else if let failure = model.missing[place.chapter] {
                 VStack(spacing: 14) {
@@ -2403,6 +2416,11 @@ struct NovelReaderView: View {
                         String(format: "%.1f", $0)
                     }
                     sideStepper(L10n.text("Side Margins"), value: $store.margin, range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
+                    sideStepper(L10n.text("Header/Footer Font Size"), value: $store.chromeFontSize,
+                                range: NovelStore.chromeFontSizeRange, step: 1) { "\(Int($0))" }
+                    sideStepper(L10n.text("Header/Footer Margins"),
+                                value: Binding(get: { store.chromeMargin ?? store.margin }, set: { store.chromeMargin = $0 }),
+                                range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
                     sideStepper(L10n.text("Top & Bottom"), value: $store.verticalMargin, range: NovelStore.verticalMarginRange, step: marginStep) { "\(Int($0))" }
                 }
                 TVSettingsSection(title: L10n.text("Font")) {
@@ -2499,6 +2517,12 @@ struct NovelReaderView: View {
                         colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
                                        selected: store.pageColor == choice) { store.pageColor = choice }
                     }
+                }
+            }
+            TVSettingsSection(title: L10n.text("Header/Footer Color")) {
+                ForEach(NovelTextColor.allCases) { choice in
+                    colorChoiceRow(choice.title, text: choice.color ?? colors.text, page: colors.background,
+                                   selected: store.chromeColor == choice) { store.chromeColor = choice }
                 }
             }
         }
@@ -2844,6 +2868,15 @@ struct NovelReaderView: View {
                     Toggle(L10n.text("Show Reading Progress"), isOn: $store.showsReadingProgress).labelsHidden().settingsSwitch()
                     Spacer(minLength: 0)
                 }
+                adjusterRow(L10n.text("Header/Footer Font Size"), value: $store.chromeFontSize,
+                            range: NovelStore.chromeFontSizeRange, step: 1) { "\(Int($0))" }
+                colorRow(L10n.text("Header/Footer Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? colors.text, colors.background, store.chromeColor == choice,
+                     { store.chromeColor = choice })
+                })
+                adjusterRow(L10n.text("Header/Footer Margins"),
+                            value: Binding(get: { store.chromeMargin ?? store.margin }, set: { store.chromeMargin = $0 }),
+                            range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
             }
             // Chosen with no custom font on this device, the text is in the system font.
             let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font

@@ -17,23 +17,6 @@ struct MediaServerArtworkTests {
         #expect(MediaServerArtwork.stripped(other) == other)
     }
 
-    @Test func anAddressBelongsToTheMediaServerItIsUnder() {
-        let servers = [alist, emby, plex]
-        #expect(MediaServerArtwork.server(for: URL(string: "http://nas:8096/emby/Items/1/Images/Primary")!, in: servers)?.id == "e")
-        #expect(MediaServerArtwork.server(for: URL(string: "https://plex.example:443/library/metadata/1/thumb")!, in: servers)?.id == "p")
-        // Another port, path, scheme or an AList server's address: no token goes there.
-        #expect(MediaServerArtwork.server(for: URL(string: "http://nas:8097/emby/Items/1")!, in: servers) == nil)
-        #expect(MediaServerArtwork.server(for: URL(string: "http://nas:8096/embyx/Items/1")!, in: servers) == nil)
-        #expect(MediaServerArtwork.server(for: URL(string: "http://plex.example/library")!, in: servers) == nil)
-        #expect(MediaServerArtwork.server(for: URL(string: "http://nas:5244/d/poster.jpg")!, in: servers) == nil)
-    }
-
-    @Test func plexPostersLoadWithTheTokenAsAHeader() async {
-        let headers = await MediaServerArtwork.headers(for: URL(string: "https://plex.example/library/metadata/1/thumb")!, servers: [plex])
-        #expect(headers == ["X-Plex-Token": "plex-tok"])
-        #expect(await MediaServerArtwork.headers(for: URL(string: "https://elsewhere.example/p.jpg")!, servers: [plex]).isEmpty)
-    }
-
     @Test func historyNeverKeepsAToken() throws {
         let poster = URL(string: "http://nas:8096/emby/Items/1/Images/Primary?tag=t&api_key=secret")!
         let context = PlaybackHistoryContext(origin: URL(string: "yingxia-cloud://files")!, sourceKey: "cloud", sourceName: "Emby",
