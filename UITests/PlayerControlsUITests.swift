@@ -134,6 +134,37 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertTrue(launch(["-qaPlayerControls", "1"]).buttons["player.speed"].waitForExistence(timeout: 5))
     }
 
+    /// A layout written in the app: typed quotes stay straight, a mistake keeps the page open with what is wrong, and once
+    /// mended the layout is in the list, in use and open to change.
+    @MainActor func testWritingAPlayerLayout() {
+        let app = launch(["-qaSection", "sites", "-qaSourcesFilter", "layouts"], playing: false)
+        let write = app.buttons["playerLayouts.write"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 20))
+        write.tap()
+        let script = app.textViews["playerLayouts.script"], save = app.buttons["playerLayouts.save"]
+        XCTAssertTrue(script.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        script.tap()
+        script.typeText("export const name = \"Written\"; export default () => HStack(Back(), Text(\"it's\"), Playy")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["playerLayouts.failure"].waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "editor"; add(shot)
+        script.typeText(XCUIKeyboardKey.delete.rawValue + "Pause())")
+        save.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Written")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        wait("in use") { row.isSelected }
+        let list = XCTAttachment(screenshot: app.screenshot()); list.lifetime = .keepAlways; list.name = "layouts"; add(list)
+        row.swipeLeft()
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(script.waitForExistence(timeout: 5))
+        XCTAssertTrue((script.value as? String)?.contains("PlayPause())") == true)
+        app.buttons["Cancel"].firstMatch.tap()
+        row.swipeLeft()
+        app.buttons["Remove"].firstMatch.tap()
+        wait("removed") { !row.exists }
+    }
+
     @MainActor func testButtonsSeekBarAndLock() {
         let app = launch(["-qaPlayerControls", "1"])
         let play = app.buttons["player.playPause"]

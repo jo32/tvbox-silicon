@@ -1,7 +1,8 @@
 # Player layouts
 
-A player layout is a JavaScript file that says where the video player's controls go on iPhone and iPad. Put it on a web
-address and add that address in **Sources › Player Layouts**. It needs New Player Controls (Settings › Playback, on
+A player layout is a JavaScript file that says where the video player's controls go on iPhone and iPad. Write or paste it
+in **Sources › Player Layouts**, open it there as a file, or add its web address. The assistant, and agents connected
+to Yingxia, can write and change one too. It needs New Player Controls (Settings › Playback, on
 unless turned off). The Mac's and Apple TV's players don't use layouts.
 
 The template is the standard layout written this way: `Sources/TVCore/ScriptAssets/player/standard.js`, or **Copy
@@ -130,5 +131,5 @@ script fails or takes longer than half a second, the player shows the standard l
 why. While the controls are locked with no `Lock` in the layout, the standard lock shows. A layout can hold 600 views and
 32 MB of memory, and its file can be 256 KB.
 
-The app keeps a copy of the file. It follows Auto Update Subscriptions and Update All like other sources, and **Update** in the
-layout's menu fetches it again.
+The app keeps a copy of the file. One added by address follows Auto Update Subscriptions and Update All like other sources,
+and **Update** in the layout's menu fetches it again; changing it here makes a copy, which stays as you leave it.

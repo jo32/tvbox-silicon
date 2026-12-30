@@ -20,13 +20,14 @@ public struct PlayerLayoutContext: Encodable, Equatable, Sendable {
 }
 
 public enum PlayerLayoutError: LocalizedError, Equatable {
-    case script(String), slow, noBack, unreadable
+    case script(String), slow, noBack, unreadable, large
     public var errorDescription: String? {
         switch self {
         case .script(let message): L10n.text("The layout's script failed: %@", message)
         case .slow: L10n.text("The layout's script took too long.")
         case .noBack: L10n.text("The layout has no Back button.")
         case .unreadable: L10n.text("The layout can't be read.")
+        case .large: L10n.text("The layout is larger than 256 KB.")
         }
     }
 }
@@ -37,7 +38,9 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     public struct Info: Equatable, Sendable { public var name = "", author = "", version = "" }
     /// Something the script asked the player to do.
     public struct Command: Equatable, Sendable { public let name: String; public let value: Double? }
-    public struct Answer: Equatable, Sendable { public let view: PlayerLayoutNode; public let commands: [Command]; public let run: Int }
+    public struct Answer: Equatable, Sendable { public let view: PlayerLayoutNode; public let commands: [Command]; public let run: Int
+        /// How many functions the layout gave its views: `call` takes 0 up to it.
+        public let handlers: Int }
 
     static let memoryLimit = 32 << 20
     /// A run answers in about a millisecond; one that takes this long is stuck.
@@ -73,6 +76,20 @@ public final class PlayerLayoutScript: @unchecked Sendable {
         let layout = try await load(text)
         for context in samples { _ = try await layout.render(context) }
         return layout
+    }
+
+    /// Runs each function the layout gave its buttons and gestures, as a touch would. Nothing reaches a player. The first
+    /// that fails, or nil.
+    public static func failingTouch(_ text: String) async throws -> PlayerLayoutError? {
+        let layout = try await load(text)
+        for context in samples {
+            let count = min(60, try await layout.render(context).handlers)
+            for handler in 0..<count {
+                do { _ = try await layout.call(handler, value: 0.5, of: layout.render(context).run) }
+                catch { return error as? PlayerLayoutError }
+            }
+        }
+        return nil
     }
 
     static var samples: [PlayerLayoutContext] {
@@ -154,7 +171,7 @@ public final class PlayerLayoutScript: @unchecked Sendable {
             guard let name = item.object?["name"]?.string else { return nil }
             return Command(name: name, value: item.object?["value"]?.number)
         }
-        return Answer(view: view, commands: commands, run: object["run"]?.int ?? 0)
+        return Answer(view: view, commands: commands, run: object["run"]?.int ?? 0, handlers: object["handlers"]?.int ?? 0)
     }
 }
 
@@ -164,10 +181,11 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var author: String
     public var version: String
-    public var address: URL
+    /// Where it came from and is updated from. Nil: the viewer's own, written, pasted or opened as a file here.
+    public var address: URL?
 }
 
-/// The player layouts added by address (Sources › Player Layouts), and the one in use. The scripts are kept, so the
+/// The player layouts added by address or made here (Sources › Player Layouts), and the one in use. The scripts are kept, so the
 /// player never waits for the network.
 @MainActor @Observable public final class PlayerLayoutLibrary {
     public static let shared = PlayerLayoutLibrary()
@@ -197,6 +215,9 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
 
     /// The app's own layout as a script: the template to start from.
     public nonisolated static var template: String { ScriptAssets.bundled("assets://player/standard.js") ?? "" }
+
+    /// How layouts are written.
+    public nonisolated static var guide: String { ScriptAssets.bundled("assets://player/guide.md") ?? "" }
 
     /// What the player runs. `-qaPlayerLayout template` runs the app's own layout as a script, `-qaPlayerLayout <path>` that file.
     public var playing: String? {
@@ -238,19 +259,20 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
 
     /// Fetches the layout again. The kept one stays when that fails.
     public func update(_ id: String) async throws {
-        guard let item = items.first(where: { $0.id == id }) else { return }
-        _ = try await download(item.address, id: id)
+        guard let address = items.first(where: { $0.id == id })?.address else { return }
+        _ = try await download(address, id: id)
         if chosen == id { failure = nil; revision += 1 }
     }
 
     /// Auto Update Subscriptions and Update All, for the layouts.
     func refreshAll(_ mode: SubscriptionAutoUpdate) async -> [SourceRefresh.Failure] {
         var failures: [SourceRefresh.Failure] = []
-        for item in items where SourceRefresh.due(mode, address: item.address, defaults: defaults, key: Self.checkedKey(item.id), installed: .distantPast) {
+        for item in items {
+            guard let address = item.address, SourceRefresh.due(mode, address: address, defaults: defaults, key: Self.checkedKey(item.id), installed: .distantPast) else { continue }
             guard !Task.isCancelled else { break }
             do {
                 let before = try? String(contentsOf: file(item.id), encoding: .utf8)
-                _ = try await download(item.address, id: item.id)
+                _ = try await download(address, id: item.id)
                 defaults.set(Date(), forKey: Self.checkedKey(item.id))
                 // A player that is open changes only when the script did.
                 if chosen == item.id, script != before { failure = nil; revision += 1 }
@@ -266,8 +288,45 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         defaults.removeObject(forKey: Self.checkedKey(id))
         items.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: file(id))
+        try? FileManager.default.removeItem(at: past(id))
         save()
         if chosen == id { choose(nil) }
+    }
+
+    // MARK: The viewer's own
+
+    /// A layout's script.
+    public func text(of id: String) -> String? { items.contains { $0.id == id } ? try? String(contentsOf: file(id), encoding: .utf8) : nil }
+
+    /// Tries a script and keeps it: over the viewer's own layout `id`, which keeps its last versions, or as a new one. A
+    /// layout added by address stays as it is, since its next update would undo the change; the script becomes a copy.
+    @discardableResult public func keep(_ text: String, as id: String? = nil, named fallback: String? = nil) async throws -> Item {
+        guard text.utf8.count <= PlayerLayoutScript.largest else { throw PlayerLayoutError.large }
+        let info = try await PlayerLayoutScript.check(text).info
+        let old = items.first { $0.id == id }
+        let id = old?.address != nil ? UUID().uuidString : id ?? UUID().uuidString
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let before = self.text(of: id), before != text {
+            try JSONEncoder().encode(([before] + versions(of: id)).prefix(Self.versionsKept).map { $0 }).write(to: past(id), options: .atomic)
+        }
+        try Data(text.utf8).write(to: file(id), options: .atomic)
+        let name = [info.name, fallback ?? ""].first { !$0.isEmpty } ?? L10n.text("My Layout")
+        let item = Item(id: id, name: free(name, for: id), author: info.author, version: info.version, address: nil)
+        if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
+        save()
+        if chosen == id { failure = nil; revision += 1 }
+        return item
+    }
+
+    /// What a layout was before its last changes, the latest first.
+    public func versions(of id: String) -> [String] { (try? JSONDecoder().decode([String].self, from: Data(contentsOf: past(id)))) ?? [] }
+    static let versionsKept = 10
+    private func past(_ id: String) -> URL { folder.appending(path: id + ".versions.json") }
+
+    /// A copy of the template is still called Standard: told apart by a number.
+    private func free(_ name: String, for id: String) -> String {
+        let taken = Set(items.filter { $0.id != id }.map(\.name)).union(["Standard", L10n.text("Standard")])
+        return taken.contains(name) ? (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) } ?? name : name
     }
 
     private func download(_ address: URL, id: String) async throws -> Item {

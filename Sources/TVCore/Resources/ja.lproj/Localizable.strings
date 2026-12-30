@@ -5673,9 +5673,29 @@
 "A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "レイアウトが行うのはプレーヤーの配置だけです。ネットワーク、ファイル、アカウントは使えず、何を見ているかもわかりません。";
 "Copy Template" = "テンプレートをコピー";
 "Make Your Own" = "自分で作る";
-"The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "テンプレートは標準のレイアウトをスクリプトにしたものです。変更してWeb上に置き、そのアドレスをここに追加してください。";
 "The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
 "Button" = "ボタン";
+"The layout is larger than 256 KB." = "レイアウトが256 KBを超えています。";
+"My Layout" = "マイレイアウト";
+"New Layout" = "新しいレイアウト";
+"Edit a Copy" = "コピーを編集";
+"Paste or Write" = "貼り付けまたは作成";
+"Copy Guide" = "ガイドをコピー";
+"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "テンプレートは標準のレイアウトをスクリプトにしたもので、ガイドに書き方の説明があります。ここでもほかの場所でも変更でき、アシスタントに希望を伝えて書いてもらうこともできます。";
+"Changing the player layout…" = "プレーヤーのレイアウトを変更中…";
+"Changed the player layout" = "プレーヤーのレイアウトを変更しました";
+"Testing the player layout…" = "プレーヤーのレイアウトをテスト中…";
+"Tested the player layout" = "プレーヤーのレイアウトをテストしました";
+"Undoing the change…" = "変更を取り消し中…";
+"Undid the change" = "変更を取り消しました";
+"Looking at the player layouts…" = "プレーヤーのレイアウトを確認中…";
+"Looked at the player layouts" = "プレーヤーのレイアウトを確認しました";
+"Undo changes to the player layout “%@”?" = "プレーヤーのレイアウト「%@」の変更を取り消しますか？";
+"Use the player layout “%@”?" = "プレーヤーのレイアウト「%@」を使いますか？";
+"Add a player layout from %@?" = "%@ からプレーヤーのレイアウトを追加しますか？";
+"Delete the player layout “%@”?" = "プレーヤーのレイアウト「%@」を削除しますか？";
+"Make a new player layout?" = "新しいプレーヤーのレイアウトを作りますか？";
+"Change the player layout “%@”?" = "プレーヤーのレイアウト「%@」を変更しますか？";
 
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "その他のドライブ";

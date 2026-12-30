@@ -45,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             counts[path] = counts.get(path, 0) + 1
             count = counts[path]
-        # Player layouts (Docs/player-layouts.md) to add by address: one that works and one that doesn't.
+        # Player layouts (ScriptAssets/player/guide.md) to add by address: one that works and one that doesn't.
         if path == '/layout.js':
             return self.send('export const name = "Corner", author = "QA";\nexport default ({ player }) => VStack(HStack(Back(), Spacer()), Spacer(), HStack(PlayPause(), Button("star", () => player.skip(100), { label: "Far" }))).padding(16);', mime='text/javascript')
         if path == '/broken-layout.js': return self.send('export default () => Nothing();', mime='text/javascript')
