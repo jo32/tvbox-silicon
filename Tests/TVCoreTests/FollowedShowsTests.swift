@@ -65,3 +65,14 @@ private func details(_ id: Int, seasons: [(Int, Int)], season: Int?, dates: [Str
                 CloudSyncItem(id: "tv:5", value: FollowedShow(item: show(5, "E")), stamp: now.addingTimeInterval(5))])
     #expect(list.shows.map(\.id) == [5, 1] && changes == 4)
 }
+
+private func item(_ id: Int, _ date: String?, _ type: TMDBMatch.MediaType = .movie) -> TMDBCatalog.Item { TMDBCatalog.Item(id: id, mediaType: type, name: "T\(id)", originalName: "", year: nil, overview: "", poster: nil, backdrop: nil, rating: nil, genreIDs: [], date: date) }
+    @Test func batchReserveTakesOnlyTheUnreservedOnce() {
+        // Film 1 and series 2 are already reserved; series 1 is a different work from film 1, and a work listed
+        let list = [item(1, "2027-01-13"), item(2, "2027-01-14", .tv), item(3, "2027-01-15"),
+                    item(2, "2027-01-14", .tv), item(1, "2027-01-16", .tv), item(3, "2027-01-15")]
+        #expect(TMDBUpcoming.unreserved(list, followedShows: [2], followedTitles: [1]).map(\.id) == [3, 1])
+        // Once those are reserved too, the same batch takes nothing: it never toggles one back off.
+        #expect(TMDBUpcoming.unreserved(list, followedShows: [1, 2], followedTitles: [1, 3]).isEmpty)
+        #expect(TMDBUpcoming.unreserved([], followedShows: [], followedTitles: []).isEmpty)
+    }

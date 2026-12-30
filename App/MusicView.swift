@@ -92,7 +92,8 @@ struct MusicView: View {
 
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        // A music search is music's, not video's (#10870): covering video alone keeps it.
+        guard Incognito.remembers(.music) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -447,7 +448,7 @@ struct MusicView: View {
             EmptyResults(symbol: "music.note", title: L10n.text("No Matching Songs"), message: L10n.text("Try the song's full name, or add the artist."))
         } else {
             ForEach(search.failures.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { platform in
-                StatusNotice(text: L10n.text("%@ didn't answer, so these results are from the other catalog.", platform.name))
+                StatusNotice(text: failureNotice(platform, search.failures[platform]))
                     .padding(.bottom, 10)
             }
             if search.kind == .top {
@@ -491,6 +492,16 @@ struct MusicView: View {
         let results = store.musicSearch.results
         guard let index = results.firstIndex(of: track) else { store.music.play(track); return }
         store.music.play(MusicQueue(tracks: results, start: index))
+    }
+
+    /// Why one catalog is missing from the results, as far as its error says: a refusal, a
+    /// timeout and no connection used to read as the same "didn't answer".
+    private func failureNotice(_ platform: MusicPlatform, _ error: MusicProviderError?) -> String {
+        switch error {
+        case .timeout: L10n.text("%@ took too long to answer, so these results are from the other catalogs.", platform.name)
+        case .network: L10n.text("Couldn't reach %@, so these results are from the other catalogs.", platform.name)
+        default: L10n.text("%@ turned the search away, so these results are from the other catalogs.", platform.name)
+        }
     }
 
     private func failureDetails(_ search: MusicSearchModel) -> String {
@@ -579,6 +590,7 @@ private struct MusicHome: View {
     @State private var continuing: MusicResumePoint??
     #if !os(tvOS)
     @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
+    @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
     @StoredSetting(MusicHomeSource.extraKey) private var extraSourceIDs = ""
     /// The one source whose shelves show (#10343); nil shows every source's, as before.
@@ -674,7 +686,7 @@ private struct MusicHome: View {
             case .library:
                 // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
                 // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
-                MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: store.playlists.playlists.isEmpty)
+                MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
             case .popular:
                 // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
                 MusicHotShelves()

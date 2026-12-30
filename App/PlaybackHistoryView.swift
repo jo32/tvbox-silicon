@@ -128,7 +128,7 @@ struct PlaybackHistoryView: View {
                         .background {
                             if managing {
                                 GeometryReader { geometry in
-                                    Color.clear.preference(key: HistorySelectionFrames.self,
+                                    Color.clear.preference(key: SelectionFrames.self,
                                         value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
                                 }
                             }
@@ -137,8 +137,8 @@ struct PlaybackHistoryView: View {
                     }
                 }
                 #if os(iOS)
-                .onPreferenceChange(HistorySelectionFrames.self) { selectionFrames = $0 }
-                .modifier(HistorySelectionGesture(active: managing, space: Self.selectionSpace, fallback: selectionSwipe, changed: { selectionMoved(from: $0, to: $1) }) {
+                .onPreferenceChange(SelectionFrames.self) { selectionFrames = $0 }
+                .modifier(SwipeSelectionGesture(active: managing, space: Self.selectionSpace, fallback: selectionSwipe, changed: { selectionMoved(from: $0, to: $1) }) {
                     swipe = nil; ignoredSwipe = false
                 })
                 // Around the gesture too, which reads its places in it.
@@ -371,7 +371,7 @@ struct PlaybackHistoryView: View {
 }
 
 #if os(iOS)
-private struct HistorySelectionFrames: PreferenceKey {
+struct SelectionFrames: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { _, latest in latest }
@@ -433,10 +433,10 @@ enum HistoryFormat {
 /// A watched title as a poster card, with progress along the poster's foot. Continue Watching shows
 /// the episode; the History page (`details`) adds the source and where playback resumes.
 #if os(iOS)
-/// The swipe that selects history titles. From iOS 18 a SwiftUI drag anywhere in a scroll view's content holds the scroll
+/// The swipe that selects titles, on the History page and the bookshelf (#10742). From iOS 18 a SwiftUI drag anywhere in a scroll view's content holds the scroll
 /// back even when it means to leave it alone, so the page being managed could not be scrolled at all (#10254). There a
 /// UIKit pan takes sideways drags only: an up or down one never begins it, and scrolls. iOS 17 keeps the SwiftUI drag.
-private struct HistorySelectionGesture<Fallback: Gesture>: ViewModifier {
+struct SwipeSelectionGesture<Fallback: Gesture>: ViewModifier {
     let active: Bool
     let space: String
     let fallback: Fallback
@@ -570,6 +570,17 @@ struct HistoryCard: View {
         true
         #endif
     }
+    /// Touch has no hover either, so the ⓘ that opens the title's page instead of resuming stays
+    /// available there (#11002); only a pointer reveals it on Mac, and the remote uses the menu.
+    private var detailsRevealed: Bool {
+        #if os(macOS)
+        hovering
+        #elseif os(tvOS)
+        false
+        #else
+        true
+        #endif
+    }
     var body: some View {
         // The heart is a sibling of the poster button, so a click does not resume or change the selection.
         ZStack(alignment: .topLeading) {
@@ -585,10 +596,11 @@ struct HistoryCard: View {
         .contextMenu { menu }
         #endif
         .overlay(alignment: .topTrailing) {
-            if selection == nil, hovering {
+            if selection == nil, hovering || detailsRevealed {
                 HStack(spacing: 6) {
-                    if let details = detailsRoute { detailsButton(details) }
-                    historyRemove
+                    if detailsRevealed, let details = detailsRoute { detailsButton(details) }
+                    // Removing stays pointer-only, so a stray touch cannot delete the entry.
+                    if hovering { historyRemove }
                 }
                     .padding(8)
                     .transition(.opacity)
@@ -645,7 +657,8 @@ struct HistoryCard: View {
         .allowsHitTesting(drag?.active != true)
     }
 
-    /// Opens the title's page, with its episodes, instead of resuming it. A pointer shows it; the context menu has it too.
+    /// Opens the title's page, with its episodes, instead of resuming it. Touch keeps it shown; a pointer
+    /// reveals it on Mac, and the context menu has it too.
     private func detailsButton(_ route: Route) -> some View {
         ArtworkBadgeButton(symbol: "info", label: L10n.text("Show Details")) {
             guard drag?.active != true else { return }

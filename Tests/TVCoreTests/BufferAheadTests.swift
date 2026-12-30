@@ -10,6 +10,19 @@ struct BufferAheadTests {
         return (RangeServer.add(name, bytes), bytes)
     }
 
+    /// A chosen storage limit replaces the device's own; anything unknown falls back to it (#11014).
+    @Test func chosenLimitReplacesTheStandardCap() throws {
+        let name = "BufferAheadTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(BufferAhead.diskCap(for: BufferAhead.capGigabytes(defaults)) == BufferAhead.standardDiskCap)
+        defaults.set(5, forKey: BufferAhead.capKey)
+        #expect(BufferAhead.diskCap(for: BufferAhead.capGigabytes(defaults)) == Int64(5) << 30)
+        defaults.set(7, forKey: BufferAhead.capKey)
+        #expect(BufferAhead.capGigabytes(defaults) == 0)
+        #expect(BufferAhead.diskCap(for: 7) == BufferAhead.standardDiskCap)
+    }
+
     /// The buffers share one cap and never take the disk's last gigabyte.
     @Test func roomIsSharedWithinTheCapAndTheFreeSpace() {
         let disk = BufferAheadDisk()

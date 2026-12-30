@@ -127,3 +127,20 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     for device in [phone, updated, phone] { now += 10; device.sync.flush(["sync.watchNowLayout"], now: now) }
     #expect(layout.savedKeys.count == 2 && newer.savedKeys.count == 2)
 }
+
+@Test @MainActor func discoverSourceRowsStayApartFromWatchNow() throws {
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let layout = WatchNowLayout(defaults: defaults)
+    let a = source("a"), b = source("b")
+    layout.toggleDiscover(a, origin: origin)
+    layout.toggleDiscover(b, origin: origin)
+    #expect(layout.showsOnDiscover(a, origin: origin))
+    #expect(!layout.contains(a, origin: origin))
+    layout.reorderDiscover(layout.discoverRows.reversed())
+    #expect(WatchNowLayout(defaults: defaults).discoverRows == [b, a].map { WatchNowLayout.row($0, origin: origin) })
+    let moved = URL(string: "https://moved.example/tv.json")!
+    layout.moveOrigin(from: origin, to: moved)
+    #expect(layout.showsOnDiscover(b, origin: moved))
+    layout.toggleDiscover(b, origin: moved)
+    #expect(layout.discoverRows == [WatchNowLayout.row(a, origin: moved)])
+}

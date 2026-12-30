@@ -216,6 +216,9 @@ import Observation
             return value
         case .failure(let error):
             guard error != .cancelled else { return nil }
+            // One line per failed catalog, platform and error only, never the query: a partial
+            // failure otherwise leaves nothing behind to tell a refusal from a timeout.
+            Diagnostics.shared.record(.warning, "music", "search \(platform.rawValue) failed: \(error.detail)")
             failures[platform] = error
             await health.record(key, error: error)
             return nil

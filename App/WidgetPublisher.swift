@@ -266,7 +266,7 @@ import WidgetKit
         guard let store, let storage else { return }
         let music = store.music
         let track = music.track
-        let incognito = !Incognito.remembers(playing: track?.source?.context)
+        let incognito = !Incognito.remembers(music: track?.source?.context)
         var now = WidgetNowPlaying(isPlaying: music.isPlaying, isPrivate: incognito && track != nil,
                                    canPlay: track != nil || music.library.resumePoint != nil)
         if let track, !incognito {

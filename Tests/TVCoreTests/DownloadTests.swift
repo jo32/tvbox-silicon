@@ -178,6 +178,35 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.items.map(\.id) == [songs[1].id])
 }
 
+/// A failed song's menu (#11042, #11047) names why caching stopped and retries it: the reason is the
+/// stored failure, shown only while failed, and Retry queues the song again with the reason cleared.
+/// A finished song is left alone by Retry, even with an old failure text still stored.
+@MainActor @Test func failedSongMenuReasonAndRetry() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "music-downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let failed = MusicTrack(platform: .qq, songID: "f1", title: "Failed", artists: ["A"])
+    let done = MusicTrack(platform: .qq, songID: "d1", title: "Done", artists: ["A"])
+    let items = [
+        MusicDownload(track: failed, created: Date(), status: .failed, failure: " Unsupported audio format "),
+        MusicDownload(track: done, created: Date(), status: .completed, failure: "Unsupported audio format", media: "audio.flac"),
+    ]
+    #expect(items[0].failureReason == "Unsupported audio format")
+    #expect(items[1].failureReason == nil)
+    #expect(MusicDownload(track: failed, created: Date(), status: .failed, failure: "  ").failureReason == nil)
+    #expect(MusicDownload(track: failed, created: Date(), status: .failed).failureReason == nil)
+    let folder = root.appending(path: items[1].id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("fLaC".utf8).write(to: folder.appending(path: "audio.flac"))
+    try JSONEncoder().encode(items).write(to: root.appending(path: "music-downloads.json"))
+    let library = MusicDownloadLibrary(root: root)
+    library.resolver = { _ in throw MusicProviderError.rateLimited(until: Date().addingTimeInterval(3600)) }
+    library.retry(done.id)
+    #expect(library.item(id: done.id)?.status == .completed)
+    library.retry(failed.id)
+    let retried = try #require(library.item(id: failed.id))
+    #expect(retried.status == .queued || retried.status == .downloading)
+    #expect(retried.failureReason == nil)
+}
 
 /// Songs past the channels' request budgets wait in the queue, and hold back the songs after them, rather than failing
 /// at once with every song after them: an album of 145 failed in half a minute (error group 57e0ec4f6e1a). A song that
@@ -236,6 +265,34 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     let next = library.neighbor(of: URL(string: "tvbox-download://e14")!, offset: 1)
     #expect(next?.id == "e15")
     #expect(library.neighbor(of: URL(string: "tvbox-download://e16")!, offset: -1)?.id == "e15")
+}
+
+@MainActor @Test func downloadedDuplicateEpisodesAreSteppedOverNotPlayedAgain() throws {
+    // #10864: the same episode saved from two lines blocked the next episode.
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let saved = [("e1a", 1, "lineA"), ("e1b", 1, "lineB"), ("e2a", 2, "lineA"), ("e2b", 2, "lineB"), ("e3b", 3, "lineB")]
+    let items = saved.map { id, number, flag in
+        let episode = Episode(id: "\(number)-\(flag)", name: "第 \(number) 集", address: "https://example.com/\(id).mp4", flag: flag)
+        return DownloadItem(id: id, title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: Date(), status: .completed, media: "media.mp4")
+    }
+    for item in items {
+        try FileManager.default.createDirectory(at: root.appending(path: item.id), withIntermediateDirectories: true)
+        try Data("mp4".utf8).write(to: root.appending(path: item.id).appending(path: "media.mp4"))
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "downloads.json"))
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    func neighbor(_ id: String, _ offset: Int) -> String? { library.neighbor(of: URL(string: "tvbox-download://\(id)")!, offset: offset)?.id }
+    #expect(neighbor("e1a", 1) == "e2a" && neighbor("e1b", 1) == "e2b")
+    #expect(neighbor("e2a", -1) == "e1a" && neighbor("e3b", -1) == "e2b")
+    #expect(neighbor("e1a", -1) == nil && neighbor("e3b", 1) == nil)
+    let ordered = DownloadItem.inEpisodeOrder(items)
+    let finished = DownloadWatchProgress(position: 100, duration: 100, updatedAt: Date())
+    #expect(DownloadItem.continuation(in: ordered) { $0.id == "e1a" ? finished : nil }?.id == "e2a")
+    #expect(DownloadItem.continuation(in: ordered) { $0.id == "e2b" ? finished : nil }?.id == "e3b")
 }
 
 @MainActor @Test func cachedEpisodeProgressSurvivesRelaunchAndSelectiveRemoval() throws {
@@ -303,4 +360,28 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     for _ in 0..<200 where left() > 0 { try await Task.sleep(for: .milliseconds(25)) }
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
+}
+
+/// Orphaned UUID folders left in the downloads root outside the index are swept on launch (#11055).
+@MainActor @Test func orphanedDownloadFoldersAreSweptOnLaunch() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "yx-orphans-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 1, api: "https://example.com/api", raw: [:])
+    let keptID = UUID().uuidString.lowercased(), orphanID = UUID().uuidString.lowercased()
+    let item = DownloadItem(id: keptID, title: "Show", episode: "E1", poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "show", episode: Episode(id: "1", name: "E1", address: "https://example.com/1.mp4", flag: "mp4")),
+                            created: Date(), status: .completed, media: "media.mp4")
+    let files = FileManager.default
+    try files.createDirectory(at: root.appending(path: keptID), withIntermediateDirectories: true)
+    try Data("ok".utf8).write(to: root.appending(path: "\(keptID)/media.mp4"))
+    try files.createDirectory(at: root.appending(path: "\(orphanID)/parts"), withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: root.appending(path: "\(orphanID)/parts/part.bin"))
+    try JSONEncoder().encode([item]).write(to: root.appending(path: "downloads.json"))
+    let library = DownloadLibrary(root: root)
+    #expect(library.items.map(\.id) == [keptID])
+    #expect(!files.fileExists(atPath: root.appending(path: orphanID).path))
+    func left() -> Int { (try? files.contentsOfDirectory(atPath: root.appending(path: "Removed").path).count) ?? 0 }
+    for _ in 0..<200 where left() > 0 { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(left() == 0)
+    #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
 }

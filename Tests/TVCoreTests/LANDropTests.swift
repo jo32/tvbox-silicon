@@ -263,3 +263,26 @@ private func multipartBody(_ boundary: String, _ parts: [(field: String, filenam
     let noFile = multipartBody("dd", [("note", nil, Data("hello".utf8))])
     #expect(LANDrop.multipart(noFile, contentType: "multipart/form-data; boundary=dd") == nil)
 }
+
+@Test func lanDropSubscriptionUploadRequiresConfirmation() {
+    let (form, _) = LANDrop.respond(to: get("/482913"), code: "482913", status: .idle, purpose: .subscription)
+    #expect(page(form).contains("action=\"/482913/file\"") && !page(form).contains(".xlsx"))
+
+    let data = Data("#EXTM3U\n".utf8)
+    func request(_ name: String, _ bytes: Data) -> LANDrop.Request {
+        LANDrop.Request(method: "POST", path: "/482913/file", query: [:],
+                        headers: ["content-type": "multipart/form-data; boundary=AaB03x"],
+                        body: multipartBody("AaB03x", [("file", name, bytes)]))
+    }
+    let upload = request("直播.m3u", data)
+    let (response, event) = LANDrop.respond(to: upload, code: "482913", status: .idle)
+    #expect(response.status == 303)
+    guard case .submitted(let submission)? = event else { Issue.record("Missing subscription"); return }
+    #expect(submission.upload?.filename == "直播.m3u")
+    #expect(submission.upload?.data == data)
+    #expect(LANDrop.respond(to: upload, code: "482913", status: .waiting).1 == nil)
+    for invalid in [request("../bad.json", data), request("empty.json", Data())] {
+        let (error, submission) = LANDrop.respond(to: invalid, code: "482913", status: .idle)
+        #expect(error.status == 400 && submission == nil)
+    }
+}

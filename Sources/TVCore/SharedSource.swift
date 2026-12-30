@@ -19,6 +19,8 @@ public struct WatchShared: Codable, Hashable, Sendable {
     public init?(address: String, site: String? = nil, video: String? = nil, list: String? = nil) {
         guard Self.url(address) != nil, address.count <= 1500, (site?.count ?? 0) <= 200, (video?.count ?? 0) <= 800 else { return nil }
         if let list { guard Self.url(list) != nil, list.count <= 1500 else { return nil } }
+        // Source IDs may themselves be URLs with inline playback headers.
+        guard ![site, video].compactMap({ $0 }).contains(where: Self.carriesCookie) else { return nil }
         self.address = address; self.site = site; self.video = video; self.list = list
     }
 
@@ -48,6 +50,7 @@ public struct WatchShared: Codable, Hashable, Sendable {
     /// The address when a friend's device may open it. Asked again there: a room's word is not enough to send
     /// someone's device to an address in their own home.
     public static func url(_ address: String) -> URL? {
+        guard !carriesCookie(address) else { return nil }
         guard let url = try? WebAddress.resolve(address), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               url.user == nil, url.password == nil, let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
         guard !Subscription.headerSuffix(url).headers.keys.contains("Cookie") else { return nil }
@@ -56,6 +59,11 @@ public struct WatchShared: Codable, Hashable, Sendable {
         if host == "127.0.0.1", UserDefaults.standard.string(forKey: "qaWatchRooms") != nil { return url }
         #endif
         return isPublic(host) ? url : nil
+    }
+
+    private static func carriesCookie(_ text: String) -> Bool {
+        let decoded = (text.removingPercentEncoding ?? text).lowercased()
+        return decoded.contains(/(?:^|[?&|;#\s])(?:[a-z0-9_-]*cookie|bduss|stoken|__puus|__pus)\s*[:=]/)
     }
 
     static func isPublic(_ host: String) -> Bool {

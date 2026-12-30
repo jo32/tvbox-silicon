@@ -71,6 +71,33 @@ struct WatchRoomTests {
 
     private func episode(_ name: String, flag: String = "L1") -> Episode { Episode(id: flag + name, name: name, address: "a://" + name, flag: flag) }
 
+    @Test func guestUsesOnlyAvailableLinesForTheRoomEpisode() {
+        let title = WatchTitle(name: "Show", season: 2, episode: 2)
+        let all = [episode("EP02", flag: "夸父原1"), episode("EP02", flag: "UC"),
+                   episode("EP02", flag: "第1季"), episode("EP01", flag: "HD"), episode("EP02", flag: "HD"),
+                   episode("EP03", flag: "SD")]
+        #expect(title.guestEpisodes(in: all, lent: false) { $0 == .uc } == [all[1], all[4], all[0]])
+        #expect(title.guestEpisodes(in: all, lent: false) { _ in false } == [all[4], all[0], all[1]])
+        #expect(title.guestEpisodes(in: all, lent: true) { _ in
+            Issue.record("A loan asked about the viewer's accounts")
+            return true
+        } == [all[4]])
+    }
+
+    @Test func driveOnlyLoanIsNotReadyAndCredentialsAreNeverOffered() {
+        let drives = ["Quark", "优汐", "百度网盘", "阿狸", "115网盘"].map { episode("HD", flag: $0) }
+        let film = WatchTitle(name: "Film")
+        #expect(film.guestEpisodes(in: drives, lent: true) { _ in true }.isEmpty)
+        #expect(film.guestEpisodes(in: drives, lent: false) { _ in false } == drives)
+        #expect(film.guestEpisodes(in: drives, lent: false) { $0 == .pan115 } == [drives[4]] + drives[0...3])
+        let base = "https://source.example/sub"
+        for suffix in ["?quarkCookie=private", "?COOKIE%3Dprivate", "%7Ccookie=private&extra=x", "?BDUSS=private"] {
+            #expect(WatchShared(address: base + suffix) == nil)
+            #expect(WatchShared(address: base, site: "s", video: base + suffix) == nil)
+            #expect(WatchShared(address: base, list: base + suffix) == nil)
+        }
+    }
+
     @Test func aTitleNeverSaysWhereItPlaysFrom() throws {
         // Discover's own addresses use TMDB's other name.
         #expect(WatchTitle(name: "X", backdrop: URL(string: "https://images.tmdb.org/t/p/w1280/b.jpg")).backdrop?.absoluteString == "https://image.tmdb.org/t/p/w1280/b.jpg")

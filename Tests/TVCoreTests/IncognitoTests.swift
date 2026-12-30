@@ -114,3 +114,48 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     incognito.setSubscription(origin: moved, covered: false)
     #expect(incognito.remembers(.video, origin: moved, sourceKey: "anything"))
 }
+
+/// Music is its own kind (#10870): covering video alone leaves Recently Played, Continue Playing
+/// and the music search history to be kept, and covering music alone leaves video history kept.
+@Test @MainActor func incognitoCoversMusicApartFromVideo() throws {
+    let defaults = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    let incognito = Incognito(defaults: defaults)
+    let library = MusicLibrary(file: nil)
+    library.incognito = incognito
+    let song = MusicTrack(platform: .qq, songID: "a", title: "A", artists: ["X"], duration: 200)
+    let file = FileManager.default.temporaryDirectory.appending(path: "history-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    history.incognito = incognito
+
+    incognito.scopes = [.video]
+    library.recordPlay(song)
+    library.saveResumePoint(MusicResumePoint(queue: MusicQueue(tracks: [song]), position: 10))
+    history.record(context(), position: 60, duration: 600)
+    #expect(library.history.count == 1 && library.resumePoint != nil)
+    #expect(history.entries.isEmpty && incognito.remembers(.music) && !incognito.remembers)
+
+    incognito.scopes = [.music]
+    let other = MusicTrack(platform: .qq, songID: "b", title: "B", artists: ["X"], duration: 200)
+    library.recordPlay(other)
+    library.saveResumePoint(MusicResumePoint(queue: MusicQueue(tracks: [other]), position: 50))
+    history.record(context(), position: 60, duration: 600)
+    #expect(library.history.count == 1 && library.resumePoint?.position == 10)
+    #expect(history.entries.count == 1 && !incognito.remembers(.music) && incognito.remembers)
+}
+
+/// A cover saved before music had a kind of its own included music with video (#10870), and
+/// reads that way once; uncovering music after that stays uncovered across launches.
+@Test func incognitoReadsAnOlderVideoCoverAsCoveringMusicOnce() throws {
+    let defaults = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    defaults.set(["video", "manga"], forKey: "incognitoScopes")
+    let incognito = Incognito(defaults: defaults)
+    #expect(incognito.scopes == [.video, .music, .manga])
+    incognito.set(.music, covered: false)
+    #expect(Incognito(defaults: defaults).scopes == [.video, .manga])
+
+    // A cover that never included video never covered music either.
+    let other = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    other.set(["manga"], forKey: "incognitoScopes")
+    #expect(Incognito(defaults: other).scopes == [.manga])
+}

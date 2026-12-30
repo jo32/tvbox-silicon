@@ -167,6 +167,25 @@ test("two people meet, talk, and start together", async () => {
   assert.notEqual((await bob.next("people", (message) => message.people.length === 1)).host, annID);
 });
 
+test("a replacement connection inherits its seat and the latest paused position", async () => {
+  const { code } = await open();
+  const ann: any = await enter(code, headers("Ann"));
+  const first = await ann.next("hello");
+  ann.say({ type: "start" });
+  await ann.next("start");
+  ann.say({ type: "play", playing: false, position: 72 });
+  await ann.next("play");
+  const again: any = await enter(code, headers("Ann"));
+  const fresh = await again.next("hello");
+  assert.equal(await ann.over(), 4000);
+  assert.equal(fresh.you, first.you);
+  assert.equal(fresh.room.people.length, 1);
+  assert.equal(fresh.room.play.position, 72);
+  assert.equal(fresh.room.play.playing, false);
+  again.say({ type: "leave" });
+  assert.equal(await again.over(), 1000);
+});
+
 test("who may come in", async () => {
   const { code, pass } = await open();
   assert.equal((await enter(code, { "x-room-device": "device-none" })).status, 401);
@@ -203,4 +222,19 @@ test("only the people in the room hear of the host's source", async () => {
   await bob.next("shared");
   const cy: any = await enter(code, headers("Cy"));
   assert.equal((await cy.next("hello")).room.shared, undefined);
+});
+
+test("a vacant host seat follows the first return, without stealing a reconnecting host's seat", () => {
+  const room = filled("a", "b", "c");
+  drop(room, "b", 1);
+  act(room, "a", { type: "host", person: "b" }, 2);
+  assert.equal(room.host, "a");
+  drop(room, "c", 3);
+  leave(room, "a");
+  join(room, who("c"), 4);
+  join(room, who("b"), 5);
+  join(room, who("a"), 6);
+  assert.equal(room.host, "c");
+  act(room, "a", { type: "lock", locked: true }, 7);
+  assert.equal(room.locked, false);
 });

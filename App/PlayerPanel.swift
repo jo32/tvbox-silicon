@@ -77,9 +77,13 @@ struct PlayerPanel: View {
     let docked: Bool
     @Binding var showsDanmaku: Bool
     @Binding var smoothsVideo: Bool
+    /// Audio Only for this sitting (`AudioOnlyPlayback`), owned by the player screen.
+    @Binding var audioOnly: Bool
     let frames: FrameSaver
-    /// Playing here rather than on another device: there is a frame to save.
+    /// Playing here rather than on another device, with its picture up: there is a frame to save.
     let canSaveFrame: Bool
+    /// Playing here rather than on another device: its sound can be kept on its own.
+    let canAudioOnly: Bool
     /// Picks a speed, ending a kept hold speed as the speed button does.
     let setSpeed: (Float) -> Void
     let perform: (PlayerPanelAction) -> Void
@@ -99,6 +103,7 @@ struct PlayerPanel: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(TitleArtwork.alwaysKey) private var alwaysShowsTitleArtwork = false
     @StoredSetting(PlaybackTags.cornerKey) private var tagsCorner = ""
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
@@ -112,7 +117,7 @@ struct PlayerPanel: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
-         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool,
+         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, audioOnly: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool, canAudioOnly: Bool,
          setSpeed: @escaping (Float) -> Void, perform: @escaping (PlayerPanelAction) -> Void, close: @escaping () -> Void) {
         self.channel = channel
         self.session = session
@@ -120,10 +125,12 @@ struct PlayerPanel: View {
         self.docked = docked
         _showsDanmaku = showsDanmaku
         _smoothsVideo = smoothsVideo
+        _audioOnly = audioOnly
         _videoFill = videoFill
         _pictureAspect = pictureAspect
         self.frames = frames
         self.canSaveFrame = canSaveFrame
+        self.canAudioOnly = canAudioOnly
         self.setSpeed = setSpeed
         self.perform = perform
         self.close = close
@@ -227,6 +234,13 @@ struct PlayerPanel: View {
             .accessibilityIdentifier("player.watchTogether")
         }
         sleepTimerTile
+        // Only the sound, here, locked and with the app left, for this video alone: Play Sound in
+        // Background as a sitting's choice, not a setting for every video (`AudioOnlyPlayback`).
+        PlayerPanelTile(symbol: "headphones", tint: .purple, title: L10n.text("Audio Only"), toggle: audioOnly) {
+            audioOnly.toggle()
+        }
+        .disabled(!canAudioOnly)
+        .accessibilityIdentifier("player.panel.audioOnly")
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
                 smoothsVideo.toggle()
@@ -328,7 +342,7 @@ struct PlayerPanel: View {
 
     private var sourceOffered: Bool {
         PlayerSourcesSheet.offered(for: channel, in: store) || session.lines.count > 1 || PlayerQualityItems.offered(channel, session)
-            || (session.playsDriveCopy && DriveTVSignIn.offered(for: channel) != nil)
+            || (session.playsDriveCopy && DriveTVSignIn.offered(for: channel) != nil) || VideoEnhancement.offered
     }
 
     private var lineValue: String? {
@@ -419,6 +433,19 @@ struct PlayerPanel: View {
                         .accessibilityIdentifier("player.tvSignIn")
                 }
             }
+            // Sharper Picture, SDR to HDR and Smooth Motion sit with the source and quality they enhance (#11018).
+            if VideoEnhancement.offered {
+                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
+                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
+                if VideoEnhancement.canSmooth {
+                    Section {
+                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
+                            .settingsSwitch()
+                    } footer: {
+                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
+                    }
+                }
+            }
         }
     }
 
@@ -493,19 +520,6 @@ struct PlayerPanel: View {
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("player.panel.slide")
             }
-            // iPhone and iPad on OS 26: Sharper Picture, SDR to HDR and Smooth Motion.
-            if VideoEnhancement.offered {
-                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
-                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
-                if VideoEnhancement.canSmooth {
-                    Section {
-                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
-                            .settingsSwitch()
-                    } footer: {
-                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
-                    }
-                }
-            }
             sizePickers
         }
     }
@@ -570,6 +584,8 @@ struct PlayerPanel: View {
                         ForEach(PlaybackTags.Corner.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: { Label(L10n.text("Video Tags Corner"), menuIcon: "arrow.up.left.and.arrow.down.right") }
                         .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
+                    Toggle(isOn: $alwaysShowsTitleArtwork) { Label(L10n.text("Always Show Title Artwork"), menuIcon: "pin") }
+                        .settingsSwitch()
                 }
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()

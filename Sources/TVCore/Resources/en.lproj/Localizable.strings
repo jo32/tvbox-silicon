@@ -604,6 +604,7 @@
 "Finishing…" = "Finishing…";
 "Paused" = "Paused";
 "Caching failed" = "Caching failed";
+"Caching failed: %@" = "Caching failed: %@";
 "1 episode" = "1 episode";
 "%lld episodes" = "%lld episodes";
 "Play %@" = "Play %@";
@@ -891,7 +892,9 @@
 "Check your network connection and try again." = "Check your network connection and try again.";
 "No Matching Songs" = "No Matching Songs";
 "Try the song's full name, or add the artist." = "Try the song's full name, or add the artist.";
-"%@ didn't answer, so these results are from the other catalog." = "%@ didn't answer, so these results are from the other catalog.";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ turned the search away, so these results are from the other catalogs.";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ took too long to answer, so these results are from the other catalogs.";
+"Couldn't reach %@, so these results are from the other catalogs." = "Couldn't reach %@, so these results are from the other catalogs.";
 "Finding the best channel…" = "Finding the best channel…";
 "Quality to be confirmed" = "Quality to be confirmed";
 "Lossy quality" = "Lossy quality";
@@ -1229,6 +1232,8 @@
 "Forward %@ seconds" = "Forward %@ seconds";
 "Picture Size" = "Picture Size";
 "Picture Aspect Ratio" = "Picture Aspect Ratio";
+"Aspect Ratio by Orientation" = "Aspect Ratio by Orientation";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "Remember a picture aspect ratio for landscape videos and another for portrait videos.";
 "Original Aspect Ratio" = "Original Aspect Ratio";
 "Fit" = "Fit";
 "Fill" = "Fill";
@@ -2814,6 +2819,7 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
 "Always Show Video Tags" = "Always Show Video Tags";
+"Always Show Title Artwork" = "Always Show Title Artwork";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
 "Transparent Background" = "Transparent Background";
@@ -3153,6 +3159,7 @@
 "Incognito Is On" = "Incognito Is On";
 "Turn Off Incognito" = "Turn Off Incognito";
 "Nothing you watch, read or search is saved to history." = "Nothing you watch, read or search is saved to history.";
+"Nothing you watch, listen to, read or search is saved to history." = "Nothing you watch, listen to, read or search is saved to history.";
 "Incognito: not saved to history" = "Incognito: not saved to history";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "Immediately";
@@ -3565,7 +3572,7 @@
 "Enter the code shown on the screen." = "Enter the code shown on the screen.";
 "Code" = "Code";
 "That code isn't right." = "That code isn't right.";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.";
 "Subscription or live playlist URL" = "Subscription or live playlist URL";
 "Program guide (EPG) URL (optional)" = "Program guide (EPG) URL (optional)";
 "Enter a subscription URL." = "Enter a subscription URL.";
@@ -4966,6 +4973,9 @@
 "Use Source Cover" = "Use Source Cover";
 "Show Chapter Title" = "Show Chapter Title";
 "Show Page Count" = "Show Page Count";
+"Header/Footer Font Size" = "Header/Footer Font Size";
+"Header/Footer Color" = "Header/Footer Color";
+"Header/Footer Margins" = "Header/Footer Margins";
 "Look Up" = "Look Up";
 "Press and Hold" = "Press and Hold";
 "Press and Hold to Read Aloud" = "Press and Hold to Read Aloud";
@@ -5154,6 +5164,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources.";
 "Couldn't cache %lld chapters" = "Couldn't cache %lld chapters";
 "Video, Music and Searches" = "Video, Music and Searches";
+"Video and Searches" = "Video and Searches";
 "Not saved to history: %@" = "Not saved to history: %@";
 "New Chapters" = "New Chapters";
 "New Chapter Alerts" = "New Chapter Alerts";
@@ -5370,6 +5381,9 @@
 "We'll remind you the day it opens" = "We'll remind you the day it opens";
 "Remind Me" = "Remind Me";
 "Turn Off Reminder" = "Turn Off Reminder";
+"Batch Reminders" = "Batch Reminders";
+"Remind Me (%lld)" = "Remind Me (%lld)";
+"%lld reminders set" = "%lld reminders set";
 "In theaters today" = "In theaters today";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI Models";
@@ -5518,6 +5532,7 @@
 "Show in One Row" = "Show in One Row";
 "Show as Cards" = "Show as Cards";
 "Watch Together" = "Watch Together";
+"A Watch Together room plays at one speed for everyone" = "A Watch Together room plays at one speed for everyone";
 "Together" = "Together";
 "Chat" = "Chat";
 "%lld people" = "%lld people";
@@ -5529,6 +5544,7 @@
 "Pause for a moment, please" = "Pause for a moment, please";
 "I'm back" = "I'm back";
 "This is so good" = "This is so good";
+"No playable lines here. Try your own source or ask the host to switch sources." = "No playable lines here. Try your own source or ask the host to switch sources.";
 "Sign In to Watch Together" = "Sign In to Watch Together";
 "Friends see your name and picture in the room." = "Friends see your name and picture in the room.";
 "Join Another Room" = "Join Another Room";
@@ -5637,6 +5653,12 @@
 "Couldn't open %@'s source" = "Couldn't open %@'s source";
 "Use %@'s Source" = "Use %@'s Source";
 "Only in this room. Nothing is added to your subscriptions." = "Only in this room. Nothing is added to your subscriptions.";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "Hide This Source";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources.";
 "Player Layouts" = "Player Layouts";
 "The layout's script failed: %@" = "The layout's script failed: %@";
 "The layout's script took too long." = "The layout's script took too long.";
@@ -5674,3 +5696,37 @@
 "Delete the player layout “%@”?" = "Delete the player layout “%@”?";
 "Make a new player layout?" = "Make a new player layout?";
 "Change the player layout “%@”?" = "Change the player layout “%@”?";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "Other Drives";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos.";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "Buffer Storage Limit";
+"Default (%@)" = "Default (%@)";
+"Player Clock" = "Player Clock";
+"With Controls" = "With Controls";
+"Audio Only" = "Audio Only";
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "Recently Watched First";
+"In each group, the sources you watched last come first, going by Playback History." = "In each group, the sources you watched last come first, going by Playback History.";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "Show on Discover";
+"Remove from Discover" = "Remove from Discover";
+"Rows from Your Sources" = "Rows from Your Sources";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "Videos from this subscription only";
+"Only Video Sources" = "Only Video Sources";
+"Only Music Sources" = "Only Music Sources";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "Hide Off-Air Rooms";
+"All favorite live rooms are off air." = "All favorite live rooms are off air.";
+"Discover Carousel on Apple TV Home Screen" = "Discover Carousel on Apple TV Home Screen";
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "Up and Down Switch Episodes";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next.";
+"This seat is open in another window." = "This seat is open in another window.";
+"Move “%@” Up" = "Move “%@” Up";
+"Arrange Playlists" = "Arrange Playlists";
+"Arrange Stations" = "Arrange Stations";
+"Arrange Favorites" = "Arrange Favorites";
+"Drag stations to reorder them. New favorites go at the end." = "Drag stations to reorder them. New favorites go at the end.";

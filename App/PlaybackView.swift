@@ -975,6 +975,8 @@ import CoreAudio
         var loaded: TimeInterval = 0
     }
     private(set) var transfer = Transfer()
+    /// The recent bitrate samples behind `transfer.required` (`RequiredRate`, #10912).
+    @ObservationIgnored private var requiredRate = RequiredRate()
     /// The playing item's access and error logs for the once-a-second sample, read off the main thread (#6517).
     @ObservationIgnored private let itemLogs = ItemLogReader()
     /// How fast the opening video comes in, and whether this item was asked for the short buffer it then starts on.
@@ -1321,6 +1323,20 @@ import CoreAudio
         let host = transfer.host ?? proxy?.stats.snapshot.host ?? channel.url.host()
         Diagnostics.shared.record(.error, "player", "failed host=\(host ?? "-") \(upstream.map { "upstream=\($0) " } ?? "")\(detail) \(failureContext(channel, url: url, item: item))")
         if retryLive(after: failure) { return }
+        // CoreMedia -16170 on a repackaged drive MP4: AVPlayer lists the video track but gives up on the file's
+        // QuickTime metadata (a dangling chapter track left its AAC track out of the asset), while FFmpeg reads both
+        // tracks. One reopen through the repackager in mpv gets past it without changing the engine setting.
+        if Remux.isRemuxed(url), SilentStallMPVFallback.incompleteOperation(failure),
+           silentStallMPVFallback.claimCoreMediaFailure(
+               automatic: PlayerEngine.effective == .automatic,
+               mpvEnabled: MPVPlayback.enabled,
+               isLive: isLive,
+               savedDownload: savedDownload,
+               hasReplay: channel.replay != nil
+           ) {
+            reopenOnceInMPV(channel: channel, url: url, reason: "CoreMedia -16170")
+            return
+        }
         if tryNextLine(after: failure) { return }
         // A refused link is usually an expired one: say so in plain words rather than the system's.
         let expired = refused || [401, 403, 404, 410].contains(transfer.httpStatus ?? 0)
@@ -1738,10 +1754,16 @@ import CoreAudio
             hasReplay: channel.replay != nil,
             isRelay: relay
         ) else { return false }
-        Diagnostics.shared.record(.warning, "player", "silent stall; reopening once in mpv host=\(transfer.host ?? url.host() ?? "-")")
+        reopenOnceInMPV(channel: channel, url: url, reason: "silent stall")
+        return true
+    }
+
+    /// `prepare` then repackages the MP4 and hands it to mpv, which reads its tracks even when AVFoundation can't.
+    /// The episode's engine setting is left untouched; the temporary override ends with the next generation.
+    private func reopenOnceInMPV(channel: Channel, url: URL, reason: String) {
+        Diagnostics.shared.record(.warning, "player", "\(reason); reopening once in mpv host=\(transfer.host ?? url.host() ?? "-")")
         note(L10n.text("The connection dropped. Reconnecting"))
         reopenInPlace(channel)
-        return true
     }
 
     /// AVPlayer can go on waiting in the middle of an episode with ten seconds and more loaded, on a link that only just
@@ -2098,6 +2120,12 @@ import CoreAudio
 
     /// The speed picked in a player's menu (or by the assistant): this title's speed from now on (#3813).
     func setSpeed(_ speed: Float) {
+        // A Watch Together room keeps everyone at one speed (`WatchTogether.tick`): a pick here used to be put back
+        // half a second later without a word (#11034).
+        if roomSpeed != nil {
+            if speed != 1 { WatchTogether.shared.speedKept() }
+            return
+        }
         clearBoost()
         setDefaultSpeed(speed)
         mpv?.setSpeed(speed)
@@ -3048,7 +3076,7 @@ import CoreAudio
         }
         #endif
         if !url.isFileURL {
-            note(L10n.text("Connecting to %@", Self.server(CloudStreams.transfer(for: url)?.host ?? Remux.transfer(for: url)?.host ?? url.host())))
+            note(L10n.text("Connecting to %@", Self.server(CloudStreams.transfer(for: url)?.host ?? Remux.transfer(for: url)?.host ?? url.host())), replacing: "server")
         }
         #if os(tvOS)
         // In SDR mode AVPlayer refuses a repackaged HDR stream before it loads, so before AVKit could ask for HDR.
@@ -4271,16 +4299,15 @@ import CoreAudio
         if let first = history.first, now.timeIntervalSince(first.date) >= 1 {
             next.bytesPerSecond = Double(next.received - first.bytes) / now.timeIntervalSince(first.date)
         }
-        // Prefer the decoded media's own bitrate; single-variant playlists declare none. AVFoundation's
-        // average counts a half-fetched segment's bytes against finished durations, so it runs high
-        // mid-segment and settles at each boundary: keep the lowest value seen.
+        // Prefer the decoded media's own bitrate; single-variant playlists declare none. `RequiredRate` keeps the
+        // lowest of the recent samples, not of the whole play (#10912).
         if let last = logs?.last {
             // The access log can report an infinite bitrate (crash d7b70a868820); skip it rather than show it.
             let media = max(0, last.averageVideoBitrate) + max(0, last.averageAudioBitrate)
             let indicated = last.indicatedBitrate
             // A local live adapter advertises headroom for peaks, not the stream's actual network bitrate.
             let current = media > 0 && media.isFinite ? media / 8 : (!Remux.isRemuxed(url) && indicated > 0 && indicated.isFinite ? indicated / 8 : nil)
-            next.required = [current, transfer.required].compactMap { $0 }.min()
+            next.required = requiredRate.update(current)
         }
         // The Mac plays HLS through a local proxy; name the real server instead.
         let segmentHost = logs?.last?.uri.flatMap { URL(string: $0)?.host() }
@@ -4303,7 +4330,8 @@ import CoreAudio
         resumeIfReady(item)
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
-        if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host))) }
+        // The first bytes answer the connecting step, so it gives way instead of standing over this one (#10912).
+        if transfer.received == 0, transfer.loaded == 0, next.received > 0 || next.loaded > 0 { note(L10n.text("Receiving video from %@", Self.server(next.host)), replacing: "server") }
         if let failure = next.failure, failure != transfer.failure { note(L10n.text("Trouble with %@ (%@), trying again", Self.server(next.host), failure)) }
         transfer = next
         #if DEBUG
@@ -4445,7 +4473,7 @@ import CoreAudio
         lineWatch?.cancel(); lineWatch = nil
         pictureWatch?.cancel(); pictureWatch = nil; pictureWatchItem = nil; repackagedForPicture = false
         sampler?.cancel(); sampler = nil
-        transfer = Transfer(); steps = []
+        transfer = Transfer(); steps = []; requiredRate.reset()
         error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; switchNotice = nil
         if let proxy { Task { await proxy.stop() } }
         proxy = nil; proxyOrigin = nil; canRetryDirectHLS = false
@@ -5304,7 +5332,7 @@ extension PlaybackSession {
         let activeGeneration = generation
         lineReadyAt = nil; rung = nil; rungTried = false
         adoptHLSAdapter(upcoming.prepared, channel: channel, generation: activeGeneration)
-        transfer = Transfer(); steps = []
+        transfer = Transfer(); steps = []; requiredRate.reset()
         catalogDanmaku.clear(); viewerDanmaku.stop(); sourceDanmaku = []
         error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; switchNotice = nil; quality = nil
         // A queued next episode is a point video, never live. It is a play of its own, counted here: it never opens.
@@ -5362,10 +5390,10 @@ extension PlaybackSession {
         if let speed {
             progress.detail = transfer.required.map { L10n.text("%@ · needs %@", speed, Self.rate($0)) }
                 ?? L10n.text("Downloading at %@", speed)
-        } else if let host = transfer.host {
-            progress.detail = L10n.text("Waiting for %@", host)
+        } else if transfer.host != nil {
+            progress.detail = L10n.text("Waiting for %@", Self.server(transfer.host))
         }
-        let server = transfer.host ?? L10n.text("The video server")
+        let server = PlaybackServer.isDisplayable(transfer.host) ? transfer.host! : L10n.text("The video server")
         if let status = transfer.httpStatus {
             progress.reason = L10n.text("%@ returned an error (%@). The link may have expired: go back and play the episode again, or choose another line.", server, "HTTP \(status)")
         } else if let failure = transfer.failure {
@@ -5381,7 +5409,7 @@ extension PlaybackSession {
     }
     /// A server's name for the wait's small print; this device's own proxies stand for the source's server.
     static func server(_ host: String?) -> String {
-        guard let host, !host.isEmpty, !["127.0.0.1", "localhost"].contains(host) else { return L10n.text("the video server") }
+        guard PlaybackServer.isDisplayable(host), let host else { return L10n.text("the video server") }
         return host
     }
     private static func rate(_ bytesPerSecond: Double) -> String {
@@ -6181,7 +6209,7 @@ extension PlaybackSession {
                 Task { @MainActor [weak self] in self?.muted = muted; self?.mpv?.setMuted(muted) }
             },
         ]
-        transfer = Transfer()
+        transfer = Transfer(); requiredRate.reset()
         sampler = Task { [weak self] in
             var tick = 0
             var history: [(date: Date, bytes: Int64)] = []
