@@ -11,6 +11,24 @@ function filled(...ids: string[]): Room {
   return room;
 }
 
+test("only fresh successful source checks from every seat can start playback", () => {
+  const room = filled("a", "b");
+  const check = () => act(room, "a", { type: "check", position: 25 }, 1)[1].message.round;
+  const answer = (id: string, round: unknown, status: string) => act(room, id, { type: "checked", round, status }, 2);
+  const first = check();
+  answer("b", first, "unplayable");
+  answer("a", first, "ready");
+  assert.equal(room.started, false);
+  assert.equal(room.people[1].status, "unplayable");
+  const retry = check();
+  answer("b", first, "ready");
+  answer("a", retry, "ready");
+  assert.equal(room.started, false);
+  answer("b", retry, "ready");
+  assert.equal(room.play.position, 25);
+  assert.equal(room.started, true);
+});
+
 test("a title carries nothing about where anyone plays it from", () => {
   const title = readTitle({ ...TITLE, url: "https://source.example/a.m3u8", poster: "https://source.example/cover.jpg", source: "x" })!;
   assert.deepEqual(Object.keys(title).sort(), ["backdrop", "kind", "name", "tmdb", "year"]);

@@ -92,7 +92,7 @@ public struct WatchTitle: Codable, Hashable, Sendable {
 public struct WatchPerson: Codable, Hashable, Sendable, Identifiable {
     /// Where they are with the title. A status from a newer server reads as `choosing`.
     public enum Status: String, Codable, Sendable {
-        case choosing, finding, ready, missing, watching, paused, buffering
+        case choosing, finding, ready, unplayable, missing, watching, paused, buffering
         public init(from decoder: any Decoder) throws {
             self = Status(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .choosing
         }
@@ -194,6 +194,7 @@ public enum WatchReaction: String, Codable, CaseIterable, Sendable {
 public enum WatchEvent: Equatable, Sendable {
     case hello(you: String, room: WatchRoom)
     case people([WatchPerson], host: String)
+    case check(Int)
     case start(WatchPlay)
     case play(WatchPlay, seek: Bool)
     case title(WatchTitle, WatchPlay)
@@ -205,6 +206,7 @@ public enum WatchEvent: Equatable, Sendable {
 
     private struct Wire: Decodable {
         let type: String
+        var round: Int?
         var you: String?, room: WatchRoom?, people: [WatchPerson]?, host: String?, play: WatchPlay?, seek: Bool?, title: WatchTitle?
         var message: WatchMessage?, by: String?, reaction: String?, locked: Bool?, sent: Double?, now: Double?
         var shared: WatchShared?, off: Bool?
@@ -215,6 +217,7 @@ public enum WatchEvent: Equatable, Sendable {
         let event: WatchEvent? = switch wire.type {
         case "hello": wire.you.flatMap { you in wire.room.map { .hello(you: you, room: $0) } }
         case "people": wire.people.flatMap { people in wire.host.map { .people(people, host: $0) } }
+        case "check": wire.round.map { .check($0) }
         case "start": wire.play.map { .start($0) }
         case "play": wire.play.map { .play($0, seek: wire.seek ?? false) }
         case "title": wire.title.flatMap { title in wire.play.map { .title(title, $0) } }
@@ -229,6 +232,7 @@ public enum WatchEvent: Equatable, Sendable {
 }
 
 public enum WatchCommand: Sendable {
+    case check(position: Double), checked(Int, WatchPerson.Status)
     case status(WatchPerson.Status), start(position: Double), play(playing: Bool, position: Double, seek: Bool), title(WatchTitle)
     case chat(String), react(WatchReaction), lock(Bool), host(String), remove(String), leave, time(Double)
     /// Nil takes it back.
@@ -236,11 +240,14 @@ public enum WatchCommand: Sendable {
 
     private struct Wire: Encodable {
         let type: String
+        var round: Int?
         var status: String?, position: Double?, playing: Bool?, seek: Bool?, title: WatchTitle?, text: String?, reaction: String?
         var locked: Bool?, person: String?, sent: Double?, shared: WatchShared?
     }
     var text: String {
         let wire: Wire = switch self {
+        case .check(let position): Wire(type: "check", position: position)
+        case .checked(let round, let status): Wire(type: "checked", round: round, status: status.rawValue)
         case .status(let status): Wire(type: "status", status: status.rawValue)
         case .start(let position): Wire(type: "start", position: position)
         case .play(let playing, let position, let seek): Wire(type: "play", position: position, playing: playing, seek: seek)

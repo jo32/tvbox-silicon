@@ -348,7 +348,7 @@ struct WatchLobby: View {
             } else if together.room?.started == true {
                 big(together.someoneWatches ? L10n.text("Join In") : L10n.text("Play"), symbol: "play.fill") { together.watch() }
             } else if together.isHost {
-                big(L10n.text("Play for Everyone"), symbol: "play.fill") { together.begin() }
+                big(together.checkedSources ? L10n.text("Retry and Play") : L10n.text("Play for Everyone"), symbol: "play.fill") { together.begin() }
             } else {
                 HStack(spacing: 9) {
                     if let host = together.host { WatchFace(person: host, size: WatchLook.words * 1.7, badge: false) }
@@ -368,7 +368,10 @@ struct WatchLobby: View {
             // Who the host would leave behind by starting now.
             // Its line is always kept, so Play stays where it is as people come.
             if together.isHost, together.room?.started == false {
-                Text(waiting.isEmpty ? " " : waiting.count == 1 ? L10n.text("%@ is still getting ready", WatchTogether.name(waiting[0])) : L10n.text("%lld people are still getting ready", waiting.count))
+                Text(waiting.isEmpty ? " " : waiting.map { person in
+                    let reason = person.isAway ? L10n.text("Reconnecting\u{2026}") : WatchFace.words(person.status)
+                    return "\(WatchTogether.name(person)) · \(reason)"
+                }.joined(separator: "  •  "))
                     .font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.6)).contentTransition(.opacity).accessibilityHidden(waiting.isEmpty)
             }
         }
@@ -379,7 +382,7 @@ struct WatchLobby: View {
     }
     /// The title is in none of this viewer's own sources.
     private var notHere: Bool { together.finding == .missing || together.finding == .noSources }
-    private var waiting: [WatchPerson] { together.others.filter { !$0.isAway && [.choosing, .finding, .missing].contains($0.status) } }
+    private var waiting: [WatchPerson] { together.people.filter { $0.isAway || $0.status != .ready } }
     #if os(tvOS)
     private let bigHeight: CGFloat = 82
     #elseif os(macOS)

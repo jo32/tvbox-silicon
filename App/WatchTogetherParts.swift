@@ -63,6 +63,7 @@ struct WatchFace: View {
         case .choosing, .finding: L10n.text("Getting Ready")
         case .ready: L10n.text("Ready")
         case .missing: L10n.text("Looking for a Source")
+        case .unplayable: L10n.text("Source failed to open")
         case .watching: L10n.text("Watching")
         case .paused: L10n.text("Paused")
         case .buffering: L10n.text("Loading\u{2026}")
@@ -79,7 +80,7 @@ private struct WatchBadge: View {
         switch status {
         case .choosing, .finding: ("ellipsis", Color(white: 0.28), .white)
         case .ready: ("checkmark", WatchLook.good, .black)
-        case .missing: ("questionmark", Color(red: 1, green: 0.72, blue: 0.27), .black)
+        case .missing, .unplayable: ("questionmark", Color(red: 1, green: 0.72, blue: 0.27), .black)
         case .watching: ("play.fill", WatchLook.good, .black)
         case .paused: ("pause.fill", Color(white: 0.92), .black)
         case .buffering: ("ellipsis", Color(red: 1, green: 0.72, blue: 0.27), .black)

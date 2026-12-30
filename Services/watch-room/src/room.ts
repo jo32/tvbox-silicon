@@ -15,7 +15,7 @@ export const GRACE = 45_000;
 export const COUNTDOWN = 6_500;
 
 export const REACTIONS = ["heart", "laugh", "wow", "cry", "clap", "fire"] as const;
-const STATUSES = ["choosing", "finding", "ready", "missing", "watching", "paused", "buffering"] as const;
+const STATUSES = ["choosing", "finding", "ready", "unplayable", "missing", "watching", "paused", "buffering"] as const;
 export type Status = (typeof STATUSES)[number];
 
 export interface Title {
@@ -70,6 +70,7 @@ export interface Room {
   /// Only the host plays, pauses and seeks.
   locked: boolean;
   started: boolean;
+  check?: { round: number; host: string; position: number; until: number; pending: string[]; failed?: boolean };
   play: Play;
   shared?: Shared;
   people: Person[];
@@ -151,6 +152,7 @@ export function snapshot(room: Room, id: string, now: number): Record<string, un
 export function join(room: Room, who: { id: string; name: string; avatar?: string }, now: number): Out[] | "full" | "removed" {
   if (room.removed.includes(who.id)) return "removed";
   const outs = prune(room, now);
+  delete room.check;
   const seated = room.people.find((person) => person.id === who.id);
   if (seated) {
     delete seated.away;
@@ -166,6 +168,7 @@ export function join(room: Room, who: { id: string; name: string; avatar?: strin
 export function drop(room: Room, id: string, now: number): Out[] {
   const person = room.people.find((person) => person.id === id);
   if (!person || person.away !== undefined) return [];
+  delete room.check;
   person.away = now;
   return [people(room)];
 }
@@ -182,6 +185,7 @@ export function leave(room: Room, id: string): Out[] {
   const before = room.people.length;
   room.people = room.people.filter((person) => person.id !== id);
   if (room.people.length === before) return [];
+  delete room.check;
   passOn(room);
   return [people(room), ...takeBack(room)];
 }
@@ -191,6 +195,7 @@ export function prune(room: Room, now: number): Out[] {
   const before = room.people.length;
   room.people = room.people.filter((person) => person.away === undefined || now - person.away < GRACE);
   if (room.people.length === before) return [];
+  delete room.check;
   passOn(room);
   return [people(room), ...takeBack(room)];
 }
@@ -218,8 +223,26 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       me.status = status;
       return [people(room), ...rest(room, now)];
     }
+    case "check": {
+      if (!isHost || room.started || room.people.some((person) => person.away !== undefined)) return [people(room)];
+      const round = room.next++;
+      room.check = { round, host: id, position: position(message.position) ?? 0, until: now + 45_000, pending: room.people.map(person => person.id) };
+      for (const person of room.people) person.status = "finding";
+      return [people(room), { to: "all", message: { type: "check", round } }];
+    }
+    case "checked": {
+      const check = room.check;
+      if (!check || check.host !== room.host || message.round !== check.round || !check.pending.includes(id) || now > check.until) return [];
+      check.pending = check.pending.filter(member => member !== id);
+      me.status = message.status === "ready" ? "ready" : message.status === "unplayable" ? "unplayable" : "missing";
+      if (me.status !== "ready") check.failed = true;
+      if (check.pending.length) return [people(room)];
+      delete room.check;
+      if (check.failed || room.people.some(person => person.status !== "ready" || person.away !== undefined)) return [people(room)];
+      return [people(room), ...act(room, room.host, { type: "start", position: check.position }, now)];
+    }
     case "start": {
-      if (!isHost) return [];
+      if (!isHost || room.check || room.started) return [];
       const at = now + COUNTDOWN;
       room.started = true;
       room.play = { playing: true, position: position(message.position) ?? 0, at, by: id };
@@ -240,6 +263,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       if (!title || !controls) return [];
       // Every player goes on to the next episode by itself: only the first to say so changes anything.
       if (same(title, room.title)) return [];
+      delete room.check;
       // Where the host has one title says nothing about another. A playlist has every channel.
       const other = title.kind !== "live" && !same({ ...title, episode: undefined, episodeName: undefined }, { ...room.title, episode: undefined, episodeName: undefined });
       const lent = other && room.shared ? [taken()] : [];
@@ -280,6 +304,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
       if (!isHost || !next) return [];
+      delete room.check;
       room.host = next.id;
       return [people(room)];
     }

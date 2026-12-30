@@ -70,6 +70,9 @@ struct WatchStation {
     var hasCopy: Bool { title?.isLive == true ? station != nil : copy != nil }
     /// The title's search across the viewer's sources, for choosing another copy.
     private(set) var sources: DiscoverSources?
+    @ObservationIgnored private var probe: Task<Void, Never>?
+    @ObservationIgnored private var checkTimeout: Task<Void, Never>?
+    private(set) var checkedSources = false
     private(set) var playError: String?
     private(set) var lines: [Line] = []
     /// Said moments ago: over the picture, and above the speaker in the lobby.
@@ -275,6 +278,7 @@ struct WatchStation {
     func wake() { connection?.wake() }
 
     func leave(closing: Bool = true) {
+        probe?.cancel(); checkTimeout?.cancel(); checkedSources = false
         let givesBack = usesLent && inPlayer
         opening?.cancel(); search?.cancel(); starting?.cancel()
         connection?.leave(); connection = nil
@@ -343,7 +347,22 @@ struct WatchStation {
                 say(host == you ? L10n.text("You're the host now") : L10n.text("%@ is the host now", Self.name(now)))
                 share()
             }
+        case .check(let round):
+            probe?.cancel()
+            probe = Task {
+                let result: WatchPerson.Status
+                if !hasCopy || finding != .ready { result = .missing }
+                else if room?.title.isLive == true { result = .ready }
+                else {
+                    do { _ = try await resolve(); result = .ready }
+                    catch { result = .unplayable }
+                }
+                guard !Task.isCancelled, room?.started == false else { return }
+                status = result
+                connection?.send(.checked(round, result))
+            }
         case .start(let play):
+            probe?.cancel(); checkTimeout?.cancel(); playError = nil; from = 0
             room?.started = true
             room?.play = play
             sync.reset(); ended = false
@@ -449,8 +468,14 @@ struct WatchStation {
     func begin() {
         guard isHost, hasCopy else { return }
         playError = nil
-        connection?.send(.start(position: from))
-        from = 0
+        checkedSources = true
+        connection?.send(.check(position: from))
+        checkTimeout?.cancel()
+        checkTimeout = Task {
+            try? await Task.sleep(for: .seconds(46))
+            guard !Task.isCancelled, isHost, room?.started == false else { return }
+            playError = L10n.text("Check each source and app version, then retry.")
+        }
     }
 
     /// In a room that plays already: to where everyone is.
