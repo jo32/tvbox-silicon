@@ -400,7 +400,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     public func remove(_ ids: [String]) {
         let removed = items.filter { ids.contains($0.id) }
         var leaving: [URL] = []
+        var stopped: [(id: String, task: Task<Void, Never>)] = []
         for id in ids {
+            if let task = running[id]?.task { stopped.append((id, task)) }
             stop(id)
             if let folder = setAside(folder(id)) { leaving.append(folder) }
         }
@@ -408,7 +410,18 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if !removed.isEmpty { onRemove?(removed) }
         save(); schedule()
         let deleting = Self.delete(leaving)
-        Task { await deleting?.value; await measure() }
+        Task {
+            await deleting?.value
+            // A cancelled transfer may still be writing to its folder when setAside runs (#11055):
+            // wait for it to finish unwinding, then remove anything it recreated.
+            var trailing: [URL] = []
+            for (id, task) in stopped {
+                await task.value
+                if indexByID[id] == nil, let folder = setAside(folder(id)) { trailing.append(folder) }
+            }
+            await Self.delete(trailing)?.value
+            await measure()
+        }
     }
 
     /// Moves a download's folder out of the way at once, for `delete` to empty off the main thread: an HLS episode is
@@ -430,7 +443,18 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     private var leftovers: URL { root.appending(path: "Removed") }
     private func deleteLeftovers() {
         if root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
-        Self.delete((try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? [])
+        var stale = (try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? []
+        // Sweep orphaned download folders outside the index (e.g. from a cancelled transfer or a crash, #11055).
+        if indexFile != nil || !FileManager.default.fileExists(atPath: index.path) {
+            let known = Set(items.map(\.id))
+            let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            for url in entries where UUID(uuidString: url.lastPathComponent) != nil && !known.contains(url.lastPathComponent) {
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true, let moved = setAside(url) {
+                    stale.append(moved)
+                }
+            }
+        }
+        Self.delete(stale)
     }
     @discardableResult
     private nonisolated static func delete(_ folders: [URL]) -> Task<Void, Never>? {
