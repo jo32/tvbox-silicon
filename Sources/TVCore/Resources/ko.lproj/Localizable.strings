@@ -4460,6 +4460,11 @@
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "다음 파일은 iCloud로 동기화되지 않습니다(남은 공간보다 크거나 텍스트 파일이 아님): %@. 다른 기기에서는 웹 주소로 추가하세요.";
 "Turn Off Sources That Sign In" = "로그인이 필요한 소스 끄기";
 "Full Screen Orientation" = "전체 화면 방향";
+"Playback Orientation" = "재생 방향";
+"Follow the Phone" = "휴대폰 따르기";
+"Always Landscape" = "항상 가로";
+"Always Portrait" = "항상 세로";
+"Which way playback starts. Follow the Phone leaves it as it is now. Always Landscape or Always Portrait turns the phone that way as soon as the picture appears. The player's rotate button still turns the video playing." = "재생이 시작되는 방향입니다. 휴대폰 따르기는 지금 그대로 둡니다. 항상 가로 또는 항상 세로는 화면이 나타나면 바로 휴대폰을 그 방향으로 돌립니다. 플레이어의 회전 버튼으로 재생 중인 동영상을 돌릴 수도 있습니다.";
 "Landscape" = "가로";
 "Portrait" = "세로";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "전체 화면에서 동영상의 방향입니다. '자동'은 가로 동영상은 가로로, 세로 동영상(숏드라마 등)은 세로로 표시합니다. 플레이어의 회전 버튼으로 재생 중인 동영상을 돌릴 수도 있습니다.";

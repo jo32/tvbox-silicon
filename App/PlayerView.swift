@@ -582,13 +582,26 @@ struct PlaybackView: View {
         .onChange(of: session.showsPicture || session.error != nil, initial: true) { _, started in watch?.started(started) }
         // Start in Full Screen (#2097): a player that opened as its own screen turns as soon as its picture appears,
         // as the watch page's player does. Watch pages apply the setting themselves, so only the standalone player
-        // on a compact phone screen (not iPad or iPhone Duo's inner display).
+        // on a compact phone screen (not iPad or iPhone Duo's inner display). Playback Orientation (#11157) on
+        // Always Landscape or Always Portrait makes the same one turn without Start in Full Screen, and on a watch
+        // page goes Full Screen that way instead of turning the page under the player; Follow the Phone (the
+        // default) leaves both exactly as they were. Once per player: later episodes leave the phone as the
+        // viewer left it.
         .onChange(of: session.showsPicture) { _, showing in
-            guard showing, startsFullScreen, !turnedForStart, playerLayout == .screen, session.error == nil,
+            let chosen = PlaybackOrientation.current().startLandscape
+            guard showing, startsFullScreen || chosen != nil, !turnedForStart, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
+            if let watch {
+                // A watch page already Full Screen (Start in Full Screen, or the viewer) needs no turn from here.
+                guard !watch.fullScreen, let chosen else { return }
+                turnedForStart = true
+                watch.toggleFullScreen(chosen)
+                return
+            }
+            guard playerLayout == .screen else { return }
             turnedForStart = true
             let landscape = DownloadPortraitPlayback.startsPortrait(for: channel.url)
-                ? false : FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape)
+                ? false : chosen ?? FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape)
             PlayerOrientation.set(landscape: landscape)
         }
         .onAppear { watch?.opened(session) }

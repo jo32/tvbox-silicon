@@ -4466,6 +4466,11 @@
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "以下檔案未透過 iCloud 同步（超出剩餘空間，或不是文字檔）：%@。在其他裝置上請改用網址加入。";
 "Turn Off Sources That Sign In" = "關閉需要登入的書源";
 "Full Screen Orientation" = "全螢幕方向";
+"Playback Orientation" = "播放方向";
+"Follow the Phone" = "跟隨手機";
+"Always Landscape" = "始終橫屏";
+"Always Portrait" = "始終豎屏";
+"Which way playback starts. Follow the Phone leaves it as it is now. Always Landscape or Always Portrait turns the phone that way as soon as the picture appears. The player's rotate button still turns the video playing." = "播放開始時的方向。跟隨手機保持現在的樣子；始終橫屏或始終豎屏會在畫面出現時立即把手機轉到該方向。播放器的旋轉按鈕仍可轉動正在播放的影片。";
 "Landscape" = "橫向";
 "Portrait" = "直向";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "影片全螢幕時的方向。「自動」會讓橫向影片橫向播放，直向影片（如短劇）保持直向。播放器的旋轉按鈕仍可旋轉正在播放的影片。";

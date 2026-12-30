@@ -167,3 +167,46 @@ public enum FullScreenOrientation: String, CaseIterable, Sendable {
         }
     }
 }
+
+/// Which way playback itself starts (#11157), Settings \u203a Playback. Follow the Phone is how it always went: a watch
+/// page stays upright until Full Screen, and a player of its own screen follows the phone (with Start in Full Screen
+/// and Full Screen Orientation deciding its turn, as before). Always Landscape or Always Portrait turns the phone
+/// that way as soon as the picture appears \u2014 on a watch page by going Full Screen that way, so the page under it
+/// is not turned sideways \u2014 for someone who turns every video the same way by hand today. The rotate button still
+/// turns the video playing either way, and Portrait Playback for Offline Downloads still opens a download upright.
+/// iPhone only, like Full Screen Orientation.
+public enum PlaybackOrientation: String, CaseIterable, Sendable {
+    case follow
+    case landscape
+    case portrait
+
+    public static let key = "player.playbackOrientation"
+    public static let standard = PlaybackOrientation.follow
+
+    public static func current(defaults: UserDefaults = .standard) -> PlaybackOrientation {
+        defaults.string(forKey: key).flatMap(PlaybackOrientation.init(rawValue:)) ?? standard
+    }
+
+    public var title: String {
+        switch self {
+        case .follow: L10n.text("Follow the Phone")
+        case .landscape: L10n.text("Always Landscape")
+        case .portrait: L10n.text("Always Portrait")
+        }
+    }
+
+    /// Settings' note under the picker.
+    public static var note: String {
+        L10n.text("Which way playback starts. Follow the Phone leaves it as it is now. Always Landscape or Always Portrait turns the phone that way as soon as the picture appears. The player's rotate button still turns the video playing.")
+    }
+
+    /// The turn playback makes when its picture first appears, or nil to leave the phone as it is held
+    /// (Follow the Phone, the default, so nothing changes unless this is chosen).
+    public var startLandscape: Bool? {
+        switch self {
+        case .follow: nil
+        case .landscape: true
+        case .portrait: false
+        }
+    }
+}

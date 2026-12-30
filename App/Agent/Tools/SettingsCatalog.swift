@@ -585,6 +585,10 @@ import TVCore
                           standard: FullScreenOrientation.standard.rawValue,
                           choices: { FullScreenOrientation.allCases.map { ($0.rawValue, $0.title) } }, anchor: "playback",
                           keywords: ["portrait", "landscape", "rotate", "vertical", "全屏", "方向", "竖屏", "横屏"], available: { _ in phone }))
+        list.append(texts("playback_orientation", PlaybackOrientation.key, "Playback Orientation", page: playback,
+                          standard: PlaybackOrientation.standard.rawValue,
+                          choices: { PlaybackOrientation.allCases.map { ($0.rawValue, $0.title) } }, anchor: "playback",
+                          keywords: ["portrait", "landscape", "rotate", "vertical", "start", "播放", "方向", "竖屏", "横屏", "开始"], available: { _ in phone }))
         list.append(flag("watch_page_full_screen", WatchPage.fullScreenKey, "Start in Full Screen", page: videoPage, standard: false,
                          anchor: "playback", available: { _ in phone || WatchPage.playsOnPad }))
         list.append(flag("downloads_portrait_playback", DownloadPortraitPlayback.key, "Portrait Playback for Offline Downloads",

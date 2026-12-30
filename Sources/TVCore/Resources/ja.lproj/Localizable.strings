@@ -4460,6 +4460,11 @@
 "Not synced through iCloud (too large for the room left, or not a text file): %@. On your other devices, add these by web address instead." = "次のファイルは iCloud で同期されません（残りの容量を超えているか、テキストファイルではありません）：%@。ほかのデバイスでは Web アドレスで追加してください。";
 "Turn Off Sources That Sign In" = "ログインが必要なソースをオフにする";
 "Full Screen Orientation" = "フルスクリーンの向き";
+"Playback Orientation" = "再生方向";
+"Follow the Phone" = "端末に合わせる";
+"Always Landscape" = "常に横向き";
+"Always Portrait" = "常に縦向き";
+"Which way playback starts. Follow the Phone leaves it as it is now. Always Landscape or Always Portrait turns the phone that way as soon as the picture appears. The player's rotate button still turns the video playing." = "再生開始時の向きです。「端末に合わせる」は今のままです。「常に横向き」または「常に縦向き」は、映像が表示されるとすぐに端末をその向きに回します。プレーヤーの回転ボタンで再生中の動画を回すこともできます。";
 "Landscape" = "横向き";
 "Portrait" = "縦向き";
 "Which way a video turns in Full Screen. Automatic turns the phone sideways for a wide video and keeps it upright for a tall one, such as a short drama. The player's rotate button still turns the video playing." = "フルスクリーン時の動画の向きです。「自動」では横長の動画は横向きに、縦長の動画（ショートドラマなど）は縦向きのまま表示します。プレーヤーの回転ボタンで再生中の動画を回転することもできます。";
