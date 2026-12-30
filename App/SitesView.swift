@@ -3682,7 +3682,7 @@ struct CategoryFilterBar: View {
     private var expandedRows: some View {
         // With no name to show on any row, the column would be an empty gap that chips slid under (#9011).
         let named = filters.contains { !$0.name.isEmpty && $0.options.first?.name != $0.name }
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 4) {
             ForEach(filters) { filter in
                 HStack(spacing: 8) {
                     if named, !filter.name.isEmpty {
@@ -3690,23 +3690,23 @@ struct CategoryFilterBar: View {
                         // already says it on the first chip; the row label would read it twice (#8550).
                         // The frame stays, so the rows' chips keep one left edge.
                         Text(filter.options.first?.name == filter.name ? "" : filter.name)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            .lineLimit(1).frame(width: 56, alignment: .leading)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .lineLimit(1).frame(width: 48, alignment: .leading)
                     }
                     ChipRow(scrollTo: value(filter)) {
-                        GlassGroup(spacing: 8) {
-                            HStack(spacing: 8) {
+                        GlassGroup(spacing: 6) {
+                            HStack(spacing: 6) {
                                 ForEach(filter.options, id: \.value) { option in
-                                    Chip(title: option.name, selected: value(filter) == option.value) { pick(filter, option.value) }
+                                    Chip(title: option.name, selected: value(filter) == option.value, compact: true) { pick(filter, option.value) }
                                         .id(option.value)
                                 }
                             }
-                        }.padding(.vertical, 4)
+                        }.padding(.vertical, 2)
                     }
                     if filter.isSearchable {
                         // 400 chips sideways are no easier to search than 400 menu rows (#11007, item 5).
                         Button { searching = filter } label: {
-                            Image(systemName: "magnifyingglass").frame(width: 38, height: 38)
+                            Image(systemName: "magnifyingglass").frame(width: 32, height: 32)
                                 .glassSurface(.regular, in: Circle())
                         }
                         .accessibilityLabel(L10n.text("Search %@", filter.name))

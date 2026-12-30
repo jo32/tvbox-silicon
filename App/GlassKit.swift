@@ -1263,15 +1263,18 @@ struct FilterChipStyle: ButtonStyle {
     let selected: Bool
     /// Its row draws the selection's glass (`ChipHighlight`).
     var highlighted = false
+    /// The expanded category-filter rows (#11272): several rows stack, so their chips run shorter and
+    /// tighter than a lone chip row, which keeps the full size.
+    var compact = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font((compact ? Font.footnote : .subheadline).weight(.semibold))
             // In a row, the words turn as the highlight comes under them, not before: white on no glass can't be read.
             .animation(highlighted ? ContinuousMotion.highlightedText(arriving: selected) : nil) {
                 $0.foregroundStyle(selected ? Brand.onAccent : .primary)
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(minHeight: 44)
+            .padding(.horizontal, compact ? 10 : 12).padding(.vertical, compact ? 5 : 8)
+            .frame(minHeight: compact ? 32 : 44)
             .glassSurface(selected ? highlighted ? .identity : Self.selection : .regular.interactive(), in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -1488,6 +1491,8 @@ struct Chip: View {
     /// How many lines a long name may take, and whether it starts at the leading edge (wide chips in columns).
     var lines = 1
     var leading = false
+    /// Shorter, tighter chip for stacked filter rows (#11272); see `FilterChipStyle.compact`.
+    var compact = false
     let action: () -> Void
     @Environment(\.stripDrag) private var drag
     #if os(tvOS)
@@ -1516,7 +1521,7 @@ struct Chip: View {
         // A wide chip grows less, or it would run over the one beside it.
         button.buttonStyle(TVChipStyle(selected: selected, lift: leading ? 1.025 : 1.06))
         #else
-        button.buttonStyle(FilterChipStyle(selected: selected, highlighted: highlighted))
+        button.buttonStyle(FilterChipStyle(selected: selected, highlighted: highlighted, compact: compact))
             .anchorPreference(key: SelectedChips.self, value: .bounds) {
                 selected && highlighted ? [SelectedChips.Item(title: title, bounds: $0)] : []
             }
