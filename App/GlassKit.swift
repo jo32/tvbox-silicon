@@ -381,6 +381,12 @@ extension View {
         }
     }
 
+    /// A circular, high-contrast Back button for dark detail pages whose artwork runs under the toolbar (#11095).
+    /// On macOS 15 the system NavigationStack chevron has no glass platter, and `DetailToolbarAppearance` can miss
+    /// it when the sidebar is collapsed or the push settles late: a near-black `<` over dark artwork. This button
+    /// carries its own dark disc and white glyph, so it stays legible whatever the toolbar's appearance is.
+    func macCircularBackButton() -> some View { modifier(MacCircularBackButton()) }
+
     /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
     /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
     /// are; macOS 15 draws its band behind the title.
@@ -582,6 +588,36 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             controller.sync()
             controller.scheduleSync()
         }
+    }
+}
+
+/// A visible, circular Back button for macOS detail pages over dark artwork (#11095). The system chevron has no
+/// platter before macOS 26, so a theme or a late toolbar push could leave a black `<` on black. Hiding the automatic
+/// button and drawing a disc with a white glyph keeps the way back obvious in every theme and window layout.
+private struct MacCircularBackButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) { content } else { disc(content) }
+    }
+    private func disc(_ content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(.black.opacity(0.62), in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Back"))
+                    .accessibilityLabel(L10n.text("Back"))
+                    .accessibilityIdentifier("discover.detail.back")
+                }
+            }
     }
 }
 
@@ -818,6 +854,12 @@ enum Layout {
     /// A grid of covers of this shape (width over height): posters, or for wide covers fewer, wider cards (#3622).
     static func coverColumns(_ ratio: Double) -> [GridItem] {
         ratio > 1 ? [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] : posterColumns
+    }
+    /// The same grid with the covers drawn larger or smaller (#1889).
+    static func coverColumns(_ ratio: Double, size: CatalogPosterSize) -> [GridItem] {
+        guard size != .medium else { return coverColumns(ratio) }
+        let width = CGFloat(size.minimumWidth(standard: Double(ratio > 1 ? tileMin : posterMin)))
+        return [GridItem(.adaptive(minimum: width), spacing: gridSpacing, alignment: .top)]
     }
     #if os(tvOS)
     static let maxWidth: CGFloat = 1800
@@ -1677,7 +1719,6 @@ enum PosterPalette {
         return Color(red: Double(red) / scale, green: Double(green) / scale, blue: Double(blue) / scale)
     }
 
-    #if os(macOS)
     /// A few of the cover's most colourful patches, distinct from one another, for backdrops that drift between
     /// them (the detail page's aurora). Empty when the cover can't be read.
     static func colors(_ url: URL, headers: [String: String] = [:], count: Int = 4) async -> [Color] {
@@ -1703,7 +1744,6 @@ enum PosterPalette {
         }
         return picked.map { Color(red: $0.x, green: $0.y, blue: $0.z) }
     }
-    #endif
 
     /// The cover itself, from the same cache, for the Lock Screen and Control Center.
     static func image(_ url: URL, headers: [String: String] = [:]) async -> CGImage? {
@@ -2173,10 +2213,12 @@ struct TVCoverImage: View {
     /// layout again, and SwiftUI stopped the app (#10460; the player's row before it, #9456).
     @State private var measured: CGSize?
     var body: some View {
-        artwork(tileSize ?? measured ?? .zero)
-            // As a GeometryReader takes its room: all of what is offered, never the picture's own pixels.
-            .frame(minWidth: 0, idealWidth: 10, maxWidth: .infinity, minHeight: 0, idealHeight: 10, maxHeight: .infinity)
+        // The room is an empty view's, all of what is offered, and the picture only lies over it. In a frame of its own the
+        // picture was asked for its size and alignment while a lazy grid was still measuring its rows; the card button
+        // was changing what it draws around the picture then, and SwiftUI stopped the app (#10913, builds 108 and 109).
+        Color.clear
             .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
+            .overlay { artwork(tileSize ?? measured ?? .zero) }
     }
 
     private func artwork(_ size: CGSize) -> some View {
@@ -2424,8 +2466,9 @@ struct PosterSkeletonGrid: View {
     var count = 12
     /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
     var landscape = false
+    var size = CatalogPosterSize.medium
     var body: some View {
-        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(CoverShape.poster, size: size), spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)

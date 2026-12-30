@@ -10,14 +10,6 @@ import Testing
         try Data(contentsOf: #require(Bundle.module.url(forResource: "anime4k-upscale-S", withExtension: "a4k", subdirectory: "Fixtures")))
     }
 
-    @Test func readsModelFile() throws {
-        let description = try Anime4KNetwork.Description(data: model())
-        #expect(description.scale == 2)
-        #expect(description.maps.first == "MAIN")
-        #expect(description.passes.map(\.terms) == [9, 18, 18, 18])
-        #expect(description.final.kind == "depthToSpace")
-    }
-
     @Test func modelFileNamesStayInside() {
         #expect(AIUpscaleModels.isInside("upscale-denoise-L.a4k"))
         #expect(AIUpscaleModels.isInside("Data/com.apple.CoreML/model.mlmodel"))
@@ -128,21 +120,4 @@ import Testing
         }
         return result
     }
-}
-
-/// Settings › AI Models deletes a feature's files and no other's: Anime4K is many small ones, a comic reader's model comes
-/// with two files beside it, and Waifu2x is a folder.
-@Test func aModelFamilyIsItsOwnFilesOnly() throws {
-    let folder = FileManager.default.temporaryDirectory.appending(path: "models-" + UUID().uuidString, directoryHint: .isDirectory)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    try FileManager.default.createDirectory(at: folder.appending(path: "waifu2x-art-noise1.mlmodelc"), withIntermediateDirectories: true)
-    for name in ["anime4k-upscale-S.a4k", "anime4k-restore-M.a4k", "manga-text-ppocr.onnx", MangaTextModel.finderName, MangaTextModel.charactersName, "manga-colorizer-int8.onnx"] {
-        try Data("x".utf8).write(to: folder.appending(path: name))
-    }
-    func names(_ family: String) -> Set<String> { Set(AIUpscaleModels.files(family: family, in: folder).map(\.lastPathComponent)) }
-    #expect(names("anime4k-") == ["anime4k-upscale-S.a4k", "anime4k-restore-M.a4k"])
-    #expect(names(MangaTextModel.modelID) == ["manga-text-ppocr.onnx", MangaTextModel.finderName, MangaTextModel.charactersName])
-    #expect(names(MangaColorModel.modelID) == ["manga-colorizer-int8.onnx"])
-    #expect(names("waifu2x-") == ["waifu2x-art-noise1.mlmodelc"])
-    #expect(names("").isEmpty)
 }

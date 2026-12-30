@@ -36,7 +36,7 @@ import Observation
     @ObservationIgnored public var scrollID: String?
     /// The results page that appeared last. One page can take another's place (a new stack in More), and the old one says
     /// it left only after the new one has appeared: that must not pause the search the new page shows (#10305).
-    @ObservationIgnored public var page: UUID?
+    @ObservationIgnored public var page: UUID? { didSet { if oldValue != page { trace("page") } } }
     /// Later result pages, in the order they arrived, so the grid only ever grows at its end.
     public private(set) var batches: [SearchBatch] = [] { didSet { revision &+= 1 } }
     public private(set) var loadingMore = false
@@ -87,6 +87,14 @@ import Observation
         if holders.isEmpty, !pendingStarts.isEmpty || !pendingResults.isEmpty { applyPending() }
     }
 
+    /// One line per state change, for #10305: after a manual stop, switching to another title sometimes never
+    /// searches again, and the states that could be left behind (`stopped`, `suspended`, `busy`, the page a
+    /// suspend belongs to, a run abandoned by a generation change) all look the same in the log today. Lengths
+    /// only, never the words searched for.
+    private func trace(_ event: String, _ detail: String = "") {
+        Diagnostics.shared.record(.info, "search", "search-state \(event) \(detail) busy=\(busy) stopped=\(stopped) suspended=\(suspended) done=\(completed)/\(total) visible=\(resultsVisible) page=\(page.map { String($0.uuidString.prefix(8)) } ?? "none") task=\(task != nil) active=\(activeSources.count) waiting=\(waitingSources.count) holders=\(holders.count) keyword=\(keyword.count) draft=\(draft.count) selected=\(selectedSource != nil)")
+    }
+
     private let http: HTTPClient
     /// Every answer streams to disk as it arrives (#4932): first pages, so searching the same words again within
     /// ten minutes answers from there, and the cards that no longer fit the memory window (`payloadBudget`).
@@ -122,6 +130,15 @@ import Observation
         let videoCount: Int
     }
     private var excluded: @MainActor (Site) -> Bool = { _ in false }
+    /// The one subscription searches keep to until it is cleared or the search is reset (#10843).
+    public private(set) var scope: SubscriptionSearchScope?
+
+    /// Changes the scope for the next `search`; a run in flight stops, or the same words would keep its sources.
+    public func limit(to scope: SubscriptionSearchScope?) {
+        guard scope != self.scope else { return }
+        stop()
+        self.scope = scope
+    }
     /// The viewer's source order; while it is on, it replaces `SourceStrategy`'s.
     public var order: SourceOrder?
     /// Told of each source's answer as it arrives, for a page that reads the answers once each instead of on every redraw
@@ -281,6 +298,7 @@ import Observation
         cancelPages()
         stopped = busy; busy = false
         suspended = false
+        trace("stop")
     }
 
     /// Pauses a running search while the viewer is on another page (a result's detail, another
@@ -299,6 +317,7 @@ import Observation
         stop()
         stopped = wasStopped || unfinished
         suspended = unfinished
+        trace("suspend")
     }
 
     /// Ends a search when the viewer leaves its tab (#10614): what came in stays, and Continue Search still offers the
@@ -306,12 +325,14 @@ import Observation
     public func leave() {
         suspend()
         suspended = false
+        trace("leave")
     }
 
     public func resumeSuspended(config: Subscription) {
         resultsVisible = true
-        guard suspended else { return }
+        guard suspended else { trace("resume-suspended-ignored"); return }
         suspended = false
+        trace("resume-suspended")
         resume(config: config)
         if busy, let elapsedBefore { runStart = (Date(timeIntervalSinceNow: -elapsedBefore.seconds), elapsedBefore.completed) }
         elapsedBefore = nil
@@ -324,6 +345,8 @@ import Observation
         clearPages()
         store?.discard(owner: owner); storeRun = nil; subscriptionID = nil
         excluded = { _ in false }
+        scope = nil
+        trace("reset")
     }
 
     /// The sites a search asks: all that eligibility allows, or — with the chosen-source restriction on
@@ -352,13 +375,22 @@ import Observation
         results.filter { !hidden($0.site) }
     }
 
-    public func search(_ query: String, config: Subscription, excluding hidden: @escaping @MainActor (Site) -> Bool = { _ in false }) {
+    public func search(_ query: String, config: Subscription, excluding outside: @escaping @MainActor (Site) -> Bool = { _ in false }) {
         let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        guard !value.isEmpty else { trace("search-ignored", "empty"); return }
+        trace("search", "same=\(keyword == value) len=\(value.count)")
         let identity = "\(config.origin)|\(config.importedAt.timeIntervalSince1970)"
-        if subscriptionID != identity { reset(); subscriptionID = identity }
+        if subscriptionID != identity {
+            // The subscription just chosen to search in outlives the reset, when this list still has its sources.
+            let kept = scope
+            reset()
+            if let kept, config.sites.contains(where: { kept.contains($0) }) { scope = kept }
+            subscriptionID = identity
+        }
+        let hidden: @MainActor (Site) -> Bool
+        if let scope { hidden = { !scope.contains($0) || outside($0) } } else { hidden = outside }
         excluded = hidden
-        if busy && keyword == value { return }
+        if busy && keyword == value { trace("search-ignored", "busy-same"); return }
         stop()
         // The same words again (after changing where to search) are still the search the chip was picked in.
         let picked = value == keyword ? selectedSource : nil
@@ -403,14 +435,18 @@ import Observation
             }
             completed = results.count + omittedSources.count
             stopped = false
+            trace("search-cache-hit")
             return
         }
+        trace("search-run", "sites=\(sites.count) paused=\(paused.count) leftOut=\(leftOut.count)")
         beginRun(value, identity: identity)
         run(sites, config: config)
     }
 
     public func resume(config: Subscription, retryFailures: Bool = false) {
-        guard !keyword.isEmpty, retryFailures || (!busy && completed < total) else { return }
+        guard !keyword.isEmpty, retryFailures || (!busy && completed < total) else {
+            trace("resume-ignored", "retry=\(retryFailures)"); return
+        }
         // #3522: a search of many sources runs for minutes, and Retry was disabled all that time, so it looked broken.
         // Retrying while sources are still answering stops this run; the next asks the failed sources and the rest.
         let interrupted = busy
@@ -436,6 +472,7 @@ import Observation
         // for good, and the answers were never cached for a repeated search.
         total = completed + sites.count
         asking.formUnion(sites.map(\.key))
+        trace("resume", "sites=\(sites.count) retry=\(retryFailures)")
         run(sites, config: config)
     }
 
@@ -473,6 +510,7 @@ import Observation
         let token = generation
         let keyword = keyword
         stopped = false; busy = !sites.isEmpty
+        trace("run", "sites=\(sites.count)")
         guard busy else { return }
         runStart = (Date(), completed)
         task = Task {
@@ -488,7 +526,7 @@ import Observation
             // Sources that keep failing go last, warm or not, so they never hold up the rest.
             let preferred = Self.askingOrder(arranged, warm: warm, ownOrder: self.order?.enabled == true)
             let ordered = Self.cutOffLast(preferred.filter { !failing($0) } + preferred.filter(failing), self.cutOff)
-            guard self.generation == token else { return }
+            guard self.generation == token else { self.trace("run-abandoned", "before-asking"); return }
             self.waitingSources = ordered
             await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http,
                                       limits: self.limits, onStart: { site in
@@ -496,9 +534,10 @@ import Observation
             }) { result in
                 await self.receive(result, token: token)
             }
-            guard self.generation == token else { return }
+            guard self.generation == token else { self.trace("run-abandoned", "after-asking"); return }
             self.applyPending()
             self.busy = false; self.task = nil; self.activeSources = []; self.waitingSources = []
+            self.trace("run-end")
             if self.completed == self.total {
                 self.cacheResults(keyword)
             }

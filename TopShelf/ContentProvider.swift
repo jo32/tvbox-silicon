@@ -9,6 +9,17 @@ import TVServices
 final class ContentProvider: TVTopShelfContentProvider {
     override func loadTopShelfContent(completionHandler: @escaping ((any TVTopShelfContent)?) -> Void) {
         guard let storage = TopShelfStorage.appGroup(), let snapshot = storage.read() else { return completionHandler(nil) }
+        let slides = (snapshot.carousel ?? []).compactMap { item -> TVTopShelfCarouselItem? in
+            guard let image = item.image, storage.hasImage(image), let url = item.link.flatMap(URL.init(string:)) else { return nil }
+            let slide = TVTopShelfCarouselItem(identifier: item.id)
+            slide.title = item.title
+            slide.summary = item.subtitle
+            slide.setImageURL(storage.imageFile(image), for: .screenScale1x)
+            slide.setImageURL(storage.imageFile(image), for: .screenScale2x)
+            slide.displayAction = TVTopShelfAction(url: url)
+            return slide
+        }
+        if !slides.isEmpty { return completionHandler(TVTopShelfCarouselContent(style: .details, items: slides)) }
         // Rows that were emptied (the history deleted) are answered as empty content, which the system shows its image for
         // too: after nil, an Apple TV went on showing the rows it had (#10455).
         let sections = snapshot.sections.map { section in

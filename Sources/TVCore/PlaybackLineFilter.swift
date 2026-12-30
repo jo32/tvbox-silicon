@@ -53,14 +53,19 @@ public enum PlaybackLineFilter {
         return kept.isEmpty ? unique : kept
     }
 
-    /// Which line a picker should select: `current` when it is shown, else the first shown line (nil when the list
-    /// is empty).
+    /// Which line a picker should select: `current` when it is shown, else the first shown line matching the
+    /// viewer's cloud priority order, else the first shown line (nil when the list is empty).
     public static func preferredFlag(_ flags: [String], current: String?, hideFast: Bool,
                                      cloud: PreferredCloudLine = .automatic) -> String? {
+        preferredFlag(flags, current: current, hideFast: hideFast, cloudOrder: cloud == .automatic ? [] : [cloud])
+    }
+
+    public static func preferredFlag(_ flags: [String], current: String?, hideFast: Bool,
+                                     cloudOrder: [PreferredCloudLine]) -> String? {
         let shown = visible(flags, hideFast: hideFast)
         if let current, shown.contains(current) { return current }
-        guard cloud != .automatic else { return shown.first }
-        return cloud.initialFlag(shown, hideFast: false) ?? shown.first
+        guard !cloudOrder.isEmpty else { return shown.first }
+        return PreferredCloudLine.match(shown, hideFast: false, order: cloudOrder)?.flag ?? shown.first
     }
 
     /// Whether the switch is on in `defaults` (off when nothing is stored).
@@ -80,10 +85,43 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
     case automatic, quark, baidu, aliyun, uc, xunlei, pan115
 
     public static let key = "player.preferredCloudLine"
+    /// Comma-separated drive priority order (#11039); empty falls back to the single `key` choice.
+    public static let orderKey = "player.preferredCloudOrder"
     public static let standard = PreferredCloudLine.automatic
+    /// Concrete cloud drives that can be ordered, excluding `.automatic`.
+    public static let drives: [Self] = [.quark, .baidu, .aliyun, .uc, .xunlei, .pan115]
 
     public static func current(defaults: UserDefaults = .standard) -> Self {
         defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? standard
+    }
+
+    public static func parseOrder(_ raw: String) -> [Self] {
+        var seen = Set<Self>()
+        return raw.split(separator: ",").compactMap { Self(rawValue: $0.trimmingCharacters(in: .whitespaces)) }
+            .filter { $0 != .automatic && seen.insert($0).inserted }
+    }
+
+    public static func encodeOrder(_ drives: [Self]) -> String {
+        var seen = Set<Self>()
+        return drives.filter { $0 != .automatic && seen.insert($0).inserted }.map(\.rawValue).joined(separator: ",")
+    }
+
+    /// Effective priority list: the saved multi-drive order when non-empty, else the legacy single-drive choice.
+    public static func effectiveOrder(primary: Self, rawOrder: String) -> [Self] {
+        let parsed = parseOrder(rawOrder)
+        // The Apple TV row and the assistant write only the single choice: an order that no longer starts with it is old.
+        if !parsed.isEmpty, parsed.first == primary { return parsed }
+        return primary == .automatic ? [] : [primary]
+    }
+
+    public static func currentOrder(defaults: UserDefaults = .standard) -> [Self] {
+        effectiveOrder(primary: current(defaults: defaults), rawOrder: defaults.string(forKey: orderKey) ?? "")
+    }
+
+    /// Short summary for Settings, e.g. "Automatic" or "Baidu Netdisk › UC".
+    public static func summary(for order: [Self]) -> String {
+        guard !order.isEmpty else { return Self.automatic.title }
+        return order.map(\.title).joined(separator: " › ")
     }
 
     public var title: String {
@@ -104,11 +142,12 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
 
     /// Explicit drive names and established aliases; a label mentioning several drives is ambiguous. ASCII aliases
     /// need a word boundary (so “music” or “ucinema” cannot match UC). Unknown names leave the normal choice alone.
-    private static func provider(of flag: String) -> Self? {
+    static func provider(of flag: String) -> Self? {
         guard flag.utf8.count <= 512 else { return nil }
         let name = flag.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
         func word(_ value: String) -> Bool {
-            name.range(of: "(?<![a-z0-9])" + value + "(?![a-z0-9])", options: .regularExpression) != nil
+            // A number after the name counts lines (UC1, UC2) or gives a quality (quark4k).
+            name.range(of: "(?<![a-z0-9])" + value + "(?![a-z])", options: .regularExpression) != nil
         }
         func contains(_ values: [String]) -> Bool { values.contains { name.contains($0) } }
         var matches: [Self] = []
@@ -129,6 +168,32 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
         let visible = PlaybackLineFilter.visible(flags, hideFast: hideFast)
         if let current, visible.contains(current) { return current }
         guard self != .automatic else { return nil }
-        return visible.first { Self.provider(of: $0) == self }
+        return Self.match(visible, hideFast: false, order: [self])?.flag
+    }
+
+    /// First visible line matching the viewer's ordered cloud drive priority, with the drive that matched (#11039).
+    public static func match(_ flags: [String], hideFast: Bool, order: [Self]) -> (flag: String, provider: Self)? {
+        let visible = PlaybackLineFilter.visible(flags, hideFast: hideFast)
+        for drive in order where drive != .automatic {
+            if let found = visible.first(where: { provider(of: $0) == drive }) {
+                return (found, drive)
+            }
+        }
+        return nil
+    }
+
+    /// Stable-sorts `flags` so lines matching earlier drives in `order` appear first, keeping unmatched lines
+    /// in their original relative order (#11039).
+    public static func ordered(_ flags: [String], by order: [Self]) -> [String] {
+        let drives = order.filter { $0 != .automatic }
+        guard !drives.isEmpty, flags.count > 1 else { return flags }
+        let rank: (String) -> Int = { flag in
+            guard let drive = provider(of: flag), let index = drives.firstIndex(of: drive) else { return drives.count }
+            return index
+        }
+        return flags.enumerated().sorted { lhs, rhs in
+            let l = rank(lhs.element), r = rank(rhs.element)
+            return l == r ? lhs.offset < rhs.offset : l < r
+        }.map(\.element)
     }
 }

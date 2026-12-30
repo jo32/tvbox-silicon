@@ -31,6 +31,8 @@ actor AgentTunnelLink {
     private var hpack = HPACKDecoder()
     private var opening: (id: UInt32, block: [UInt8], ends: Bool)?
     private var isUp = false, heard = true
+    /// When a part of an answer was last sent.
+    private var sentAt: ContinuousClock.Instant?
 
     init(pass: AgentTunnel.Pass, answer: @escaping @Sendable (AgentHTTPRequest) async -> AgentHTTPReply) {
         self.pass = pass; self.answer = answer
@@ -65,6 +67,10 @@ actor AgentTunnelLink {
                 heard = false
                 send(6, 0, 0, [UInt8](repeating: 7, count: 8))
                 try await Task.sleep(for: .seconds(10))
+                // On a slow connection the ping waits behind a long answer (#10851).
+                for _ in 0..<8 where !heard && sentAt.map({ .now - $0 < .seconds(90) }) == true {
+                    try await Task.sleep(for: .seconds(10))
+                }
                 if !heard { return connection.cancel() }
                 try await Task.sleep(for: .seconds(15))
             }
@@ -190,6 +196,7 @@ actor AgentTunnelLink {
             guard count > 0 || stream.waiting.isEmpty else { return }
             let isLast = stream.ends && count == stream.waiting.count
             send(0, isLast ? 1 : 0, id, stream.waiting.prefix(count))
+            sentAt = .now
             room -= count
             streams[id]!.room -= count
             streams[id]!.waiting.removeFirst(count)

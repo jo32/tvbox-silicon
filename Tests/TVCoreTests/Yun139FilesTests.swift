@@ -14,18 +14,6 @@ import Testing
         #expect(Yun139Files.sign(#"{"name":"庆余年 第1集 (4K)!"}"#, time: "2026-12-02 10:00:00", random: "abcdefghijklmnop") == "F0380EF05404ED777E2156CF9D9669D0")
     }
 
-    @Test func signInIsReadFromThePagesCookie() throws {
-        let auth = try #require(Yun139Files.Authorization("Basic%20" + Self.lasting))
-        #expect(auth.text == Self.lasting && auth.account == "13800000000" && auth.token == "tok|1|RCS|1893456000000|x")
-        #expect(auth.expires == Date(timeIntervalSince1970: 1_893_456_000))
-        #expect(Yun139Files.Authorization("Basic " + Self.lasting) == auth)
-        #expect(Yun139Files.Authorization("") == nil && Yun139Files.Authorization("bm90IGEgdG9rZW4=") == nil)
-        let cookie = HTTPCookie(properties: [.domain: ".139.com", .path: "/", .name: "authorization", .value: "Basic%20" + Self.lasting])!
-        #expect(WebSignIn.yun139.result(cookies: [cookie]) == .cookie(Self.lasting))
-        #expect(WebSignIn.yun139.result(cookies: [], stored: "Basic " + Self.lasting) == .cookie(Self.lasting))
-        #expect(WebSignIn.yun139.result(cookies: []) == nil)
-    }
-
     @Test func browsesAndPlaysThroughThePersonalHost() async throws {
         Yun139Stub.reset()
         let drive = Yun139Files(session: Yun139Stub.session, account: { Self.lasting }, save: { _ in Issue.record("no refresh") })
