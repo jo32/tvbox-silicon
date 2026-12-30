@@ -482,7 +482,7 @@ typealias MusicTrack = TVCore.MusicTrack
     func resetLyricsOffset() { setLyricsOffset(0) }
 
     /// Plays from a lyric line, where it is heard with the offset.
-    func seek(toLyric line: MusicLyricLine) { seek(to: max(0, line.time - lyricsOffset)) }
+    func seek(toLyric line: MusicLyricLine) { seek(to: max(0, line.time - lyricsOffset + soundLag)) }
 
     private func setLyricsOffset(_ value: Double) {
         guard let id = track?.id else { lyricsOffset = MusicLyricsPreferences.clamped(value); return }
