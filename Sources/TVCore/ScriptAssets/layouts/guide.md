@@ -36,7 +36,7 @@ pictures/shelf.webp     png, jpg or webp
 `views` (the default) are drawn natively by the app. A `scene` is three.js, drawn by ThreeRT on Metal.
 
 Scripts are ES modules. They import only files of the project, by relative path (`import { look } from "../shared/look.js"`,
-also `.json`), and a scene also `three` and `three/tsl`. Files can't import each other in a circle. At most 200 files, 2 MB
+also `.json`), and a scene also `three`, `three/tsl` and a few addons. Files can't import each other in a circle. At most 200 files, 2 MB
 of code and 10 MB of pictures; an empty file in a zip is left out.
 
 ## The data
@@ -146,10 +146,35 @@ the safe area changed, `resize(width, height)`. One unit is one point at z = 0, 
 | `fetch(question, options)` | a promise of the answer |
 | `image(address)` | a promise of a texture, for a cover or `./pictures/shelf.webp`; 300 at a time. Ask for it when it comes near the screen; `drop(address)` lets go of it |
 | `text(words, { size, weight, color, width, lines, align })` | a flat shape with the words; `userData.width` and `.height` |
-| `scroll`, `slide` | up and down, and sideways: set `max` (and `step` to stop at), read `at`, `to(at)` moves there |
-| `onTap(object, action, { label })` | `label` is what VoiceOver says; always give one |
+| `scroll`, `slide` | up and down, and sideways: set `max` (and `step` to stop at, `far` for how many steps a throw may take), read `at`, `held`, `speed`; `to(at, jump, seconds)` moves there. Or `stops`: `[0, 800, { at: 2400, seconds: 5 }]`, places a swipe goes to one by one |
+| `stage(scene, camera, finish)`, `show(stage, light)` | a scene of your own under `page.scene`, below |
+| `canvas(width, height)`, `texture(canvas)` | something to draw on in 2D, and that as a texture |
+| `room(blur)` | soft light all around, for glass and metal: `scene.environment = page.room(0.03)` |
+| `onTap(object, action, { label })` | `label` is what VoiceOver says, words or a function that gives them; always give one |
 | `open(item)`, `haptic()` | |
 | `remove(object)` | takes it away and frees its memory; use it instead of `scene.remove` |
+
+### Scenes with a camera of their own
+
+`page.scene` is flat, for words and buttons. A room to fly through goes on a stage under it, and what its picture goes
+through is written in TSL:
+
+```js
+import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import { renderOutput, vec4 } from "three/tsl";
+
+const hall = page.stage(scene, camera, (seen) => renderOutput(vec4(seen.rgb.add(bloom(seen, 0.2, 0.4, 0.9).rgb), 1), THREE.ACESFilmicToneMapping).rgb);
+hall.warm().then(page.wake);   // makes its shaders, so that the first look doesn't stutter
+// in update: page.show(hall, 0.8), or page.show(null)
+```
+
+One stage is drawn at a time, `light` (0 to 1) fades it, and there can be 8; `hall.dispose()` lets go of one. `finish` can be
+left out. Shaders can be GLSL (`ShaderMaterial`) or TSL. These addons are there: `environments/RoomEnvironment.js`,
+`geometries/RoundedBoxGeometry.js`, `tsl/display/BloomNode.js` and `utils/BufferGeometryUtils.js`.
+
+The Gallery's Explore is a whole film made this way: `pages/explore.js` says which scene comes when, and `film/` has the
+scenes (opening, cinema, ring of posters, discs, books), each filled with a list of Explore. To make another film, change
+`KINDS` and the scenes' files.
 
 A script may take 3 million loop steps a frame and 40 million while it starts. There are no timers, DOM, loaders of
 other files, `eval` or `Function`. `console.log` is seen in Debug builds.

@@ -25,6 +25,8 @@ import UIKit
     private var scene = "film"
     private var drawable = CGSize.zero
     private var waiting: String?
+    /// What was sent before the film had a size, and so a runtime, to hear it.
+    private var early: [String] = []
     private var origin: URL?
     private var observers: [NSObjectProtocol] = []
 
@@ -37,7 +39,7 @@ import UIKit
         setNeedsLayout()
     }
     func draw(_ shot: String) { engine?.draw(#"{"type":"film","draw":"# + shot + "}") }
-    func send(_ event: String) { engine?.draw(event) }
+    func send(_ event: String) { if let engine { engine.draw(event) } else if waiting != nil { early.append(event) } }
     func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
@@ -59,6 +61,8 @@ import UIKit
             layer.drawableSize = size
             layer.isOpaque = true
             start(film, origin: origin, layer: layer, size: size, scale: scale)
+            early.forEach { engine?.draw($0) }
+            early = []
         }
     }
 
