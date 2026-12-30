@@ -145,6 +145,8 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
     public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
         if let match = episode(in: episodes) { return match }
+        // A Bilibili video of one part is that video whatever its uploader calls it now (#11073).
+        if sourceKey == Bilibili.siteKey, episodes.count == 1 { return episodes.first }
         // A source renames its episode files outright ("[1.5GB]1-4K.mp4" becomes "E01.mp3", #8588): the saved
         // name is gone from its own line, but the episode number is still there, and only once. A number two
         // episodes of the line share identifies neither, so that stays a miss, as does a number only another
@@ -234,6 +236,13 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
         return duration >= 600 && remaining <= 120 && position / duration >= 0.92
     }
     public var isWatched: Bool { watched == true && completed }
+    /// Played to 95% or to its end (#8607): the history page folds these into its finished group, since
+    /// what is left is the credits. Display only — it marks nothing watched, changes no resume position
+    /// and is never saved or synced, so a title played again simply leaves the group on its new position.
+    public var isNearlyFinished: Bool {
+        guard duration.isFinite, duration > 0, position.isFinite else { return false }
+        return completed || position / duration >= 0.95
+    }
     public var resumePosition: Double { completed ? 0 : position }
     public var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
 
@@ -336,6 +345,14 @@ public enum WatchNowQueue {
 
     public static func upNext(_ entries: [PlaybackHistoryEntry], limit: Int = 5) -> [PlaybackHistoryEntry] {
         Array(continueWatching(entries).prefix(limit))
+    }
+
+    /// The history page's two groups (#8607): titles still being watched, and the nearly finished ones it
+    /// folds away. A partition of `entries` in their own order — nothing is dropped, reordered or saved
+    /// differently, and Continue Watching above keeps listing both groups as before.
+    public static func historyGroups(_ entries: [PlaybackHistoryEntry])
+        -> (current: [PlaybackHistoryEntry], finished: [PlaybackHistoryEntry]) {
+        (entries.filter { !$0.isNearlyFinished }, entries.filter(\.isNearlyFinished))
     }
 }
 
