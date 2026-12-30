@@ -10,6 +10,9 @@ import TVCore
     var address: GuideAddress { addresses[0] }
     let context: GuideRequestContext
     private(set) var guide: ProgramGuide?
+    /// `guide` worked out for the playlist's channels (`ProgramGuide.prepared`), so a card's
+    /// now-on line is a dictionary read, not a name folded through a regular expression per redraw.
+    private(set) var prepared: [String: [Programme]?] = [:]
     private(set) var perChannel: [String: [Programme]] = [:]
     private(set) var loadingXMLTV = false
     /// Why the guide shows nothing, when it doesn't (#3810): it didn't load, or it has nothing for these channels.
@@ -61,7 +64,11 @@ import TVCore
 
     func schedule(for channel: Channel) -> [Programme]? {
         switch address {
-        case .xmltv: guide?.schedule(for: channel)
+        case .xmltv:
+            // In `prepared` (with nil when the guide has nothing for it): a dictionary read. A channel
+            // the playlist didn't list — the player's lineup — still asks the guide directly.
+            if let entry = prepared[channel.id] { return entry }
+            return guide?.schedule(for: channel)
         case .perChannel: perChannel[channel.name]
         }
     }
@@ -87,12 +94,13 @@ import TVCore
             do {
                 let loaded = try await ProgramGuides.shared.guide(url, for: channels, context: context)
                 guard !Task.isCancelled else { return }
+                let prepared = loaded.prepared(for: channels)
                 // A guide that loads but names none of the channels (or only past days) looks like no guide at all.
-                if channels.contains(where: { loaded.schedule(for: $0)?.isEmpty == false }) {
-                    guide = loaded; problem = nil
+                if prepared.values.contains(where: { $0?.isEmpty == false }) {
+                    guide = loaded; self.prepared = prepared; problem = nil
                     return
                 }
-                if guide == nil { guide = loaded }
+                if guide == nil { guide = loaded; self.prepared = prepared }
                 reason = reason ?? Self.nothing
             } catch {
                 if error is CancellationError || Task.isCancelled { return }
