@@ -3293,7 +3293,10 @@ private struct SubscriptionCard: View {
                     .frame(minWidth: 0, idealWidth: 0, alignment: .leading)
                     if let copy, !copy.sites.isEmpty || !copy.lives.isEmpty {
                         HStack(spacing: 12) {
-                            if !copy.sites.isEmpty { count(L10n.text("%lld sources", copy.sites.count), symbol: "l-grid", ink: ink) }
+                            if !copy.sites.isEmpty {
+                                let visible = copy.sites.filter { !$0.hidden && !store.hiddenSources.contains($0, origin: copy.origin) }.count
+                                count(SubscriptionFiling.sourceCountText(visible: visible, total: copy.sites.count), symbol: "l-grid", ink: ink)
+                            }
                             if !copy.lives.isEmpty { count(L10n.text("%lld live", copy.lives.count), symbol: "l-radio-tower", ink: ink) }
                             // Here, not beside the name, which a narrow card already cuts.
                             if Incognito.shared.coversSubscription(origin: copy.origin) { UnsavedHistoryMark(color: ink.secondary) }

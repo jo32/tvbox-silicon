@@ -5755,3 +5755,5 @@
 "Soft White" = "ソフトホワイト";
 "Light Gray" = "ライトグレー";
 "Override ASS Style" = "ASS字幕のスタイルを上書き";
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld 件のソース";

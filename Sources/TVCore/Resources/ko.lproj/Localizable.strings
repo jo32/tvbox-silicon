@@ -5755,3 +5755,5 @@
 "Soft White" = "부드러운 흰색";
 "Light Gray" = "밝은 회색";
 "Override ASS Style" = "ASS 자막 스타일 덮어쓰기";
+/* #10868 */
+"%lld / %lld sources" = "소스 %lld / %lld개";

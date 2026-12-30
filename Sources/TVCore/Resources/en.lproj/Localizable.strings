@@ -5755,3 +5755,5 @@
 "Soft White" = "Soft White";
 "Light Gray" = "Light Gray";
 "Override ASS Style" = "Override ASS Style";
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld sources";

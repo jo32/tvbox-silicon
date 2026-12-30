@@ -5753,3 +5753,5 @@
 "Soft White" = "柔和白";
 "Light Gray" = "淺灰色";
 "Override ASS Style" = "覆蓋 ASS 字幕樣式";
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld 個來源";
