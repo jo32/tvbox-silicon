@@ -1,4 +1,4 @@
-// The player layout API (Docs/player-layouts.md). A layout is `export default (context) => view`: it answers with a
+// The player layout API (ScriptAssets/player/guide.md). A layout is `export default (context) => view`: it answers with a
 // tree of views, which the app measures and draws natively. The script runs when something it can see changes or one
 // of its handlers is called, never for a frame; what moves with the video (`player.progress`) is a live value the app follows.
 "use strict";
@@ -173,7 +173,7 @@
     kept.delete(run_ - 5);
     return view;
   };
-  const answer = view => { const out = { view, commands, run: run_ }; commands = []; return out; };
+  const answer = view => { const out = { view, commands, run: run_, handlers: handlers.length }; commands = []; return out; };
 
   Object.defineProperty(globalThis, "__layout", { value: Object.freeze({
     use(module) {

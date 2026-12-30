@@ -1,5 +1,5 @@
-// Yingxia's standard player layout. Copy this file, change it, put it on a web address and add that address in
-// Sources › Player Layouts. Everything here is explained in Docs/player-layouts.md.
+// Yingxia's standard player layout. Change it in Sources › Player Layouts, or copy it, change it anywhere and
+// paste it, open it as a file or add its web address there. Copy Guide on that page explains everything here.
 //
 // A part the video doesn't offer (Next on a film, Subtitles turned off in Settings) takes no room, so there is no
 // need to check for it.

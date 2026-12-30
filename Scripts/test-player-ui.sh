@@ -1,7 +1,7 @@
 #!/bin/bash
 # Touches the iPhone player's UIKit controls in a simulator of its own, made here and deleted after.
 # SIM=<udid> uses that throwaway simulator instead and keeps it; TEST=<name> runs one test, TIMES=<n> repeats it.
-# LAYOUT=template runs the standard layout as a script (Docs/player-layouts.md), for the same touches on it.
+# LAYOUT=template runs the standard layout as a script (ScriptAssets/player/guide.md), for the same touches on it.
 # Usage: Scripts/test-player-ui.sh <TVBox-iOS.app built for the simulator> [runtime, e.g. iOS-26-0] [device type, e.g. iPhone-17]
 set -euo pipefail
 cd "$(dirname "$0")/.."

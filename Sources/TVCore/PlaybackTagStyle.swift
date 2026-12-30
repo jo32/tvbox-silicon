@@ -122,7 +122,7 @@ public struct PlaybackTagStyle: Equatable, Sendable {
     /// The tags' type, pictures, padding and spacing are the standard ones times this.
     public var scale: Double { zoom ?? size.scale }
 
-    /// What a player layout changes about the tags (Docs/player-layouts.md); nil keeps what the viewer chose.
+    /// What a player layout changes about the tags (ScriptAssets/player/guide.md); nil keeps what the viewer chose.
     public struct Change: Equatable, Sendable {
         public var look: Look?, tiles: Bool?, only: Set<Kind>?, zoom: Double?
         /// `Tags({ look, show }).size(points).glass(false)`; a tag's type is 13 points.
