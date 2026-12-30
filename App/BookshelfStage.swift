@@ -539,10 +539,12 @@ private struct PreviewPopGestureBlocker: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+            if #available(iOS 26.0, *) { navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false }
         }
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
             navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+            if #available(iOS 26.0, *) { navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true }
         }
     }
 }
