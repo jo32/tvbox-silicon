@@ -7816,6 +7816,10 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 /// page's safe area above where the bar sits. The flag is what the turn cannot undo; the bar is handed back when
 /// the page goes.
 struct HoldTabBarHidden: UIViewControllerRepresentable {
+    /// Shared by the watch page and the full-screen player cover: on iOS 17/18 they hide the same `UITabBar`,
+    /// so neither may hand it back while the other is still on screen (#11030).
+    @MainActor static let ledger = TabBarHiddenLedger()
+
     var usesPresentingTabBar = false
     /// The bar goes while the page is on screen (the iPad's Full Screen), so its strip is handed to the page as well.
     var givesStripToPage = false
@@ -7841,6 +7845,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
         /// is never handed back from here, so the next page's own hide stands.
         private weak var bar: UITabBar?
+        private weak var tabs: UITabBarController?
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
@@ -7871,7 +7876,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
             handBack()
-            leftTabs = tabBarController; leftStack = navigationController
+            leftTabs = tabBarController ?? presentingTabBarController; leftStack = navigationController
             if #available(iOS 26, *) { showBarAsPageShrinks() }
         }
 
@@ -7898,22 +7903,37 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         private weak var leftStack: UINavigationController?
 
         /// Gone back from before it had finished opening, the page's hide could land after it had left, and the page behind
-        /// stayed without its bar until another was opened (#10355). Looked at again once everything has settled.
-        @available(iOS 26, *) private func showBarLeftHidden() {
+        /// stayed without its bar until another was opened (#10355, #11030). Looked at again once everything has settled.
+        private func showBarLeftHidden() {
             guard let tabs = leftTabs, let stack = leftStack else { return }
             leftTabs = nil; leftStack = nil
-            for wait in [0.1, 0.6, 1.5] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack] in
-                    guard let tabs, tabs.isTabBarHidden, let stack, stack.viewIfLoaded?.window != nil, stack.transitionCoordinator == nil,
-                          let page = stack.topViewController, !Self.holdsBar(page) else { return }
-                    tabs.setTabBarHidden(false, animated: true)
+            if #available(iOS 26, *) {
+                for wait in TabBarHiddenRecovery.delays {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack] in
+                        guard let tabs, tabs.isTabBarHidden, let stack, stack.viewIfLoaded?.window != nil, stack.transitionCoordinator == nil,
+                              let page = stack.topViewController, !Self.holdsBar(page) else { return }
+                        tabs.setTabBarHidden(false, animated: true)
+                    }
+                }
+            } else {
+                // iOS 17/18: `viewDidLayoutSubviews` can hide the bar again after `handBack()` has already run, and
+                // that late hide had no owner left to hand it back. The ledger knows whether any holder is still up.
+                for wait in TabBarHiddenRecovery.delays {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack] in
+                        guard let tabs, tabs.tabBar.isHidden, let stack, stack.viewIfLoaded?.window != nil,
+                              stack.transitionCoordinator == nil, HoldTabBarHidden.ledger.isHiddenByApp, HoldTabBarHidden.ledger.shouldRestore else { return }
+                        tabs.tabBar.isHidden = false
+                        HoldTabBarHidden.ledger.markShown()
+                        Self.giveStrip(to: tabs.selectedViewController)
+                    }
                 }
             }
         }
 
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
-            if #available(iOS 26, *) { showBarLeftHidden() }
+            HoldTabBarHidden.ledger.note(owner: self, visible: false)
+            showBarLeftHidden()
         }
 
         /// Whether a page hides the bar too: another watch page, gone back to from one opened on it.
@@ -7925,20 +7945,26 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
             // hiding must not be fought with the flag.
             if #available(iOS 26, *) { return }
-            guard let tabs = tabBarController ?? presentingTabBarController, !tabs.tabBar.isHidden else { return }
+            guard view.window != nil, let tabs = tabBarController ?? presentingTabBarController else { return }
+            // Even when another holder already hid the bar, this holder must be counted so that leaving the player
+            // cover does not show the bar over the watch page underneath (#11030).
+            HoldTabBarHidden.ledger.note(owner: self, visible: true)
+            guard !tabs.tabBar.isHidden else { return }
             bar = tabs.tabBar
+            self.tabs = tabs
             tabs.tabBar.isHidden = true
-            if givesStripToPage { giveStrip(to: tabs.selectedViewController) }
+            HoldTabBarHidden.ledger.hide(owner: self)
+            if givesStripToPage { Self.giveStrip(to: tabs.selectedViewController) }
         }
 
         /// SwiftUI keeps the bar's strip out of the page's safe area until something else changes it, such as a turn: the
         /// player's controls stood a bar's height too high. Moving the insets there and back has it look again. Not
         /// during the layout pass this is called from, nor while the phone turns (#10184).
-        private func giveStrip(to page: UIViewController?) {
-            DispatchQueue.main.async { [weak self, weak page] in
+        private static func giveStrip(to page: UIViewController?) {
+            DispatchQueue.main.async { [weak page] in
                 guard let page else { return }
                 if let turn = page.transitionCoordinator {
-                    turn.animate(alongsideTransition: nil) { _ in self?.giveStrip(to: page) }
+                    turn.animate(alongsideTransition: nil) { _ in Self.giveStrip(to: page) }
                     return
                 }
                 let insets = page.additionalSafeAreaInsets
@@ -7959,10 +7985,16 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             return controller.children.lazy.compactMap { self.findTabBarController(in: $0) }.first
         }
 
-        /// Other pages get their bar back.
+        /// Other pages get their bar back, but never while a watch page or player cover still needs it hidden (#11030).
         func handBack() {
-            if let bar, bar.isHidden { bar.isHidden = false }
+            let shouldRestore = HoldTabBarHidden.ledger.leave(owner: self)
+            if let bar, bar.isHidden, shouldRestore {
+                bar.isHidden = false
+                HoldTabBarHidden.ledger.markShown()
+                Self.giveStrip(to: tabs?.selectedViewController)
+            }
             bar = nil
+            tabs = nil
         }
     }
 }
