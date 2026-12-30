@@ -216,7 +216,7 @@ import TVCore
               chapters.indices.contains(chapter + 1), ComicDownloadSupport.allows(comic) else { return }
         let next = chapters[chapter + 1]
         guard ComicDownloadLibrary.shared.item(comic, chapter: next.id) == nil else { return }
-        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters)
+        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters, automatic: true)
         #endif
     }
 
@@ -1493,7 +1493,12 @@ struct MangaPagedReader: View {
     /// it is when the layout changes (the device turns, a page turns out to be a spread), so the screen that shows it
     /// then is the one with that page: the page opened stays on screen, rather than the first of a pair it was put in
     /// before the pages' shapes were known.
-    @State private var piece: MangaPiece
+    @State private var spot: Spot
+    /// A piece and the chapter it is in. The next chapter's pages come in with the piece still past the last page of the one
+    /// before: taken as a page of the new chapter, it opened in its middle, or past its end and so went on to the chapter
+    /// after it (#10683).
+    private struct Spot: Equatable { var chapter: Int, piece: MangaPiece }
+    private struct Pages: Hashable { let chapter: Int, screens: [[MangaPiece]] }
     // The remembered paged turn style (#8408) is read from `store` above, so changing it in the reader's
     // settings menu takes effect on the open page at once. The vertical reader never reads it.
     #if os(iOS)
@@ -1508,7 +1513,7 @@ struct MangaPagedReader: View {
 
     init(model: MangaReaderModel) {
         self.model = model
-        _piece = State(initialValue: MangaPiece(model.position.page, model.position.part))
+        _spot = State(initialValue: Spot(chapter: model.position.chapter, piece: MangaPiece(model.position.page, model.position.part)))
     }
 
     private var rtl: Bool { model.mode == .rightToLeft }
@@ -1524,6 +1529,18 @@ struct MangaPagedReader: View {
         return MangaSpreads.screens(count: pages.count, twoUp: twoUp, split: split, rightToLeft: rtl, coverAlone: coverAlone) {
             model.shapes[pages[$0]].map(Double.init)
         }
+    }
+
+    /// The piece turned to; the page a chapter opens at until `spot` is in that chapter.
+    private func piece(_ screens: [[MangaPiece]]) -> MangaPiece {
+        guard spot.chapter != model.position.chapter else { return spot.piece }
+        return start(MangaPiece(model.position.page), screens, last: model.targetFromEnd)
+    }
+
+    /// A swipe reached `piece` of `chapter`. The pages of the chapter before can still report one as they go away.
+    private func swiped(to piece: MangaPiece, in chapter: Int, _ screens: [[MangaPiece]]) {
+        guard chapter == model.position.chapter, piece != start(self.piece(screens), screens) else { return }
+        spot = Spot(chapter: chapter, piece: piece)
     }
 
     /// The first piece of the screen showing `piece`; the end stays the end.
@@ -1546,7 +1563,7 @@ struct MangaPagedReader: View {
             let screens = screens(twoUp: twoUp, split: split)
             // Decoded for zooming in: as wide as the screen's longer side, or half of it for each of two pages.
             let pixelWidth = min(max(proxy.size.width / (twoUp ? 2 : 1), proxy.size.height) * scale, 3000)
-            let at = index(piece, screens)
+            let at = index(piece(screens), screens), chapter = model.position.chapter
             Group {
                 #if os(iOS)
                 // #8408: the paged reader keeps its slide, and gains a paper curl. Both
@@ -1563,7 +1580,7 @@ struct MangaPagedReader: View {
                                    page: { screen in
                                        AnyView(page(at: screen, screens: screens, pixelWidth: pixelWidth, size: proxy.size))
                                    },
-                                   moved: { screen in piece = screen < screens.count ? screens[screen][0] : end },
+                                   moved: { screen in swiped(to: screen < screens.count ? screens[screen][0] : end, in: chapter, screens) },
                                    blocked: { _, forward in
                                        // A finger reached a chapter that isn't open yet: fetch it, as the slide turn
                                        // does at the ends, but never let the leaf travel past the last screen.
@@ -1573,8 +1590,8 @@ struct MangaPagedReader: View {
                     .id(rtl)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 } else {
-                // Only a turn changes `piece`: the TabView sets its selection again as it is built.
-                TabView(selection: Binding(get: { start(piece, screens) }, set: { if $0 != start(piece, screens) { piece = $0 } })) {
+                // Only a turn changes `spot`: the TabView sets its selection again as it is built.
+                TabView(selection: Binding(get: { start(piece(screens), screens) }, set: { swiped(to: $0, in: chapter, screens) })) {
                     ForEach(screens, id: \.self) { screen in
                         // The page takes its own taps: a SwiftUI overlay over it would swallow the pinch.
                         MangaZoomablePage(tapped: { tapped($0, screens) }, zoomed: $zoomed) { screenView(screen, pixelWidth: pixelWidth) }
@@ -1590,7 +1607,8 @@ struct MangaPagedReader: View {
                 // pages instead, it opens on the one it is given: as pages turn out to be spreads, the reader stays put.
                 // Kept instead (#6420 tried), it reloads the page on screen with a half-second crossfade that dims it.
                 // The rebuild costs no blank frame now that a page lays out with its cell (MangaPageScrollView).
-                .id(screens)
+                // Each chapter gets its own, so a finger still on the last one can't turn the next.
+                .id(Pages(chapter: chapter, screens: screens))
                 }
                 #else
                 ZStack {
@@ -1643,11 +1661,11 @@ struct MangaPagedReader: View {
                     let duration = 60 / store.autoAdvancePagesPerMinute
                     do { try await Task.sleep(for: .seconds(duration)) } catch { return }
                     guard model.autoAdvance else { return }
-                    if piece.page >= count, !model.hasNext {
+                    if piece(screens).page >= count, !model.hasNext {
                         model.autoAdvance = false
                         return
                     }
-                    let atLastPage = index(piece, screens) + 1 == screens.count
+                    let atLastPage = index(piece(screens), screens) + 1 == screens.count
                     turn(1, screens)
                     if atLastPage, !model.hasNext {
                         model.autoAdvance = false
@@ -1671,13 +1689,15 @@ struct MangaPagedReader: View {
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
                 // Back from the next chapter, a split last page opens on its second half.
-                piece = model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page)
+                spot = Spot(chapter: target.chapter, piece: model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page))
                 model.targetFromEnd = false
                 model.target = nil
             }
         }
         .ignoresSafeArea()
-        .onChange(of: piece) { _, value in
+        .onChange(of: spot) { _, spot in
+            guard spot.chapter == model.position.chapter else { return }
+            let value = spot.piece
             // Both halves of a split page are that page, and the half is kept with it: reopening a
             // split spread used to land back on its first half.
             if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page, part: value.part)) }
@@ -1717,7 +1737,7 @@ struct MangaPagedReader: View {
     #endif
 
     private func turn(_ step: Int, _ screens: [[MangaPiece]]) {
-        let next = index(piece, screens) + step
+        let next = index(piece(screens), screens) + step
         if next < 0 {
             if model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
             return
@@ -1727,12 +1747,12 @@ struct MangaPagedReader: View {
         #if os(iOS)
         switch store.turnStyle {
         case .slide:
-            withAnimation(.smooth(duration: 0.18)) { piece = target }
+            withAnimation(.smooth(duration: 0.18)) { spot = Spot(chapter: model.position.chapter, piece: target) }
         case .curl:
             curlRequest = MangaCurlRequest(id: curlRequest.id + 1, forward: step > 0)
         }
         #else
-        withAnimation(.smooth(duration: 0.18)) { piece = target }
+        withAnimation(.smooth(duration: 0.18)) { spot = Spot(chapter: model.position.chapter, piece: target) }
         #endif
     }
 
