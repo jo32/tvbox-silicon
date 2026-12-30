@@ -2735,6 +2735,7 @@ struct SiteView: View {
 private struct SiteVideoListRow: View {
     let video: Video
     let shape: Double
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
 
     private var meta: String {
         [video.displayRemarks, video.year ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -2744,7 +2745,10 @@ private struct SiteVideoListRow: View {
         let thumbWidth: CGFloat = shape > 1 ? 112 : 68
         HStack(alignment: .top, spacing: 12) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film", shape: shape) }
+                .overlay {
+                    PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film",
+                                shape: coverShapeChoice.letterboxShape(for: shape).map(CGFloat.init))
+                }
                 .frame(width: thumbWidth)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
