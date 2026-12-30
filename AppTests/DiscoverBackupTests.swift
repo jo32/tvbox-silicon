@@ -40,7 +40,7 @@ import XCTest
 
     /// Edit Layout's newer switches (#6905, #6742, #6854) go into a backup and come back from it, and only as on or off.
     func testEditLayoutSwitchesSurviveBackupAndRestore() throws {
-        let switches = ["discover.autoplayTrailers": false, "discover.autoSearchSources": false, "favorites.discoverMovies": true]
+        let switches = ["discover.tiltSnow": true, "discover.autoplayTrailers": false, "discover.autoSearchSources": false, "favorites.discoverMovies": true]
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }

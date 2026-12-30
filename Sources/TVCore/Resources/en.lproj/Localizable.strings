@@ -604,6 +604,7 @@
 "Finishing…" = "Finishing…";
 "Paused" = "Paused";
 "Caching failed" = "Caching failed";
+"Caching failed: %@" = "Caching failed: %@";
 "1 episode" = "1 episode";
 "%lld episodes" = "%lld episodes";
 "Play %@" = "Play %@";
@@ -744,6 +745,7 @@
 "Removing a title also clears its cached content and skip times." = "Removing a title also clears its cached content and skip times.";
 "Auto-play next episode" = "Auto-play next episode";
 "Precache next episode" = "Precache next episode";
+"Switch source automatically when playback fails" = "Switch source automatically when playback fails";
 "Precache Size" = "Precache Size";
 "Start Precaching" = "Start Precaching";
 "When %@ has played" = "When %@ has played";
@@ -891,7 +893,9 @@
 "Check your network connection and try again." = "Check your network connection and try again.";
 "No Matching Songs" = "No Matching Songs";
 "Try the song's full name, or add the artist." = "Try the song's full name, or add the artist.";
-"%@ didn't answer, so these results are from the other catalog." = "%@ didn't answer, so these results are from the other catalog.";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ turned the search away, so these results are from the other catalogs.";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ took too long to answer, so these results are from the other catalogs.";
+"Couldn't reach %@, so these results are from the other catalogs." = "Couldn't reach %@, so these results are from the other catalogs.";
 "Finding the best channel…" = "Finding the best channel…";
 "Quality to be confirmed" = "Quality to be confirmed";
 "Lossy quality" = "Lossy quality";
@@ -1229,6 +1233,8 @@
 "Forward %@ seconds" = "Forward %@ seconds";
 "Picture Size" = "Picture Size";
 "Picture Aspect Ratio" = "Picture Aspect Ratio";
+"Aspect Ratio by Orientation" = "Aspect Ratio by Orientation";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "Remember a picture aspect ratio for landscape videos and another for portrait videos.";
 "Original Aspect Ratio" = "Original Aspect Ratio";
 "Fit" = "Fit";
 "Fill" = "Fill";
@@ -1442,6 +1448,8 @@
 
 "Edit Layout" = "Edit Layout";
 "Autoplay Trailers" = "Autoplay Trailers";
+"Tilt & Snow" = "Tilt & Snow";
+"Tilting your device shifts the Discover hero while snow falls over it." = "Tilting your device shifts the Discover hero while snow falls over it.";
 "Auto Search Sources" = "Auto Search Sources";
 "Show Favorite Movies in Favorites" = "Show Favorite Movies in Favorites";
 "Movies starred on Discover also appear on the Favorites page." = "Movies starred on Discover also appear on the Favorites page.";
@@ -2814,6 +2822,7 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
 "Always Show Video Tags" = "Always Show Video Tags";
+"Always Show Title Artwork" = "Always Show Title Artwork";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
 "Transparent Background" = "Transparent Background";
@@ -2866,6 +2875,8 @@
 "%@ didn't play. Trying %@." = "%@ didn't play. Trying %@.";
 "Trying %@…" = "Trying %@…";
 "another line" = "another line";
+"another source" = "another source";
+"No other source could play this episode." = "No other source could play this episode.";
 "PGS bitmap subtitles use this size and position." = "PGS bitmap subtitles use this size and position.";
 
 // Online intro and outro times, opt-in (#2653).
@@ -3153,6 +3164,7 @@
 "Incognito Is On" = "Incognito Is On";
 "Turn Off Incognito" = "Turn Off Incognito";
 "Nothing you watch, read or search is saved to history." = "Nothing you watch, read or search is saved to history.";
+"Nothing you watch, listen to, read or search is saved to history." = "Nothing you watch, listen to, read or search is saved to history.";
 "Incognito: not saved to history" = "Incognito: not saved to history";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "Immediately";
@@ -3565,7 +3577,7 @@
 "Enter the code shown on the screen." = "Enter the code shown on the screen.";
 "Code" = "Code";
 "That code isn't right." = "That code isn't right.";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.";
 "Subscription or live playlist URL" = "Subscription or live playlist URL";
 "Program guide (EPG) URL (optional)" = "Program guide (EPG) URL (optional)";
 "Enter a subscription URL." = "Enter a subscription URL.";
@@ -4318,8 +4330,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
 "Music Sources" = "Music Sources";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "Tap the plus beside another source to show its lists under the chosen one's, up to %lld.";
-"Also Show on the Music Page" = "Also Show on the Music Page";
 "%lld servers" = "%lld servers";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music sources, music extensions and music servers are on the Sources page, with your other sources.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.";
@@ -4966,6 +4976,9 @@
 "Use Source Cover" = "Use Source Cover";
 "Show Chapter Title" = "Show Chapter Title";
 "Show Page Count" = "Show Page Count";
+"Header/Footer Font Size" = "Header/Footer Font Size";
+"Header/Footer Color" = "Header/Footer Color";
+"Header/Footer Margins" = "Header/Footer Margins";
 "Look Up" = "Look Up";
 "Press and Hold" = "Press and Hold";
 "Press and Hold to Read Aloud" = "Press and Hold to Read Aloud";
@@ -5154,6 +5167,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources.";
 "Couldn't cache %lld chapters" = "Couldn't cache %lld chapters";
 "Video, Music and Searches" = "Video, Music and Searches";
+"Video and Searches" = "Video and Searches";
 "Not saved to history: %@" = "Not saved to history: %@";
 "New Chapters" = "New Chapters";
 "New Chapter Alerts" = "New Chapter Alerts";
@@ -5268,6 +5282,7 @@
 "Someone opened the link to your Year in Review." = "Someone opened the link to your Year in Review.";
 "+%lld points" = "+%lld points";
 "Recent Channels" = "Recent Channels";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again.";
 "Edit Search Words…" = "Edit Search Words…";
 "Edit Search Words" = "Edit Search Words";
 "Read-Aloud Voices" = "Read-Aloud Voices";
@@ -5313,6 +5328,9 @@
 "Featured Books" = "Featured Books";
 "Search Bookshelf" = "Search Bookshelf";
 "Select Books" = "Select Books";
+"Select Comics" = "Select Comics";
+"Remove %lld comics" = "Remove %lld comics";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.";
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
 "No books in “%@”." = "No books in “%@”.";
@@ -5366,6 +5384,9 @@
 "We'll remind you the day it opens" = "We'll remind you the day it opens";
 "Remind Me" = "Remind Me";
 "Turn Off Reminder" = "Turn Off Reminder";
+"Batch Reminders" = "Batch Reminders";
+"Remind Me (%lld)" = "Remind Me (%lld)";
+"%lld reminders set" = "%lld reminders set";
 "In theaters today" = "In theaters today";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI Models";
@@ -5513,3 +5534,219 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes.";
 "Show in One Row" = "Show in One Row";
 "Show as Cards" = "Show as Cards";
+"Watch Together" = "Watch Together";
+"A Watch Together room plays at one speed for everyone" = "A Watch Together room plays at one speed for everyone";
+"Together" = "Together";
+"Chat" = "Chat";
+"%lld people" = "%lld people";
+"Only Host Controls Playback" = "Only Host Controls Playback";
+"Line Up My Copy…" = "Line Up My Copy…";
+"If your copy starts earlier or later than the others', move it until the scenes match." = "If your copy starts earlier or later than the others', move it until the scenes match.";
+"Haha!" = "Haha!";
+"Did you see that?" = "Did you see that?";
+"Pause for a moment, please" = "Pause for a moment, please";
+"I'm back" = "I'm back";
+"This is so good" = "This is so good";
+"No playable lines here. Try your own source or ask the host to switch sources." = "No playable lines here. Try your own source or ask the host to switch sources.";
+"Sign In to Watch Together" = "Sign In to Watch Together";
+"Friends see your name and picture in the room." = "Friends see your name and picture in the room.";
+"Join Another Room" = "Join Another Room";
+"Join Another Room…" = "Join Another Room…";
+"Room Code" = "Room Code";
+"The eight letters and numbers from the invitation." = "The eight letters and numbers from the invitation.";
+"Leave this room?" = "Leave this room?";
+"Leave Room" = "Leave Room";
+"Keep Room Open" = "Keep Room Open";
+"Reconnecting…" = "Reconnecting…";
+"Finding it in your sources…" = "Finding it in your sources…";
+"Not in your live playlists" = "Not in your live playlists";
+"Not found in your sources" = "Not found in your sources";
+"Link Copied" = "Link Copied";
+"SharePlay On" = "SharePlay On";
+"Join In" = "Join In";
+"Play for Everyone" = "Play for Everyone";
+"Starts when %@ presses Play" = "Starts when %@ presses Play";
+"%@ is still getting ready" = "%@ is still getting ready";
+"%lld people are still getting ready" = "%lld people are still getting ready";
+"This Room Has Closed" = "This Room Has Closed";
+"Ask for a new link, or open a room of your own from any title." = "Ask for a new link, or open a room of your own from any title.";
+"This Room Is Full" = "This Room Is Full";
+"Ten people are in it already." = "Ten people are in it already.";
+"You Were Removed" = "You Were Removed";
+"The host asked you to leave this room." = "The host asked you to leave this room.";
+"Too Many Tries" = "Too Many Tries";
+"Wait a minute, then try again." = "Wait a minute, then try again.";
+"Couldn't Reach the Room" = "Couldn't Reach the Room";
+"Check your connection, then try again." = "Check your connection, then try again.";
+"Scan to join" = "Scan to join";
+"Host" = "Host";
+"Getting Ready" = "Getting Ready";
+"Looking for a Source" = "Looking for a Source";
+"Watching" = "Watching";
+"Show Messages" = "Show Messages";
+"Hide Messages" = "Hide Messages";
+"Make Host" = "Make Host";
+"Remove from Room" = "Remove from Room";
+"Invite" = "Invite";
+"Love" = "Love";
+"Laugh" = "Laugh";
+"Wow" = "Wow";
+"Cry" = "Cry";
+"Clap" = "Clap";
+"Fire" = "Fire";
+"Say hi while everyone gets ready." = "Say hi while everyone gets ready.";
+"Say something…" = "Say something…";
+"%@ joined" = "%@ joined";
+"%@ left the room" = "%@ left the room";
+"You're the host now" = "You're the host now";
+"%@ is the host now" = "%@ is the host now";
+"%@ moved to %@" = "%@ moved to %@";
+"%@ pressed Play" = "%@ pressed Play";
+"%@ paused" = "%@ paused";
+"%@ chose %@" = "%@ chose %@";
+"Only the host controls playback now" = "Only the host controls playback now";
+"Everyone can control playback now" = "Everyone can control playback now";
+"The host controls playback" = "The host controls playback";
+"Season %lld, Episode %lld" = "Season %lld, Episode %lld";
+"Episode %lld" = "Episode %lld";
+"This room is full. Ten people can watch together." = "This room is full. Ten people can watch together.";
+"The host removed you from this room." = "The host removed you from this room.";
+"This room has closed. Ask for a new link, or start a room of your own." = "This room has closed. Ask for a new link, or start a room of your own.";
+"Couldn't reach the room. Check your connection and try again." = "Couldn't reach the room. Check your connection and try again.";
+"Find a Channel" = "Find a Channel";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "Recently Read Comics";
+"Recently Read Novels" = "Recently Read Novels";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "Last Opened Page";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "Hide Audiobooks on Bookshelf";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "Go to Playlist";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "Saved Badge Packs";
+"Save this pack to switch back to it later." = "Save this pack to switch back to it later.";
+"Save Badge Pack" = "Save Badge Pack";
+"Remove from Saved Packs" = "Remove from Saved Packs";
+"Download Badge Pack" = "Download Badge Pack";
+"Delete Downloaded Badges" = "Delete Downloaded Badges";
+"%1$@ of %2$@ badge pictures downloaded" = "%1$@ of %2$@ badge pictures downloaded";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "This isn't an AngelLive favorites backup.";
+"Import AngelLive Favorites" = "Import AngelLive Favorites";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first.";
+"Added: %1$lld. Already in Favorites: %2$lld." = "Added: %1$lld. Already in Favorites: %2$lld.";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "No plugin installed for %1$lld rooms (%2$@). Install it and import again.";
+"Skipped: %lld." = "Skipped: %lld.";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "Imported %lld subscriptions.";
+"Your source can't be shared here. Friends need the title in their own sources." = "Your source can't be shared here. Friends need the title in their own sources.";
+"%@ stopped sharing their source" = "%@ stopped sharing their source";
+"Opening %@'s source…" = "Opening %@'s source…";
+"%@'s Source" = "%@'s Source";
+"Couldn't open %@'s source" = "Couldn't open %@'s source";
+"Use %@'s Source" = "Use %@'s Source";
+"Only in this room. Nothing is added to your subscriptions." = "Only in this room. Nothing is added to your subscriptions.";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "Hide This Source";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources.";
+"Player Layouts" = "Player Layouts";
+"The layout's script failed: %@" = "The layout's script failed: %@";
+"The layout's script took too long." = "The layout's script took too long.";
+"The layout has no Back button." = "The layout has no Back button.";
+"The layout can't be read." = "The layout can't be read.";
+"This address is a web page, not a player layout. Enter the address of the layout's file." = "This address is a web page, not a player layout. Enter the address of the layout's file.";
+"The player shows the standard layout. %@" = "The player shows the standard layout. %@";
+"Layouts need New Player Controls, in Settings › Playback." = "Layouts need New Player Controls, in Settings › Playback.";
+"The controls of the video player on iPhone and iPad." = "The controls of the video player on iPhone and iPad.";
+"Layout Address" = "Layout Address";
+"Add a Layout" = "Add a Layout";
+"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch.";
+"Copy Template" = "Copy Template";
+"Make Your Own" = "Make Your Own";
+"The layout wasn't added. %@" = "The layout wasn't added. %@";
+"Button" = "Button";
+"The layout is larger than 256 KB." = "The layout is larger than 256 KB.";
+"My Layout" = "My Layout";
+"New Layout" = "New Layout";
+"Edit a Copy" = "Edit a Copy";
+"Paste or Write" = "Paste or Write";
+"Copy Guide" = "Copy Guide";
+"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout.";
+"Changing the player layout…" = "Changing the player layout…";
+"Changed the player layout" = "Changed the player layout";
+"Testing the player layout…" = "Testing the player layout…";
+"Tested the player layout" = "Tested the player layout";
+"Undoing the change…" = "Undoing the change…";
+"Undid the change" = "Undid the change";
+"Looking at the player layouts…" = "Looking at the player layouts…";
+"Looked at the player layouts" = "Looked at the player layouts";
+"Undo changes to the player layout “%@”?" = "Undo changes to the player layout “%@”?";
+"Use the player layout “%@”?" = "Use the player layout “%@”?";
+"Add a player layout from %@?" = "Add a player layout from %@?";
+"Delete the player layout “%@”?" = "Delete the player layout “%@”?";
+"Make a new player layout?" = "Make a new player layout?";
+"Change the player layout “%@”?" = "Change the player layout “%@”?";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "Other Drives";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos.";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "Buffer Storage Limit";
+"Default (%@)" = "Default (%@)";
+"Player Clock" = "Player Clock";
+"With Controls" = "With Controls";
+"Audio Only" = "Audio Only";
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "Recently Watched First";
+"In each group, the sources you watched last come first, going by Playback History." = "In each group, the sources you watched last come first, going by Playback History.";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "Show on Discover";
+"Remove from Discover" = "Remove from Discover";
+"Rows from Your Sources" = "Rows from Your Sources";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "Videos from this subscription only";
+"Only Video Sources" = "Only Video Sources";
+"Only Music Sources" = "Only Music Sources";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "Hide Off-Air Rooms";
+"All favorite live rooms are off air." = "All favorite live rooms are off air.";
+"Discover Carousel on Apple TV Home Screen" = "Discover Carousel on Apple TV Home Screen";
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "Up and Down Switch Episodes";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next.";
+"This seat is open in another window." = "This seat is open in another window.";
+"Move “%@” Up" = "Move “%@” Up";
+"Arrange Playlists" = "Arrange Playlists";
+"Arrange Stations" = "Arrange Stations";
+"Arrange Favorites" = "Arrange Favorites";
+"Drag stations to reorder them. New favorites go at the end." = "Drag stations to reorder them. New favorites go at the end.";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "Hide Store";
+"Takes the store entry out of Settings." = "Takes the store entry out of Settings.";
+"Follow Host Subtitles" = "Follow Host Subtitles";
+"Follow Host Audio" = "Follow Host Audio";
+"Show Its Lists" = "Show Its Lists";
+"Open Source Page" = "Open Source Page";
+"Remove from This Row" = "Remove from This Row";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "Tap the plus beside another source to keep it in the row on the Music page, up to %lld.";
+"Keep on the Music Page" = "Keep on the Music Page";
+"Lend My Source…" = "Lend My Source…";
+"Stop Lending My Source" = "Stop Lending My Source";
+"Lend your source to %@?" = "Lend your source to %@?";
+"Lend" = "Lend";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room.";
+"%@ can use your source while you're here." = "%@ can use your source while you're here.";
+"Your source changed, so it isn't lent any more." = "Your source changed, so it isn't lent any more.";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ doesn't have this title. Choose their picture to lend your source.";

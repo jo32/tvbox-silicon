@@ -12,6 +12,11 @@ import TVCore
     /// nothing to show on that first frame. The page's static shelves (Browse by Genre) drew alone at the top, then the
     /// hero and the shelves arrived a moment later and pushed them down the screen.
     static let shared = DiscoverModel()
+    var featured: [TMDBCatalog.Item] {
+        let charts = items(.featured).filter { $0.poster != nil }
+        guard charts.isEmpty, featuredAnswered else { return Array(charts.prefix(10)) }
+        return Array(items(.trending).filter { $0.poster != nil }.prefix(8))
+    }
     /// One feed's titles, observed by themselves: a list landing redraws the shelves that show it, not the whole page.
     @MainActor @Observable final class Shelf { fileprivate(set) var page: TMDBCatalog.Page? }
     @ObservationIgnored private let shelves = Dictionary(uniqueKeysWithValues: DiscoverModel.feeds.map { ($0, Shelf()) })
@@ -328,6 +333,15 @@ import TVCore
 /// Reads Discover's kept lists from disk as the app opens, so the page has them on its first frame however it is first
 /// opened (its tab, the sidebar, a heading's link). Nothing is asked of the network here: the page does that once shown.
 enum DiscoverPreload {
+    #if os(tvOS)
+    @MainActor static var featured: [TMDBCatalog.Item] { DiscoverModel.shared.featured }
+
+    @MainActor static func featuredItem(_ key: String) async -> TMDBCatalog.Item? {
+        await DiscoverModel.shared.restore()
+        return featured.first { $0.key == key }
+    }
+    #endif
+
     @MainActor static func start() {
         let region = TMDBCalendar.Region.saved(in: Profiles.shared.currentDefaults)
         Task {
@@ -395,11 +409,7 @@ struct DiscoverView: View {
     }
     /// IMDb's and Douban's charts of the day (#631), or this week's TMDB trending titles when those didn't load.
     /// Not trending while they still may: the carousel would change under the viewer.
-    private var featured: [TMDBCatalog.Item] {
-        let charts = model.items(.featured).filter { $0.poster != nil }
-        guard charts.isEmpty, model.featuredAnswered else { return Array(charts.prefix(10)) }
-        return Array(model.items(.trending).filter { $0.poster != nil }.prefix(8))
-    }
+    private var featured: [TMDBCatalog.Item] { model.featured }
     /// The carousel's titles as shown. A newer list (a background refresh) comes in only once its first cover is painted,
     /// and the title on show stays where the new list still has it: the hero doesn't go blank or jump under the viewer.
     @State private var heroItems: [TMDBCatalog.Item] = []
@@ -456,6 +466,8 @@ struct DiscoverView: View {
                             // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
                             if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
                             DiscoverRows {
+                                // The sources the viewer added (#10953).
+                                if !waiting { DiscoverSourceRows() }
                                 ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
                                     DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }
                                 }
@@ -593,20 +605,22 @@ struct DiscoverView: View {
             }
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
             ToolbarItem(placement: .primaryAction) {
-                Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
+                // Titles, not bare pictures: iPadOS moves what the bar has no room for into its … menu, which lists
+                // titles only and didn't open without one (#11091).
+                Button { editing = true } label: { Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3") }
                     .accessibilityLabel(L10n.text("Edit Layout"))
                     .accessibilityIdentifier("discover.editLayout")
             }
             // The covers asked for again, as pulling the page down does (#6393): the hero kept the same covers for
             // days, and a tap is easier to find than the pull.
             ToolbarItem(placement: .primaryAction) {
-                Button { refreshCovers() } label: { Image(systemName: "arrow.clockwise") }
+                Button { refreshCovers() } label: { Label(L10n.text("Refresh"), systemImage: "arrow.clockwise") }
                     .disabled(refreshingCovers)
                     .accessibilityLabel(L10n.text("Refresh"))
                     .accessibilityIdentifier("discover.refresh")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+                Button { searchShown = true } label: { Label(L10n.text("Search Catalog"), systemImage: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.home.search")
             }
@@ -1388,6 +1402,10 @@ private struct DiscoverHeroBackground: View {
 
     /// Whether the hero plays its trailer by itself (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
+    /// Tilt parallax with falling snow over the hero, off unless chosen in Edit Layout.
+    @StoredSetting("discover.tiltSnow") private var tiltSnow = false
+    @State private var atmosphere = FestivalMotion(style: .christmas)
+    @Environment(\.scenePhase) private var scenePhase
     let state: DiscoverHeroState
     let items: [TMDBCatalog.Item]
     let refresh: Int
@@ -1397,7 +1415,39 @@ private struct DiscoverHeroBackground: View {
     let active: Bool
     let usesPosterTint: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The atmosphere runs only while chosen, on screen and in front, and never under Reduce Motion or Low Power.
+    private var atmosphereOn: Bool {
+        #if os(iOS)
+        tiltSnow && active && !reduceMotion && scenePhase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        #else
+        false
+        #endif
+    }
     var body: some View {
+        Group {
+            if atmosphereOn {
+                TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+                    let _ = atmosphere.step(to: timeline.date)
+                    backdrop
+                        .scaleEffect(1.04)
+                        .offset(x: -atmosphere.frame.tilt.x * 12)
+                        .overlay {
+                            FestivalWeather(style: .christmas, motion: atmosphere, layers: 0...1, animates: true)
+                                .frame(width: width, height: height)
+                                .clipped()
+                        }
+                }
+            } else {
+                backdrop
+            }
+        }
+        .onAppear { if atmosphereOn { atmosphere.start() } }
+        .onDisappear { atmosphere.stop() }
+        .onChange(of: atmosphereOn) { _, on in
+            if on { atmosphere.start() } else { atmosphere.stop() }
+        }
+    }
+    private var backdrop: some View {
         Group {
             if state.dragging, !items.isEmpty {
                 let (first, next, mix) = HeroLoop.blend(at: Double(state.pageProgress), count: items.count)
@@ -3103,8 +3153,13 @@ private struct DiscoverLayoutEditor: View {
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     /// Whether a title's page searches the viewer's sources by itself when it opens (#6742).
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
+    /// Tilt parallax with falling snow over the Discover hero; off by default.
+    @StoredSetting("discover.tiltSnow") private var tiltSnow = false
     /// Whether the movies starred here also show on the Favorites page (#6854); off by default.
     @StoredSetting("favorites.discoverMovies") private var moviesInFavorites = false
+    #if !os(tvOS)
+    @State private var addsSource = false
+    #endif
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
@@ -3117,6 +3172,15 @@ private struct DiscoverLayoutEditor: View {
                     #endif
                     .accessibilityIdentifier("discover.layout.autoplayTrailers")
             }
+            #if os(iOS)
+            Section {
+                Toggle(L10n.text("Tilt & Snow"), isOn: $tiltSnow)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("discover.layout.tiltSnow")
+            } footer: {
+                Text(L10n.text("Tilting your device shifts the Discover hero while snow falls over it."))
+            }
+            #endif
             Section {
                 Toggle(L10n.text("Auto Search Sources"), isOn: $autoSearchesSources)
                     #if !os(tvOS)
@@ -3140,6 +3204,9 @@ private struct DiscoverLayoutEditor: View {
             } footer: {
                 Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
             }
+            #if !os(tvOS)
+            DiscoverSourceRowsEditor(adding: $addsSource)
+            #endif
             Section {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
@@ -3176,6 +3243,9 @@ private struct DiscoverLayoutEditor: View {
         #if os(iOS)
         // The drag handles from the start: this page is only for arranging.
         .environment(\.editMode, .constant(.active))
+        #endif
+        #if !os(tvOS)
+        .sheet(isPresented: $addsSource) { DiscoverSourceRowPicker() }
         #endif
     }
 
