@@ -19,6 +19,46 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.70",
+          "buildVersion": "109",
+          "date": "2026-12-30",
+          "localizedDescription": "• 一起看\n• 自定义播放器布局\n• 参与哔哩哔哩评论\n• 连接 AI 助手无需账号\n• 接着上次继续\n• 小说与音乐\n• 修复\n\n• Watch Together\n• Arrange the Player Your Way\n• Join In on Bilibili\n• Connect Agents Without an Account\n• Pick Up Where You Were\n• Books and Music\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-ios.ipa",
+          "size": 277993485,
+          "sha256": "5410e216f6dd547bdc7103d93828647741694941506de1b92d7c39a8a3d1da4e",
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.8.69",
+          "buildVersion": "108",
+          "date": "2026-12-29",
+          "localizedDescription": "• 按声音自动跳过片头片尾\n• 让你的 AI 助手操控映匣\n• 弹幕也能发到哔哩哔哩\n• 漫画与小说\n• Trakt 观看记录\n• 网盘文件也能投屏\n• 修复\n\n• Skip Intros by Their Sound\n• Let Your AI Agent Use Yingxia\n• Send Danmaku to Bilibili Too\n• Comics and Novels\n• Your Trakt History\n• Cast Videos from Cloud Files\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-ios.ipa",
+          "size": 276145291,
+          "sha256": "6caacfc09b50bb7d9c3aff86d57fc22c085d8bab81614352b5315f251b2ff014",
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.8.68",
+          "buildVersion": "107",
+          "date": "2026-12-28",
+          "localizedDescription": "• 自动接着播下一集\n• 弹幕更丰富\n• 发现页新增“即将上映”\n• 漫画翻译与上色\n• 关闭书本，继续听书\n• 电台、音乐与耳机\n• 播放历史由你决定\n• 动画同步到 Bangumi\n• 修复\n\n• The Next Episode Plays by Itself\n• Fuller Danmaku\n• Coming Soon on Discover\n• Comics: Translation and Coloring\n• Keep Listening to Your Book\n• Radio, Music and Headphones\n• Choose What History Keeps\n• Anime on Bangumi\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.68/Yingxia-1.8.68-ios.ipa",
+          "size": 275414072,
+          "sha256": "02ecdd7fea0dd1279bc35682d3926e9692f828bf5ac256f91e85bfa82737ba47",
+          "minOSVersion": "17.0"
+        },
+        {
+          "version": "1.8.67",
+          "buildVersion": "106",
+          "date": "2026-12-27",
+          "localizedDescription": "• 漫画和小说的全新书架\n• AI 上色与逐格阅读\n• Bangumi 评分与阅读进度\n• 直播\n• 画质、音效与更新提醒\n• 年度回顾\n• iOS 17 和 18 的悬浮标签栏\n• 修复\n\n• New Bookshelves for Comics and Novels\n• AI Coloring and Panel by Panel\n• Bangumi Scores and Progress\n• Live TV\n• Picture, Sound and Alerts\n• Year in Review\n• Floating Tab Bar on iOS 17 and 18\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.67/Yingxia-1.8.67-ios.ipa",
+          "size": 274356564,
+          "sha256": "37197c808076cf7d50aaab0d2fb9931847533b7b9f6c56842f26c6c1025a56a3",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.66",
           "buildVersion": "105",
           "date": "2026-12-26",
@@ -26,46 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.66/Yingxia-1.8.66-ios.ipa",
           "size": 272398401,
           "sha256": "2735276d1323676e405a8839c6a0024e2445970b6c2aefe95c590814f6b7ba0c",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.65",
-          "buildVersion": "104",
-          "date": "2026-12-24",
-          "localizedDescription": "• 更省电，更省内存\n• 界面切换更流畅\n• 换源页面更清爽\n• 网盘与共享文件夹\n• 小说和漫画\n• 音乐\n• 看视频\n• 修复\n\n• Quieter and Lighter\n• Smoother Transitions\n• A Cleaner Switch Source\n• Cloud Drives and Shared Folders\n• Novels and Comics\n• Music\n• Watching\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.65/Yingxia-1.8.65-ios.ipa",
-          "size": 262319751,
-          "sha256": "2a1fcd2af09d9d8c43dbdac80e9a2f15745ef0e8543709f7cd414db8cbd51e6c",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.64",
-          "buildVersion": "103",
-          "date": "2026-12-24",
-          "localizedDescription": "• iPhone 和 iPad 换上新播放器控件\n• 为大屏重新设计：iPad 和 Mac\n• 直播：边看边换台\n• 收藏更好整理\n• 点播源和搜索\n• 下载、网盘视频和弹幕更快\n• 小说、漫画和音乐\n• 节日不再占位置\n• 修复\n\n• New Player Controls on iPhone and iPad\n• Made for Big Screens: iPad and Mac\n• Live TV: Change Channels Without Leaving\n• Favorites, Better Organized\n• Sources and Search\n• Faster Downloads, Drive Videos and Danmaku\n• Novels, Comics and Music\n• Holidays, Out of the Way\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.64/Yingxia-1.8.64-ios.ipa",
-          "size": 261774001,
-          "sha256": "f4526bb2e9528e247bdbe5f418e562cb4a662ff7113e4083c5fea05f666c8bb4",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.63",
-          "buildVersion": "102",
-          "date": "2026-12-23",
-          "localizedDescription": "• 修复：触碰播放器时闪退\n• 滑动后封面正常显示\n• 漫画：Komga、本地漫画文件和仿真翻页\n• 小说显示插图，朗读不再停顿\n• 视频播放列表\n• RSS 支持脚本、分类和搜索\n• 从文件导入歌曲\n• 搜索和设置更随心\n• 弹幕和字幕更准确\n• 播放、来源和其他修复\n\n• Fixed: Crash When Touching the Player\n• Covers Load Again After Scrolling\n• Comics: Komga, Your Own Files and Page Curl\n• Novels with Pictures, and Read Aloud Without Pauses\n• Playlists for Videos\n• RSS from Scripts, with Categories and Search\n• Import Songs from a File\n• Search and Settings, Your Way\n• Danmaku and Subtitles That Match\n• Playback, Sources and Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.63/Yingxia-1.8.63-ios.ipa",
-          "size": 260469973,
-          "sha256": "aadcad583b5c9e51299dc361d6e1cead3527896bcf3ad7253312eefc32c9725e",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.61",
-          "buildVersion": "100",
-          "date": "2026-12-22",
-          "localizedDescription": "• 助手可以管理漫画、小说和音乐源\n• 所有源按计划更新，并说明哪些失败\n• 全新换源面板，作品可自定搜索\n• “现在观看”可加分类栏目，历史记录随你掌控\n• 字幕优先级、隐藏极速线路，播放中直接选季\n• 检测直播源，记住能播的线路\n• 网盘漫画库与新章节角标\n• 按网络设置音质、歌词模糊与播客新集提醒\n• 小说：更易唤出菜单，阅读进度不再倒退\n• 播放及其他修复\n\n• The Assistant Manages Comic, Book and Music Sources\n• Every Source Updates on Schedule, and Says What Failed\n• A New Change Source and Your Own Title Search\n• Category Rows on Watch Now, and History Your Way\n• Subtitle Priority, Hide Fast Lines and Seasons in the Player\n• Check Live Sources and Remembered Lines\n• Cloud Comic Libraries and New-Chapter Badges\n• Audio Quality per Network, Lyrics Blur and Podcast Alerts\n• Novels: An Easier Menu and a Reading Place That Stays\n• Playback and Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.61/Yingxia-1.8.61-ios.ipa",
-          "size": 259463961,
-          "sha256": "7d4b34cda87f5719f4d2feaf425fc52d5553e747ad4a30729ee6afac5bebed0d",
           "minOSVersion": "17.0"
         }
       ],

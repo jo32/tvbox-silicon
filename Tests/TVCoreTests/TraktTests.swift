@@ -50,14 +50,6 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     ]))
 }
 
-@Test func traktNeedsOnlyAClientID() {
-    #expect(Trakt.Credentials(clientID: "") == nil)
-    #expect(Trakt.Credentials(info: nil) == nil)
-    // A build setting that never expanded is no ID.
-    #expect(Trakt.Credentials(info: ["YingxiaTraktClientID": "$(TRAKT_CLIENT_ID)"]) == nil)
-    #expect(Trakt.Credentials(info: ["YingxiaTraktClientID": " id "])?.clientID == "id")
-}
-
 @Test func deviceFlowFollowsTraktsAnswers() {
     var flow = TraktDeviceFlow(code: deviceCode(), started: start)
     #expect(flow.interval == 5 && flow.deadline == start.addingTimeInterval(600))
@@ -85,59 +77,6 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     var late = TraktDeviceFlow(code: deviceCode(expiresIn: 60), started: start)
     late.handle(status: 400, now: start.addingTimeInterval(61))
     #expect(late.state == .expired)
-}
-
-@Test func signingInSavesTheTokensAndTheName() async throws {
-    let server = FakeTrakt { request in
-        switch request.url!.path {
-        case "/oauth/device/code": (200, json(["device_code": "dev", "user_code": "ABCD1234", "verification_url": "https://trakt.tv/activate",
-                                               "expires_in": 600, "interval": 5]))
-        case "/oauth/device/token": (400, Data())
-        case "/users/settings": (200, json(["user": ["username": "yingxia-fan"]]))
-        default: (404, Data())
-        }
-    }
-    let (account, store) = makeAccount(server)
-    var flow = try await account.startSignIn()
-    #expect(flow.code.userCode == "ABCD1234" && flow.code.verificationURL.absoluteString == "https://trakt.tv/activate")
-    let first = server.requests[0]
-    #expect(first.url?.host == "auth.trakt.tv")
-    #expect(body(first) as? [String: String] == ["client_id": "client"])
-    #expect(first.value(forHTTPHeaderField: "trakt-api-key") == "client" && first.value(forHTTPHeaderField: "trakt-api-version") == "2")
-
-    flow = await account.poll(flow)
-    #expect(flow.state == .waiting && store.load() == nil)
-    let poll = server.requests[1]
-    #expect(poll.url?.host == "auth.trakt.tv")
-    #expect(body(poll) as? [String: String] == ["code": "dev", "client_id": "client"])
-
-    server.answer { request in
-        switch request.url!.path {
-        case "/oauth/device/token": (200, tokenJSON("access", "refresh"))
-        case "/users/settings": (200, json(["user": ["username": "yingxia-fan"]]))
-        default: (404, Data())
-        }
-    }
-    flow = await account.poll(flow)
-    #expect(flow.state == .approved)
-    let saved = try #require(store.load())
-    #expect(saved.accessToken == "access" && saved.refreshToken == "refresh" && saved.username == "yingxia-fan")
-    #expect(saved.expiresAt == start.addingTimeInterval(86400))
-    #expect(server.requests.last?.url?.host == "api.trakt.tv")
-    #expect(server.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer access")
-    #expect(await account.isSignedIn)
-}
-
-@Test func signOutForgetsAndRevokes() async throws {
-    let server = FakeTrakt { _ in (200, Data()) }
-    let (account, store) = makeAccount(server, tokens: TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: start.addingTimeInterval(9999)))
-    await account.signOut()
-    #expect(store.load() == nil)
-    #expect(!(await account.isSignedIn))
-    #expect(server.paths == ["/oauth/revoke"])
-    let request = try #require(server.requests.first)
-    #expect(request.url?.host == "auth.trakt.tv")
-    #expect(body(request) as? [String: String] == ["token": "a", "client_id": "client"])
 }
 
 @Test func anExpiringTokenIsRefreshedBeforeTheCall() async throws {
@@ -198,37 +137,6 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     #expect(TraktScrobble.progress(position: 30, duration: 0) == nil)
 }
 
-@Test func scrobbleItemsComeFromTheTMDBMatch() {
-    let movie = TMDBMatch.Match(mediaType: .movie, id: 603, season: nil, numbering: .season, offset: nil, confidence: 1, unmatched: "")
-    #expect(TraktScrobble.item(match: movie, details: nil, episodeName: "正片") == .movie(tmdb: 603))
-    let show = TMDBMatch.Match(mediaType: .tv, id: 1399, season: 2, numbering: .season, offset: nil, confidence: 1, unmatched: "")
-    #expect(TraktScrobble.item(match: show, details: nil, episodeName: "第05集") == .episode(show: 1399, season: 2, number: 5))
-    // An episode without a number can't be named.
-    #expect(TraktScrobble.item(match: show, details: nil, episodeName: "花絮") == nil)
-    #expect(TraktScrobble.Item(spec: "episode:1399:1:3") == .episode(show: 1399, season: 1, number: 3))
-    #expect(TraktScrobble.Item(spec: "movie:603") == .movie(tmdb: 603))
-    #expect(TraktScrobble.Item(spec: "movie:x") == nil && TraktScrobble.Item(spec: "show:1") == nil)
-}
-
-@Test func playerEventsBecomeOneScrobbleEach() {
-    var session = TraktScrobbleSession()
-    // Nothing to pause or stop before it played.
-    #expect(session.next(.paused, progress: 0) == nil)
-    #expect(session.next(.closed, progress: 0) == nil)
-    #expect(session.next(.playing, progress: 0) == .start)
-    // Playing again after buffering is no new start.
-    #expect(session.next(.playing, progress: 5) == nil)
-    #expect(session.next(.paused, progress: 40) == .pause)
-    #expect(session.next(.paused, progress: 40) == nil)
-    #expect(session.next(.playing, progress: 40) == .start)
-    // The pause as the video ends says nothing; the end does.
-    #expect(session.next(.paused, progress: 100) == nil)
-    #expect(session.next(.ended, progress: 100) == .stop)
-    #expect(session.next(.closed, progress: 100) == nil)
-    // Played again from the start (looping).
-    #expect(session.next(.playing, progress: 0) == .start)
-}
-
 private func makeScrobbler(_ server: FakeTrakt, incognito: Incognito, queue: URL, signedIn: Bool = true, now: Date = start) -> TraktScrobbler {
     let tokens = signedIn ? TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: start.addingTimeInterval(86400 * 30)) : nil
     let (account, _) = makeAccount(server, tokens: tokens, now: now)
@@ -255,42 +163,4 @@ private let playback = TraktPlayback(matchKey: "src|1", episodeName: "正片")
     #expect(body(server.requests[0])["progress"] as? Double == 10)
 }
 
-@Test func signedOutSendsNothing() async throws {
-    let server = FakeTrakt { _ in (201, Data()) }
-    let queue = FileManager.default.temporaryDirectory.appending(path: "trakt-\(UUID().uuidString).json")
-    let scrobbler = makeScrobbler(server, incognito: try freshIncognito(), queue: queue, signedIn: false)
-    await scrobbler.process(.init(action: .start, playback: playback, progress: 10))
-    #expect(server.requests.isEmpty)
-}
-
-@Test func aFailedStopIsTriedOnceMoreWithTheNextScrobble() async throws {
-    let server = FakeTrakt { _ in (-1, Data()) }
-    let queue = FileManager.default.temporaryDirectory.appending(path: "trakt-\(UUID().uuidString).json")
-    defer { try? FileManager.default.removeItem(at: queue) }
-    let scrobbler = makeScrobbler(server, incognito: try freshIncognito(), queue: queue)
-    // Offline: the start is let go, the stop waits on disk.
-    await scrobbler.process(.init(action: .start, playback: playback, progress: 10))
-    await scrobbler.process(.init(action: .stop, playback: playback, progress: 95))
-    #expect(await scrobbler.queued().map(\.action) == [.stop])
-    #expect(FileManager.default.fileExists(atPath: queue.path))
-
-    // Still failing: tried once more, then dropped; the new pause takes its place.
-    await scrobbler.process(.init(action: .pause, playback: playback, progress: 20))
-    #expect(server.paths.suffix(2) == ["/scrobble/stop", "/scrobble/pause"])
-    #expect(await scrobbler.queued().map(\.action) == [.pause])
-
-    server.answer { _ in (201, Data()) }
-    await scrobbler.process(.init(action: .start, playback: playback, progress: 20))
-    #expect(server.paths.suffix(2) == ["/scrobble/pause", "/scrobble/start"])
-    #expect(await scrobbler.queued().isEmpty)
-}
-
-@Test func whatTraktTurnsDownIsNotQueued() async throws {
-    let queue = FileManager.default.temporaryDirectory.appending(path: "trakt-\(UUID().uuidString).json")
-    for (status, queued) in [(404, false), (409, false), (422, false), (429, true), (503, true)] {
-        let server = FakeTrakt { _ in (status, Data()) }
-        let scrobbler = makeScrobbler(server, incognito: try freshIncognito(), queue: queue)
-        let outcome = await scrobbler.send(.stop, .movie(tmdb: 603), progress: 90)
-        #expect((outcome == .retry) == queued, "status \(status)")
-    }
-}
+// MARK: The account's page

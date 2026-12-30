@@ -174,6 +174,25 @@ final class PlaybackHistoryTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(PlaybackHistory(file: file).entries.first).position, 10, accuracy: 0.25)
     }
 
+    @MainActor func testCastProgressIsRecordedAndPausedPlaceCannotUndoIt() async throws {
+        let (session, history, file) = fixture()
+        defer { session.stop(); try? FileManager.default.removeItem(at: file) }
+        try await start(session)
+        session.player.pause()
+        try await waitUntil { history.entries.first != nil }
+        // The TV plays on from where this device paused (#10755).
+        session.castProgress(position: 90, duration: 120, paused: false, final: false)
+        XCTAssertEqual(try XCTUnwrap(history.entries.first).position, 90, accuracy: 0.25)
+        // The five-second sampler still sees the paused place; it must not undo the TV's.
+        session.saveHistory()
+        XCTAssertEqual(try XCTUnwrap(history.entries.first).position, 90, accuracy: 0.25)
+        // Closing the player over the cast records where the TV had reached, and stopping the session
+        // afterwards does not put the paused place back.
+        session.castProgress(position: 100, duration: 120, paused: false, final: true)
+        session.stop()
+        XCTAssertEqual(try XCTUnwrap(PlaybackHistory(file: file).entries.first).position, 100, accuracy: 0.25)
+    }
+
     @MainActor func testResumingOldEpisodeAndStartingAnotherEpisodeCanUpdateHistory() async throws {
         let (session, history, file) = fixture()
         defer { session.stop(); try? FileManager.default.removeItem(at: file) }

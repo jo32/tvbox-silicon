@@ -262,13 +262,13 @@ struct MusicLocalFoldersSection: View {
 enum MusicSourceKind: String, CaseIterable, Identifiable {
     /// Play Order leads (owner 12-16): every source that can play another song's audio, in one order the listener
     /// drags. Then the recommended subscription's channels, asked first unless the listener reorders them.
-    case order, channels, lx, extensions, spiders, servers, local
+    case order, channels, lx, extensions, spiders, radio, servers, local
     var id: String { rawValue }
 
     /// The kinds this device has: Apple TV has no folders of its own.
     static var shown: [MusicSourceKind] {
         #if os(tvOS)
-        [.order, .channels, .lx, .extensions, .spiders, .servers]
+        [.order, .channels, .lx, .extensions, .spiders, .radio, .servers]
         #else
         allCases
         #endif
@@ -281,6 +281,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
         case .lx: L10n.text("LX Music Sources")
         case .extensions: L10n.text("Music Extensions")
         case .spiders: L10n.text("Spider Sources")
+        case .radio: L10n.text("Radio Sources")
         case .servers: L10n.text("Music Servers")
         case .local: L10n.text("Local Music")
         }
@@ -293,6 +294,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
         case .lx: "k-music-pink"
         case .extensions: "k-package-purple"
         case .spiders: "k-playlist-indigo"
+        case .radio: "k-radio-tower-red"
         case .servers: "k-server-teal"
         case .local: "k-folder-blue"
         }
@@ -304,6 +306,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
         case .lx: .pink
         case .extensions: .purple
         case .spiders: .indigo
+        case .radio: .red
         case .servers: .teal
         case .local: .blue
         }
@@ -316,6 +319,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
         case .lx: L10n.text("Scripts that find a song's audio when the channels can't.")
         case .extensions: L10n.text("Scripts with their own charts, playlists and search.")
         case .spiders: L10n.text("Sources from your subscriptions, used for music.")
+        case .radio: L10n.text("Stations and radio playlists, played live in Music.")
         case .servers: L10n.text("Your own music on Navidrome and other Subsonic servers.")
         case .local: L10n.text("Music files in folders on this device.")
         }
@@ -328,6 +332,7 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
         case .lx: "music.note"
         case .extensions: "puzzlepiece.extension.fill"
         case .spiders: "ant.fill"
+        case .radio: "radio.fill"
         case .servers: "server.rack"
         case .local: "folder.fill"
         }
@@ -339,6 +344,8 @@ enum MusicSourceKind: String, CaseIterable, Identifiable {
 struct MusicSourcesPage: View {
     @Environment(Store.self) private var store
     let kind: MusicSourceKind
+    /// Radio, opened to add the first station.
+    var adds = false
     var body: some View {
         page
             #if os(iOS)
@@ -365,6 +372,7 @@ struct MusicSourcesPage: View {
             case .extensions: MusicExtensionsPageContent()
             #endif
             case .spiders: MusicSpiderSourcesSection()
+            case .radio: MusicRadioSourcesSection(adds: adds)
             case .servers: MusicServersSection()
             case .local:
                 #if os(tvOS)

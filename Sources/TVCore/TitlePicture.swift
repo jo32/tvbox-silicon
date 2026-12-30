@@ -48,7 +48,7 @@ public enum TitlePicture {
     public static func remember(fill: VideoFill, aspect: PictureAspect, for scope: String,
                                 globalFill: VideoFill, globalAspect: PictureAspect, defaults: UserDefaults = .standard,
                                 incognito: Incognito = .shared) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(title: scope) else { return }
         let entries = load(defaults)
         let own = (fill != globalFill || aspect != globalAspect) ? Entry(scope: scope, fill: fill, aspect: aspect) : nil
         // Already as asked: no write, and the title keeps its place (#8257).

@@ -38,6 +38,9 @@ public enum EpisodeLabels {
             merged.merge(found) { $1 }
             guard enough(merged.count, of: names.count) else {
                 if let shown = ranges(cleaned, language: language) { return shown }
+                // No number to go by, but the share's own tag after every name (the show's name again): it took the room
+                // the names need in a narrow list (#10924).
+                if names.count > 1, names.allSatisfy({ groups(shareTag, in: $0) != nil }), Set(cleaned).count == cleaned.count { return cleaned }
                 guard names.count == 1, let episode = trailingEpisode(withoutCodec(cleaned[0])) else { return nil }
                 return [L10n.text("Episode %1$@", String(episode), language: language)]
             }

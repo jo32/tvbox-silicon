@@ -4,7 +4,7 @@ import XCTest
 /// The player's UIKit controls (`PlayerControlsController`): each one takes its touch, and the picture under them still
 /// takes the rest. `-qaPlayURL` is a silent ten-minute video on a local server (Scripts/test-player-ui.sh).
 final class PlayerControlsUITests: XCTestCase {
-    @MainActor private func launch(_ more: [String] = [], playing: Bool = true) -> XCUIApplication {
+    @MainActor private func launch(_ more: [String] = [], playing: Bool = true, danmaku: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         // The app itself, built before (Scripts/test-player-ui.sh), not a copy made for the tests.
@@ -13,6 +13,10 @@ final class PlayerControlsUITests: XCTestCase {
                                "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + more
         if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
+        // Passed as an argument, the switch can't be changed from the player.
+        if danmaku, let off = app.launchArguments.firstIndex(of: "-danmakuEnabled") { app.launchArguments.removeSubrange(off...off + 1) }
+        // `LAYOUT=template Scripts/test-player-ui.sh`: the same touches on the standard layout run as a script.
+        if let layout = ProcessInfo.processInfo.environment["PLAYER_LAYOUT"], !layout.isEmpty, !more.contains("-qaPlayerLayout") { app.launchArguments += ["-qaPlayerLayout", layout] }
         app.launch()
         guard playing else { return app }
         XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 60))
@@ -25,6 +29,140 @@ final class PlayerControlsUITests: XCTestCase {
     @MainActor private func wait(_ what: String, _ timeout: Double = 10, _ met: @escaping () -> Bool) {
         let end = Date().addingTimeInterval(timeout)
         while !met() { if Date() > end { return XCTFail(what) }; Thread.sleep(forTimeInterval: 0.2) }
+    }
+
+    /// One tap on the danmaku button opens its menu, whose first row shows or hides the comments, in both sets of controls.
+    @MainActor func testDanmakuTapOpensMenu() {
+        for controls in ["1", "0"] {
+            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls], danmaku: true)
+            wait("plays") { self.position(app) > 1 }
+            app.buttons["player.playPause"].tap()
+            let button = app.buttons["player.danmaku"]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            for _ in 0..<2 {
+                let before = button.value as? String
+                button.tap()
+                let show = app.buttons["Show Danmaku"].firstMatch
+                XCTAssertTrue(show.waitForExistence(timeout: 5), "controls \(controls)")
+                XCTAssertTrue(app.buttons["Danmaku Settings…"].exists)
+                XCTAssertEqual(button.value as? String, before, "opening the menu changes nothing")
+                let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "danmaku-menu-" + controls; add(shot)
+                show.tap()
+                wait("shown or hidden, controls \(controls)") { (button.value as? String) != before }
+            }
+            app.terminate()
+        }
+    }
+
+    /// A layout of one's own (Sources › Player Layouts): its button asks the player and changes what shows, its seek bar
+    /// moves the video, the player's own parts still work, and a broken one gives way to the standard layout.
+    @MainActor func testPlayerLayoutOfOnesOwn() throws {
+        let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("layout.js")
+        try """
+            export default ({ player, state }) => {
+              const more = state(false);
+              return VStack(
+                HStack(Back(), Title(), Spacer(), Settings().glass()).topBar(),
+                Spacer(), PlayPause().size(56), Spacer(),
+                more.value && HStack(Speed()).glass(),
+                HStack(Text(player.time), Button("ellipsis", () => more.toggle(), { label: "Extras" }).glass(), Button("star", () => player.skip(100), { label: "Far" })),
+                ZStack({ align: "leading" }, Capsule().fill("#ffffff40").height(6), Capsule().fill("#ff5a5f").height(6).width(player.progress))
+                  .height(44).onDrag(player.scrub),
+              ).padding(16);
+            };
+            """.write(to: file, atomically: true, encoding: .utf8)
+        let app = launch(["-qaPlayerControls", "1", "-qaPlayerLayout", file.path])
+        wait("plays") { self.position(app) > 1 }
+        let more = app.buttons["Extras"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["player.speed"].exists)
+        XCTAssertFalse(app.otherElements["player.seek"].isHittable, "the layout has no seek bar of the player's")
+        app.buttons["player.playPause"].tap()
+        more.tap()
+        XCTAssertTrue(app.buttons["player.speed"].waitForExistence(timeout: 3))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "layout"; add(shot)
+        let before = position(app)
+        app.buttons["Far"].tap()
+        wait("skips") { self.position(app) > before + 90 }
+        // A tap in the middle of its bar goes to the middle of the ten minutes.
+        let window = app.windows.firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.midX, dy: more.frame.maxY + 8 + 22)).tap()
+        wait("goes to the middle") { abs(self.position(app) - 300) < 30 }
+        app.buttons["player.close"].tap()
+        wait("closes") { !app.buttons["player.close"].exists }
+        app.terminate()
+
+        try "export default () => { while (true) {} }".write(to: file, atomically: true, encoding: .utf8)
+        let broken = launch(["-qaPlayerControls", "1", "-qaPlayerLayout", file.path])
+        XCTAssertTrue(broken.buttons["player.rotate"].waitForExistence(timeout: 5), "the standard layout shows")
+        broken.buttons["player.playPause"].tap()
+    }
+
+    /// Sources › Player Layouts: a layout added by address is the one in use, also after a restart; one that doesn't work
+    /// isn't added; Standard brings the usual controls back.
+    @MainActor func testAddingAPlayerLayout() {
+        let server = "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")"
+        let page = ["-qaSection", "sites", "-qaSourcesFilter", "layouts"]
+        let app = launch(page, playing: false)
+        let address = app.textFields["playerLayouts.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 20))
+        address.tap(); address.typeText(server + "/layout.js\n")
+        let added = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Corner")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 10))
+        XCTAssertTrue(added.isSelected)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "layouts"; add(shot)
+        address.tap(); address.typeText(server + "/broken-layout.js\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The layout wasn't added.")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(added.isSelected)
+        app.terminate()
+
+        let player = launch(["-qaPlayerControls", "1"])
+        XCTAssertTrue(player.buttons["Far"].waitForExistence(timeout: 5))
+        XCTAssertFalse(player.buttons["player.speed"].exists)
+        player.terminate()
+
+        let again = launch(page, playing: false)
+        let standard = again.buttons["Standard"].firstMatch
+        XCTAssertTrue(standard.waitForExistence(timeout: 20))
+        standard.tap()
+        wait("standard chosen") { standard.isSelected }
+        let row = again.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Corner")).firstMatch
+        row.swipeLeft()
+        again.buttons["Remove"].firstMatch.tap()
+        wait("removed") { !row.exists }
+        again.terminate()
+        XCTAssertTrue(launch(["-qaPlayerControls", "1"]).buttons["player.speed"].waitForExistence(timeout: 5))
+    }
+
+    /// A layout written in the app: typed quotes stay straight, a mistake keeps the page open with what is wrong, and once
+    /// mended the layout is in the list, in use and open to change.
+    @MainActor func testWritingAPlayerLayout() {
+        let app = launch(["-qaSection", "sites", "-qaSourcesFilter", "layouts"], playing: false)
+        let write = app.buttons["playerLayouts.write"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 20))
+        write.tap()
+        let script = app.textViews["playerLayouts.script"], save = app.buttons["playerLayouts.save"]
+        XCTAssertTrue(script.waitForExistence(timeout: 5))
+        XCTAssertFalse(save.isEnabled)
+        script.tap()
+        script.typeText("export const name = \"Written\"; export default () => HStack(Back(), Text(\"it's\"), Playy")
+        save.tap()
+        XCTAssertTrue(app.staticTexts["playerLayouts.failure"].waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = "editor"; add(shot)
+        script.typeText(XCUIKeyboardKey.delete.rawValue + "Pause())")
+        save.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Written")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        wait("in use") { row.isSelected }
+        let list = XCTAttachment(screenshot: app.screenshot()); list.lifetime = .keepAlways; list.name = "layouts"; add(list)
+        row.swipeLeft()
+        app.buttons["Edit"].firstMatch.tap()
+        XCTAssertTrue(script.waitForExistence(timeout: 5))
+        XCTAssertTrue((script.value as? String)?.contains("PlayPause())") == true)
+        app.buttons["Cancel"].firstMatch.tap()
+        row.swipeLeft()
+        app.buttons["Remove"].firstMatch.tap()
+        wait("removed") { !row.exists }
     }
 
     @MainActor func testButtonsSeekBarAndLock() {
