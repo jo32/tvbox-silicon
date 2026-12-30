@@ -5645,6 +5645,12 @@
 "Couldn't open %@'s source" = "Couldn't open %@'s source";
 "Use %@'s Source" = "Use %@'s Source";
 "Only in this room. Nothing is added to your subscriptions." = "Only in this room. Nothing is added to your subscriptions.";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "Hide This Source";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources.";
 "Player Layouts" = "Player Layouts";
 "The layout's script failed: %@" = "The layout's script failed: %@";
 "The layout's script took too long." = "The layout's script took too long.";

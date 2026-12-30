@@ -5645,6 +5645,12 @@
 "Couldn't open %@'s source" = "%@님의 소스를 열 수 없습니다";
 "Use %@'s Source" = "%@님의 소스 사용";
 "Only in this room. Nothing is added to your subscriptions." = "이 방에서만 사용하며 내 구독에는 추가되지 않습니다.";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "이 소스 숨기기";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "“%@” 소스를 숨겼습니다. 다시 표시하려면 만화 소스 › 만화 소스 확인을 여세요.";
 "Player Layouts" = "플레이어 레이아웃";
 "The layout's script failed: %@" = "레이아웃 스크립트 오류: %@";
 "The layout's script took too long." = "레이아웃 스크립트 실행이 너무 오래 걸렸습니다.";

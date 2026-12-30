@@ -5645,6 +5645,12 @@
 "Couldn't open %@'s source" = "%@さんのソースを開けませんでした";
 "Use %@'s Source" = "%@さんのソースを使う";
 "Only in this room. Nothing is added to your subscriptions." = "このルームだけで使います。あなたの購読には追加されません。";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "このソースを隠す";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "「%@」を隠しました。再び表示するには「コミックソース › コミックソースを確認」を開いてください。";
 "Player Layouts" = "プレーヤーのレイアウト";
 "The layout's script failed: %@" = "レイアウトのスクリプトでエラーが起きました：%@";
 "The layout's script took too long." = "レイアウトのスクリプトに時間がかかりすぎました。";

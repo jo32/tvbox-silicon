@@ -218,6 +218,9 @@ struct MangaView: View {
             Button(L10n.text("Search This Source"), menuIcon: "text.magnifyingglass") { openRoute?(Route { AnyView(MangaSourceSearchView(source: source.key)) }) }
             Button(L10n.text("Categories"), menuIcon: "square.grid.2x2") { openRoute?(Route { AnyView(MangaCategoriesView(source: source.key)) }) }
             Menu(L10n.text("Featured Comics"), menuIcon: "rectangle.portrait") { MangaFeaturedPicker() }
+            // Looked at and found wanting (#10896): hide it here, not by searching for it again elsewhere.
+            Button(L10n.text("Hide This Source"), menuIcon: "eye.slash") { store.hideBrowsedSource(source.key) }
+                .accessibilityIdentifier("manga.source.hide")
         }
         Section { sourcesButton }
     }
@@ -632,6 +635,12 @@ struct MangaSourceBrowse: View {
                     Label(L10n.text("Search Comics"), systemImage: "text.magnifyingglass")
                 }
                 .mangaPill()
+                // As on the other platforms' browse menu (#10896): hide this source from its own page.
+                Button { MangaStore.shared.hideBrowsedSource(source) } label: {
+                    Label(L10n.text("Hide This Source"), systemImage: "eye.slash")
+                }
+                .mangaPill()
+                .accessibilityIdentifier("manga.source.hide")
             }
             if let info, info.explore.count > 1 {
                 let pinIDs = info.explorePinIDs

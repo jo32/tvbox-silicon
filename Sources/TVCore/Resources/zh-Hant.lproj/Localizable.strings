@@ -5643,6 +5643,12 @@
 "Couldn't open %@'s source" = "打不開 %@ 的片源";
 "Use %@'s Source" = "使用 %@ 的片源";
 "Only in this room. Nothing is added to your subscriptions." = "僅在這個房間使用，不會加入你的訂閱。";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "隱藏此來源";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "已隱藏「%@」。可在「漫畫來源 › 檢查漫畫來源」中重新顯示。";
 "Player Layouts" = "播放器版面";
 "The layout's script failed: %@" = "版面腳本出錯：%@";
 "The layout's script took too long." = "版面腳本執行時間過長。";
