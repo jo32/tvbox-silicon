@@ -1749,6 +1749,11 @@ private struct MangaSourcePicker: View {
                 }
             }
         }
+        // Half height first, as the video source picker opens: switching source was a small window
+        // before it became this list (#10511), and a full-screen sheet is more than picking a name
+        // needs (#10808). Pull up for the whole list.
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 #endif
