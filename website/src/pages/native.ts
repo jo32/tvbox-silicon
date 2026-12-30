@@ -10,6 +10,7 @@ import * as BloomNode from "three/addons/tsl/display/BloomNode.js";
 import * as BufferGeometryUtils from "three/addons/utils/BufferGeometryUtils.js";
 import { prepareMaterials } from "threert/materials";
 import { allow, link } from "./link";
+import { Scroll } from "./scroll";
 
 // Scripts by people nobody knows run here: code made from text would get around the names link.ts hides and its count.
 for (const kind of [function () {}, async function () {}, function* () {}, async function* () {}])
@@ -20,7 +21,7 @@ type Place = { top: number; bottom: number; left: number; right: number };
 type Look = { dark: boolean; still: boolean; safe: Place };
 type Kept = { x: number; y: number; rails?: Record<string, number>; saved: Record<string, unknown> };
 type Open = Look & { files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
-type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
+type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; /** When the finger did it, by its own clock: several can arrive at once after a frame. */ time?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
 type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
 
@@ -29,85 +30,8 @@ const post = host.__androidPost.bind(host), say = (message: object) => post(JSON
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const words = (problem: unknown) => problem instanceof Error ? problem.message : String(problem);
 
-/** Along one side: follows the finger, runs on when let go, and springs back from past its ends. In points. */
-class Scroll {
-  at = 0; max = 0; speed = 0; held = false;
-  /** Stops only at multiples of this. */
-  step = 0;
-  /** How many steps a throw may carry it. */
-  far = 1;
-  /** Or it stops at these places, in order; `seconds` is how long the way there from the one before takes. */
-  stops: (number | { at: number; seconds?: number })[] = [];
-  private goal: number | null = null; private rate = 12; private from = 0; private aim: number | null = null;
-  private glide: { from: number; to: number; time: number; passed: number } | null = null;
-  hold() { this.held = true; this.from = this.at; this.aim = this.glide?.to ?? null; this.glide = this.goal = null; }
-  private stop(moved: number) {
-    const stops = this.stops.map((one) => typeof one === "number" ? { at: one, seconds: undefined } : one), here = this.at;
-    const nearest = stops.reduce((a, b) => Math.abs(b.at - here) < Math.abs(a.at - here) ? b : a), way = Math.abs(this.speed) > 250 ? Math.sign(this.speed) : Math.abs(moved) > 60 ? Math.sign(moved) : 0;
-    // Swiped on during a long way: there sooner, instead of leaving it out.
-    const aim = this.aim, hurry = aim !== null && way !== 0 && (aim - here) * way > innerHeight * 1.2, base = aim ?? this.from;
-    let next = hurry ? { at: aim, seconds: undefined } : !way ? (aim === null ? nearest : { at: aim, seconds: undefined }) : (way > 0 ? stops.find((one) => one.at > base + 8) : stops.findLast((one) => one.at < base - 8)) ?? nearest;
-    if (way && (nearest.at - next.at) * way > 0) next = nearest;
-    this.to(next.at, false, way > 0 && !hurry ? next.seconds : undefined);
-  }
-  drag(by: number, passed: number) {
-    const past = this.at < 0 || this.at > this.max;
-    this.at -= past ? by * 0.45 : by;
-    if (passed > 0) this.speed += (-by / passed - this.speed) * 0.5;
-    this.goal = null;
-  }
-  let() {
-    this.held = false; this.rate = 12;
-    if (this.stops.length) return this.stop(this.at - this.from);
-    if (this.step <= 0) return;
-    // One at a time, as pages are turned: a short pull is enough, however slow.
-    const moved = this.at - this.from;
-    if (this.far === 1 && Math.abs(moved) > Math.min(44, this.step * 0.2) && this.speed * moved >= 0) {
-      this.goal = clamp((Math.round(this.from / this.step) + Math.sign(moved)) * this.step, 0, this.max);
-      if (Math.abs(this.at - this.from) > this.step) this.goal = clamp(Math.round(this.at / this.step) * this.step, 0, this.max);
-      return;
-    }
-    const most = this.step * this.far, thrown = clamp(this.speed * (this.far > 1 ? 0.45 : 0.25), -most, most);
-    this.goal = clamp(Math.round((this.at + thrown) / this.step) * this.step, 0, this.max);
-    // Slows down onto it from the finger's own speed.
-    if (this.far > 1) this.rate = clamp(Math.abs(this.speed) / Math.max(1, Math.abs(this.goal - this.at)), 3, 12);
-  }
-  to(at: number, jump = false, seconds?: number) {
-    const end = clamp(at, 0, this.max);
-    this.glide = null; this.goal = null; this.rate = 12;
-    if (jump || look.still) { this.at = end; this.speed = 0; }
-    else if (seconds || this.stops.length) this.glide = { from: this.at, to: end, time: seconds || clamp(0.42 + (Math.abs(end - this.at) / innerHeight) * 0.52, 0.42, 2.4), passed: 0 };
-    else this.goal = end;
-    wake();
-  }
-  /** Whether it still moves. */
-  run(passed: number): boolean {
-    if (this.held) return true;
-    if (this.glide) {
-      const { from, to, time } = this.glide, k = clamp((this.glide.passed += passed) / time, 0, 1), before = this.at;
-      this.at = from + (to - from) * (time > 2.5 ? (1 - Math.cos(k * Math.PI)) / 2 : 1 - (1 - k) ** 3);
-      this.speed = k < 1 ? (this.at - before) / passed : 0;
-      if (k === 1) this.glide = null;
-      return true;
-    }
-    const end = this.goal ?? (this.at < 0 ? 0 : this.at > this.max ? this.max : null);
-    if (end !== null) {
-      // A spring that doesn't swing.
-      const away = this.at - end, rate = this.goal === null ? 12 : this.rate, push = this.speed + rate * away, less = Math.exp(-rate * passed);
-      this.at = end + (away + push * passed) * less;
-      this.speed = (this.speed - rate * push * passed) * less;
-      if (Math.abs(this.at - end) < 0.2 && Math.abs(this.speed) < 4) { this.at = end; this.speed = 0; this.goal = null; return false; }
-      return true;
-    }
-    if (Math.abs(this.speed) < 6) { this.speed = 0; return false; }
-    this.at += this.speed * passed;
-    this.speed *= Math.exp(-2.1 * passed);
-    return true;
-  }
-}
-
 let renderer: THREE.WebGPURenderer, made: Made | null = null, awake = 3, last = 0, broken = false, told = true;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000), x = new Scroll(), y = new Scroll();
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000), ground = { still: () => look.still, height: () => innerHeight, wake: () => wake() }, x = new Scroll(ground), y = new Scroll(ground);
 const targets: Target[] = [], waiting = new Map<number, [(value: unknown) => void, (problem: Error) => void]>(), pictures = new Map<string, Promise<THREE.Texture>>();
 let asks = 0, ids = 0, look: Look = { dark: true, still: false, safe: { top: 0, bottom: 0, left: 0, right: 0 } }, shown: unknown = null;
 function wake() { awake = Math.max(awake, 3); }
@@ -220,7 +144,7 @@ function rail(key: string, hit: (x: number, y: number) => boolean) {
   let found = rails.get(key);
   if (!found) {
     if (rails.size >= 100) throw new Error("A page can have 100 rails");
-    found = Object.assign(new Scroll(), { hit, at: Number(left[key]) || 0 });
+    found = Object.assign(new Scroll(ground), { hit, at: Number(left[key]) || 0 });
     rails.set(key, found);
   }
   found.hit = hit;
@@ -355,7 +279,7 @@ host.__shellEvent = (event) => {
   // While the script starts: what it finds when it asks, and what it is told once it is there.
   if (!made || broken) { if (event.data !== undefined) { shown = event.data; missed = true; } if (event.look) { look = event.look; missed = true; } return; }
   try {
-    const now = performance.now();
+    const now = event.time ?? performance.now();
     if (event.look) { look = event.look; allow(true); made.data?.(shown); }
     if (event.data !== undefined) { shown = event.data; allow(true); made.data?.(shown); }
     if (event.answer) { const { id, value, error } = event.answer, one = waiting.get(id); waiting.delete(id); allow(true); if (error === undefined) one?.[0](value); else one?.[1](new Error(error)); }
@@ -367,8 +291,8 @@ host.__shellEvent = (event) => {
     }
     if (event.move && touch) {
       const [px, py] = event.move, dx = px - touch.x, dy = py - touch.y;
-      if (!touch.moved && Math.hypot(dx, dy) > 8) { touch.moved = true; pressed = null; touch.way = Math.abs(dx) > Math.abs(dy) ? across(touch.x, touch.y) : y.max > 0 ? y : null; touch.sideways = touch.way !== y; touch.way?.hold(); }
-      if (touch.moved) touch.way?.drag(touch.sideways ? px - touch.px : py - touch.py, (now - touch.at) / 1000);
+      if (!touch.moved && Math.hypot(dx, dy) > 8) { touch.moved = true; pressed = null; touch.way = Math.abs(dx) > Math.abs(dy) ? across(touch.x, touch.y) : y.max > 0 ? y : null; touch.sideways = touch.way !== y; touch.way?.hold(touch.at); }
+      if (touch.moved) touch.way?.drag(touch.sideways ? px - touch.px : py - touch.py, now);
       touch.px = px; touch.py = py; touch.at = now;
     }
     if ((event.up || event.cancel) && touch) {

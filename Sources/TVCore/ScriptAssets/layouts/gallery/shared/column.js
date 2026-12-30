@@ -28,7 +28,7 @@ export function column(page) {
       edge.material.opacity = Math.max(0, Math.min(1, (at - 60) / 120));
       let y = 0, works = false;
       body.position.y = at;
-      budget.left = 5;
+      budget.left = 2;
       for (const block of blocks) {
         const top = y - at;
         works = block.update(top, top < height * 1.5 && top + block.height > -height * 0.5, y, passed) || works;
@@ -38,8 +38,8 @@ export function column(page) {
     },
   };
 }
-// Cards made in one frame: a fast throw stays smooth.
-export const budget = { left: 5 };
+// Cards made in one frame, those not seen yet: a fast throw stays smooth.
+export const budget = { left: 2 };
 
 // A finger on it presses a card in.
 export function press(page, card, passed) {
@@ -90,13 +90,15 @@ export function row(page, body, { key, title, items: given, width, height, gap =
       for (let i = Math.max(0, first); i <= Math.min(items.length - 1, last); i++) {
         let card = cards.get(i);
         if (!card) {
-          if (budget.left <= 0) { works = true; continue; }
+          const middle = look.side + i * (width + gap) + width / 2 - rail.at, seen = place < page.height && place + HEAD + height > 0 && Math.abs(middle - page.width / 2) < (page.width + width) / 2;
+          if (budget.left <= (seen ? -3 : 0)) { works = true; continue; }
           budget.left--;
           card = make(items[i], i);
           const item = items[i], made = card;
           page.onTap(card, () => { page.haptic(); page.open(item); }, { label: label(item) });
           group.add(card); cards.set(i, card);
-          animate(page, 0.4, (k) => { made.userData.rise = (1 - k) * 22; fade(made, k); });
+          // They rise in when the page opens, not while it is thrown.
+          if (Math.abs(page.scroll.speed) + Math.abs(rail.speed) < 200 && seen) animate(page, 0.4, (k) => { made.userData.rise = (1 - k) * 22; fade(made, k); });
         }
         // Toward the sides a card turns in and steps back a little; the light on it goes the other way.
         const x = look.side + i * (width + gap) + width / 2 - rail.at, side = Math.max(-1, Math.min(1, (x - page.width / 2) / (page.width / 2))), bent = page.still ? 0 : side ** 3;
