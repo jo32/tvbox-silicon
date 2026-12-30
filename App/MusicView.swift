@@ -448,7 +448,7 @@ struct MusicView: View {
             EmptyResults(symbol: "music.note", title: L10n.text("No Matching Songs"), message: L10n.text("Try the song's full name, or add the artist."))
         } else {
             ForEach(search.failures.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { platform in
-                StatusNotice(text: L10n.text("%@ didn't answer, so these results are from the other catalog.", platform.name))
+                StatusNotice(text: failureNotice(platform, search.failures[platform]))
                     .padding(.bottom, 10)
             }
             if search.kind == .top {
@@ -492,6 +492,16 @@ struct MusicView: View {
         let results = store.musicSearch.results
         guard let index = results.firstIndex(of: track) else { store.music.play(track); return }
         store.music.play(MusicQueue(tracks: results, start: index))
+    }
+
+    /// Why one catalog is missing from the results, as far as its error says: a refusal, a
+    /// timeout and no connection used to read as the same "didn't answer".
+    private func failureNotice(_ platform: MusicPlatform, _ error: MusicProviderError?) -> String {
+        switch error {
+        case .timeout: L10n.text("%@ took too long to answer, so these results are from the other catalogs.", platform.name)
+        case .network: L10n.text("Couldn't reach %@, so these results are from the other catalogs.", platform.name)
+        default: L10n.text("%@ turned the search away, so these results are from the other catalogs.", platform.name)
+        }
     }
 
     private func failureDetails(_ search: MusicSearchModel) -> String {

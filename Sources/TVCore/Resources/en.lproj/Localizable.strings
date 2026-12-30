@@ -892,7 +892,9 @@
 "Check your network connection and try again." = "Check your network connection and try again.";
 "No Matching Songs" = "No Matching Songs";
 "Try the song's full name, or add the artist." = "Try the song's full name, or add the artist.";
-"%@ didn't answer, so these results are from the other catalog." = "%@ didn't answer, so these results are from the other catalog.";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ turned the search away, so these results are from the other catalogs.";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ took too long to answer, so these results are from the other catalogs.";
+"Couldn't reach %@, so these results are from the other catalogs." = "Couldn't reach %@, so these results are from the other catalogs.";
 "Finding the best channel…" = "Finding the best channel…";
 "Quality to be confirmed" = "Quality to be confirmed";
 "Lossy quality" = "Lossy quality";

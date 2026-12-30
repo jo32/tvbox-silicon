@@ -891,7 +891,9 @@
 "Check your network connection and try again." = "ネットワーク接続を確認して、もう一度お試しください。";
 "No Matching Songs" = "一致する曲はありません";
 "Try the song's full name, or add the artist." = "曲名を正確に入力するか、アーティスト名を加えてください。";
-"%@ didn't answer, so these results are from the other catalog." = "%@ が応答しなかったため、もう一方のカタログの結果を表示しています。";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ が検索を受け付けなかったため、他のカタログの結果を表示しています。";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ の応答が遅いため、他のカタログの結果を表示しています。";
+"Couldn't reach %@, so these results are from the other catalogs." = "%@ に接続できないため、他のカタログの結果を表示しています。";
 "Finding the best channel…" = "最適なチャンネルを探しています…";
 "Quality to be confirmed" = "音質は未確認";
 "Lossy quality" = "非可逆圧縮の音質";

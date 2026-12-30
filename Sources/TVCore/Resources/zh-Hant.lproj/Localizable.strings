@@ -891,7 +891,9 @@
 "Check your network connection and try again." = "請檢查網路連線後重試。";
 "No Matching Songs" = "沒有相符的歌曲";
 "Try the song's full name, or add the artist." = "試試完整歌名，或加上歌手。";
-"%@ didn't answer, so these results are from the other catalog." = "%@ 沒有回應，以下結果來自另一個曲庫。";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ 拒絕了這次搜尋，以下結果來自其他曲庫。";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ 回應太慢，以下結果來自其他曲庫。";
+"Couldn't reach %@, so these results are from the other catalogs." = "連不上 %@，以下結果來自其他曲庫。";
 "Finding the best channel…" = "正在尋找最佳渠道…";
 "Quality to be confirmed" = "音質待確認";
 "Lossy quality" = "目前使用有損音質";

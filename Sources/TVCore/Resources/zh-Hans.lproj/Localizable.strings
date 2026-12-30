@@ -891,7 +891,9 @@
 "Check your network connection and try again." = "请检查网络连接后重试。";
 "No Matching Songs" = "没有匹配的歌曲";
 "Try the song's full name, or add the artist." = "试试完整歌名，或加上歌手。";
-"%@ didn't answer, so these results are from the other catalog." = "%@ 没有响应，以下结果来自另一个曲库。";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ 拒绝了这次搜索，以下结果来自其他曲库。";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ 响应太慢，以下结果来自其他曲库。";
+"Couldn't reach %@, so these results are from the other catalogs." = "连不上 %@，以下结果来自其他曲库。";
 "Finding the best channel…" = "正在寻找最佳渠道…";
 "Quality to be confirmed" = "音质待确认";
 "Lossy quality" = "当前使用有损音质";

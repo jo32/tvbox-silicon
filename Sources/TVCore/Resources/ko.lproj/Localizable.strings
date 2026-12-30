@@ -892,7 +892,9 @@
 "Check your network connection and try again." = "네트워크 연결을 확인한 후 다시 시도하세요.";
 "No Matching Songs" = "일치하는 노래 없음";
 "Try the song's full name, or add the artist." = "노래의 전체 제목을 입력하거나 아티스트를 추가해 보세요.";
-"%@ didn't answer, so these results are from the other catalog." = "%@이(가) 응답하지 않아 다른 카탈로그의 결과를 표시합니다.";
+"%@ turned the search away, so these results are from the other catalogs." = "%@이(가) 검색을 거부하여 다른 카탈로그의 결과를 표시합니다.";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@의 응답이 느려 다른 카탈로그의 결과를 표시합니다.";
+"Couldn't reach %@, so these results are from the other catalogs." = "%@에 연결할 수 없어 다른 카탈로그의 결과를 표시합니다.";
 "Finding the best channel…" = "최적의 채널을 찾는 중…";
 "Quality to be confirmed" = "음질 미확인";
 "Lossy quality" = "손실 음질";
