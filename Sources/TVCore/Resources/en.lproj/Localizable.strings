@@ -604,6 +604,7 @@
 "Finishing…" = "Finishing…";
 "Paused" = "Paused";
 "Caching failed" = "Caching failed";
+"Caching failed: %@" = "Caching failed: %@";
 "1 episode" = "1 episode";
 "%lld episodes" = "%lld episodes";
 "Play %@" = "Play %@";

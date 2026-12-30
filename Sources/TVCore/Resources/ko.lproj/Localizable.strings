@@ -604,6 +604,7 @@
 "Finishing…" = "마무리하는 중…";
 "Paused" = "일시 정지됨";
 "Caching failed" = "캐시 실패";
+"Caching failed: %@" = "캐시 실패: %@";
 "1 episode" = "회차 1개";
 "%lld episodes" = "회차 %lld개";
 "Play %@" = "%@ 재생";

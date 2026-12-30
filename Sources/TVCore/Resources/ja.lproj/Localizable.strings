@@ -603,6 +603,7 @@
 "Finishing…" = "仕上げ中…";
 "Paused" = "一時停止中";
 "Caching failed" = "キャッシュに失敗しました";
+"Caching failed: %@" = "キャッシュに失敗しました：%@";
 "1 episode" = "1 エピソード";
 "%lld episodes" = "%lld エピソード";
 "Play %@" = "%@ を再生";
