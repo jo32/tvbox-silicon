@@ -5730,3 +5730,8 @@
 "Arrange Stations" = "Arrange Stations";
 "Arrange Favorites" = "Arrange Favorites";
 "Drag stations to reorder them. New favorites go at the end." = "Drag stations to reorder them. New favorites go at the end.";
+
+/* #10828 */
+"Save to Photos" = "Save to Photos";
+"Save to Pictures" = "Save to Pictures";
+"Couldn't save this image" = "Couldn't save this image";

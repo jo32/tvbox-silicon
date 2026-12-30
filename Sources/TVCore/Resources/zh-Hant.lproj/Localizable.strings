@@ -5728,3 +5728,8 @@
 "Arrange Stations" = "調整電台順序";
 "Arrange Favorites" = "調整收藏順序";
 "Drag stations to reorder them. New favorites go at the end." = "拖曳電台即可調整順序。新收藏的電台會排在最後。";
+
+/* #10828 */
+"Save to Photos" = "儲存到照片";
+"Save to Pictures" = "儲存到「圖片」檔案夾";
+"Couldn't save this image" = "無法儲存此圖片";

@@ -5730,3 +5730,8 @@
 "Arrange Stations" = "放送局を並べ替え";
 "Arrange Favorites" = "お気に入りを並べ替え";
 "Drag stations to reorder them. New favorites go at the end." = "放送局をドラッグして並べ替えます。新しいお気に入りは最後に入ります。";
+
+/* #10828 */
+"Save to Photos" = "写真に保存";
+"Save to Pictures" = "「ピクチャ」に保存";
+"Couldn't save this image" = "この画像を保存できませんでした";

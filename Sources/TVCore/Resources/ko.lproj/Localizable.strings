@@ -5730,3 +5730,8 @@
 "Arrange Stations" = "방송국 순서 변경";
 "Arrange Favorites" = "즐겨찾기 순서 변경";
 "Drag stations to reorder them. New favorites go at the end." = "방송국을 드래그하여 순서를 변경하세요. 새 즐겨찾기는 맨 끝에 들어갑니다.";
+
+/* #10828 */
+"Save to Photos" = "사진에 저장";
+"Save to Pictures" = "‘사진’ 폴더에 저장";
+"Couldn't save this image" = "이 이미지를 저장할 수 없습니다";
