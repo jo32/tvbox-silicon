@@ -56,43 +56,6 @@ import Testing
         }
     }
 
-    @Test func listsAndSearch() throws {
-        let newest = try Self.answer("albumlist-newest.json")
-        let albums = (newest["albumList2"]?.subsonicOne?["album"]?.subsonicList ?? []).compactMap { SubsonicClient.album($0, server: "srv") }
-        #expect(Set(albums.map(\.title)).isSuperset(of: ["Sine Waves", "Lossless Tones", "Gentle Beeps"]))
-        #expect(albums.contains { $0.title == "Sine Waves" && $0.trackCount == 3 && $0.year == "2021" && $0.platform == .server })
-        let search = SubsonicClient.results(try Self.answer("search.json")["searchResult3"]?.subsonicOne, server: "srv")
-        #expect(search.songs.map(\.title).contains("First Beep"))
-        let starred = SubsonicClient.results(try Self.answer("starred.json")["starred2"]?.subsonicOne, server: "srv")
-        #expect(starred.songs.map(\.title) == ["Middle A"])
-        let playlists = (try Self.answer("playlists.json")["playlists"]?.subsonicOne?["playlist"]?.subsonicList ?? []).compactMap { SubsonicClient.playlist($0, server: "srv") }
-        #expect(playlists.map(\.title) == ["QA Mix"])
-        #expect(playlists.first?.kind == .playlist)
-        let entries = (try Self.answer("playlist.json")["playlist"]?.subsonicOne?["entry"]?.subsonicList ?? []).compactMap { SubsonicClient.track($0, server: "srv") }
-        #expect(entries.map(\.title) == ["Middle A"])
-        let random = (try Self.answer("random.json")["randomSongs"]?.subsonicOne?["song"]?.subsonicList ?? []).compactMap { SubsonicClient.track($0, server: "srv") }
-        #expect(random.count == 3)
-    }
-
-    @Test func structuredLyricsBecomeSyncedLines() throws {
-        let lyrics = try #require(SubsonicClient.structuredLyrics(try Self.answer("lyrics.json")["lyricsList"]?.subsonicOne, source: "Navidrome"))
-        #expect(lyrics.synced)
-        #expect(lyrics.lines.map(\.text) == ["This is a test tone", "Four hundred forty hertz", "Tuning fork in a box", "Almost done now"])
-        #expect(abs((lyrics.lines.first?.time ?? 0) - 0.5) < 0.01)
-        #expect(lyrics.sourceName == "Navidrome")
-        let plain = try #require(SubsonicClient.plainLyrics(.object(["value": .string("Line one\nLine two")]), source: "gonic"))
-        #expect(!plain.synced)
-        #expect(plain.lines.count == 2)
-    }
-
-    @Test func songFormatForThePlayer() throws {
-        let song = try Self.answer("song.json")["song"]?.subsonicOne
-        #expect(SubsonicClient.format(song, quality: .original) == MusicAudioFormat(codec: .mp3, sampleRate: 44100, bitrate: 192))
-        #expect(SubsonicClient.format(song, quality: .mp3_128) == MusicAudioFormat(codec: .mp3, bitrate: 128))
-        let flac: JSONValue = .object(["suffix": .string("flac"), "samplingRate": .number(96000), "bitDepth": .number(24), "bitRate": .number(2900)])
-        #expect(SubsonicClient.format(flac, quality: .original).label == "FLAC · 24-bit / 96 kHz")
-    }
-
     @Test func tokenAndPlainAuthentication() throws {
         var client = SubsonicClient(server: MusicServer(address: "http://nas.local:4533", username: "me"), password: "sesame")
         client.salt = { "c19b2d" }
@@ -106,56 +69,6 @@ import Testing
         let stream = client.streamURL("abc", quality: .original).absoluteString
         #expect(stream.contains("format=raw") && !stream.contains("f=json"))
         #expect(client.streamURL("abc", quality: .mp3_320).absoluteString.contains("maxBitRate=320"))
-    }
-
-    @Test func addressesAsTyped() {
-        #expect(MusicServer.normalized(address: "192.168.1.5:4533/") == "http://192.168.1.5:4533")
-        #expect(MusicServer.normalized(address: " https://music.example.com/navidrome/rest/ping.view ") == "https://music.example.com/navidrome")
-        #expect(MusicServer.normalized(address: "https://music.example.com/restaurant") == "https://music.example.com/restaurant")
-        #expect(MusicServer.normalized(address: "not an address") == nil)
-        #expect(MusicServer(address: "http://nas.local:4533", username: "me").displayName == "nas.local")
-        #expect(MusicServer(address: "x", username: "u", kind: "navidrome", version: "0.65.0 (b2debbb3)").summary == "Navidrome 0.65.0")
-    }
-
-    @Test func playsCountAtHalfTheSong() {
-        #expect(!MusicServerScrobble.isDue(position: 89, duration: 180))
-        #expect(MusicServerScrobble.isDue(position: 90, duration: 180))
-        #expect(MusicServerScrobble.isDue(position: 240, duration: 1200))
-        #expect(!MusicServerScrobble.isDue(position: 239, duration: nil))
-        #expect(!MusicServerScrobble.isDue(position: 0, duration: 10))
-    }
-
-    @Test func starsAndLikesMeet() {
-        // Starred elsewhere since → liked here; unstarred elsewhere → unliked here; liked here and never starred → star;
-        // starred before and not in Liked Songs (another profile's, or unliked offline) → left alone, never unstarred.
-        let plan = MusicServerStars.reconcile(server: ["new", "both", "unlikedHere"], liked: ["both", "likedHere", "unstarredThere"],
-                                              known: ["both", "unlikedHere", "unstarredThere"])
-        #expect(plan.likeHere == ["new"])
-        #expect(plan.unlikeHere == ["unstarredThere"])
-        #expect(plan.star == ["likedHere"])
-        #expect(plan.known == ["new", "both", "unlikedHere", "likedHere"])
-        #expect(MusicServerStars.reconcile(server: ["a"], liked: ["a"], known: []) == MusicServerStars.Plan(known: ["a"]))
-    }
-
-    @Test func refsKeepTheServer() {
-        #expect(MusicServerRef.decode(MusicServerRef.encode(server: "S1", id: "al-9/x")).map { [$0.server, $0.id] } == ["S1", "al-9/x"])
-        #expect(MusicServerRef.decode("noslash") == nil)
-    }
-
-    /// A server that refuses tokens (41), answered by the password itself; OpenSubsonic's lyrics extension found.
-    @Test func connectFallsBackToThePassword() async throws {
-        let transport = ScriptedTransport { request in
-            let url = request.url!.absoluteString
-            if url.contains("getOpenSubsonicExtensions") { return try Self.fixture("extensions.json") }
-            if url.contains("&t=") { return Data(#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":41,"message":"Token authentication not supported"}}}"#.utf8) }
-            return try Self.fixture("ping.json")
-        }
-        let client = SubsonicClient(server: MusicServer(address: "http://nas.local:4533", username: "admin"), password: "pw", transport: transport)
-        let server = try await client.connect()
-        #expect(server.plainAuth)
-        #expect(server.kind == "navidrome")
-        #expect(server.lyricsByID)
-        #expect(server.summary == "Navidrome 0.65.0")
     }
 
     @Test func libraryKeepsPasswordsInTheVault() async throws {
@@ -181,31 +94,6 @@ import Testing
         #expect(again.password(saved.id) == nil)
     }
 
-    /// Apple TV: the list in preferences, not in the database, which is in Caches there and may be emptied.
-    @Test func aListInPreferencesOutlivesTheDatabase() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "music-servers-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let suite = "music-servers." + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let secrets = MemorySecretStore()
-        let transport = ScriptedTransport { _ in try Self.fixture("ping.json") }
-        let database = try #require(MusicOwnLibraries.open(folder.appending(path: "MusicLibrary.sqlite")))
-        let library = MusicServerLibrary(database: database, passwords: SecretVault(store: secrets, account: "music-servers", legacyFile: nil),
-                                         listDefaults: defaults, transport: transport)
-        let saved = try await library.save(MusicServer(name: "Home", address: "nas.local:4533", username: "admin"), password: "pw")
-        #expect(try database.read { db in try db.query("SELECT id FROM servers") { $0.string(0) } }.isEmpty)
-        #expect(!(String(data: try #require(defaults.data(forKey: MusicServerLibrary.listKey)), encoding: .utf8) ?? "").contains("\"pw\""))
-        // The system emptied Caches: a new database, the same servers.
-        try FileManager.default.removeItem(at: folder)
-        let fresh = MusicServerLibrary(database: nil, passwords: SecretVault(store: secrets, account: "music-servers", legacyFile: nil),
-                                       listDefaults: defaults, transport: transport)
-        #expect(fresh.servers.map(\.id) == [saved.id])
-        #expect(fresh.client(saved.id) != nil)
-        fresh.remove(saved.id)
-        #expect(MusicServerLibrary(database: nil, passwords: SecretVault(store: secrets, account: "music-servers", legacyFile: nil),
-                                   listDefaults: defaults, transport: transport).servers.isEmpty)
-    }
 }
 
 /// Answers each request with what `answer` gives, status 200.

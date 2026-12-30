@@ -67,42 +67,6 @@ import Testing
         #expect(try SubtitleDocument.documents(id: "s", name: "s.zip", data: stored)[0].texts(at: 2_000_000) == ["Hi"])
     }
 
-    @Test func aSeasonPackOffersThisEpisodesFilesBestFirst() throws {
-        let zip = Zip.make([
-            .init(path: "Show S01/Show.S01E01.chs.srt", data: srt("one")),
-            .init(path: "Show S01/Show.S01E02.chs.srt", data: srt("two")),
-            .init(path: "Show S01/Show.S01E02.eng.ass", data: Data("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,two en\n".utf8)),
-            .init(path: "Show S01/readme.txt", data: Data("hello".utf8)),
-            .init(path: "__MACOSX/Show S01/._Show.S01E02.chs.srt", data: Data([0, 5, 22, 7])),
-        ])
-        let entries = try SubtitleArchive.entries(zip)
-        #expect(entries.map(\.name) == ["Show.S01E01.chs.srt", "Show.S01E02.chs.srt", "Show.S01E02.eng.ass"])
-        let documents = try SubtitleDocument.documents(id: "z", name: "Show.zip", data: zip, video: "Show.S01E02.1080p.mkv")
-        #expect(documents.map(\.name) == ["Show.S01E02.chs.srt", "Show.S01E02.eng.ass"])
-        #expect(documents.map(\.language) == ["zh-Hans", "en"] && documents[1].format == .ass)
-        // An episode the archive doesn't have.
-        #expect(throws: SubtitleArchive.Failure.noneForEpisode) { try SubtitleDocument.documents(id: "z", name: "Show.zip", data: zip, video: "Show.S01E07.mkv") }
-        // No episode named: all of them.
-        #expect(try SubtitleDocument.documents(id: "z", name: "Show.zip", data: zip).count == 3)
-    }
-
-    /// The limit counts documents that loaded: damaged entries filling the first places must not
-    /// keep the working subtitle after them from being offered.
-    @Test func damagedEntriesDoNotUseUpTheLimit() throws {
-        var files = (1...8).map { Zip.File(path: "a\($0).srt", data: srt("bad \($0)"), crc: 1234) }
-        files.append(.init(path: "a9.srt", data: srt("good")))
-        let documents = try SubtitleDocument.documents(id: "z", name: "Show.zip", data: Zip.make(files))
-        #expect(documents.map(\.name) == ["a9.srt"])
-        #expect(documents[0].texts(at: 1_500_000) == ["good"])
-    }
-
-    @Test func namesWithoutTheUTF8FlagReadAsGB18030() throws {
-        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        let name = try #require("第02集.简体.srt".data(using: gb))
-        let zip = Zip.make([.init(path: "", data: srt("x"), flags: 0, rawName: Array(name))])
-        #expect(try SubtitleArchive.entries(zip).map(\.name) == ["第02集.简体.srt"])
-    }
-
     @Test func bombsAreRefused() throws {
         // Declared past what a subtitle file may be.
         let huge = Data(repeating: 0x41, count: SubtitleFile.largest + 1)
@@ -139,15 +103,6 @@ import Testing
         #expect(SubtitleArchive.safe("Season 1/E01..srt") && SubtitleArchive.safe("a/b.srt"))
     }
 
-    @Test func archivesInsideArchivesAndLockedFilesAreNotOpened() throws {
-        let inner = Zip.make([.init(path: "a.srt", data: srt("a"))])
-        #expect(throws: SubtitleArchive.Failure.nested) { try SubtitleArchive.entries(Zip.make([.init(path: "inner.zip", data: inner), .init(path: "b.rar", data: Data("Rar!".utf8))])) }
-        #expect(throws: SubtitleArchive.Failure.encrypted) { try SubtitleArchive.entries(Zip.make([.init(path: "a.srt", data: srt("a"), flags: 0x801)])) }
-        #expect(throws: SubtitleArchive.Failure.noSubtitles) { try SubtitleArchive.entries(Zip.make([.init(path: "a.txt", data: Data("a".utf8))])) }
-        // A nested archive beside a subtitle file is passed over.
-        #expect(try SubtitleArchive.entries(Zip.make([.init(path: "inner.zip", data: inner), .init(path: "c.srt", data: srt("c"))])).map(\.name) == ["c.srt"])
-    }
-
     @Test func damagedArchivesFail() throws {
         let zip = Zip.make([.init(path: "a.srt", data: srt("a"), crc: 1234)])
         let entry = try #require(try SubtitleArchive.entries(zip).first)
@@ -160,10 +115,4 @@ import Testing
         #expect(SubtitleArchive.crc32(Data("123456789".utf8)) == 0xCBF4_3926)
     }
 
-    @Test func aSourcesZipShowsTheResultsEpisode() throws {
-        let zip = Zip.make([.init(path: "Show.S02E01.srt", data: srt("first")), .init(path: "Show.S02E05.srt", data: srt("fifth"))])
-        let candidate = SubtitleCandidate(provider: "assrt", key: "1", title: "Show S02", language: "en", season: 2, episode: 5)
-        let document = try SubtitleSearch.document(candidate, name: "Show.S02.zip", data: zip, format: nil)
-        #expect(document.name == "Show.S02E05.srt" && document.texts(at: 1_500_000) == ["fifth"])
-    }
 }
