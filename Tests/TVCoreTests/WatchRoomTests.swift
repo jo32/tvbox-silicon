@@ -3,6 +3,25 @@ import Testing
 @testable import TVCore
 
 struct WatchRoomTests {
+    @Test func remoteRoomCodeEntry() {
+        #expect(WatchRoom.code(in: " k7pq-2m9x ") == "K7PQ2M9X")
+        #expect(WatchRoom.code(in: WatchRoom.spaced("K7PQ2M9X")) == "K7PQ2M9X")
+        for invalid in ["", "K7PQ2M9", "K7PQ2M9XX", "K7PQ0M9X"] {
+            #expect(WatchRoom.code(in: invalid) == nil)
+        }
+    }
+
+    @Test func roomTracksMatchAcrossSourcesWithoutSharingNames() throws {
+        let host = TrackLabel.Option(displayName: "private", language: "chi", title: "SDH")
+        let hint = try #require(WatchTracks.hint(host))
+        #expect(hint == "zh:2")
+        let options = [TrackLabel.Option(displayName: "", language: "zh", title: nil),
+                       TrackLabel.Option(displayName: "", language: "zh-TW", title: "SDH")]
+        #expect(WatchTracks.match(hint, in: options) == 1)
+        #expect(WatchTracks.match("zh-hans:2", in: options) == nil)
+        #expect(WatchTracks.match("ja:0", in: options) == nil)
+    }
+
     @Test func aSubscriptionIsLentOnlyFromAPublicAddress() throws {
         for address in ["https://source.example/sub.json?key=1", "http://203.0.114.9:8080/a", "https://source.example/iptv.m3u%7CUser-Agent=okhttp", "http://[2606:4700::1]/a"] {
             #expect(WatchShared(address: address) != nil, "\(address)")
@@ -19,9 +38,9 @@ struct WatchRoomTests {
         let lent = try #require(WatchShared(address: "https://source.example/sub.json", site: "a", video: "42"))
         #expect(WatchCommand.share(lent).text.contains("source.example") && WatchCommand.share(nil).text == #"{"type":"share"}"#)
         let told = WatchEvent.read(#"{"type":"shared","shared":{"address":"https://source.example/sub.json","site":"a","video":"42","by":"x"}}"#)
-        guard case .shared(let shared?, off: false) = told?.event else { Issue.record("not read"); return }
+        guard case .shared(let shared?, off: false, grants: nil) = told?.event else { Issue.record("not read"); return }
         #expect(shared.isSame(as: lent) && shared.by == "x")
-        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true))
+        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true, grants: nil))
     }
 
     @Test func aLentSourceGetsNothingAndIsNotRemembered() async throws {

@@ -744,6 +744,7 @@
 "Removing a title also clears its cached content and skip times." = "删除记录也会清理该剧的缓存与跳过时间。";
 "Auto-play next episode" = "自动播放下一集";
 "Precache next episode" = "预取下一集";
+"Switch source automatically when playback fails" = "播放失败时自动换源";
 "Precache Size" = "预取大小";
 "Start Precaching" = "开始预取";
 "When %@ has played" = "播放到 %@ 时";
@@ -2872,6 +2873,8 @@
 "%@ didn't play. Trying %@." = "%@ 无法播放，正在尝试 %@。";
 "Trying %@…" = "正在尝试 %@…";
 "another line" = "其他线路";
+"another source" = "其他源";
+"No other source could play this episode." = "其他源也无法播放这一集。";
 "PGS bitmap subtitles use this size and position." = "PGS 位图字幕共用这里的大小和位置。";
 
 // Online intro and outro times, opt-in (#2653).
@@ -4331,8 +4334,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 个订阅刷新失败，继续使用已保存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”刷新失败，继续使用已保存的文章。";
 "Music Sources" = "音乐源";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "点其他音乐源旁边的加号，可以把它的榜单也显示在所选音乐源下方，最多 %lld 个。";
-"Also Show on the Music Page" = "同时显示在音乐页";
 "%lld servers" = "%lld 个服务器";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展和音乐服务器都在“点播源”页面，和你的其他源放在一起。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音乐自定义源、音乐扩展、音乐服务器和本地音乐都在“点播源”页面，和你的其他源放在一起。";
@@ -5642,8 +5643,8 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "已导入 %lld 个订阅。";
-"Share My Source with the Room" = "与房间共享我的片源";
-"Friends in this room can use your source while you're here." = "你在房间时，朋友可以使用你的片源。";
+"Follow Host Subtitles" = "字幕跟随房主";
+"Follow Host Audio" = "音轨跟随房主";
 "Your source can't be shared here. Friends need the title in their own sources." = "你的片源无法在这里共享，朋友需要在自己的片源里有这部影片。";
 "%@ stopped sharing their source" = "%@ 停止了共享片源";
 "Opening %@'s source…" = "正在打开 %@ 的片源…";
@@ -5728,3 +5729,20 @@
 "Arrange Stations" = "调整电台顺序";
 "Arrange Favorites" = "调整收藏顺序";
 "Drag stations to reorder them. New favorites go at the end." = "拖动电台即可调整顺序。新收藏的电台会排在最后。";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "隐藏商店";
+"Takes the store entry out of Settings." = "不在设置中显示商店入口。";
+"Show Its Lists" = "显示它的榜单";
+"Open Source Page" = "打开来源页";
+"Remove from This Row" = "从这一行移除";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "点其他音乐源旁边的加号，可以把它放在音乐页的那一行，最多 %lld 个。";
+"Keep on the Music Page" = "放在音乐页";
+"Lend My Source…" = "借出我的片源…";
+"Stop Lending My Source" = "停止借出我的片源";
+"Lend your source to %@?" = "把你的片源借给 %@？";
+"Lend" = "借出";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "如果这个片源使用了账号，同一账号会同时在多个 IP 地址使用，可能导致账号被封。对方也会得到订阅地址，包括地址里的密钥。请只借给你信任的人。你停止借出或离开房间后即结束。";
+"%@ can use your source while you're here." = "你在房间时，%@ 可以使用你的片源。";
+"Your source changed, so it isn't lent any more." = "你的片源已更换，不再借出。";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ 没有这部影片。选择对方的头像，可以借出你的片源。";

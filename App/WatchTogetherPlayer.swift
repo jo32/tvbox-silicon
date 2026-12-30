@@ -19,6 +19,9 @@ struct WatchTogetherPlayer: View {
             if together.covers(channel) { content.transition(.opacity) }
         }
         .animation(ContinuousMotion.settle, value: together.covers(channel))
+        #if !os(tvOS)
+        .asksToLend(inPlayer: true)
+        #endif
         .task(id: scenePhase == .active) {
             while !Task.isCancelled {
                 if together.covers(channel) { together.tick(session, active: isActive) }
@@ -164,7 +167,7 @@ private struct WatchChatPanel: View {
                     HStack(spacing: 9) {
                         ForEach(together.people) { person in
                             if person.id == together.you { WatchFace(person: person, isHost: together.isHost, size: 34) } else {
-                                Menu { WatchPersonMenu(person: person) } label: { WatchFace(person: person, isHost: person.id == together.room?.host, size: 34) }
+                                Menu { WatchPersonMenu(person: person, inPlayer: true) } label: { WatchFace(person: person, isHost: person.id == together.room?.host, size: 34) }
                                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                             }
                         }
@@ -173,6 +176,7 @@ private struct WatchChatPanel: View {
                 }
                 .scrollIndicators(.hidden)
                 Menu {
+                    WatchTrackMenu()
                     if together.isHost {
                         Toggle(L10n.text("Only Host Controls Playback"), menuIcon: "lock.fill", isOn: Binding(get: { together.room?.locked ?? false }, set: { together.setLocked($0) }))
                     }
@@ -227,7 +231,14 @@ extension WatchTogether {
     static func transportMenu() -> UIMenu? {
         let together = shared
         guard let channel = together.store?.playing, together.covers(channel) else { return nil }
-        let reactions = UIMenu(options: .displayInline, children: WatchReaction.allCases.map { reaction in
+        let follow = UIDeferredMenuElement.uncached { complete in
+            guard !together.isHost, together.title?.isLive == false else { return complete([]) }
+            complete([
+                UIAction(title: L10n.text("Follow Host Subtitles"), image: PlayerIcon.uiImage("captions.bubble"), state: together.followsSubtitles ? .on : .off) { _ in together.followsSubtitles.toggle() },
+                UIAction(title: L10n.text("Follow Host Audio"), image: PlayerIcon.uiImage("speaker.wave.2"), state: together.followsAudio ? .on : .off) { _ in together.followsAudio.toggle() }
+            ])
+        }
+        let reactions = UIMenu(options: .displayInline, children: [follow] + WatchReaction.allCases.map { reaction in
             UIAction(title: "\(reaction.emoji)  \(WatchReactions.name(reaction))") { _ in together.react(reaction) }
         })
         let words = UIMenu(options: .displayInline, children: quickWords.map { words in UIAction(title: words) { _ in together.send(words) } })
@@ -238,3 +249,14 @@ extension WatchTogether {
     }
 }
 #endif
+
+struct WatchTrackMenu: View {
+    @State private var together = WatchTogether.shared
+
+    var body: some View {
+        if !together.isHost, together.title?.isLive == false {
+            Toggle(L10n.text("Follow Host Subtitles"), menuIcon: "captions.bubble", isOn: $together.followsSubtitles)
+            Toggle(L10n.text("Follow Host Audio"), menuIcon: "speaker.wave.2", isOn: $together.followsAudio)
+        }
+    }
+}

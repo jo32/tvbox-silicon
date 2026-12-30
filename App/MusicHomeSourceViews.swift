@@ -1,18 +1,14 @@
 import SwiftUI
 import TVCore
 
-/// The Music page's source, as Watch Now's: its name switches to another source, Details beside it opens the source's
-/// own page, Refresh at the end asks it again (#10720, as Watch Now's in #9918 and the comics page's in #9914).
-/// Watch Now's controls, in the same sizes and glass. Apple TV keeps its own row: a name that opens the page and a
-/// switch beside it, as its focus order expects.
+#if os(tvOS)
+/// Apple TV's Music source row: the name opens its page, the switch opens source selection, and Refresh asks it again
+/// (#10720, as Watch Now's in #9918 and the comics page's in #9914).
 struct MusicHomeSourceBar: View {
     let source: MusicHomeSource
     let model: MusicBrowseModel
-    /// Off over an added source's lists (#7816): the switch is the chosen source's.
-    var switches = true
 
     var body: some View {
-        #if os(tvOS)
         HStack(spacing: 24) {
             RouteLink { MusicSourcePage(source: source) } label: {
                 Label(source.name, systemImage: "chevron.right").lineLimit(1)
@@ -30,113 +26,127 @@ struct MusicHomeSourceBar: View {
                 .accessibilityLabel(L10n.text("Refresh"))
         }
         .focusSection()
-        #else
+    }
+}
+#endif
+
+#if !os(tvOS)
+private func musicHomeExtraIDs(choosing next: MusicHomeSource, from current: MusicHomeSource, saved: String) -> String {
+    var extras = MusicHomeSource.extras(saved, besides: current)
+    guard next != current else { return extras.map(\.id).joined(separator: "\n") }
+
+    // Replace a selected extra in place; otherwise preserve extra order and evict the last at the cap.
+    let position = extras.firstIndex(of: next) ?? extras.endIndex
+    extras.removeAll { $0 == next }
+    if extras.count >= MusicHomeSource.extraLimit { extras.removeLast() }
+    extras.insert(current, at: min(position, extras.count))
+    return extras.map(\.id).joined(separator: "\n")
+}
+
+/// The sources on the Music page, in one row (#10885): a tap shows that source's lists, a tap on the one showing opens its
+/// own page, and touching and holding any of them (right-click on the Mac) offers both and takes it off the row. They keep
+/// their places as they are chosen. The end of the row is for every source: choosing another, and Refresh.
+struct MusicHomeSourceCapsules: View {
+    @Environment(\.openRoute) private var openRoute
+    @Binding var chosenID: String
+    @Binding var extraIDs: String
+    let source: MusicHomeSource
+    let model: MusicBrowseModel
+    /// The places in the row, so the one chosen doesn't jump to the front.
+    @StoredSetting("music.homeSourceRow") private var rowIDs = ""
+    @Namespace private var row
+
+    private var sources: [MusicHomeSource] {
+        let all = [source] + MusicHomeSource.extras(extraIDs, besides: source)
+        let kept = rowIDs.split(separator: "\n").compactMap { id in all.first { $0.id == id } }
+        return kept + all.filter { !kept.contains($0) }
+    }
+
+    var body: some View {
         HStack(spacing: 8) {
-            // The name switches and Details opens the page, as Watch Now's source bar does (#10720): the name used
-            // to open the page and switching sat beside it as a bare icon, so the first button did not do what its
-            // name promised. An added source's bar (`switches` off) has nothing to switch to, so its name still
-            // opens its page and no Details repeats it.
-            RouteLink { if switches { MusicHomeSourcePicker() } else { MusicSourcePage(source: source) } } label: {
-                HStack(spacing: 6) {
-                    Text(source.name).lineLimit(1)
-                    Image(systemName: switches ? "chevron.up.chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .layoutPriority(1)
-            .accessibilityLabel(switches ? L10n.text("Switch Music Source") : source.name)
-            .accessibilityValue(switches ? source.name : "")
-            .accessibilityIdentifier(switches ? "music.home.switch" : "music.home.open")
-            #if os(macOS)
-            .help(switches ? L10n.text("Switch Music Source") : source.name)
-            #endif
-            if switches {
-                RouteLink { MusicSourcePage(source: source) } label: {
-                    HStack(spacing: 6) {
-                        Text(L10n.text("Details")).lineLimit(1)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sources) { item in capsule(item, selected: item == source).id(item.id) }
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-                    .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                    .contentShape(Capsule())
+                    .padding(.vertical, 2)
                 }
+                .onAppear { scroll.scrollTo(source.id) }
+                .onChange(of: source.id) { _, id in withAnimation(ContinuousMotion.settle) { scroll.scrollTo(id, anchor: .center) } }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("music.home.shelfSources")
+            RouteLink { MusicHomeSourcePicker() } label: { round { Image(systemName: "arrow.left.arrow.right").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) } }
                 .buttonStyle(.plain)
-                .fixedSize()
-                .accessibilityIdentifier("music.home.open")
-            }
-            Spacer(minLength: 8)
+                .accessibilityLabel(L10n.text("Switch Music Source"))
+                .accessibilityIdentifier("music.home.switch")
+                #if os(macOS)
+                .help(L10n.text("Switch Music Source"))
+                #endif
             Button { Task { await model.load(refresh: true) } } label: {
-                ZStack {
-                    if model.loading {
-                        ProgressView().appControlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(.secondary)
-                    }
+                round {
+                    if model.loading { ProgressView().appControlSize(.small) }
+                    else { Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary) }
                 }
-                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
-                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
-                .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .disabled(model.loading)
             .accessibilityLabel(L10n.text(model.loading ? "Loading…" : "Refresh"))
+            .accessibilityIdentifier("music.home.refresh")
             #if os(macOS)
             .help(L10n.text("Refresh"))
             #endif
         }
+    }
+
+    private func round<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ZStack(content: content)
+            .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
+            .contentShape(Circle())
+    }
+
+    private func capsule(_ item: MusicHomeSource, selected: Bool) -> some View {
+        Button { if selected { open(item) } else { choose(item) } } label: {
+            HStack(spacing: 6) {
+                Text(item.name).lineLimit(1)
+                // The one showing goes on to its own page, with the search of that source alone.
+                if selected { Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.7).transition(.opacity) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(selected ? Brand.onAccent : Color.primary)
+            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+            .background {
+                Capsule().fill(Color.primary.opacity(0.06))
+                if selected { Capsule().fill(Brand.accent).matchedGeometryEffect(id: "chosen", in: row) }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if !selected { Button(L10n.text("Show Its Lists"), menuIcon: "music.note.list") { choose(item) } }
+            Button(L10n.text("Open Source Page"), menuIcon: "arrow.right") { open(item) }
+            if !selected { Button(L10n.text("Remove from This Row"), menuIcon: "minus.circle", role: .destructive) { remove(item) } }
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(selected ? L10n.text("Open Source Page") : "")
+        .accessibilityIdentifier("music.home.source." + item.id)
+        #if os(macOS)
+        .help(selected ? L10n.text("Open Source Page") : item.name)
         #endif
     }
-}
 
-#if !os(tvOS)
-/// The lists of the other sources the listener added (#7816), under the chosen one's: each source's name, which opens its
-/// page, then its shelves. Each loads by itself, so a slow one doesn't hold up the rest.
-struct MusicHomeExtraShelves: View {
-    @Environment(Store.self) private var store
-    let chosen: MusicHomeSource
-    /// Only this source's shelves (#10343); nil shows every extra source's.
-    var only: String?
-    @StoredSetting(MusicHomeSource.extraKey) private var extraIDs = ""
-
-    var body: some View {
-        let revision = store.musicHomes.revision
-        let sources = MusicHomeSource.extras(extraIDs, besides: chosen).filter { only == nil || $0.id == only }
-        if !sources.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(sources) { source in
-                    let model = store.musicHomes.model(source)
-                    MusicHomeSourceBar(source: source, model: model, switches: false).padding(.top, 4).padding(.bottom, 14)
-                    Group {
-                        if !model.sections.isEmpty {
-                            MusicBrowseShelves(sections: model.sections, hides: true)
-                        } else if model.loading || !model.loaded {
-                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
-                        } else if model.incomplete {
-                            Button { Task { await model.load() } } label: {
-                                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                    .font(.subheadline).frame(maxWidth: .infinity).padding(.vertical, 8)
-                            }
-                            .buttonStyle(.plain)
-                        } else {
-                            Text(L10n.text("No Lists")).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.bottom, 28)
-                    .task(id: "\(source.id)|\(revision)") { await model.load() }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private func open(_ item: MusicHomeSource) { openRoute?(Route { AnyView(MusicSourcePage(source: item)) }) }
+    private func choose(_ item: MusicHomeSource) {
+        guard item != source else { return }
+        withAnimation(ContinuousMotion.settle) {
+            rowIDs = sources.map(\.id).joined(separator: "\n")
+            extraIDs = musicHomeExtraIDs(choosing: item, from: source, saved: extraIDs)
+            chosenID = item.id
         }
+    }
+    private func remove(_ item: MusicHomeSource) {
+        withAnimation(ContinuousMotion.rows) { extraIDs = MusicHomeSource.togglingExtra(item, in: extraIDs, besides: source) }
     }
 }
 #endif
@@ -173,7 +183,7 @@ struct MusicHomeSourcePicker: View {
                         .padding(.horizontal, 4).padding(.top, 6)
                     #if !os(tvOS)
                     if all.count > 1 {
-                        Text(L10n.text("Tap the plus beside another source to show its lists under the chosen one's, up to %lld.", MusicHomeSource.extraLimit))
+                        Text(L10n.text("Tap the plus beside another source to keep it in the row on the Music page, up to %lld.", MusicHomeSource.extraLimit))
                             .font(.footnote).foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
                     }
@@ -195,6 +205,9 @@ struct MusicHomeSourcePicker: View {
                 SectionHeader(title: title).padding(.bottom, 6)
                 ForEach(sources) { source in
                     let choose = Button {
+                        #if !os(tvOS)
+                        extraIDs = musicHomeExtraIDs(choosing: source, from: chosen, saved: extraIDs)
+                        #endif
                         chosenID = source.id
                         dismiss()
                     } label: {
@@ -217,7 +230,7 @@ struct MusicHomeSourcePicker: View {
     }
 
     #if !os(tvOS)
-    /// Adds the source's lists under the chosen one's, or takes them out (#7816).
+    /// Keeps the source in the Music page's row, or takes it out (#7816).
     private func extraButton(_ source: MusicHomeSource, chosen: MusicHomeSource) -> some View {
         let extras = MusicHomeSource.extras(extraIDs, besides: chosen), added = extras.contains(source)
         return Button {
@@ -229,11 +242,11 @@ struct MusicHomeSourcePicker: View {
         }
         .buttonStyle(.plain)
         .disabled(!added && extras.count >= MusicHomeSource.extraLimit)
-        .accessibilityLabel(L10n.text("Also Show on the Music Page") + " · " + source.name)
+        .accessibilityLabel(L10n.text("Keep on the Music Page") + " · " + source.name)
         .accessibilityAddTraits(added ? .isSelected : [])
         .accessibilityIdentifier("music.home.extra." + source.id)
         #if os(macOS)
-        .help(L10n.text("Also Show on the Music Page"))
+        .help(L10n.text("Keep on the Music Page"))
         #endif
     }
     #endif

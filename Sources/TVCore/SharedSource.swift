@@ -1,6 +1,6 @@
 import Foundation
 
-// The host of a Watch Together room lends it the subscription the title plays from, for friends who don't have it
+// The host of a Watch Together room lends the subscription the title plays from to the friends they say yes to
 // (Services/watch-room `Shared`). A guest's app keeps it in memory for that room alone: it is never one of the viewer's
 // subscriptions, so nothing lists, saves, backs up or syncs it.
 

@@ -430,7 +430,7 @@ struct MusicView: View {
 
     @ViewBuilder private func content(_ search: MusicSearchModel) -> some View {
         if showsHome {
-            MusicHome(source: home) { showsSettings = true }
+            MusicHome(source: home, chosenID: $homeID) { showsSettings = true }
         } else if search.query.isEmpty {
             EmptyView()
         } else if search.results.isEmpty && search.collections.isEmpty && search.busy {
@@ -593,10 +593,9 @@ private struct MusicHome: View {
     @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
     @StoredSetting(MusicHomeSource.extraKey) private var extraSourceIDs = ""
-    /// The one source whose shelves show (#10343); nil shows every source's, as before.
-    @State private var shelfSourceID: String?
     #endif
     let source: MusicHomeSource
+    @Binding var chosenID: String
     let openSettings: () -> Void
 
     #if os(tvOS)
@@ -709,50 +708,26 @@ private struct MusicHome: View {
     }
 
     @ViewBuilder private func sourceShelves(_ browse: MusicBrowseModel, _ resumable: MusicResumePoint?) -> some View {
-        // The source the shelves come from, switched as Watch Now's is.
+        #if os(tvOS)
         MusicHomeSourceBar(source: source, model: browse)
             .lingers(resumable, in: $continuing)
-            #if !os(tvOS)
+            .padding(.bottom, 24)
+        #else
+        MusicHomeSourceCapsules(chosenID: $chosenID, extraIDs: $extraSourceIDs, source: source, model: browse)
+            .lingers(resumable, in: $continuing)
             .onAppear { MusicCoverFlight.shared.showsHome = true }
             .onDisappear { MusicCoverFlight.shared.showsHome = false }
-            #endif
-            #if os(tvOS)
-            .padding(.bottom, 24)
-            #else
             .padding(.top, 4).padding(.bottom, 14)
+        #endif
+        if !browse.sections.isEmpty {
+            #if os(tvOS)
+            MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
+            #else
+            MusicBrowseShelves(sections: browse.sections, hides: true).padding(.bottom, 28)
             #endif
-        #if !os(tvOS)
-        // With more sources' lists under the chosen one's (#7816), a capsule per source shows only that
-        // source's shelves (#10343); All is the stack as it was.
-        let extras = MusicHomeSource.extras(extraSourceIDs, besides: source)
-        if !extras.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    shelfCapsule(nil, title: L10n.text("All"))
-                    shelfCapsule(source.id, title: source.name)
-                    ForEach(extras) { extra in shelfCapsule(extra.id, title: extra.name) }
-                }
-                .padding(.vertical, 2)
-            }
-            .padding(.bottom, 14)
-            .accessibilityIdentifier("music.home.shelfSources")
+        } else if browse.loading {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
         }
-        #endif
-        if showsChosenShelves {
-            if !browse.sections.isEmpty {
-                #if os(tvOS)
-                MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
-                #else
-                MusicBrowseShelves(sections: browse.sections, hides: true).padding(.bottom, 28)
-                #endif
-            } else if browse.loading {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
-            }
-        }
-        #if !os(tvOS)
-        // More sources' lists, once picked (#7816).
-        MusicHomeExtraShelves(chosen: source, only: pickedShelfSource)
-        #endif
         if browse.incomplete && !browse.loading {
             Button { Task { await browse.load() } } label: {
                 Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
@@ -768,30 +743,6 @@ private struct MusicHome: View {
             .padding(.bottom, 20)
         }
     }
-
-    #if !os(tvOS)
-    /// The picked source while it is still on the page; one taken off in settings shows them all again.
-    private var pickedShelfSource: String? {
-        guard let id = shelfSourceID, id == source.id || MusicHomeSource.extras(extraSourceIDs, besides: source).contains(where: { $0.id == id }) else { return nil }
-        return id
-    }
-    private var showsChosenShelves: Bool { pickedShelfSource == nil || pickedShelfSource == source.id }
-
-    private func shelfCapsule(_ id: String?, title: String) -> some View {
-        let picked = pickedShelfSource == id
-        return Button { shelfSourceID = id } label: {
-            Text(title).font(.subheadline.weight(picked ? .semibold : .regular)).lineLimit(1)
-                .foregroundStyle(Color.primary)
-                .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
-                .background(Color.primary.opacity(picked ? 0.16 : 0.06), in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(picked ? .isSelected : [])
-    }
-    #else
-    private var showsChosenShelves: Bool { true }
-    #endif
 
     @ViewBuilder private func recentlyPlayed(_ library: MusicLibrary) -> some View {
         if !library.history.isEmpty {
