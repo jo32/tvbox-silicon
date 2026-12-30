@@ -5696,3 +5696,6 @@
 "Only Video Sources" = "只搜影视源";
 "Only Music Sources" = "只搜音乐源";
 "This seat is open in another window." = "另一窗口已接管此席位。";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "隐藏未开播直播间";
+"All favorite live rooms are off air." = "收藏的直播间均未开播。";

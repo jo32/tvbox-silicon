@@ -5697,3 +5697,6 @@
 "Videos from this subscription only" = "이 구독에서만 동영상 찾기";
 "Only Video Sources" = "동영상 소스만 검색";
 "Only Music Sources" = "음악 소스만 검색";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "방송 중이 아닌 방 숨기기";
+"All favorite live rooms are off air." = "즐겨찾기한 라이브 방이 모두 방송 중이 아닙니다.";

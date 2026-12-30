@@ -5695,3 +5695,6 @@
 "Videos from this subscription only" = "只在此訂閱中找影片";
 "Only Video Sources" = "只搜影視來源";
 "Only Music Sources" = "只搜音樂來源";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "隱藏未開播直播間";
+"All favorite live rooms are off air." = "收藏的直播間均未開播。";

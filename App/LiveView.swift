@@ -1011,6 +1011,10 @@ struct FavoritesView: View {
     @State private var confirmsRemoval = false
     @State private var playlistNaming: VideoPlaylistNaming?
     #endif
+    @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveStatusProbe.hidesOfflineKey) private var hidesOfflineLive = false
+    /// Live room statuses probed while Hide Off-Air Rooms is on (#11085).
+    @State private var liveStatuses: [URL: LiveStatusProbe.Status] = [:]
     /// The chosen folder while it exists.
     private var folder: FavoriteFolder? {
         guard filterKind.hasPrefix(Self.folderPrefix) else { return nil }
@@ -1208,6 +1212,10 @@ struct FavoritesView: View {
                 Label(L10n.text("Medium"), menuIcon: "square.grid.3x3").tag(FavoritePosterSize.medium)
             }
             .pickerStyle(.inline)
+            if canHideOfflineLive {
+                Toggle(L10n.text("Hide Off-Air Rooms"), menuIcon: "eye.slash", isOn: $hidesOfflineLive)
+                    .accessibilityIdentifier("favorites.hideOfflineLive")
+            }
             Divider()
             Button(L10n.text("New Folder…"), menuIcon: "folder.badge.plus") { naming = .new([]) }
                 .accessibilityIdentifier("favorites.newFolder")
@@ -1228,7 +1236,15 @@ struct FavoritesView: View {
     }
 
     /// The favorites the page shows now, which Select All picks.
-    private var shownFavorites: [FavoriteItem] { shelf().filter { filter == nil || $0.kind == filter } }
+    private var shownFavorites: [FavoriteItem] {
+        shelf().filter { item in
+            guard filter == nil || item.kind == filter else { return false }
+            if case .live(let channel) = item {
+                return LiveStatusProbe.showsInFavorites(channel, status: liveStatuses[channel.url], hidingOffline: hidingOfflineLive)
+            }
+            return true
+        }
+    }
 
     private func finishSelecting() { withAnimation(.smooth(duration: 0.25)) { selected = nil } }
 
@@ -1360,7 +1376,14 @@ struct FavoritesView: View {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         #if os(tvOS)
-                        Menu { sortPicker } label: {
+                        Menu {
+                            sortPicker
+                            if canHideOfflineLive {
+                                Divider()
+                                Toggle(L10n.text("Hide Off-Air Rooms"), menuIcon: "eye.slash", isOn: $hidesOfflineLive)
+                                    .accessibilityIdentifier("favorites.hideOfflineLive")
+                            }
+                        } label: {
                             Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down").lineLimit(1).fixedSize()
                         }
                         .controlButton()
@@ -1483,22 +1506,76 @@ struct FavoritesView: View {
         #endif
     }
 
+    private var hasProbeableLive: Bool {
+        store.visibleFavorites.contains {
+            if case .live(let channel) = $0 { return LiveStatusProbe.probes(channel) }
+            return false
+        }
+    }
+    private var canHideOfflineLive: Bool { showsOnAirBadges && hasProbeableLive }
+    private var hidingOfflineLive: Bool { showsOnAirBadges && hidesOfflineLive }
+
+    private func visibleLive(in shelf: [FavoriteItem]) -> [FavoriteItem] {
+        shelf.filter { item in
+            guard case .live(let channel) = item else { return false }
+            return LiveStatusProbe.showsInFavorites(channel, status: liveStatuses[channel.url], hidingOffline: hidingOfflineLive)
+        }
+    }
+
     private func liveSection(_ shelf: [FavoriteItem]) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+        let all = shelf.compactMap { item -> Channel? in
+            if case .live(let channel) = item { return channel }
+            return nil
+        }
+        let shown = visibleLive(in: shelf)
+        let probeKey = hidingOfflineLive ? all.filter(LiveStatusProbe.probes).map(\.url.absoluteString).joined(separator: "\n") : ""
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Live TV"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                ForEach(shelf.filter { $0.kind == .live }) { item in
-                    if case .live(let channel) = item {
-                        // The other favorite channels are the ones to switch through in the player (#1010).
-                        selectable(item, inset: 22) {
-                            ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
-                                .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
+            if shown.isEmpty, hidingOfflineLive {
+                HStack(spacing: 12) {
+                    Text(L10n.text("All favorite live rooms are off air."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button(L10n.text("Show All")) { hidesOfflineLive = false }
+                        .font(.subheadline)
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
+                    ForEach(shown) { item in
+                        if case .live(let channel) = item {
+                            // The other favorite channels are the ones to switch through in the player (#1010).
+                            selectable(item, inset: 22) {
+                                ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
+                                    .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
+                            }
                         }
                     }
                 }
             }
         }
         .tvFocusSection()
+        .task(id: probeKey) {
+            guard hidingOfflineLive else { return }
+            let rooms = all.filter(LiveStatusProbe.probes)
+            guard !rooms.isEmpty else { return }
+            for room in rooms {
+                if let cached = await LiveStatusProbe.shared.cached(room) {
+                    liveStatuses[room.url] = cached
+                }
+            }
+            await withTaskGroup(of: (URL, LiveStatusProbe.Status?).self) { group in
+                for room in rooms {
+                    group.addTask { (room.url, await LiveStatusProbe.shared.probe(room)) }
+                }
+                for await (url, status) in group {
+                    if let status {
+                        liveStatuses[url] = status
+                    } else {
+                        liveStatuses.removeValue(forKey: url)
+                    }
+                }
+            }
+        }
     }
 
     private func filmSection(_ shelf: [FavoriteItem]) -> some View {

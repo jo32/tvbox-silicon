@@ -2410,7 +2410,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
         CoverShapePreference.key: .string, HeroTintPreference.key: .bool, HomeHeroPosterPreference.key: .bool, PosterTitlePreference.key: .bool,
-        "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
+        "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool, "favorites.hideOfflineLive": .bool,
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
         MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,

@@ -5697,3 +5697,6 @@
 "Videos from this subscription only" = "この配信設定内だけで動画を探す";
 "Only Video Sources" = "動画ソースのみ";
 "Only Music Sources" = "音楽ソースのみ";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "未配信のルームを隠す";
+"All favorite live rooms are off air." = "お気に入りのライブ配信はすべて未配信です。";

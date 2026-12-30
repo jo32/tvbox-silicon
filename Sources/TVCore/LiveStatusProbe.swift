@@ -16,6 +16,8 @@ public actor LiveStatusProbe {
     /// On-Air Badges in Settings, on unless turned off. Off, no room is asked.
     public static let enabledKey = "live.onAirBadges"
     public static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: enabledKey) as? Bool ?? true }
+    /// Hide Off-Air Rooms in Favorites' Live TV section, off by default (#11085).
+    public static let hidesOfflineKey = "favorites.hideOfflineLive"
 
     /// The stream lookup the probe waits on, for tests: returns when the room has a stream, throws otherwise.
     public typealias Resolve = @Sendable (Channel) async throws -> Void
@@ -49,6 +51,12 @@ public actor LiveStatusProbe {
 
     /// Whether `error` is the platform saying the room isn't broadcasting, rather than failing to say anything.
     public static func isOffAir(_ error: Error) -> Bool { (error as? LivePluginError)?.code == "NOT_LIVE" }
+
+    /// Whether a favorited live channel stays visible when Hide Off-Air Rooms is on (#11085). Only rooms confirmed
+    /// off air are hidden; live rooms, playlist channels and rooms not yet answered stay visible.
+    public static func showsInFavorites(_ channel: Channel, status: Status?, hidingOffline: Bool) -> Bool {
+        !(hidingOffline && LiveCatalog.isRoomAddress(channel.url) && status == .offline)
+    }
 
     /// The status kept for the channel, while it is fresh.
     public func cached(_ channel: Channel) -> Status? { kept(channel.url.absoluteString) ?? nil }
