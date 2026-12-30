@@ -1189,7 +1189,9 @@ struct MangaVerticalReader: View {
                 .background { MangaRemoteScroll.Finder(scroll: remote) }
                 #endif
             }
-            .onChange(of: model.target) { _, target in
+            // initial: the target a chapter opened at was set before this reader existed, so
+            // without it the target is never spent and a slider jump back to that page is a no-op.
+            .onChange(of: model.target, initial: true) { _, target in
                 guard let target else { return }
                 // A target a tap didn't ask for (the slider, a chapter jump) spends the tap's.
                 turns.jumped(to: target)
