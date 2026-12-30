@@ -2451,7 +2451,7 @@ struct RecommendationsView: View {
                     Text(L10n.text("This source has no recommendations. Choose another source or use Global Search."))
                         .foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
-                ForEach(model.categories.prefix(4)) { item in
+                ForEach(railCategories(client)) { item in
                     WatchNowTVCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
 
@@ -2519,7 +2519,7 @@ struct RecommendationsView: View {
                     Text(L10n.text("This source has no recommendations. Choose another source or use Global Search."))
                         .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
-                ForEach(model.categories.prefix(4)) { item in
+                ForEach(railCategories(client)) { item in
                     WatchNowPhoneCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
             } else if model.busy {
@@ -2528,6 +2528,23 @@ struct RecommendationsView: View {
         }
     }
     #endif
+
+    /// The source's first four categories as Watch Now rows, without one that only repeats a row above it: a source's
+    /// picks and its first category often hold the very same titles, so the page showed the row twice (#8361), as the
+    /// Music page's shelves did before they dropped the repeat. Only an exact repeat of what is shown goes — the picks
+    /// as shown, a category's first twenty — so a row with anything of its own stays. A category still loading keeps
+    /// its skeleton row and goes once its titles land as a repeat. Picks that name no title (an index source's
+    /// searches) cannot be compared, so every category stays.
+    private func railCategories(_ client: CatalogClient) -> [TVCore.Category] {
+        let categories = Array(model.categories.prefix(4))
+        let picks = model.items.compactMap { item -> String? in if case .detail(let video) = item.destination { video.id } else { nil } }
+        guard picks.count == model.items.count else { return categories }
+        let rows = [picks] + categories.map { category in
+            store.watchNowLayout.categoryRows.rows[WatchNowRows.key(category: category, client: client, profile: store.profile.id)]?.videos.prefix(20).map(\.id) ?? []
+        }
+        let keep = Set(DuplicateRows.keepingFirst(rows))
+        return categories.enumerated().compactMap { keep.contains($0.offset + 1) ? $0.element : nil }
+    }
 
     /// A long press on a source (a right click on Mac): hide it, open its page to search only that source, as the
     /// Sources page does, or go to the Sources page to manage them all. `leave` runs the two that leave Watch Now;
