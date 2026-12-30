@@ -711,11 +711,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard let subscription else { return favorites.items }
-        let present = presentSourceKeys, drives = Set(subscription.sites.filter(\.isCloudFiles).map(\.sourceKey))
+        let present = presentSourceKeys
+        let named = presentSources?.named ?? [:]
+        let drives = Set(subscription.sites.filter(\.isCloudFiles).map(\.sourceKey))
         // A drive's titles carry the address of whichever subscription came first when they were saved, which another
         // device, or another order here, doesn't have: they are here while the drive is signed in (#10258).
         func opens(_ video: FavoriteVideo) -> Bool {
-            present.contains("\(video.origin.absoluteString)|\(video.sourceKey)") || drives.contains(video.sourceKey)
+            if present.contains("\(video.origin.absoluteString)|\(video.sourceKey)") || drives.contains(video.sourceKey) { return true }
+            // A title saved under another address of this subscription still opens when key and name name one source
+            // here (#2064, #9821), the same rule Continue Watching uses.
+            return named[Subscription.historySource(key: video.sourceKey, name: video.sourceName)] == 1
         }
         let items = favorites.items.filter { item in
             switch item {
@@ -2845,7 +2850,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
         guard let config = subscription else { return nil }
-        guard let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else {
+        var site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey })
+        if site == nil {
+            // Favorites keep the address they were saved under (#2064, #9821): a redirected subscription or another
+            // device's copy can still hold the same source by key and name, as `site(forHistory:)` resolves it.
+            let same = config.sites.filter { $0.sourceKey == video.sourceKey && ($0.name == video.sourceName || $0.ownName == video.sourceName) }
+            if same.count == 1 { site = same[0] }
+        }
+        guard let site else {
             // At the address the favorite has, so its page knows it as that favorite (`visibleFavorites`).
             guard config.sites.contains(where: { $0.isCloudFiles && $0.sourceKey == video.sourceKey }) else { return nil }
             return CloudFilesSource.drive(sourceKey: video.sourceKey).map { CloudFilesSource.client($0, origin: video.origin) }
