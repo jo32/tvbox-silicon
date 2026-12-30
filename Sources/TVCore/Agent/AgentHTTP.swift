@@ -153,8 +153,9 @@ enum AgentHTTP {
     }
 
     /// `GET {base}/models`: the ChatGPT sign-in's list (entries with `visibility == "list"`, in the server's order,
-    /// `slug` and `display_name`) or a plain OpenAI-style one (`data[].id`, chat models only, `gpt-*` first).
-    static func models(base: URL, session: URLSession, authorization: AgentAuthorization) async throws -> [AgentModelInfo] {
+    /// `slug` and `display_name`) or a plain OpenAI-style one (`data[].id`, chat models only, `gpt-*` first). `catalog`
+    /// adds the preset's documented models that the server doesn't list (#10872).
+    static func models(base: URL, session: URLSession, authorization: AgentAuthorization, catalog: [AgentModelInfo] = []) async throws -> [AgentModelInfo] {
         let started = Date()
         do {
             let request = try await AgentHTTP.request(base.appending(path: "models"), method: "GET", authorization: authorization)
@@ -162,8 +163,9 @@ enum AgentHTTP {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw AgentFailures.failure(status: status, body: data) }
             guard let body = try? JSONDecoder().decode(JSONValue.self, from: data) else { throw AgentFailure(.invalidResponse, AgentFailures.unreadable, status: status) }
-            let models = parseModels(body)
-            Diagnostics.shared.record(.info, "assistant", "models status=\(status) count=\(models.count) \(elapsed(started))")
+            let listed = parseModels(body)
+            let models = mergeModels(listed, catalog: catalog)
+            Diagnostics.shared.record(.info, "assistant", "models status=\(status) count=\(models.count) listed=\(listed.count) \(elapsed(started))")
             return models
         } catch {
             let failure = AgentFailures.failure(error)
@@ -188,6 +190,14 @@ enum AgentHTTP {
         let ranked = unique.filter { $0.hasPrefix("gpt-") }.sorted { $0.localizedStandardCompare($1) == .orderedDescending }
             + unique.filter { !$0.hasPrefix("gpt-") }
         return ranked.map { AgentModelInfo(id: $0, name: $0) }
+    }
+
+    /// Keeps the server's entries and order first, then appends catalog entries it didn't return. A server's own
+    /// display name wins over the catalog's, and `automaticModel(from:)` still takes the server's first entry.
+    static func mergeModels(_ listed: [AgentModelInfo], catalog: [AgentModelInfo]) -> [AgentModelInfo] {
+        guard !catalog.isEmpty else { return listed }
+        var seen = Set(listed.map(\.id))
+        return listed + catalog.filter { seen.insert($0.id).inserted }
     }
 
     /// `stream` with its failures passed through `transform`.

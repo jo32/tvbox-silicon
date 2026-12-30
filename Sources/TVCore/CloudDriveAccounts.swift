@@ -34,7 +34,12 @@ public struct CloudDriveAccounts: Codable, Sendable {
     /// use it. True when something changed.
     @discardableResult
     public static func adopt(_ offered: [String: Any]) -> Bool {
-        var accounts = (try? load()) ?? Self()
+        // A saved copy that cannot be read is not an empty one: starting from empty and
+        // saving would clear every other drive's sign-in.
+        guard var accounts = try? load() else {
+            Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; plugin sign-in not adopted")
+            return false
+        }
         guard accounts.take(offered), (try? accounts.save()) != nil else { return false }
         Diagnostics.shared.record(.info, "cloud.signin", "saved a plugin sign-in for \(offered.keys.sorted().joined(separator: ","))")
         return true
@@ -89,6 +94,24 @@ public struct CloudDriveAccounts: Codable, Sendable {
     public static func load() throws -> Self {
         guard let data = try vault.read() else { return Self() }
         return try JSONDecoder().decode(Self.self, from: data)
+    }
+    /// The accounts, to change and save back. Throws when the Keychain can't be read, so a caller changing one drive
+    /// never overwrites the others' sign-ins with an empty account. A copy that reads but is damaged is set aside and
+    /// starts empty: throwing for it too would leave no way to sign in to, or out of, any drive again.
+    public static func loadForChange() throws -> Self {
+        guard let data = try vault.read() else { return Self() }
+        do { return try JSONDecoder().decode(Self.self, from: data) } catch {
+            Diagnostics.shared.record(.error, "cloud.signin", "saved accounts damaged, set aside: \(error)")
+            vault.setAside(data)
+            return Self()
+        }
+    }
+    /// Changes one field of the saved accounts and saves them back (`loadForChange`). `mutate` returning false saves
+    /// nothing.
+    public static func update(_ mutate: (inout Self) -> Bool) throws {
+        var accounts = try loadForChange()
+        guard mutate(&accounts) else { return }
+        try accounts.save()
     }
     public func save() throws {
         try Self.vault.write(JSONEncoder().encode(self))

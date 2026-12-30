@@ -146,6 +146,11 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                     else { open(target.route) }
                 })
             }
+            if let target = MusicQueuePlaylistMenu.target(store) {
+                items.append(UIAction(title: L10n.text("Go to Playlist"), subtitle: target.title, image: MenuIcon.uiImage("music.note.list")) { _ in
+                    open(target.route)
+                })
+            }
             // Similar Songs (#7286) and the song's instrumental version (#7432), as in the song's menu elsewhere.
             if track.source == nil {
                 items.append(UIAction(title: L10n.text("Play Similar Songs"), image: MenuIcon.uiImage("dot.radiowaves.left.and.right")) { _ in

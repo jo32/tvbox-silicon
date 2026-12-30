@@ -20,6 +20,9 @@ import Network
     private var socket: URLSessionWebSocketTask?
     /// The relay answered the last ping.
     private var heard = false
+    /// When an answer was last being sent; the system still holds the end of it for a while.
+    private var sentAt: ContinuousClock.Instant?
+    private var sending = 0
     /// The wait before trying again, which a changed network ends.
     private var pause: Task<Void, Never>?
 
@@ -110,7 +113,16 @@ import Network
                 heard = false
                 try? await Task.sleep(for: .seconds(10))
                 if Task.isCancelled { return }
-                if !heard { return socket.cancel(with: .goingAway, reason: nil) }
+                // On a slow connection the ping waits behind a long answer (the list of tools): hanging up then lost the
+                // answer, every time it was asked for (#10851).
+                for _ in 0..<8 where !heard && (sending > 0 || sentAt.map { .now - $0 < .seconds(60) } == true) {
+                    try? await Task.sleep(for: .seconds(10))
+                    if Task.isCancelled { return }
+                }
+                if !heard {
+                    Diagnostics.shared.record(.warning, "assistant", "relay went silent")
+                    return socket.cancel(with: .goingAway, reason: nil)
+                }
                 try? await Task.sleep(for: .seconds(15))
             }
         }
@@ -126,7 +138,10 @@ import Network
                 let reply = await answer(AgentHTTPRequest(method: "POST", path: "/mcp", headers: headers, body: Data(ask.body.utf8)))
                 let back = Reply(id: ask.id, status: reply.status, headers: reply.headers, body: String(decoding: reply.body, as: UTF8.self))
                 guard let data = try? JSONEncoder().encode(back) else { return }
-                try? await socket.send(.string(String(decoding: data, as: UTF8.self)))
+                sending += 1
+                defer { sending -= 1; sentAt = .now }
+                do { try await socket.send(.string(String(decoding: data, as: UTF8.self))) }
+                catch { Diagnostics.shared.record(.warning, "assistant", "relay answer lost bytes=\(data.count) \(error.localizedDescription)") }
             }
         }
         if !talked, !Task.isCancelled, (socket.response as? HTTPURLResponse)?.statusCode == 401 { state = .signedOut }
