@@ -614,16 +614,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleHistory` and `visibleFavorites` as the last read left them, with what they were worked out from: the pages
     /// read them many times while drawing one frame, and each read walked every history entry against every source.
     /// Not observed, like the rows above: a write here would draw every reader again.
-    @ObservationIgnored private var visibleHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
-    @ObservationIgnored private var unmergedHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
-    @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
+    @ObservationIgnored private var visibleHistoryCache: (stamp: HistoryStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var unmergedHistoryCache: (stamp: HistoryStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var visibleFavoritesCache: (stamp: FavoritesStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
     @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>, named: [String: Int])?
-    /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
-    /// to either's inputs rebuilds both: cheap next to what they cost to work out.
-    private struct VisibleStamp: Equatable {
-        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
+    /// What a cached `visibleHistory` was worked out from: only its own inputs. It shared one stamp with
+    /// `visibleFavorites`, so a favorite changing rebuilt the history list and — the costly direction — the
+    /// position a player saves every few seconds (`PlaybackHistory.record`) rebuilt the favorites list,
+    /// walking every favorite against every source, all through a film.
+    private struct HistoryStamp: Equatable {
+        let history: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
+    }
+    /// What a cached `visibleFavorites` was worked out from: the favorites and the subscription that says
+    /// which of their sources are here. Nothing of the history's.
+    private struct FavoritesStamp: Equatable {
+        let favorites: Int, subscription: Int
     }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
@@ -653,7 +660,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Playback history whose source is not hidden.
     var visibleHistory: [PlaybackHistoryEntry] {
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let stamp = HistoryStamp(history: playbackHistory.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                  subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
@@ -665,7 +672,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleHistory` with every show still under each source it was watched on, for looking at one source (#10816).
     var unmergedHistory: [PlaybackHistoryEntry] {
         guard mergesHistorySources else { return visibleHistory }
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let stamp = HistoryStamp(history: playbackHistory.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                  subscription: subscriptionRevision, mergesSources: false)
         if let cached = unmergedHistoryCache, cached.stamp == stamp { return cached.entries }
@@ -713,9 +720,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
     /// source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
-                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
+        let stamp = FavoritesStamp(favorites: favorites.revision, subscription: subscriptionRevision)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard let subscription else { return favorites.items }
@@ -742,6 +747,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// Favorites `visibleFavorites` hides because their source is off or gone (#10240, #10031): kept, not
+    /// deleted, so the Favorites page can still show them under Source Unavailable and search the current
+    /// sources by title. Empty before a subscription loads, when nothing is hidden either.
+    var unavailableFavorites: [FavoriteItem] {
+        let visible = Set(visibleFavorites.map(\.key))
+        return favorites.items.filter { !visible.contains($0.key) }
+    }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825), and favorite
     /// channels in Live TV's Favorite Channels, so neither shows here (#10541).
     /// Of the folder chosen for the row, when one is (#8396).
@@ -796,25 +808,26 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         #endif
     }
     /// Where a profile's library lives: the main defaults and the shared history for the main profile (QA's isolated
-    /// data keeps the player's apart), the profile's own suite and folder for the others. Continue Watching and each
-    /// title's skip times are rows of the profile's `UserDatabase`.
+    /// data keeps the player's apart), the profile's own suite and folder for the others. Continue Watching, each
+    /// title's skip times and the favorites are rows of the profile's `UserDatabase` (`database`; nil for tests
+    /// and QA's isolated data, whose favorites stay in their defaults).
     private static func library(for profile: Profile, base: UserDefaults)
-        -> (defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, folder: URL?) {
+        -> (defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, folder: URL?, database: URL?) {
         if !profile.isMain, let folder = Profiles.shared.folder(for: profile) {
             let defaults = Profiles.shared.defaults(for: profile)
             let database = UserDatabase.url(folder: folder)
             EpisodeSkipSettings.keep(in: database, for: defaults)
-            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), database: database, defaults: defaults), folder)
+            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), database: database, defaults: defaults), folder, database)
         }
         if isolated(base) {
             let player = UserDefaults(suiteName: "com.tvbox.yingxia.qa.player") ?? base
             let database = URL.cachesDirectory.appending(path: "qa-player-UserData.sqlite")
             EpisodeSkipSettings.keep(in: database, for: player)
-            return (base, player, PlaybackHistory(file: URL.cachesDirectory.appending(path: "qa-player-history.json"), database: database, defaults: player), nil)
+            return (base, player, PlaybackHistory(file: URL.cachesDirectory.appending(path: "qa-player-history.json"), database: database, defaults: player), nil, nil)
         }
         // Tests' own defaults keep their times in them.
         if base === UserDefaults.standard { EpisodeSkipSettings.keep(in: UserDatabase.mainURL, for: base) }
-        return (base, base, .shared, nil)
+        return (base, base, .shared, nil, base === UserDefaults.standard ? UserDatabase.mainURL : nil)
     }
     init(defaults: UserDefaults = .standard) {
         #if os(macOS)
@@ -872,7 +885,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceAliases = SourceAliases(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
         podcasts = PodcastLibrary(store: defaults === UserDefaults.standard && !Self.isolated(defaults) ? Self.openPodcastStore() : nil)
-        let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        let qaDefaults = Self.qaLibraryDefaults(base: defaults)
+        let profileFavorites = Favorites(defaults: qaDefaults ?? library.defaults,
+                                         database: qaDefaults == nil ? library.database : nil)
         favorites = profileFavorites
         MusicOwnModel.install(profileFavorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
@@ -971,10 +986,31 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
-            if let legacy, copies[legacyAddress] != nil { try? Self.save(legacy, to: file(for: entries[0])) }
-            saveSubscriptionList()
-            try? FileManager.default.removeItem(at: Self.legacyFile)
-            defaults.removeObject(forKey: "subscription")
+            // The old copy goes only once the new one is saved and reads back as what was
+            // migrated: a failed save used to delete the only copy of the subscription, and
+            // saving the list first would leave nothing to retry from on the next launch.
+            // A legacy copy that does not decode is kept for the same reason; the address
+            // alone is refetched this launch (`restoreSubscription`).
+            let copyKept: Bool
+            if let legacy, copies[legacyAddress] != nil {
+                let destination = file(for: entries[0])
+                copyKept = (try? Self.save(legacy, to: destination)) != nil
+                    && (try? Data(contentsOf: destination)) == legacy
+            } else {
+                copyKept = legacy == nil
+                    && !FileManager.default.fileExists(atPath: Self.legacyFile.path)
+                    && defaults.data(forKey: "subscription") == nil
+            }
+            if copyKept {
+                saveSubscriptionList()
+                let listKept = defaults.data(forKey: "subscriptions")
+                    .flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }?
+                    .map(\.address) == entries.map(\.address)
+                if listKept {
+                    try? FileManager.default.removeItem(at: Self.legacyFile)
+                    defaults.removeObject(forKey: "subscription")
+                }
+            }
         }
         rebuildSubscription(resetting: resetting)
     }
@@ -1058,7 +1094,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
-        favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        let qaDefaults = Self.qaLibraryDefaults(base: baseDefaults)
+        favorites = Favorites(defaults: qaDefaults ?? library.defaults, database: qaDefaults == nil ? library.database : nil)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
@@ -2220,7 +2257,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     private func saveSubscriptionList() {
         guard persistsChanges else { return }
-        defaults.set(try? JSONEncoder().encode(subscriptions), forKey: "subscriptions")
+        // A failed encode keeps the saved list, and tells sync nothing changed.
+        guard defaults.setEncoded(subscriptions, forKey: "subscriptions") else { return }
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
     }
@@ -2562,7 +2600,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Another profile's library, from what it saved.
     private func storedLibrary(_ profile: Profile) -> BackupLibrary {
         let library = Self.library(for: profile, base: baseDefaults)
-        return BackupLibrary(defaults: library.defaults, playback: library.playback, history: library.history, legacy: baseDefaults)
+        return BackupLibrary(defaults: library.defaults, playback: library.playback, history: library.history, legacy: baseDefaults,
+                             database: library.database)
     }
 
     /// A backup of every profile and of the sources and servers added for the whole app. The libraries are read here, on
@@ -3034,7 +3073,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return groups
     }
 
-    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: VisibleStamp, groups: [SourceGroup])?
+    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: HistoryStamp, groups: [SourceGroup])?
 
     /// The groups the Sources page lists: with Recently Watched First on (#10932), each group's latest watched sources
     /// lead. Only that page: the source Watch Now opens on and the order of searches stay as they are.
@@ -3042,7 +3081,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let groups = sourceGroups(includeHidden: false)
         guard sourceOrder.recentFirst, !sourceOrder.enabled, let config = subscription else { return groups }
         let stamp = currentSiteListStamp()
-        let history = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let history = HistoryStamp(history: playbackHistory.revision,
                                    hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                    subscription: subscriptionRevision, mergesSources: false)
         if let cached = recentGroupsCache, cached.stamp == stamp, cached.history == history { return cached.groups }

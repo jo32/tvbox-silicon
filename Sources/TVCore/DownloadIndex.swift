@@ -87,11 +87,19 @@ enum DownloadIndex {
         /// The list as saved, in its order, after copying the JSON file's (`file`) the first time. A row this build
         /// can't read is left out, and goes at the next save.
         func load(_ db: Database.Connection, importing file: URL) throws -> [Item] {
+            try load(db, importing: {
+                guard let data = try? Data(contentsOf: file), let items = try? JSONDecoder().decode([Item].self, from: data) else { return [] }
+                return items
+            })
+        }
+
+        /// The same, copying what `legacy` kept before (a store whose old copy is not a JSON file: `Favorites`'
+        /// defaults keys). `legacy` throwing leaves the copy unnoted, so it is tried again at the next launch.
+        func load(_ db: Database.Connection, importing legacy: () throws -> [Item]) throws -> [Item] {
             try UserDatabase.importOnce(name, db) {
-                guard let data = try? Data(contentsOf: file), let items = try? JSONDecoder().decode([Item].self, from: data) else { return }
                 var seen = Set<String>()
                 let encoder = JSONEncoder()
-                for (ord, item) in items.enumerated() where seen.insert(id(item)).inserted {
+                for (ord, item) in try legacy().enumerated() where seen.insert(id(item)).inserted {
                     try db.execute("INSERT OR REPLACE INTO items(list, id, ord, item) VALUES (?, ?, ?, ?)",
                                    [.text(name), .text(id(item)), .init(ord), .blob(try encoder.encode(item))])
                 }

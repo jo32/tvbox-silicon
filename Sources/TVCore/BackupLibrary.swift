@@ -45,8 +45,10 @@ import Foundation
 
     /// A library that isn't open: read from, and written to, its saved state. `legacy` holds the switches that were
     /// global before they were each profile's (`WatchNowLayout`).
-    public init(defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, legacy: UserDefaults? = nil) {
-        self.init(defaults: defaults, favorites: Favorites(defaults: defaults), playlists: MusicPlaylists(defaults: defaults),
+    /// `database`: the profile's `UserDatabase` file, where its favorites are kept; nil reads their defaults keys.
+    public init(defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, legacy: UserDefaults? = nil,
+                database: URL? = nil) {
+        self.init(defaults: defaults, favorites: Favorites(defaults: defaults, database: database), playlists: MusicPlaylists(defaults: defaults),
                   followedShows: FollowedShows(defaults: defaults), followedTitles: FollowedTitles(defaults: defaults), history: history,
                   pinned: PinnedSources(defaults: playback), hidden: HiddenSources(defaults: playback),
                   search: SearchSources(defaults: playback),
@@ -303,7 +305,12 @@ public enum BackupSources {
     static let scriptLimit: Double = 60
 
     public static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {
-        let saved = AListServers.load()
+        // A saved copy that cannot be read is not an empty list: restoring from one would
+        // drop every saved server (and its password).
+        guard let saved = try? AListServers.loadOrThrow() else {
+            Diagnostics.shared.record(.error, "backup", "servers not read; servers not restored")
+            return
+        }
         func same(_ a: AListServer, _ b: AListServer) -> Bool { a.address == b.address && a.root == b.root }
         let wanted = servers.map(\.server)
         // A server already here keeps its passwords: the backup has none.
