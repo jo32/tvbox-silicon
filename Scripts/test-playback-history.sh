@@ -121,6 +121,7 @@ $WIDGET_DEPENDENCIES
       - path: ../../AppTests/MusicLyricsRenderingTests.swift
       - path: ../../AppTests/TabBarMenuPreviewTests.swift
       - path: ../../AppTests/SubscriptionDisplaySortTests.swift
+      - path: ../../AppTests/MacWindowNavigationTests.swift
       - path: subtitles.mkv
         buildPhase: resources
       - path: reordered.mkv

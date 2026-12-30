@@ -41,7 +41,7 @@ LINK="$WORK/jlink-$TARGET"; rm -rf "$LINK"; mkdir -p "$LINK/jmods"
 "$HOST/bin/jmod" create --class-path "$JDK/jdk/modules/java.base" --target-platform "$(sed -n 's/^OPENJDK_MODULE_TARGET_PLATFORM := //p' "$JDK/spec.gmk")" "$LINK/jmods/java.base.jmod"
 MODULE_PATH="$LINK/jmods"
 for module in ${MODULES//,/ }; do [ "$module" = java.base ] || MODULE_PATH+=":$JDK/jdk/modules/$module"; done
-"$HOST/bin/jlink" --module-path "$MODULE_PATH" --add-modules "$MODULES" --output "$LINK/image"
+"$HOST/bin/jlink" --module-path "$MODULE_PATH" --add-modules "$MODULES" --compress=zip-6 --strip-java-debug-attributes --output "$LINK/image"
 rm -rf "$OUT/Resources/lib/modules"
 cp "$LINK/image/lib/modules" "$OUT/Resources/lib/lib/modules"
 cp "$BOOT/conf/security/java.security" "$OUT/Resources/lib/conf/security/"

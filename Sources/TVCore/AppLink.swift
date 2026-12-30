@@ -17,6 +17,8 @@ public enum AppLink: Equatable, Sendable {
     case play(URL)
     case continueWatching
     case continueReading
+    /// A Watch Together room, by its code (`yingxia://watch/K7PQ2M9X`).
+    case watch(String)
 
     public static let scheme = "yingxia"
     /// Longer than any title or key a person types; past it the link is refused rather than cut.
@@ -49,6 +51,9 @@ public enum AppLink: Equatable, Sendable {
         case "continue-reading":
             guard path.isEmpty else { return nil }
             self = .continueReading
+        case "watch":
+            guard path.count == 1, let code = WatchRoom.code(in: path[0]) else { return nil }
+            self = .watch(code)
         default:
             return nil
         }
@@ -72,6 +77,9 @@ public enum AppLink: Equatable, Sendable {
             components.host = "continue"
         case .continueReading:
             components.host = "continue-reading"
+        case let .watch(code):
+            components.host = "watch"
+            components.path = "/" + code
         }
         return components.url!
     }

@@ -398,9 +398,12 @@ struct DiscoverAirCalendarCard: View {
         }
         .padding(18)
         .fixedSize(horizontal: false, vertical: true)
-        .background { Self.shape.fill(Color(white: 0.08).opacity(0.72)).background(.regularMaterial, in: Self.shape) }
+        // The shadow is the panel's alone: over the whole card it was drawn again for every frame of a month sliding (#10804).
+        .background {
+            Self.shape.fill(Color(white: 0.08).opacity(0.72)).background(.regularMaterial, in: Self.shape)
+                .shadow(color: .black.opacity(0.4), radius: 34, y: 14)
+        }
         .overlay { Self.shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.4), radius: 34, y: 14)
     }
 
     private var header: some View {
@@ -474,8 +477,14 @@ struct DiscoverAirCalendarCard: View {
 
     private func page(_ step: Int) {
         guard months.indices.contains(month + step) else { return }
+        guard forward != (step > 0) else { return withAnimation(.smooth(duration: 0.3)) { month += step } }
+        // The month on screen leaves by the transition it was last drawn with: turned round in the same update, it left
+        // to the side the new one came from (#10804).
         forward = step > 0
-        withAnimation(.smooth(duration: 0.3)) { month += step }
+        Task { @MainActor in
+            guard months.indices.contains(month + step) else { return }
+            withAnimation(.smooth(duration: 0.3)) { month += step }
+        }
     }
 
     private var bar: some View {
@@ -628,14 +637,21 @@ struct DiscoverAirMonth: View {
         #endif
         VStack(spacing: 10) {
             if showsTitle { Text(Self.title(month)).font(.system(size: Self.titleSize, weight: .semibold)).frame(maxWidth: .infinity) }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
-                ForEach(0..<7, id: \.self) { index in
-                    Text(weekdays[index]).font(.system(size: Self.small + 1.5, weight: .medium)).foregroundStyle(.white.opacity(0.42))
-                        .padding(.bottom, 4)
+            // Not a lazy grid, which made its days while the month was already sliding in (#10804).
+            VStack(spacing: 2) {
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { index in
+                        Text(weekdays[index]).font(.system(size: Self.small + 1.5, weight: .medium)).foregroundStyle(.white.opacity(0.42))
+                            .padding(.bottom, 4).frame(maxWidth: .infinity)
+                    }
                 }
-                ForEach(0..<slots, id: \.self) { slot in
-                    let day = slot - leading + 1
-                    if day >= 1 && day <= count { cell(day) } else { Color.clear.frame(height: Self.cell) }
+                ForEach(0..<(slots + 6) / 7, id: \.self) { week in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { weekday in
+                            let day = week * 7 + weekday - leading + 1
+                            if day >= 1 && day <= count { cell(day) } else { Color.clear.frame(maxWidth: .infinity).frame(height: Self.cell) }
+                        }
+                    }
                 }
             }
         }
