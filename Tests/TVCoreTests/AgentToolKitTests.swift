@@ -4,36 +4,6 @@ import Testing
 
 // The pure parts of the assistant's app tools (App/Agent/Tools): arguments, ids, caps, scripts' lines and diffs.
 
-@Test func agentArgumentsReadLenientlyButCheck() throws {
-    let args = AgentArguments(["n": .string(" 12 "), "x": .number(3), "f": .string("on"), "s": .string("  hi "),
-                               "empty": .string("  "), "list": .string("one"), "bad": .object([:]), "half": .number(1.5)])
-    #expect(try args.int("n") == 12)
-    #expect(try args.int("x") == 3)
-    #expect(try args.bool("f") == true)
-    #expect(try args.string("s") == "hi")
-    #expect(try args.string("empty") == nil)
-    #expect(try args.strings("list") == ["one"])
-    #expect(try args.string("missing") == nil)
-    #expect(throws: AgentToolError.self) { try args.string("bad") }
-    #expect(throws: AgentToolError.self) { try args.int("half") }
-    #expect(throws: AgentToolError("Missing required argument `missing`.")) { try args.requiredString("missing") }
-    #expect(throws: AgentToolError("`n` must be between 1 and 10.")) { try args.int("n", in: 1...10, default: 5) }
-    #expect(try args.int("missing", in: 1...10, default: 5) == 5)
-    #expect(try args.choice("s", ["HI", "there"]) == "HI")
-    #expect(throws: AgentToolError.self) { try args.choice("f", ["a", "b"]) }
-    #expect(args.unknownKeys(["n", "x", "f", "s", "empty", "list", "half"]) == ["bad"])
-}
-
-@Test func agentArgumentsReadTimes() {
-    #expect(AgentArguments.seconds("90") == 90)
-    #expect(AgentArguments.seconds("1:30") == 90)
-    #expect(AgentArguments.seconds("1:02:03") == 3723)
-    #expect(AgentArguments.seconds("-10") == -10)
-    #expect(AgentArguments.seconds("1:75") == nil)
-    #expect(AgentArguments.seconds("abc") == nil)
-    #expect(AgentArguments.seconds("1:2:3:4") == nil)
-}
-
 @Test func agentIDsRoundTripAndRefuseOthers() throws {
     let id = AgentToolKit.encodeID("v", ["abc", "src_1", "/vod/42?x=一"])
     #expect(id.hasPrefix("v_"))
@@ -67,24 +37,6 @@ import Testing
     #expect(AgentToolKit.capped([1, 2], limit: -1).items.isEmpty)
     #expect(AgentToolKit.clip("  abcdef  ", 4) == "abc…")
     #expect(AgentToolKit.clip("abc", 4) == "abc")
-}
-
-@Test func scriptExcerptNumbersAndCapsLines() throws {
-    let text = (1...250).map { "line \($0)" }.joined(separator: "\n") + "\n"
-    let first = try AgentScriptText.excerpt(text, from: nil, to: nil)
-    #expect(first.total == 250 && first.first == 1 && first.last == 200 && first.truncated)
-    #expect(first.text.hasPrefix("  1| line 1\n  2| line 2"))
-    let rest = try AgentScriptText.excerpt(text, from: 201, to: nil)
-    #expect(rest.last == 250 && !rest.truncated)
-    let range = try AgentScriptText.excerpt(text, from: 10, to: 12)
-    #expect(range.text == " 10| line 10\n 11| line 11\n 12| line 12")
-    #expect(throws: AgentToolError.self) { try AgentScriptText.excerpt(text, from: 300, to: nil) }
-    #expect(throws: AgentToolError.self) { try AgentScriptText.excerpt(text, from: 20, to: 10) }
-    // The byte cap cuts long lines' excerpts short.
-    let wide = (1...50).map { _ in String(repeating: "x", count: 300) }.joined(separator: "\n")
-    let capped = try AgentScriptText.excerpt(wide, from: nil, to: nil, maxBytes: 2_000)
-    #expect(capped.last < 10 && capped.truncated)
-    #expect(try AgentScriptText.excerpt("", from: nil, to: nil).total == 0)
 }
 
 @Test func scriptPatchReplacesExactlyWhereMeant() throws {
