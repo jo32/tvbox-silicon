@@ -66,3 +66,44 @@ struct SectionSwitch<Value: Hashable & RawRepresentable, More: View>: View where
         #endif
     }
 }
+
+/// Horizontal swipe between top-bar sections on iPhone and iPad (#10805).
+struct SectionSwipe<Value: Hashable>: ViewModifier {
+    let items: [Value]
+    @Binding var chosen: Value
+    var enabled = true
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 28).onEnded { value in
+                guard enabled,
+                      let target = Self.next(from: chosen, in: items, width: value.translation.width, height: value.translation.height)
+                else { return }
+                withAnimation(ContinuousMotion.highlight) { chosen = target }
+            },
+            including: enabled && items.count > 1 ? .all : .subviews
+        )
+        #else
+        content
+        #endif
+    }
+
+    static func next(from current: Value, in items: [Value], width: CGFloat, height: CGFloat) -> Value? {
+        guard items.count > 1,
+              abs(width) >= 60,
+              abs(width) > abs(height) * 1.5,
+              let index = items.firstIndex(of: current) else { return nil }
+        let step = width < 0 ? 1 : -1
+        let nextIndex = index + step
+        guard items.indices.contains(nextIndex) else { return nil }
+        return items[nextIndex]
+    }
+}
+
+extension View {
+    /// Lets iPhone and iPad viewers swipe horizontally between top-bar sections (#10805).
+    func sectionSwipe<Value: Hashable>(items: [Value], chosen: Binding<Value>, enabled: Bool = true) -> some View {
+        modifier(SectionSwipe(items: items, chosen: chosen, enabled: enabled))
+    }
+}
