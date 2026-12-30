@@ -612,7 +612,10 @@ public actor Emby {
         var length = (media?["Size"] as? NSNumber)?.intValue ?? 0
         // A `.strm`'s size is the .strm's own: the server relays the address it names, which says its size.
         if !Self.stored(media) {
-            length = await SubtitleFileHash.range(url, headers: headers, from: 0, count: 1, session: session).map { Int($0.1) } ?? 0
+            length = await SubtitleFileHash.range(url, headers: headers, from: 0, count: 1, session: session) { answer in
+                // Which side refused it: the server, or the address its .strm names (#11070).
+                Diagnostics.shared.record(.warning, "files", "emby relayed file not read by range status=\(answer?.statusCode ?? 0) moved=\(answer.map { $0.url?.host() != url.host() } ?? false)")
+            }.map { Int($0.1) } ?? 0
         }
         return CloudStreams.Source(url: url, headers: headers, length: length, name: name)
     }
@@ -724,4 +727,20 @@ public actor Emby {
         UserDefaults.standard.set(id, forKey: key)
         return id
     }()
+}
+
+/// A media server that answers a video with another address (a `.strm`'s, a drive's) sends the player on to it. URLSession
+/// takes `Authorization` off on the way but not Emby's own headers, so that other host was handed the account's token.
+final class MediaServerRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = MediaServerRedirect()
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        Self.request(request, from: task.originalRequest)
+    }
+    static func request(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
+        guard original?.url?.host()?.lowercased() != request.url?.host()?.lowercased() else { return request }
+        var request = request
+        for name in ["X-Emby-Token", "X-Emby-Authorization", "Authorization"] { request.setValue(nil, forHTTPHeaderField: name) }
+        return request
+    }
 }

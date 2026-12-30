@@ -605,20 +605,22 @@ struct DiscoverView: View {
             }
             // Also at the foot of the page; up here it is found without scrolling to the end (#3663).
             ToolbarItem(placement: .primaryAction) {
-                Button { editing = true } label: { Image(systemName: "slider.horizontal.3") }
+                // Titles, not bare pictures: iPadOS moves what the bar has no room for into its … menu, which lists
+                // titles only and didn't open without one (#11091).
+                Button { editing = true } label: { Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3") }
                     .accessibilityLabel(L10n.text("Edit Layout"))
                     .accessibilityIdentifier("discover.editLayout")
             }
             // The covers asked for again, as pulling the page down does (#6393): the hero kept the same covers for
             // days, and a tap is easier to find than the pull.
             ToolbarItem(placement: .primaryAction) {
-                Button { refreshCovers() } label: { Image(systemName: "arrow.clockwise") }
+                Button { refreshCovers() } label: { Label(L10n.text("Refresh"), systemImage: "arrow.clockwise") }
                     .disabled(refreshingCovers)
                     .accessibilityLabel(L10n.text("Refresh"))
                     .accessibilityIdentifier("discover.refresh")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { searchShown = true } label: { Image(systemName: "text.magnifyingglass") }
+                Button { searchShown = true } label: { Label(L10n.text("Search Catalog"), systemImage: "text.magnifyingglass") }
                     .accessibilityLabel(L10n.text("Search Catalog"))
                     .accessibilityIdentifier("discover.home.search")
             }

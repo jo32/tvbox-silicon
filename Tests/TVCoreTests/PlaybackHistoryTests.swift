@@ -264,3 +264,13 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(lines.contains { $0.message == "saved again entries=1" })
     #expect(!lines.contains { $0.message.contains(directory.lastPathComponent) || $0.message.contains("Series") || $0.message.contains(source) })
 }
+
+/// A Bilibili video whose uploader renamed it still resumes (#11073); one of several parts isn't guessed at.
+@Test func aRenamedBilibiliVideoResumes() {
+    let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: Bilibili.siteKey,
+        sourceName: "B", videoID: "BV1", videoName: "Old title", episodeID: "0", episodeName: "Old title", episodeFlag: "B站")
+    let renamed = Episode(id: "0", name: "New title", address: "a", flag: "B站")
+    let other = Episode(id: "1", name: "Part 2", address: "b", flag: "B站")
+    #expect(context.resumeEpisode(inFreshDetail: [renamed]) == renamed)
+    #expect(context.resumeEpisode(inFreshDetail: [renamed, other]) == nil)
+}

@@ -1051,13 +1051,13 @@ struct RadioView: View {
         .toolbar {
             if library.favorites.count > 1 {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { arrangingFavorites = true } label: { Image(systemName: "arrow.up.arrow.down") }
+                    Button { arrangingFavorites = true } label: { Label(L10n.text("Arrange Favorites"), systemImage: "arrow.up.arrow.down") }
                         .help(L10n.text("Arrange Favorites")).accessibilityLabel(L10n.text("Arrange Favorites"))
                         .accessibilityIdentifier("radio.arrangeFavorites")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { MusicSourcesPage(kind: .radio, adds: library.all.isEmpty) } label: { Image(systemName: "plus") }
+                RouteLink { MusicSourcesPage(kind: .radio, adds: library.all.isEmpty) } label: { Label(L10n.text("Add Station"), systemImage: "plus") }
                     .help(L10n.text("Add Station")).accessibilityLabel(L10n.text("Add Station"))
                     .accessibilityIdentifier("radio.add")
             }

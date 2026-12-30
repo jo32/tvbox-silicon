@@ -846,6 +846,8 @@ private struct MusicContinueCard: View {
     let track: MusicTrack
     /// A listening queue's card (#10353), beside the songs' Continue Playing.
     var listening = false
+    /// A station is live: neither a book nor stopped anywhere (#11107).
+    private var radio: Bool { track.source?.isRadio == true }
 
     var body: some View {
         Button {
@@ -862,9 +864,9 @@ private struct MusicContinueCard: View {
                     MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.text(listening ? "Continue Listening" : "Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+                    Text(L10n.text(listening && !radio ? "Continue Listening" : "Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(track.displayTitle).font(.headline).lineLimit(1)
-                    Text([track.displayArtistLine, point.queue.source, L10n.text("Stopped at %@", MusicTime.text(point.position))]
+                    Text([track.displayArtistLine, point.queue.source, radio ? nil : L10n.text("Stopped at %@", MusicTime.text(point.position))]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
