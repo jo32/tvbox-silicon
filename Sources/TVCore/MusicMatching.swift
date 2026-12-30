@@ -16,8 +16,13 @@ public enum MusicMatching {
     private static let bracketed = try! NSRegularExpression(pattern: "[\\(（\\[【「]([^\\)）\\]】」]*)[\\)）\\]】」]")
     private static let dashSuffix = try! NSRegularExpression(pattern: "\\s[-–—]\\s(.+)$")
 
-    /// Width-folded, lowercased letters and digits only, so "Ｌｏｖｅ Ｓｔｏｒｙ" and "love story" compare equal.
+    /// Width-folded, lowercased letters and digits only, with Traditional Han written Simplified, so
+    /// "Ｌｏｖｅ Ｓｔｏｒｙ" and "love story" compare equal, and a Traditional title matches its Simplified catalog entry.
     public static func normalize(_ text: String) -> String {
+        var text = text
+        if text.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }) {
+            text = text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
+        }
         let folded = text.precomposedStringWithCompatibilityMapping.lowercased()
         return String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
     }
