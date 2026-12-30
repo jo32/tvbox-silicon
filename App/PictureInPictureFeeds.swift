@@ -464,6 +464,7 @@ private final class OverlayPainter: @unchecked Sendable {
     private var format: CMVideoFormatDescription?
     private var text: (key: String, origin: CGPoint, outline: CTFrame, fill: CTFrame)?
     private lazy var context = CIContext(options: [.cacheIntermediates: false])
+    private let dolbyVision = DolbyVisionFrames()
     private let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
     init(renderer: AVSampleBufferVideoRenderer) {
@@ -580,7 +581,7 @@ private final class OverlayPainter: @unchecked Sendable {
         let size = PictureInPictureFrame.size(width: width, height: height)
         guard size.width > 0, let target = buffer(size) else { return }
         func scale(into picture: CVPixelBuffer) {
-            let image = CIImage(cvPixelBuffer: source)
+            let image = (dolbyVision.image(source) ?? CIImage(cvPixelBuffer: source))
                 .transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(width), y: size.height / CGFloat(height)))
             context.render(image, to: picture, bounds: CGRect(origin: .zero, size: size), colorSpace: space)
         }
