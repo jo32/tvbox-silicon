@@ -788,9 +788,10 @@ extension MangaCard {
     }
 }
 
-/// Opens a comic's page.
+/// Opens a comic's page, or goes straight back into the reader where the shelf or the history asks (#11150).
 struct MangaComicLink: View {
     let comic: MangaComic
+    var continuesReading = false
     var caption: String? = nil
     var showsSource = false
     var newChapters = 0
@@ -798,7 +799,7 @@ struct MangaComicLink: View {
     /// Off among the favorites themselves.
     var marksSaved = true
     var body: some View {
-        RouteLink { MangaDetailView(comic: comic) } label: {
+        RouteLink { MangaDetailView(comic: comic, continuesReading: continuesReading) } label: {
             MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters,
                       remainingChapters: remainingChapters, marksSaved: marksSaved)
         }
