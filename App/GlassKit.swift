@@ -381,6 +381,12 @@ extension View {
         }
     }
 
+    /// A circular, high-contrast Back button for dark detail pages whose artwork runs under the toolbar (#11095).
+    /// On macOS 15 the system NavigationStack chevron has no glass platter, and `DetailToolbarAppearance` can miss
+    /// it when the sidebar is collapsed or the push settles late: a near-black `<` over dark artwork. This button
+    /// carries its own dark disc and white glyph, so it stays legible whatever the toolbar's appearance is.
+    func macCircularBackButton() -> some View { modifier(MacCircularBackButton()) }
+
     /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
     /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
     /// are; macOS 15 draws its band behind the title.
@@ -582,6 +588,33 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             controller.sync()
             controller.scheduleSync()
         }
+    }
+}
+
+/// A visible, circular Back button for macOS detail pages over dark artwork (#11095). The system chevron has no
+/// platter before macOS 26, so a theme or a late toolbar push could leave a black `<` on black. Hiding the automatic
+/// button and drawing a disc with a white glyph keeps the way back obvious in every theme and window layout.
+private struct MacCircularBackButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(.black.opacity(0.62), in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Back"))
+                    .accessibilityLabel(L10n.text("Back"))
+                    .accessibilityIdentifier("discover.detail.back")
+                }
+            }
     }
 }
 

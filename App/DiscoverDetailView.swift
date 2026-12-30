@@ -416,6 +416,7 @@ struct DiscoverDetailView: View {
         .navigationTitle("")
         #if os(macOS)
         .artUnderToolbar(dark ? .dark : .light)
+        .macCircularBackButton()
         #else
         .toolbar(.visible, for: .navigationBar)
         // The bar keeps its background, transparent over the art at the top: the synopsis and rails ran under its
