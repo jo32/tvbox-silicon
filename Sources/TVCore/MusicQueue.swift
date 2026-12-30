@@ -320,9 +320,15 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         case (nil, nil): nil
         }
     }
-    /// A queue of a source's episodes is listening; a queue of songs is music.
+    /// A queue of a source's episodes is listening; a queue of songs is music. A radio station is
+    /// neither: it is live, with no place to continue from (#11107).
     static func isListening(_ point: MusicResumePoint) -> Bool {
-        (point.queue.current ?? point.queue.tracks.first)?.source != nil
+        guard let source = (point.queue.current ?? point.queue.tracks.first)?.source else { return false }
+        return !source.isRadio
+    }
+    /// Whether a point is a radio station's, which is never kept as a place to continue from.
+    static func isRadio(_ point: MusicResumePoint) -> Bool {
+        (point.queue.current ?? point.queue.tracks.first)?.source?.isRadio == true
     }
     private let file: URL?
     private var saveTask: Task<Void, Never>?
@@ -347,8 +353,11 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         if let file, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             history = saved.history
             // A point saved before the two were kept apart (#10353) goes to its own kind's place.
-            if let point = saved.resumePoint, Self.isListening(point) { listeningResumePoint = point } else { musicResumePoint = saved.resumePoint }
-            listeningResumePoint = saved.listeningResumePoint ?? listeningResumePoint
+            // A radio station's point, saved before #11107, is dropped rather than shown as a book's.
+            if let point = saved.resumePoint, !Self.isRadio(point) {
+                if Self.isListening(point) { listeningResumePoint = point } else { musicResumePoint = point }
+            }
+            if let point = saved.listeningResumePoint, !Self.isRadio(point) { listeningResumePoint = point }
         }
     }
 
@@ -433,6 +442,8 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
+        // A radio station is live: it keeps no place, and must not overwrite a book's or a song's (#11107).
+        if let point, Self.isRadio(point) { return }
         // Clearing it follows what it would clear.
         guard incognito.remembers(music: (point ?? resumePoint)?.queue.tracks.first?.source?.context) else { return }
         // Each kind keeps its own point (#10353): a song stopping never overwrites where a book stopped.
