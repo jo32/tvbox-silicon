@@ -341,10 +341,21 @@ struct RootView: View {
             detailPath = sectionPaths.restore(paths, showing: store.section)
         }
         #endif
-        .onChange(of: store.section) { _, section in
+        .onChange(of: store.section) { previous, section in
             // Leaving Global Search for another tab ends the search instead of pausing it to carry on later (#10614):
-            // what came in stays, and Continue search asks the rest if the viewer wants it.
-            if section != .search { store.searchModel.leave() }
+            // what came in stays, and Continue search asks the rest if the viewer wants it. But a search with no tab
+            // of its own is hosted as it opens: in More (`openInMore` makes the section `.more`), or over the page
+            // it came from (`opensOverPage`). That bounce is the search arriving, not the viewer leaving it, and
+            // ending it there left the page it had just opened on "Search paused" with no results and only
+            // Continue search to start it again — `leave()` clears `suspended`, so the page's own
+            // `resumeSuspended` on appearing did nothing. Leaving the tab that hosts it still ends it below.
+            #if os(macOS)
+            // The Mac shows the section itself; there is no hosting bounce to spare.
+            let hosting = false
+            #else
+            let hosting = previous == .search && (section == .more && moreSection == .search || opensOverPage(.search))
+            #endif
+            if section != .search && !hosting { store.searchModel.leave() }
         }
         // The holiday ended, or Holiday Page moved it out of the tabs, while its tab was open.
         .onChange(of: Festivals.shared.tab) { _, tab in
