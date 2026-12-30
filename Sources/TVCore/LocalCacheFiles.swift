@@ -5,7 +5,8 @@ import Foundation
 /// system URL cache (`URLCache.shared`, Cache.db and fsCachedData in Caches/<bundle id>), playback's leftover rescue
 /// copies in tmp (`PlaybackRescue.removeLeftoverCopies`), Buffer Ahead's files in Caches/BufferAhead
 /// (`BufferAhead.removeLeftovers` for a dead process's; a playing video's own go when it stops), the read-aloud voice
-/// cache (Caches/NovelReadAloud) and downloaded subtitles (Caches/SubtitleDownloads). The storage card counts these, and
+/// cache (Caches/NovelReadAloud), downloaded subtitles (Caches/SubtitleDownloads) and the intro/outro fingerprints
+/// (`FingerprintSkipStore`, Caches/FingerprintSkip). The storage card counts these, and
 /// only these, as Cache, so clearing empties that slice (#6426, #7861). Generated subtitle tracks (Caches/GeneratedSubtitles)
 /// are kept: they take a long time to make again.
 ///
@@ -18,7 +19,8 @@ public enum LocalCacheFiles {
             || path.contains("/com.tvbox.yingxia/MangaImages/")
             || path.contains("/Library/Caches/BufferAhead/")
             || path.contains("/Library/Caches/NovelReadAloud/")
-            || path.contains("/Library/Caches/SubtitleDownloads/") { return true }
+            || path.contains("/Library/Caches/SubtitleDownloads/")
+            || path.contains("/Library/Caches/FingerprintSkip/") { return true }
         if isRescueCopy(path) { return true }
         guard let bundleID, !bundleID.isEmpty, let range = path.range(of: "/Library/Caches/" + bundleID + "/") else { return false }
         let inside = path[range.upperBound...]

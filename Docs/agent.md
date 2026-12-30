@@ -165,6 +165,13 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
 - Scripts: `scripts_list` (the viewer's imported `.py`/`.js` files), `script_read` (by line range), `script_write`
   (destructive: shows a diff, keeps the previous copy as `<name>.bak`), `script_test` (loads it as a source and runs
   its home and a search, returning errors and counts).
+- Player layouts (`LayoutTools`, iPhone and iPad only, 12-30; the file tools follow TikPiko's): `layouts_list`, `layout_read`
+  (by lines or only those with `find`; also `standard`, the template, and `guide`, how layouts are written), `layout_edit`
+  (change: several find/replace `edits` at once or whole `content`), `layout_test` (where every part goes in one kind of
+  place), `layout_undo` (the last 10 versions are kept), `layout_use`, `layout_add` (by address) and `layout_remove`
+  (destructive). An edit is tried first in every kind of place by `PlayerLayoutTrial`, which lays the real controls out
+  behind the page and reports parts that overlap or leave the screen. A script that fails is kept as a draft to mend, for
+  as long as the app is open. The standard layout and those added by address are copied, never changed.
 - Discover: `discover_search` (TMDB: a title, trending, or genres/language/years), `discover_open` (the title's
   Discover page). The assistant is told to recommend titles through it, never from memory alone.
 - Live, music, novels, manga: search, open, play. `music_search` finds songs, an artist's songs, albums or playlists

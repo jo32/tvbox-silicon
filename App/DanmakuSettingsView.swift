@@ -530,15 +530,19 @@ private struct TVDanmakuServerPage: View {
             }
             if servers.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
-                    if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { try? DanmakuService.move(address, to: 0) } }
-                    if index > 0 { TVSettingsAction(title: L10n.text("Move Up")) { try? DanmakuService.move(address, to: index - 1) } }
-                    if index < servers.count - 1 { TVSettingsAction(title: L10n.text("Move Down")) { try? DanmakuService.move(address, to: index + 1) } }
+                    if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { move(to: 0) } }
+                    if index > 0 { TVSettingsAction(title: L10n.text("Move Up")) { move(to: index - 1) } }
+                    if index < servers.count - 1 { TVSettingsAction(title: L10n.text("Move Down")) { move(to: index + 1) } }
                     if index < servers.count - 2 {
-                        TVSettingsAction(title: L10n.text("Move to Bottom")) { try? DanmakuService.move(address, to: servers.count - 1) }
+                        TVSettingsAction(title: L10n.text("Move to Bottom")) { move(to: servers.count - 1) }
                     }
                 }
                 TVSettingsSection(title: L10n.text("Remove")) {
-                    TVSettingsAction(title: L10n.text("Remove"), destructive: true) { try? DanmakuService.remove(address); dismiss() }
+                    // Only leave once it is removed: a failed save kept the server, and the page
+                    // closing anyway said it was gone. The failure shows in the Test section's footer.
+                    TVSettingsAction(title: L10n.text("Remove"), destructive: true) {
+                        do { try DanmakuService.remove(address); dismiss() } catch { result = error.localizedDescription }
+                    }
                 }
             } else {
                 TVSettingsSection(footer: L10n.text("Add another server to move or remove this one.")) { EmptyView() }
@@ -548,6 +552,10 @@ private struct TVDanmakuServerPage: View {
         .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in
             servers = DanmakuService.servers(); given = DanmakuService.name(for: address)
         }
+    }
+
+    private func move(to index: Int) {
+        do { try DanmakuService.move(address, to: index); result = nil } catch { result = error.localizedDescription }
     }
 
     private func test() async {

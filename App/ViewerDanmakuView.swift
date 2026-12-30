@@ -200,6 +200,13 @@ struct DanmakuComposer: View {
     @AppStorage(ViewerDanmaku.colorKey) private var storedColor = 0xFFFFFF
     @AppStorage(BilibiliDanmakuTarget.enabledKey) private var alsoBilibili = true
     @FocusState private var writing: Bool
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var height
+    /// An iPhone on its side: the keyboard leaves room for three slim rows, and a fourth went over the top edge.
+    private var compact: Bool { height == .compact }
+    #else
+    private var compact: Bool { false }
+    #endif
 
     private var toYingxia: Bool { accounts.signedIn && model.available }
     private var writes: Bool { toYingxia || model.toBilibili }
@@ -219,10 +226,12 @@ struct DanmakuComposer: View {
             .onExitCommand(perform: close)
         #else
         ZStack(alignment: .bottom) {
-            Color.black.opacity(0.001).ignoresSafeArea().contentShape(Rectangle()).onTapGesture(perform: close)
+            // A tap on the picture puts the keyboard away first; a second tap closes the composer (#11069).
+            Color.black.opacity(0.001).ignoresSafeArea().contentShape(Rectangle())
+                .onTapGesture { if writing { writing = false } else { close() } }
                 .accessibilityLabel(L10n.text("Close")).accessibilityAddTraits(.isButton)
             bar
-                .padding(14)
+                .padding(compact ? 10 : 14)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .frame(maxWidth: 640)
                 .padding(.horizontal, 12).padding(.bottom, 10)
@@ -236,6 +245,11 @@ struct DanmakuComposer: View {
         guard ready else { return }
         let words = trimmed
         failure = nil; sent = false
+        #if os(iOS)
+        // The keyboard goes away as Send is tapped, not only once the comment lands (#11069):
+        // a slow send left it covering the picture. On failure the words stay for another tap.
+        writing = false
+        #endif
         Task { @MainActor in
             do {
                 try await model.send(words, color: color, toBilibili: toBilibili, position: position)
@@ -335,8 +349,22 @@ struct DanmakuComposer: View {
                 .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 6)
         }
     }
+    private var colorRow: some View {
+        HStack(spacing: 4) {
+            ForEach(ViewerDanmaku.colors, id: \.self) { choice in
+                Button { storedColor = Int(choice) } label: {
+                    Circle().fill(Self.paint(choice)).frame(width: 20, height: 20)
+                        .padding(4)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2).opacity(choice == color ? 1 : 0))
+                        .frame(width: 36, height: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.name(choice)).accessibilityAddTraits(choice == color ? .isSelected : [])
+            }
+        }
+    }
     private var bar: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
             if writes {
                 HStack(spacing: 10) {
                     TextField(L10n.text("Write a comment"), text: $text)
@@ -364,19 +392,12 @@ struct DanmakuComposer: View {
                 }
                 .padding(.leading, 16).padding(.trailing, 5).frame(height: 44)
                 .background(.white.opacity(0.12), in: Capsule())
-                HStack(spacing: 4) {
-                    ForEach(ViewerDanmaku.colors, id: \.self) { choice in
-                        Button { storedColor = Int(choice) } label: {
-                            Circle().fill(Self.paint(choice)).frame(width: 20, height: 20)
-                                .padding(4)
-                                .overlay(Circle().strokeBorder(.white, lineWidth: 2).opacity(choice == color ? 1 : 0))
-                                .frame(width: 36, height: 32).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Self.name(choice)).accessibilityAddTraits(choice == color ? .isSelected : [])
-                    }
+                if compact {
+                    HStack(spacing: 12) { colorRow; bilibiliRow }
+                } else {
+                    colorRow
+                    bilibiliRow
                 }
-                bilibiliRow
                 Text(note).font(.caption).foregroundStyle(failure == nil ? AnyShapeStyle(.white.opacity(0.6)) : AnyShapeStyle(Color.orange))
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
             } else {

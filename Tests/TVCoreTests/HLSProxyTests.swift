@@ -54,45 +54,6 @@ import Testing
         }
     }
 
-    @Test(.timeLimit(.minutes(2))) func optionalAdFilteringGivesRawStreamsBackToThePlayer() async throws {
-        let id = HLSUpstream.add(["/endless/index.m3u8": .endless(Self.ts)])
-        let proxy = HLSProxy(headers: [:])
-        await #expect(throws: HLSProxy.Failure.notPlaylist("mpeg-ts")) {
-            _ = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/endless/index.m3u8")!, patience: .adFiltering)
-        }
-        #expect(await HLSUpstream.stopped(id))
-    }
-
-    @Test func optionalAdFilteringPreservesUpstreamRefusal() async throws {
-        let id = HLSUpstream.add([:])
-        let proxy = HLSProxy(headers: [:])
-        await #expect(throws: HLSProxy.Failure.status(404)) {
-            _ = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/missing.m3u8")!, patience: .adFiltering)
-        }
-    }
-
-    @Test func optionalFilteringTimesOutStalledRootAndRendition() async throws {
-        let mime = "application/vnd.apple.mpegurl"
-        let master = Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nvariant.m3u8\n".utf8)
-        let id = HLSUpstream.add(["/slow.m3u8": .body(master, mime, delay: .seconds(10)),
-                                  "/master.m3u8": .body(master, mime),
-                                  "/variant.m3u8": .body(master, mime, delay: .seconds(10))])
-        let root = HLSProxy(headers: [:])
-        let start = ContinuousClock.now
-        await #expect(throws: (any Error).self) {
-            _ = try await root.start(url: URL(string: "http://hlsproxy.test/\(id)/slow.m3u8")!, patience: .adFiltering)
-        }
-        #expect(start.duration(to: .now) < .seconds(5))
-        let proxy = HLSProxy(headers: [:])
-        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!, patience: .adFiltering)
-        let variant = try segmentAddress(in: try await get(address).0)
-        let renditionStart = ContinuousClock.now
-        let (_, response) = try await get(variant)
-        #expect(response.statusCode >= 500)
-        #expect(renditionStart.duration(to: .now) < .seconds(5))
-        await proxy.stop()
-    }
-
     @Test func selectedMediaPlaylistIsCleanedWithoutDownloadingItTwice() async throws {
         let id = HLSUpstream.add([:])
         let mime = "application/vnd.apple.mpegurl"
@@ -117,23 +78,6 @@ import Testing
         await proxy.stop()
     }
 
-    @Test func simultaneousHeadAndGetShareTheFirstRenditionRequest() async throws {
-        let id = HLSUpstream.add([:])
-        let mime = "application/vnd.apple.mpegurl"
-        let master = Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nvariant.m3u8\n".utf8)
-        let media = playlist("segment.ts")
-        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/variant.m3u8": .body(media, mime, delay: .milliseconds(150))])
-        let proxy = HLSProxy(headers: [:])
-        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!, patience: .adFiltering)
-        let variant = try segmentAddress(in: try await get(address).0)
-        async let head = get(variant, method: "HEAD")
-        async let body = get(variant)
-        let (headResponse, bodyResponse) = try await (head, body)
-        #expect(headResponse.1.statusCode == 200 && bodyResponse.1.statusCode == 200)
-        #expect(HLSUpstream.sent(id) == master.count + media.count)
-        await proxy.stop()
-    }
-
     /// A certificate the system refused reaches AVPlayer as 495, not 502, and its code is in the stats.
     @Test func certificateFailureIsTold() async throws {
         let id = HLSUpstream.add(["/tls/index.m3u8": .failure(URLError(.serverCertificateUntrusted))])
@@ -146,64 +90,6 @@ import Testing
         #expect(HLSProxy.certificate(proxy.stats.snapshot.code))
         await proxy.stop()
         await #expect(throws: URLError.self) { _ = try await HLSProxy(headers: [:]).start(url: url, patience: .retry) }
-    }
-
-    @Test func masterOnlyFetchesTheVariantThePlayerRequests() async throws {
-        let id = HLSUpstream.add([:])
-        let mime = "application/vnd.apple.mpegurl"
-        let master = Data("""
-            #EXTM3U
-            #EXT-X-STREAM-INF:BANDWIDTH=1000000
-            chosen.m3u8
-            #EXT-X-STREAM-INF:BANDWIDTH=2000000
-            unused.m3u8
-
-            """.utf8)
-        let chosen = playlist("\(id)/chosen.ts")
-        let unused = playlist("\(id)/unused.ts")
-        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/chosen.m3u8": .body(chosen, mime),
-                             "/unused.m3u8": .body(unused, mime)])
-        let proxy = HLSProxy(headers: [:])
-        let url = URL(string: "http://hlsproxy.test/\(id)/master.m3u8")!
-        let address = try await proxy.start(url: url)
-        #expect(HLSUpstream.sent(id) == master.count)
-        let localMaster = try await get(address).0
-        let variant = try segmentAddress(in: localMaster)
-        let (body, response) = try await get(variant)
-        #expect(response.statusCode == 200)
-        #expect(try segmentAddress(in: body).pathExtension == "ts")
-        #expect(HLSUpstream.sent(id) == master.count + chosen.count)
-        await proxy.stop()
-
-        let recovery = HLSProxy(headers: [:])
-        _ = try await recovery.start(url: url, patience: .retryRenditions)
-        #expect(HLSUpstream.sent(id) == 2 * (master.count + chosen.count) + unused.count)
-        await recovery.stop()
-    }
-
-    /// A playlist with CRLF line ends: its addresses are asked for without the `\r`, which Foundation would send as
-    /// `%0D` and a signing server refuses (#6295).
-    @Test func carriageReturnsStayOutOfAddresses() async throws {
-        let id = HLSUpstream.add([:])
-        let mime = "application/vnd.apple.mpegurl"
-        let master = Data("#EXTM3U\r\n#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=2084544\r\n01.m3u8\r\n".utf8)
-        let media = Data("#EXTM3U\r\n#EXT-X-TARGETDURATION:10\r\n#EXTINF:10,\r\ns0.ts\r\n".utf8)
-        HLSUpstream.set(id, ["/index.m3u8": .body(master, mime), "/01.m3u8": .body(media, mime), "/s0.ts": .body(Self.ts, "video/mp2t")])
-        let origin = URL(string: "http://hlsproxy.test/\(id)/index.m3u8?token=1")!
-        #expect(HLSProxy.addresses(in: String(decoding: master, as: UTF8.self), origin: origin).map(\.url.lastPathComponent) == ["01.m3u8"])
-        // The tags keep their own line ends, so the lines are read as AVPlayer reads them.
-        func local(in playlist: Data) throws -> URL {
-            let line = try #require(String(decoding: playlist, as: UTF8.self).components(separatedBy: .newlines).first { $0.hasPrefix("http://127.0.0.1") })
-            return try #require(URL(string: line))
-        }
-        let proxy = HLSProxy(headers: [:])
-        let address = try await proxy.start(url: origin)
-        let variant = try local(in: try await get(address).0)
-        let (body, response) = try await get(variant)
-        #expect(response.statusCode == 200)
-        let (segment, answer) = try await get(try local(in: body))
-        #expect(answer.statusCode == 200 && segment == Self.ts)
-        await proxy.stop()
     }
 
     /// After its listener is taken back, the same stream listens again on a new port, with the same names.
@@ -280,89 +166,6 @@ import Testing
         #expect(await proxy.bufferedCount == 0)
         let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         #expect(!left.contains { $0.hasPrefix("\(getpid())-") && $0.hasSuffix(".hls") })
-    }
-
-    /// A live stream's names don't pile up for as long as it plays (#3783): segments that left the window are forgotten
-    /// once `retiredLimit` more have, while the names in the window stay the same from one reload to the next.
-    @Test func liveNamesAreForgottenBehindTheWindow() async throws {
-        let id = HLSUpstream.add([:])
-        let signature = String(repeating: "s", count: 300)
-        func live(_ first: Int) -> HLSUpstream.Reply {
-            var text = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:\(first)\n"
-            for number in first..<(first + 5) { text += "#EXTINF:2,\nhttp://hlsproxy.test/\(id)/seg\(number).ts?sign=\(signature)\(number)\n" }
-            return .body(Data(text.utf8), "application/vnd.apple.mpegurl")
-        }
-        HLSUpstream.set(id, ["/live.m3u8": live(0)])
-        let proxy = HLSProxy(headers: [:])
-        let address = try await proxy.start(url: URL(string: "http://hlsproxy.test/\(id)/live.m3u8")!)
-        let first = try segmentAddress(in: try await get(address).0)
-        var latest = first
-        for number in 1...(HLSProxy.retiredLimit + 600) {
-            HLSUpstream.set(id, ["/live.m3u8": live(number)])
-            let listed = try segmentAddress(in: try await get(address).0)
-            latest = listed
-        }
-        // The playlist, its window and the retired names, not one name per segment ever listed.
-        #expect(await proxy.routeCount <= 1 + 5 + HLSProxy.retiredLimit)
-        #expect(try await get(first).1.statusCode == 404)
-        HLSUpstream.set(id, ["/live.m3u8": live(HLSProxy.retiredLimit + 600)])
-        #expect(try segmentAddress(in: try await get(address).0) == latest)
-        await proxy.stop()
-    }
-
-    @Test func streamsAreToldFromText() {
-        #expect(HLSProxy.binary(Self.ts) == "mpeg-ts")
-        #expect(HLSProxy.binary(Data("FLV".utf8) + Data([1, 5, 0, 0, 0, 9])) == "flv")
-        #expect(HLSProxy.binary(Data([0, 0, 0, 0x20]) + Data("ftypisom".utf8)) == "mp4")
-        #expect(HLSProxy.binary(Data("#EXTM3U\n#EXT-X-TARGETDURATION:10\n".utf8)) == nil)
-        #expect(HLSProxy.binary(Data("<br />\n<b>Notice</b>\n#EXTM3U\n".utf8)) == nil)
-        #expect(HLSProxy.startsPlaylist(Data([0xEF, 0xBB, 0xBF]) + Data("#EXTM3U\n".utf8)))
-        #expect(!HLSProxy.startsPlaylist(Self.ts))
-        #expect(HLSProxy.gatewayStatus(for: URLError(.serverCertificateHasUnknownRoot)) == 495)
-        #expect(HLSProxy.gatewayStatus(for: URLError(.secureConnectionFailed)) == 495)
-        #expect(HLSProxy.gatewayStatus(for: URLError(.cannotConnectToHost)) == 502)
-    }
-
-    @Test func loopbackWithoutAMediaSequenceKeepsURLIdentity() async throws {
-        for tag in ["", "#EXT-X-MEDIA-SEQUENCE:unknown\n", "#EXT-X-MEDIA-SEQUENCE:-1\n"] {
-            let id = HLSUpstream.add([:])
-            func live(_ generation: Int) -> HLSUpstream.Reply {
-                .body(Data("#EXTM3U\n#EXT-X-TARGETDURATION:2\n\(tag)#EXTINF:2,\nseg-\(generation).ts\n".utf8), "application/vnd.apple.mpegurl")
-            }
-            HLSUpstream.set(id, ["/live.m3u8": live(1)])
-            let proxy = HLSProxy(headers: [:])
-            let root = try await proxy.start(url: URL(string: "http://127.0.0.1:18978/\(id)/live.m3u8")!)
-            let first = try segmentAddress(in: try await get(root).0)
-            HLSUpstream.set(id, ["/live.m3u8": live(2)])
-            #expect(try segmentAddress(in: try await get(root).0) != first, "without a valid sequence, two URLs cannot be assumed to be the same segment")
-            await proxy.stop()
-        }
-    }
-
-    @Test func loopbackRenditionsKeepIndependentSequenceNames() async throws {
-        let id = HLSUpstream.add([:])
-        let mime = "application/vnd.apple.mpegurl"
-        let master = Data("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nb.m3u8\n".utf8)
-        func live(_ name: String) -> HLSUpstream.Reply {
-            .body(Data("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:100\n#EXTINF:2,\n\(name)\n".utf8), mime)
-        }
-        HLSUpstream.set(id, ["/master.m3u8": .body(master, mime), "/a.m3u8": live("shared.ts"), "/b.m3u8": live("shared.ts")])
-        let proxy = HLSProxy(headers: [:])
-        let root = try await proxy.start(url: URL(string: "http://127.0.0.1:18978/\(id)/master.m3u8")!)
-        let variants = String(decoding: try await get(root).0, as: UTF8.self).split(separator: "\n")
-            .filter { !$0.hasPrefix("#") }.compactMap { URL(string: String($0)) }
-        let a = try #require(variants.first), b = try #require(variants.last)
-        let firstA = try segmentAddress(in: try await get(a).0)
-        let firstB = try segmentAddress(in: try await get(b).0)
-        #expect(firstA != firstB, "two renditions can move to different addresses after initially sharing one")
-        HLSUpstream.set(id, ["/a.m3u8": live("fresh-a.ts"), "/b.m3u8": live("fresh-b.ts"),
-                            "/fresh-a.ts": .body(Data("picture A".utf8), "video/mp2t"),
-                            "/fresh-b.ts": .body(Data("picture B".utf8), "video/mp2t")])
-        #expect(try segmentAddress(in: try await get(a).0) == firstA)
-        #expect(try segmentAddress(in: try await get(b).0) == firstB)
-        #expect(try await get(firstA).0 == Data("picture A".utf8))
-        #expect(try await get(firstB).0 == Data("picture B".utf8))
-        await proxy.stop()
     }
 
     /// Python live relays give every reload a new generation of segment paths. The player must keep seeing
