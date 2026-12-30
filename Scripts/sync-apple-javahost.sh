@@ -25,6 +25,8 @@ for source in pathlib.Path('build/JavaHost/lib').glob('*.jar'):
   for entry in src.infolist():
    if entry.filename.startswith('natives/') or entry.filename.endswith(('.dylib','.jnilib','.dll')): continue
    if entry.filename.endswith('.so') and not entry.filename.startswith('android/'): continue
+   # Android's own pictures, layouts and sounds: 11 MB that no class loaded here reads.
+   if source.name.startswith('android-4') and (entry.filename.startswith(('res/','assets/')) or entry.filename=='resources.arsc'): continue
    dst.writestr(entry,src.read(entry))
 PY
   echo "Synced Java host: $OUT"

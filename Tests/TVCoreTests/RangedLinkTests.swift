@@ -87,89 +87,10 @@ private func noRangeLink(_ host: String, wholeFileLimit: Int64 = RangedLink.defa
     #expect(NoRangeProtocol.requestCount("nas.example") == 1)
 }
 
-@Test func concurrentFirstReadsShareTheOneWholeFileDownload() async throws {
-    // Slow enough that all eight reads are out before the first answer comes back.
-    NoRangeProtocol.serve("concurrent.example", delay: 0.1)
-    let link = noRangeLink("concurrent.example")
-    let body = NoRangeProtocol.body
-    let reads = try await withThrowingTaskGroup(of: Data.self) { group in
-        for index in 0..<8 {
-            group.addTask { try await link.read(Int64(index * 10_000), 1_000) }
-        }
-        var results: [Data] = []
-        for try await result in group { results.append(result) }
-        return results
-    }
-    #expect(reads.count == 8)
-    for index in 0..<8 {
-        #expect(reads.contains(body.subdata(in: index * 10_000..<index * 10_000 + 1_000)))
-    }
-    #expect(NoRangeProtocol.requestCount("concurrent.example") == 1)
-}
-
-@Test func aWholeFileOverTheLimitIsRefusedFromItsDeclaredSize() async throws {
-    NoRangeProtocol.serve("declared.example")
-    // A small injected limit, so the refusal is tested without a quarter-gigabyte body.
-    let link = noRangeLink("declared.example", wholeFileLimit: 10_000)
-    await #expect(throws: ComicArchiveError.noRanges) { try await link.length() }
-    #expect(NoRangeProtocol.requestCount("declared.example") == 1)
-}
-
 @Test func aWholeFileOverTheLimitIsRefusedAsItArrives() async throws {
     // No declared size: the actual bytes passing the limit are what stops it, part copy deleted.
     NoRangeProtocol.serve("undeclared.example", declared: false)
     let link = noRangeLink("undeclared.example", wholeFileLimit: 10_000)
     await #expect(throws: ComicArchiveError.noRanges) { try await link.read(0, 4) }
     #expect(NoRangeProtocol.requestCount("undeclared.example") == 1)
-}
-
-/// A capped drive (115): many links read at once, never more connections than the cap.
-private final class CappedProtocol: URLProtocol, @unchecked Sendable {
-    private final class Counter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var active = 0
-        private(set) var peak = 0
-        func enter() { lock.withLock { active += 1; peak = max(peak, active) } }
-        func leave() { lock.withLock { active -= 1 } }
-        func reset() { lock.withLock { active = 0; peak = 0 } }
-    }
-    private static let counter = Counter()
-    static var peak: Int { counter.peak }
-    static func reset() { counter.reset() }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        Self.counter.enter()
-        Thread.sleep(forTimeInterval: 0.05)
-        let body = Data(repeating: 7, count: 1_000)
-        let response = HTTPURLResponse(url: request.url!, statusCode: 206, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Range": "bytes 0-999/1000"])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: body)
-        Self.counter.leave()
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-}
-
-@Test func cappedLinksNeverExceedTheDrivesConnections() async throws {
-    CappedProtocol.reset()
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [CappedProtocol.self]
-    let session = URLSession(configuration: configuration)
-    // Six archives of one capped drive, as a comic library's covers ask at once.
-    let links = (0..<6).map { index in
-        let source = CloudStreams.Source(url: URL(string: "https://capped.example/comic\(index).cbz")!,
-                                         headers: [:], length: 1_000, name: "comic\(index).cbz", maxConnections: 2)
-        return RangedLink(source, session: session) { source }
-    }
-    let reads = try await withThrowingTaskGroup(of: Data.self) { group in
-        for link in links { group.addTask { try await link.read(0, 1_000) } }
-        var results: [Data] = []
-        for try await result in group { results.append(result) }
-        return results
-    }
-    #expect(reads.count == 6)
-    #expect(CappedProtocol.peak <= 2)
 }

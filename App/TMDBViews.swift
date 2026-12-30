@@ -1301,7 +1301,8 @@ struct TMDBEpisodeTile: View {
             let number = lines.primary == (episodeTitle ?? shownName)
                 ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil) : nil
             let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, lines.primary].compactMap { $0 }.joined(separator: " · ")
-            let resourceName = lines.secondary
+            // Not a title the first line already holds ("3. Name" over "Name"): it pushed the file's size off (#10948).
+            let resourceName = lines.secondary.flatMap { lines.primary.contains($0) ? nil : $0 }
             if oneLine {
                 HStack(spacing: 4) {
                     if watch.isWatched { WatchedCheck(font: .caption2.weight(.bold)) }
