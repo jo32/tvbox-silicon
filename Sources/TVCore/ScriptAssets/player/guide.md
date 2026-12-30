@@ -75,13 +75,13 @@ The script isn't told what is playing.
 ## The player's parts
 
 `Back` `Title` `TitleStatus` `Status` `AirPlay` `PictureSize` `PictureAspect` `Favorite` `PictureInPicture` `ChangeSource`
-`SkipIntro` `Audio` `Settings` `PlayPause` `SkipBack` `SkipForward` `Next` `Episodes` `Channels` `Guide` `BackToLive` `Unmute`
+`SkipIntro` `Audio` `Settings` `PlayPause` `SkipBack` `SkipForward` `Previous` `Next` `Episodes` `Channels` `Guide` `BackToLive` `Unmute`
 `Danmaku` `Subtitles` `Speed` `Rotate` `FullScreen` `Lock` `SaveFrame` `SeekBar` `ReplayBar` `LiveBadge` `Logo` `Tags`
 
 They do what they do in the standard layout, menus included. A part the video doesn't offer, or that is turned off in
 Settings › Player Buttons, takes no room, so there is no need to check for it. Each part can be placed once.
 
-- `.size(44)`: a button's size. For `Next`, `Episodes`, `Channels`, `Guide`, `BackToLive`, `Unmute`, `Danmaku`, `Subtitles`, `Speed`
+- `.size(44)`: a button's size. For `Previous`, `Next`, `Episodes`, `Channels`, `Guide`, `BackToLive`, `Unmute`, `Danmaku`, `Subtitles`, `Speed`
   and `Rotate` its height (36), with the symbol and the name in proportion; for `Tags` (13) and `LiveBadge` (12) their type.
 - `.color("#fff")`: its symbol's colour; `Title`'s; the played part of `SeekBar`; what is behind `LiveBadge`.
 - `.glass(false)`: without the glass it comes with (`Back`, `PlayPause`, `SkipBack`, `SkipForward`, `FullScreen`, `Lock`, `SaveFrame`,

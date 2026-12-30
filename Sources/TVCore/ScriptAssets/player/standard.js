@@ -87,7 +87,7 @@ export default ({ player }) => {
   // ---- The bottom: the seek bar and the buttons by it ----
 
   const lists = names => HStack({ spacing: gap.lists },
-    [Next(), Episodes({ names }), Channels({ names }), Guide({ names }), BackToLive({ names })].map(part => icon(part, size.lists)),
+    [Previous(), Next(), Episodes({ names }), Channels({ names }), Guide({ names }), BackToLive({ names })].map(part => icon(part, size.lists)),
   ).glass(glass.lists);
   // Subtitles is orange while they show, so it keeps its own colour.
   const choices = () => [

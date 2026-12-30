@@ -10,7 +10,7 @@ import UIKit
 struct PlayerControlsState: Equatable {
     struct Pip: Equatable { var active: Bool, canStart: Bool }
     struct Favorite: Equatable { var on: Bool, channel: String }
-    struct Next: Equatable { var title: String, busy: Bool }
+    struct Step: Equatable { var title: String, busy: Bool }
     struct Speed: Equatable { var chosen: Float, playing: Float, boosted: Bool, limit: Float? }
     struct Frame: Equatable { var enabled: Bool, dodges: Bool }
     /// What stands along the bottom: nothing, a live channel's badge, the seek bar, a replay's bar, or the seek bar's
@@ -46,7 +46,7 @@ struct PlayerControlsState: Equatable {
     var seek = SeekBarView.State()
     /// The time stands at the seek bar's ends (`TimeBesideBar`), also while there is no timeline yet, so nothing jumps.
     var timeBeside = false
-    var next: Next?
+    var previous: Step?, next: Step?
     var episodes = false, channels = false, guide = false, backToLive = false, live = false
     var danmaku: Bool?, subtitles: Bool?
     /// The video is muted (Start Muted, or the keyboard): its button stands with the choices until tapped (#8716, #7062).
@@ -476,6 +476,7 @@ final class PlayerControlsController: UIViewController {
     private var play = PlayerButton(.round(68), id: "player.playPause")
     private var backward = PlayerButton(.round(52)), forward = PlayerButton(.round(52))
     private let lists = PlayerButtonGroup(), choices = PlayerButtonGroup()
+    private let previousButton = PlayerButton(.round(36), grouped: true, id: "player.previous")
     private let nextButton = PlayerButton(.round(36), grouped: true, id: "player.next")
     private let episodes = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.episodes")
     private let channels = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.channels")
@@ -571,6 +572,7 @@ final class PlayerControlsController: UIViewController {
         on(skipSettings) { $0.skipSettings() }
         on(audio) { $0.audio() }
         on(settings) { $0.settings() }
+        on(previousButton) { $0.previous() }
         on(nextButton) { $0.next() }
         on(episodes) { $0.episodes() }
         on(channels) { $0.channels() }
@@ -618,6 +620,7 @@ final class PlayerControlsController: UIViewController {
         source.set(symbol: "arrow.triangle.branch"); source.accessibilityLabel = L10n.text("Change Source")
         skipSettings.set(symbol: "arrow.right.to.line"); skipSettings.accessibilityLabel = L10n.text("Skip intro / outro")
         audio.set(symbol: "speaker.wave.2"); audio.accessibilityLabel = L10n.text("Audio")
+        previousButton.set(symbol: "backward.end.fill")
         nextButton.set(symbol: "forward.end.fill")
         episodes.accessibilityLabel = L10n.text("Episodes")
         channels.accessibilityLabel = L10n.text("Channel List")
@@ -761,6 +764,7 @@ final class PlayerControlsController: UIViewController {
         // Upright, a live channel's or a replay's list buttons keep only their symbols, or the row ran past the screen (#4170).
         let tight = s.upright && (s.live || s.backToLive)
         var list: [UIView] = [], choice: [UIView] = []
+        if let value = s.previous { previousButton.accessibilityLabel = value.title; previousButton.isEnabled = !value.busy; list.append(previousButton) }
         if let value = s.next { nextButton.accessibilityLabel = value.title; nextButton.isEnabled = !value.busy; list.append(nextButton) }
         if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, L10n.text("Episodes")); list.append(episodes) }
         if s.channels { name(channels, PlayerChannelsSheet.symbol, tight ? nil : L10n.text("Channel List")); list.append(channels) }
@@ -928,7 +932,7 @@ final class PlayerControlsController: UIViewController {
         var parts: [(String, UIView)] = [
             ("Back", back), ("Title", titleView), ("PictureSize", fill), ("PictureAspect", aspect), ("Favorite", favorite), ("PictureInPicture", pip),
             ("ChangeSource", source), ("SkipIntro", skipSettings), ("Audio", audio), ("Settings", settings), ("PlayPause", play), ("SkipBack", backward),
-            ("SkipForward", forward), ("Next", nextButton), ("Episodes", episodes), ("Channels", channels), ("Guide", guide), ("BackToLive", backToLive),
+            ("SkipForward", forward), ("Previous", previousButton), ("Next", nextButton), ("Episodes", episodes), ("Channels", channels), ("Guide", guide), ("BackToLive", backToLive),
             ("Unmute", mute), ("Danmaku", danmaku), ("Subtitles", subtitles), ("Speed", speed), ("Rotate", rotate), ("FullScreen", fullScreen),
             ("Lock", lock), ("SaveFrame", saveFrame), ("SeekBar", seekBar), ("LiveBadge", liveBadge), ("AirPlay", hosts["playOn"]?.view ?? airPlay)]
         for (name, key) in [("Status", "status"), ("TitleStatus", "titleStatus"), ("Logo", "logo"), ("Tags", "tags"), ("ReplayBar", "replay")] {
@@ -952,7 +956,7 @@ final class PlayerControlsController: UIViewController {
         case "SeekBar": s.bottom == .timeline || s.bottom == .connecting
         case "LiveBadge": s.bottom == .live
         case "FullScreen": s.fullScreen != nil && s.bottom != .none
-        case "Next", "Episodes", "Channels", "Guide", "BackToLive", "Unmute", "Danmaku", "Subtitles", "Speed", "Rotate":
+        case "Previous", "Next", "Episodes", "Channels", "Guide", "BackToLive", "Unmute", "Danmaku", "Subtitles", "Speed", "Rotate":
             offered.contains(ObjectIdentifier(view)) && s.bottom != .none
         case "Logo", "Tags", "ReplayBar", "TitleStatus": true
         default: offered.contains(ObjectIdentifier(view))
@@ -1036,7 +1040,7 @@ final class PlayerControlsController: UIViewController {
         switch command.name {
         case "playPause": actions.playPause()
         case "next": if s.next != nil || s.channelSteps { actions.next() }
-        case "previous": actions.previous()
+        case "previous": if s.previous != nil || s.channelSteps { actions.previous() }
         case "skip": if s.bottom == .timeline, let seconds = command.value { actions.skip(min(3600, max(-3600, seconds))) }
         case "settings": actions.settings()
         case "episodes": if s.episodes { actions.episodes() }
