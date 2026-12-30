@@ -97,6 +97,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var subscriptionName = ""
     /// Every subscription the viewer added, in the order they merge.
     var subscriptions: [SubscriptionEntry] = []
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list is
+    /// not saved (or synced) over it until the viewer adds a subscription again.
+    @ObservationIgnored private var subscriptionListWasDamaged = false
     /// Why a subscription last failed to refresh, by address; its last good copy stays in use.
     var subscriptionErrors: [String: String] = [:]
     /// The last good copy of each subscription, by address.
@@ -977,7 +980,18 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The main profile reads the standard defaults itself, so adopt is a no-op for it.
         RecommendationSource.adopt(from: baseDefaults, into: defaults)
         SubscriptionAutoUpdate.migrate()
-        let saved = defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
+        let rawList = defaults.data(forKey: "subscriptions")
+        let saved = rawList.flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
+        // A list that is there but can't be decoded is not an empty list: its bytes are set aside beside the
+        // copies, and no empty list is saved or synced over it (`saveSubscriptionList`).
+        subscriptionListWasDamaged = false
+        if let rawList, !rawList.isEmpty, saved == nil {
+            subscriptionListWasDamaged = true
+            if persistsChanges {
+                DamagedFile.preserve(rawList, as: "subscriptions-list", in: (profileFolder ?? Self.subscriptionDirectory).appending(path: "subscriptions"))
+            }
+            Diagnostics.shared.record(.warning, "subscriptions", "saved list can't be decoded; set aside")
+        }
         var entries = saved ?? [], copies: [String: Subscription] = [:]
         // Only an enabled subscription's copy is merged into what the first frame shows, so only those are
         // read here, several at once off the main thread. A switched-off one's copy (a directory adds
@@ -985,13 +999,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // pages that list it are reached later, and switching it on waits for it (`setSubscription`).
         let enabled = entries.filter(\.enabled)
         copies = Self.savedCopies(Dictionary(enabled.map { ($0.address, file(for: $0)) },
-                                             uniquingKeysWith: { first, _ in first }))
-        // Builds before several subscriptions kept one, in subscription.json, and before that in defaults.
-        let legacyAddress = saved == nil && profile.isMain ? defaults.string(forKey: "subscriptionAddress") : nil
-        let legacy = legacyAddress == nil ? nil : (try? Data(contentsOf: Self.legacyFile)) ?? defaults.data(forKey: "subscription")
+                                             uniquingKeysWith: { first, _ in first }),
+                                  settingAside: persistsChanges)
+        // Builds before several subscriptions kept one, in subscription.json, and before that in defaults. Only
+        // when no list was ever saved: a damaged list must not fall through to the legacy address and be replaced.
+        let legacyAddress = rawList == nil && profile.isMain ? defaults.string(forKey: "subscriptionAddress") : nil
+        let legacyFileData = legacyAddress == nil ? nil : try? Data(contentsOf: Self.legacyFile)
+        let legacy = legacyAddress == nil ? nil : legacyFileData ?? defaults.data(forKey: "subscription")
+        var legacyWasSetAside = false
         if let legacyAddress {
             entries = [SubscriptionEntry(address: legacyAddress)]
             copies[legacyAddress] = legacy.flatMap { try? JSONDecoder().decode(Subscription.self, from: $0) }
+            if let legacy, !legacy.isEmpty, copies[legacyAddress] == nil, persistsChanges {
+                // Set aside, not deleted below: the refetch writes a fresh copy, the damaged bytes stay.
+                if legacyFileData != nil { legacyWasSetAside = DamagedFile.setAside(Self.legacyFile) != nil }
+                else { legacyWasSetAside = DamagedFile.preserve(legacy, as: "subscription-legacy", in: Self.subscriptionDirectory) != nil }
+                Diagnostics.shared.record(.warning, "subscriptions", "legacy copy can't be decoded; set aside")
+            }
         }
         subscriptions = entries
         documents = copies
@@ -1001,17 +1025,20 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // The old copy goes only once the new one is saved and reads back as what was
             // migrated: a failed save used to delete the only copy of the subscription, and
             // saving the list first would leave nothing to retry from on the next launch.
-            // A legacy copy that does not decode is kept for the same reason; the address
-            // alone is refetched this launch (`restoreSubscription`).
+            // A legacy copy that does not decode is kept for the same reason — set aside
+            // above (`DamagedFile`), which also lets the migration finish instead of
+            // setting the same bytes aside at every launch; the address alone is
+            // refetched this launch (`restoreSubscription`).
             let copyKept: Bool
             if let legacy, copies[legacyAddress] != nil {
                 let destination = file(for: entries[0])
                 copyKept = (try? Self.save(legacy, to: destination)) != nil
                     && (try? Data(contentsOf: destination)) == legacy
             } else {
-                copyKept = legacy == nil
-                    && !FileManager.default.fileExists(atPath: Self.legacyFile.path)
-                    && defaults.data(forKey: "subscription") == nil
+                copyKept = legacyWasSetAside
+                    || (legacy == nil
+                        && !FileManager.default.fileExists(atPath: Self.legacyFile.path)
+                        && defaults.data(forKey: "subscription") == nil)
             }
             if copyKept {
                 saveSubscriptionList()
@@ -1028,26 +1055,33 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         deferCopies(entries.filter { !$0.enabled })
     }
 
-    /// One saved subscription copy, as `loadSubscriptions` read it before: nil when the file is gone or
-    /// no longer decodes, which the launch restore then refetches for an enabled entry.
-    private nonisolated static func savedCopy(at file: URL) -> Subscription? {
-        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Subscription.self, from: $0) }
+    /// One saved subscription copy: nil when the file is gone (tvOS purged Caches) or no longer decodes, which the
+    /// launch restore then refetches for an enabled entry. With `settingAside`, one that doesn't decode is set
+    /// aside (`DamagedFile`) before that refetch replaces it, so the last bytes of it survive.
+    private nonisolated static func savedCopy(at file: URL, settingAside: Bool = false) -> Subscription? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let copy = try? JSONDecoder().decode(Subscription.self, from: data) { return copy }
+        if settingAside {
+            DamagedFile.setAside(file)
+            Diagnostics.shared.record(.warning, "subscriptions", "saved copy can't be decoded; set aside")
+        }
+        return nil
     }
 
     /// The saved copies at `files`, by address. Several decode at once on background threads: each is a
     /// whole subscription's JSON, and reading them one after another on the main actor held up launch
     /// (and opening a profile) by the sum of them. One copy reads as it always did, in place.
-    private nonisolated static func savedCopies(_ files: [String: URL]) -> [String: Subscription] {
+    private nonisolated static func savedCopies(_ files: [String: URL], settingAside: Bool) -> [String: Subscription] {
         let files = Array(files)
         guard files.count > 1 else {
-            guard let file = files.first, let copy = savedCopy(at: file.value) else { return [:] }
+            guard let file = files.first, let copy = savedCopy(at: file.value, settingAside: settingAside) else { return [:] }
             return [file.key: copy]
         }
         var decoded = [Subscription?](repeating: nil, count: files.count)
         decoded.withUnsafeMutableBufferPointer { buffer in
             nonisolated(unsafe) let buffer = buffer, files = files
             DispatchQueue.concurrentPerform(iterations: files.count) { index in
-                buffer[index] = savedCopy(at: files[index].value)
+                buffer[index] = savedCopy(at: files[index].value, settingAside: settingAside)
             }
         }
         var copies: [String: Subscription] = [:]
@@ -1062,9 +1096,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         deferredCopies?.cancel()
         guard !entries.isEmpty else { deferredCopies = nil; return }
         let files = Dictionary(entries.map { ($0.address, file(for: $0)) }, uniquingKeysWith: { first, _ in first })
-        let owner = profile.id, generation = profileGeneration
+        let owner = profile.id, generation = profileGeneration, settingAside = persistsChanges
         deferredCopies = Task { [weak self] in
-            let copies = await Task.detached(priority: .utility) { Self.savedCopies(files) }.value
+            let copies = await Task.detached(priority: .utility) { Self.savedCopies(files, settingAside: settingAside) }.value
             guard let self, !Task.isCancelled, profile.id == owner, profileGeneration == generation else { return }
             for (address, copy) in copies
             where documents[address] == nil && subscriptions.contains(where: { $0.address == address }) {
@@ -2213,6 +2247,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             subscriptionErrors[entry.address] = ImportedFiles.missingMessage
             return false
         }
+        // Whether a switched-off one is kept as a live list shows in its saved copy, still decoding just after launch.
+        if entries.contains(where: { !$0.enabled }) { await deferredCopies?.value }
         let http = http
         let results = await withTaskGroup(of: (SubscriptionEntry, Result<SubscriptionImport, any Error>).self) { group in
             for entry in entries {
@@ -2330,8 +2366,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     private func saveSubscriptionList() {
         guard persistsChanges else { return }
+        // Never an empty list over a damaged one: that would finish the loss the set-aside copy was kept from,
+        // and sync the empty list to the viewer's other devices. A list with something in it saves as usual.
+        guard !subscriptionListWasDamaged || !subscriptions.isEmpty else { return }
         // A failed encode keeps the saved list, and tells sync nothing changed.
         guard defaults.setEncoded(subscriptions, forKey: "subscriptions") else { return }
+        if !subscriptions.isEmpty { subscriptionListWasDamaged = false }
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
     }
