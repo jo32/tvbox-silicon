@@ -332,6 +332,12 @@ struct LiveSourceGrid: View {
     /// The playlists in one section per subscription (#815), as the Live tab shows them.
     var grouped = false
     @State private var removing: (source: LiveSource, entry: SubscriptionEntry)?
+    #if !os(tvOS)
+    /// A playlist added as its own subscription being renamed from its tile (#7947), as the editor renames it.
+    /// Not on Apple TV, whose pushed pages hang with an alert: Settings › Subscriptions renames it there.
+    @State private var renaming: SubscriptionEntry?
+    @State private var renameDraft = ""
+    #endif
     /// Playlist sections the viewer folded. Every section starts open and stays as the viewer left it: a fold is saved
     /// and comes back on the next visit and launch, the same as the source groups (#517, #3126).
     @State private var collapsed: Set<String> = Set(UserDefaults.standard.stringArray(forKey: Self.foldKey) ?? [])
@@ -366,6 +372,15 @@ struct LiveSourceGrid: View {
         } message: {
             Text(L10n.text("It was added as a subscription of its own, so the subscription is removed too."))
         }
+        #if !os(tvOS)
+        .background {
+            Color.clear.alert(L10n.text("Rename"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField(L10n.text("Name"), text: $renameDraft)
+                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text("Rename")) { if let renaming { store.renameSubscription(renaming, to: renameDraft) } }
+            }
+        }
+        #endif
     }
 
     private func playlistSection(_ title: String, _ playlists: [LiveSource]) -> some View {
@@ -398,6 +413,11 @@ struct LiveSourceGrid: View {
                                 hideButton(source)
                                 playlistLinkItems(source)
                                 if let entry = store.playlistSubscription(source) {
+                                    #if !os(tvOS)
+                                    Button { renaming = entry; renameDraft = entry.name } label: {
+                                        Label(L10n.text("Rename"), menuIcon: "pencil")
+                                    }
+                                    #endif
                                     Button(role: .destructive) { removing = (source, entry) } label: {
                                         Label(L10n.text("Remove Playlist"), menuIcon: "trash")
                                     }
