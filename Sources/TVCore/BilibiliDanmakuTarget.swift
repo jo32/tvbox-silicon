@@ -17,8 +17,12 @@ public enum BilibiliDanmakuTarget: Sendable, Equatable {
         self = .page(page, offset: offset)
     }
 
-    /// Send to Bilibili too, on by default; the writing bar shows it with the account's name.
+    /// Send to Bilibili too; the writing bar shows it with the account's name. A choice the viewer makes there is
+    /// remembered under this key.
     public static let enabledKey = "danmakuSendBilibili"
+    /// Off until the viewer turns it on: a comment sent to Bilibili is posted under their Bilibili name, so the first
+    /// comment they write must not go to both places unless they asked for that.
+    public static let enabledByDefault = false
     /// Who the comments are posted as; nil when signed out, "" when the name isn't known.
     public static var sender: String? {
         #if DEBUG
@@ -32,13 +36,15 @@ public enum BilibiliDanmakuTarget: Sendable, Equatable {
     /// `seconds` is where the player is; the feed's own time differs when the viewer moved its comments.
     public func send(_ text: String, at seconds: Double, color: UInt32) async throws {
         guard let ids = try await video() else { throw TVError.unsupported(L10n.text("Bilibili refused the request. Try again later.")) }
-        try await BilibiliAPI.post("https://api.bilibili.com/x/v2/dm/post", fields(text, at: seconds, color: color, aid: ids.aid, cid: ids.cid), signed: true)
+        try await BilibiliAPI.post("https://api.bilibili.com/x/v2/dm/post", fields(text, at: seconds, color: color, aid: ids.aid, cid: ids.cid),
+                                   signed: ["web_location": "1315873"])
     }
 
     func fields(_ text: String, at seconds: Double, color: UInt32, aid: Int, cid: Int, now: Date = Date()) -> [String: String] {
         var time = seconds.isFinite ? seconds : 0
         if case .page(_, let offset) = self { time -= offset }
-        return ["type": "1", "oid": String(cid), "avid": String(aid), "msg": text, "progress": String(Int(max(0, time) * 1000)),
+        // The video is `aid` here: to `avid` Bilibili answered -400, "请求错误".
+        return ["type": "1", "oid": String(cid), "aid": String(aid), "msg": text, "progress": String(Int(max(0, time) * 1000)),
                 "color": String(color), "fontsize": "25", "pool": "0", "mode": "1", "plat": "1",
                 "rnd": String(Int(now.timeIntervalSince1970 * 1_000_000))]
     }
