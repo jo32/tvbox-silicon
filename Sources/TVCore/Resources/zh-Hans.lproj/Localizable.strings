@@ -5755,3 +5755,5 @@
 "Override ASS Style" = "覆盖 ASS 字幕样式";
 /* #10868 */
 "%lld / %lld sources" = "%lld / %lld 个来源";
+/* #10531 */
+"Landscape Covers (Fill)" = "横版（铺满）";

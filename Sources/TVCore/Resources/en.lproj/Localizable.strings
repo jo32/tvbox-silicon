@@ -5757,3 +5757,5 @@
 "Override ASS Style" = "Override ASS Style";
 /* #10868 */
 "%lld / %lld sources" = "%lld / %lld sources";
+/* #10531 */
+"Landscape Covers (Fill)" = "Landscape Covers (Fill)";

@@ -5757,3 +5757,5 @@
 "Override ASS Style" = "ASS字幕のスタイルを上書き";
 /* #10868 */
 "%lld / %lld sources" = "%lld / %lld 件のソース";
+/* #10531 */
+"Landscape Covers (Fill)" = "横長（全面表示）";

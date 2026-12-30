@@ -5757,3 +5757,5 @@
 "Override ASS Style" = "ASS 자막 스타일 덮어쓰기";
 /* #10868 */
 "%lld / %lld sources" = "소스 %lld / %lld개";
+/* #10531 */
+"Landscape Covers (Fill)" = "가로형(채우기)";

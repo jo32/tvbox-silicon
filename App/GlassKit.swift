@@ -2383,6 +2383,7 @@ struct PosterCard: View {
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.
     @Environment(\.posterTitleRows) private var titleRows
     @Environment(\.fullPosterTitles) private var fullTitles
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     @State private var titleRow: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2401,7 +2402,8 @@ struct PosterCard: View {
                             .clipped()
                         }
                     } else {
-                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape)
+                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect,
+                                    shape: coverShapeChoice.letterboxShape(for: shape).map(CGFloat.init))
                     }
                 }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
