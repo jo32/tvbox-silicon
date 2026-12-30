@@ -5804,6 +5804,7 @@ struct TVSettingsView: View {
             if !updates.available.isEmpty { updateSection }
             TVSettingsSection {
                 AccountSettingsRow()
+                TVSettingsLink(title: L10n.text("Watch Together"), value: L10n.text("Room Code")) { TVJoinRoom() }
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
                 if showsStore {
@@ -6278,6 +6279,28 @@ struct TVSettingsAction: View {
             TVSettingsRowLabel(title: title, value: value, busy: busy).foregroundStyle(destructive ? Brand.rose : Color.primary)
         }
         .glassRow()
+    }
+}
+
+private struct TVJoinRoom: View {
+    @Environment(Store.self) private var store
+    @State private var typed = ""
+
+    var body: some View {
+        let code = WatchRoom.code(in: typed)
+        TVSettingsListPage(symbol: watchTogetherSymbol, title: L10n.text("Watch Together"),
+                           subtitle: L10n.text("The eight letters and numbers from the invitation.")) {
+            TVSettingsSection {
+                TVSettingsField(title: L10n.text("Room Code"), text: $typed)
+                TVSettingsAction(title: L10n.text(WatchTogether.shared.inRoom ? "Join Another Room" : "Join")) {
+                    guard let code else { return }
+                    typed = ""
+                    WatchTogether.shared.join(code, store: store)
+                }
+                .disabled(code == nil)
+                .accessibilityIdentifier("watch.join")
+            }
+        }
     }
 }
 
