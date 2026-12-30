@@ -2,53 +2,6 @@ import CoreImage
 import SwiftUI
 import TVCore
 
-#if os(iOS) || os(macOS)
-import WebKit
-
-/// Import is explicit: opening a device's old panel must not undo a newer choice from another device.
-struct ImportDriveOrder: View {
-    let webView: WKWebView
-    let page: URL?
-    let save: (SourceDriveOrder) -> Void
-    @State private var result: String?
-
-    var body: some View {
-        Button(L10n.text("Import")) { Task { await readSummary() } }
-            .alert(L10n.text("Preferred Cloud Line"), isPresented: Binding(
-                get: { result != nil }, set: { if !$0 { result = nil } }
-            )) { Button(L10n.text("Done")) {} } message: { Text(result ?? "") }
-    }
-
-    private func readSummary() async {
-        guard let page, let url = webView.url,
-              page.scheme == "http", ["127.0.0.1", "localhost"].contains(page.host() ?? ""),
-              url.scheme == page.scheme, url.host() == page.host(), url.port == page.port,
-              ["/website", "/website/"].contains(url.path()) else { result = L10n.text("No Results"); return }
-        let script = #"""
-        (() => {
-            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-            while (walker.nextNode()) {
-                if (walker.currentNode.data.trim() !== '网盘排序') continue
-                let card = walker.currentNode.parentElement
-                for (let i = 0; card && i < 5 && card !== document.body; i++, card = card.parentElement) {
-                    const text = card.innerText?.trim() || ''
-                    if (text.length > 256) break
-                    if (!text.includes('已配置')) continue
-                    const match = text.replace('已配置', '').match(/^网盘排序\s*(.+>.+)$/s)
-                    if (match) return match[1]
-                }
-            }
-            return null
-        })()
-        """#
-        guard let summary = try? await webView.evaluateJavaScript(script, in: nil, in: .defaultClient) as? String,
-              let order = SourceDriveOrder(summary) else { result = L10n.text("No Results"); return }
-        save(order)
-        result = order.names.joined(separator: " › ")
-    }
-}
-#endif
-
 struct SitesView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -4428,6 +4381,7 @@ struct VideoDetailView: View {
     #if os(iOS) || os(macOS)
     /// The source's config center, open in the app (`ConfigCenterView`).
     @State private var showsConfigCenter = false
+    @State private var panelSession: Store.PanelSession?
     #endif
     /// Settings › Playback: a video of one episode plays as its page opens (#885), a series too with Play Series
     /// Automatically (#6535); on the Mac and Apple TV as well, off unless turned on there (#6671).
@@ -4749,7 +4703,7 @@ struct VideoDetailView: View {
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS) || os(macOS)
-        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress(), origin: client.origin) } }) { configCenterSheet }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: closeConfigCenter) { ConfigCenterView { await configCenterAddress() } }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
         // sign in by themselves show their code while the request runs (PluginSignIn); the app's sign-ins stay in
@@ -5160,7 +5114,12 @@ struct VideoDetailView: View {
     @ViewBuilder private func noEpisodes(_ detail: Video) -> some View {
         #if os(iOS) || os(macOS)
         if ConfigCenter.page(of: detail, site: client.site) != nil {
-            Button { showsConfigCenter = true } label: { Label(L10n.text("Open Config Center"), systemImage: "gearshape") }
+            Button {
+                Task {
+                    panelSession = await store.beginPanel(client)
+                    showsConfigCenter = true
+                }
+            } label: { Label(L10n.text("Open Config Center"), systemImage: "gearshape") }
                 .prominentButton()
                 .accessibilityIdentifier("detail.configCenter")
             sourceSettings
@@ -5193,11 +5152,9 @@ struct VideoDetailView: View {
     }
     #endif
     #if os(iOS) || os(macOS)
-    @ViewBuilder private var configCenterSheet: some View {
-        if client.site.isCatPawOpen, let scope = sourceScope, let sync = store.cloudSync, sync.isEnabled, !sync.isSuspended {
-            ConfigCenterView(onDriveOrder: { sync.setDriveOrder($0, for: scope) }) { await configCenterAddress() }
-        } else {
-            ConfigCenterView { await configCenterAddress() }
+    private func closeConfigCenter() {
+        Task { [panelSession] in
+            await store.refreshBundle(of: client, page: configCenterAddress(), session: panelSession)
         }
     }
 
@@ -7364,7 +7321,7 @@ extension VideoDetailView {
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
         #if os(iOS) || os(macOS)
-        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress(), origin: client.origin) } }) { configCenterSheet }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: closeConfigCenter) { ConfigCenterView { await configCenterAddress() } }
         #endif
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
@@ -9527,6 +9484,7 @@ private struct SourcePlaybackSettings: View {
     let scope: SourcePreferenceScope
     let name: String
     @State private var presented = false
+    @State private var panel: SourcePanelSettings?
 
     private var providers: [String] {
         let saved = sync.driveOrder(for: scope)?.names ?? []
@@ -9541,6 +9499,15 @@ private struct SourcePlaybackSettings: View {
             NavigationStack {
                 List {
                     Button(L10n.text("Done")) { presented = false }
+                    if let panel {
+                        Section(L10n.text("Source Config Center")) {
+                            Button(L10n.text("Import")) { sync.importPanel(panel, for: scope) }
+                            if let order = panel.order { Text(order.names.joined(separator: " › ")) }
+                            if let hide = panel.hideFast {
+                                Text(L10n.text("Hide Fast Lines") + " · " + L10n.text(hide ? "On" : "Off"))
+                            }
+                        }
+                    }
                     Section(L10n.text("Hide Fast Lines")) {
                         ForEach([nil, true, false] as [Bool?], id: \.self) { choice in
                             Button {
@@ -9571,6 +9538,7 @@ private struct SourcePlaybackSettings: View {
                     }
                 }
                 .navigationTitle(name)
+                .task { panel = await scope.panelSettings() }
             }
             #if os(macOS)
             .frame(minWidth: 420, minHeight: 520)

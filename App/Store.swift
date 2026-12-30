@@ -1851,13 +1851,31 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             notice = L10n.text("%@ could not be refreshed; its last copy stays in use.", entry.title)
         }
     }
+    struct PanelSession {
+        let owner: SubscriptionImportCheck.Origin
+        let scope: SourcePreferenceScope
+        let before: SourcePanelSettings?
+    }
+
+    func beginPanel(_ client: CatalogClient) async -> PanelSession? {
+        guard profile.isMain, cloudSync?.isEnabled == true, client.site.isCatPawOpen,
+              let scope = SourcePreferenceScope(client) else { return nil }
+        let owner = importOrigin
+        return PanelSession(owner: owner, scope: scope, before: await scope.panelSettings())
+    }
+
     /// After a CatPawOpen bundle's config center (`page`) closes: sources downloaded there are in the bundle's list only
     /// once it has started again and the list is read anew (#8765).
-    func refreshBundle(of site: Site, page: URL?, origin: URL? = nil) async {
-        guard site.raw["catPawOpen"] != nil, let entry = subscriptions.first(where: { entry in
-            entry.enabled && (origin == nil || documents[entry.address]?.origin == origin)
+    func refreshBundle(of client: CatalogClient, page: URL?, session: PanelSession?) async {
+        let site = client.site
+        guard site.isCatPawOpen, let entry = subscriptions.first(where: { entry in
+            entry.enabled && documents[entry.address]?.origin == client.origin
                 && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
         }) else { return }
+        if let session, session.scope == SourcePreferenceScope(client),
+           let saved = await session.scope.panelSettings(), session.owner == importOrigin {
+            cloudSync?.importPanel(saved, for: session.scope, changedFrom: session.before)
+        }
         if let page { await CatPawOpen.restart(behind: page) }
         await refreshSubscription(entry)
     }

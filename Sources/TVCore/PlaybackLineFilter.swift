@@ -198,8 +198,8 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
     }
 }
 
-/// The configured 网盘排序 summary in a CatPawOpen /website panel (#7563).
-/// Only known provider IDs can cross devices, never arbitrary page text.
+/// A source-specific drive ranking (#7563).
+/// Only known provider IDs can cross devices, never arbitrary plugin data.
 public struct SourceDriveOrder: Equatable, Sendable {
     private enum Drive: String, CaseIterable {
         case baidu = "百度", uc = "UC", quark = "夸克", pan115 = "115", pan123 = "123"
@@ -218,6 +218,7 @@ public struct SourceDriveOrder: Equatable, Sendable {
                 }
             }
             guard flag.utf8.count <= 512 else { return nil }
+            if flag.hasPrefix("移动原画") || flag.hasPrefix("移动极速") { return .mobile }
             let extras: [Self] = [.pan115, .pan123, .tianyi, .mobile, .guangya, .direct]
             return extras.first { flag.hasPrefix($0.rawValue) && flag.dropFirst($0.rawValue.count).first?.isNumber != true }
         }

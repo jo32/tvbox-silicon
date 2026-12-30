@@ -552,12 +552,73 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
 /// plugins use the original site key so a name collision in a merged subscription is harmless.
 public struct SourcePreferenceScope: Hashable, Sendable {
     fileprivate let id: String
+    private let profileKey: String?
 
     public init?(_ client: CatalogClient) {
         guard let origin = SourceSync.fetchable(client.origin) else { return nil }
         let site = client.site
-        let plugin = site.isCatPawOpen ? "catpaw:" + site.api : "site:\(site.type):" + site.sourceKey
-        id = PluginChecksum.sha256(Data((origin.absoluteString + "\n" + plugin).utf8))
+        if site.isCatPawOpen {
+            guard let bundle = try? site.scriptURL(origin: origin) else { return nil }
+            // The same identity as EmbeddedNodeHost and LocalJarHost.
+            let key = PluginChecksum.sha256(Data((bundle.absoluteString + "\n" + origin.absoluteString).utf8))
+            profileKey = key
+            id = "catpaw." + key
+        } else {
+            profileKey = nil
+            let identity = [origin.absoluteString, String(site.type), site.sourceKey, site.api].joined(separator: "\n")
+            id = "site." + PluginChecksum.sha256(Data(identity.utf8))
+        }
+    }
+
+    /// Only read the two scalar settings. A plugin's database may also contain accounts.
+    public func panelSettings() async -> SourcePanelSettings? {
+        guard let profileKey else { return nil }
+        #if os(macOS)
+        let root = URL.cachesDirectory.appending(path: "com.tvbox.yingxia/JarHost")
+        #elseif os(tvOS) || os(iOS)
+        let root = EmbeddedNodeHost.storageRoot
+        #else
+        return nil
+        #endif
+        #if os(macOS) || os(tvOS) || os(iOS)
+        let file = root.appending(path: "Profiles/\(profileKey)/wexfnwconfig.json")
+        return await Task.detached(priority: .utility) { SourcePanelSettings.read(file) }.value
+        #endif
+    }
+}
+
+/// Niu Er's configuration center saves /settings/panPriority and /settings/showTranscode
+/// before replying to the browser. Never edit the file or send its other contents to iCloud.
+public struct SourcePanelSettings: Sendable {
+    public let order: SourceDriveOrder?
+    public let hideFast: Bool?
+
+    static func read(_ file: URL) -> Self? {
+        guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+              info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize, size <= 4 << 20,
+              let data = try? Data(contentsOf: file), data.count <= 4 << 20 else { return nil }
+        return try? JSONDecoder().decode(Panel.self, from: data).settings
+    }
+
+    private struct Panel: Decodable {
+        let settings: SourcePanelSettings?
+        enum Keys: CodingKey { case settings }
+        enum Fields: CodingKey { case panPriority, showTranscode }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            let values = try container.nestedContainer(keyedBy: Fields.self, forKey: .settings)
+            let names = ["quark": "夸克", "uc": "UC", "baidu": "百度", "pan115": "115", "pan123": "123",
+                         "pan189": "天翼", "new139": "移动云盘", "guangya": "光鸭", "thunder": "迅雷", "direct": "Direct"]
+            var order: SourceDriveOrder?
+            if let raw = try? values.decode(String.self, forKey: .panPriority), raw.utf8.count <= 128 {
+                let ids = raw.components(separatedBy: ",")
+                let providers = ids.compactMap { names[$0] }
+                if providers.count == ids.count { order = SourceDriveOrder(providers.joined(separator: ">")) }
+            }
+            let show = try? values.decode(Bool.self, forKey: .showTranscode)
+            settings = order == nil && show == nil ? nil : SourcePanelSettings(order: order, hideFast: show.map { !$0 })
+        }
     }
 }
 
@@ -577,6 +638,12 @@ extension CloudSync {
         guard let key = sourceKey(field, scope), cloud.data(forKey: key) != value else { return }
         cloud.set(value, forKey: key)
         status.sourceRevision += 1
+    }
+
+    /// Dismissing a stale panel without changing it must not undo a newer choice from elsewhere.
+    public func importPanel(_ panel: SourcePanelSettings, for scope: SourcePreferenceScope, changedFrom before: SourcePanelSettings? = nil) {
+        if let order = panel.order, order != before?.order { setDriveOrder(order, for: scope) }
+        if let hide = panel.hideFast, hide != before?.hideFast { setHideFast(hide, for: scope) }
     }
 
     public func setDriveOrder(_ order: SourceDriveOrder?, for scope: SourcePreferenceScope) {

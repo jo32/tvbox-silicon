@@ -277,7 +277,14 @@ import Testing
     #expect(tv.sync.driveOrder(for: video) == nil)
     let order = try #require(SourceDriveOrder("百度 > UC > 夸克 > 115 > 123 > 天翼 > 移动云盘 > 光鸭 > 迅雷 > Direct"))
     #expect(SourceDriveOrder("夸克 > Cookie=private") == nil)
-    phone.sync.setDriveOrder(order, for: panel)
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let json = #"{"cookie":"private","settings":{"panPriority":"baidu,uc,quark,pan115,pan123,pan189,new139,guangya,thunder,direct","showTranscode":true,"token":"private"}}"#
+    try Data(json.utf8).write(to: file)
+    let saved = try #require(SourcePanelSettings.read(file))
+    #expect(saved.order == order)
+    phone.sync.importPanel(saved, for: panel)
+    #expect(tv.sync.hideFast(for: video) == false)
     tv.sync.setHideFast(true, for: video)
     #expect(phone.sync.hideFast(for: panel) == true)
     #expect(cloud.values.count == 2)
@@ -299,6 +306,7 @@ import Testing
     #expect(tv.sync.driveOrder(for: video) == nil)
     #expect(phone.sync.driveOrder(for: panel) == order)
     restart.sync.setDriveOrder(SourceDriveOrder("UC > 百度"), for: video)
+    phone.sync.importPanel(saved, for: panel, changedFrom: saved)
     #expect(phone.sync.driveOrder(for: panel)?.names == ["UC", "百度"])
     restart.sync.setDriveOrder(nil, for: video)
     #expect(phone.sync.driveOrder(for: panel) == nil)

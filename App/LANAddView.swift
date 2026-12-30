@@ -520,6 +520,7 @@ struct PhonePanelButton: View {
         }
         let id = UUID()
         var opened: URL?
+        let session = await store.beginPanel(client)
         do {
             // Details can outlive the port the worker had before the app was suspended.
             let fresh = try await client.detail(videoID)
@@ -535,7 +536,7 @@ struct PhonePanelButton: View {
         // Dismissing the sheet cancels its task. Finish closing and reloading outside that cancellation.
         Task { [opened] in
             await EmbeddedNodeHost.shared.closePanel(id: id)
-            if let opened { await store.refreshBundle(of: client.site, page: opened, origin: client.origin) }
+            if let opened { await store.refreshBundle(of: client, page: opened, session: session) }
         }
     }
 }
