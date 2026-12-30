@@ -122,6 +122,15 @@ import Observation
         let videoCount: Int
     }
     private var excluded: @MainActor (Site) -> Bool = { _ in false }
+    /// The one subscription searches keep to until it is cleared or the search is reset (#10843).
+    public private(set) var scope: SubscriptionSearchScope?
+
+    /// Changes the scope for the next `search`; a run in flight stops, or the same words would keep its sources.
+    public func limit(to scope: SubscriptionSearchScope?) {
+        guard scope != self.scope else { return }
+        stop()
+        self.scope = scope
+    }
     /// The viewer's source order; while it is on, it replaces `SourceStrategy`'s.
     public var order: SourceOrder?
     /// Told of each source's answer as it arrives, for a page that reads the answers once each instead of on every redraw
@@ -324,6 +333,7 @@ import Observation
         clearPages()
         store?.discard(owner: owner); storeRun = nil; subscriptionID = nil
         excluded = { _ in false }
+        scope = nil
     }
 
     /// The sites a search asks: all that eligibility allows, or — with the chosen-source restriction on
@@ -352,11 +362,13 @@ import Observation
         results.filter { !hidden($0.site) }
     }
 
-    public func search(_ query: String, config: Subscription, excluding hidden: @escaping @MainActor (Site) -> Bool = { _ in false }) {
+    public func search(_ query: String, config: Subscription, excluding outside: @escaping @MainActor (Site) -> Bool = { _ in false }) {
         let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
         let identity = "\(config.origin)|\(config.importedAt.timeIntervalSince1970)"
         if subscriptionID != identity { reset(); subscriptionID = identity }
+        let hidden: @MainActor (Site) -> Bool
+        if let scope { hidden = { !scope.contains($0) || outside($0) } } else { hidden = outside }
         excluded = hidden
         if busy && keyword == value { return }
         stop()
