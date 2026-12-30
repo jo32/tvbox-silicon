@@ -956,11 +956,8 @@ private struct TVGuideLogo: View {
             Text(String(channel.name.prefix(1))).font(.system(size: size * 0.55, weight: .bold))
                 .foregroundStyle(Color.white)
             if let url = channel.logo {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFit().padding(5).background(TVStyle.raised)
-                    }
-                }
+                LogoImage(url: url, pixels: 256) { Color.clear }
+                    .padding(5).background(TVStyle.raised)
             }
         }.frame(width: size, height: size)
             .background(TVStyle.raised, in: RoundedRectangle(cornerRadius: 8))

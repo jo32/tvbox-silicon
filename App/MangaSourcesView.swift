@@ -738,10 +738,8 @@ struct MangaRepositoryView: View {
     }
 
     @ViewBuilder private func sourceIcon(_ icon: URL, size: CGFloat) -> some View {
-        AsyncImage(url: icon) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFit()
-            } else if size > 40 {
+        LogoImage(url: icon, pixels: max(96, Int(size * 3))) {
+            if size > 40 {
                 Image(systemName: "book.closed.fill").font(.system(size: size * 0.55)).foregroundStyle(.orange)
             } else {
                 #if os(tvOS)

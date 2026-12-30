@@ -2295,6 +2295,55 @@ struct TVCoverImage: View {
 }
 #endif
 
+/// A small logo or icon (a channel's, a studio's, a source's), fitted whole in its frame over the
+/// caller's stand-in. `AsyncImage` decoded these at full size with no cache of its own — a list of
+/// channels re-downloaded and re-decoded every logo on each appearance — where `PosterImage` fills
+/// and crops over a grey plate, which a transparent logo can't use. This shares `PosterLoader`'s
+/// memory and disk caches at a small pixel cap instead. An SVG, which ImageIO won't decode, falls
+/// back to `AsyncImage` (by extension, or when the decode fails for one served without it).
+struct LogoImage<Placeholder: View>: View {
+    let url: URL?
+    /// The longest side to decode, about three times the drawn size.
+    var pixels = 256
+    /// Draw the alpha only, tinted by the foreground style, as `AsyncImage`'s template rendering did.
+    var template = false
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var loaded: (url: URL, image: CGImage)?
+    @State private var failed = false
+
+    private var isSVG: Bool { url?.pathExtension.lowercased() == "svg" }
+
+    var body: some View {
+        Group {
+            if isSVG || failed {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.renderingMode(template ? .template : .original).resizable().scaledToFit()
+                    } else { placeholder() }
+                }
+            } else if let loaded, loaded.url == url {
+                Image(decorative: loaded.image, scale: 1).renderingMode(template ? .template : .original)
+                    .resizable().scaledToFit()
+            } else { placeholder() }
+        }
+        .task(id: "\(url?.absoluteString ?? "")|\(pixels)") {
+            guard let url, !isSVG else { return }
+            failed = false
+            let resource = PosterResource(url: url)
+            if let cached = PosterLoader.shared.cached(resource, pixels: pixels) {
+                loaded = (url, cached.image); return
+            }
+            do {
+                let bitmap = try await PosterLoader.shared.load(resource, pixels: pixels)
+                guard !Task.isCancelled else { return }
+                loaded = (url, bitmap.image)
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
 struct PosterCard: View {
     let name: String
     let poster: URL?

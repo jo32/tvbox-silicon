@@ -739,8 +739,8 @@ struct TMDBStudioRow: View {
 
     private func card(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 8) {
-            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack").foregroundStyle(.secondary) }
+            LogoImage(url: MetadataProxy.route(studio.logo), pixels: 256) {
+                Image(systemName: "film.stack").foregroundStyle(.secondary)
             }.frame(width: 88, height: 36)
             Text(studio.name).font(.caption2).lineLimit(1)
         }
