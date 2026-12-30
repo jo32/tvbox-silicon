@@ -1897,14 +1897,9 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
-                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
-                                          set: { preferredCloudLine = $0.rawValue })) {
-                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
-                }
-                .accessibilityIdentifier("settings.preferredCloudLine")
-                .settingsAnchor(.playbackRow("preferredCloudLine"))
+                PreferredCloudLineRow()
+                    .accessibilityIdentifier("settings.preferredCloudLine")
+                    .settingsAnchor(.playbackRow("preferredCloudLine"))
                 Toggle(isOn: $showsSkipButton) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
                 }
@@ -3968,14 +3963,9 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
-                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
-                                          set: { preferredCloudLine = $0.rawValue })) {
-                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
-                }
-                .accessibilityIdentifier("settings.preferredCloudLine")
-                .settingsAnchor(.playbackRow("preferredCloudLine"))
+                PreferredCloudLineRow()
+                    .accessibilityIdentifier("settings.preferredCloudLine")
+                    .settingsAnchor(.playbackRow("preferredCloudLine"))
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
@@ -7408,5 +7398,133 @@ extension SubscriptionAuthMode {
         case .configCenter: L10n.text("Source Config Center")
         case .mixed: L10n.text("Unified Auth & Config Center")
         }
+    }
+}
+
+/// Settings › Playback › Preferred Cloud Line (#11039): lets the viewer arrange cloud drives in priority order.
+private struct PreferredCloudLineRow: View {
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
+    @State private var open = false
+
+    private var order: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack {
+                FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                Spacer(minLength: 12)
+                Text(PreferredCloudLine.summary(for: order))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $open) { PreferredCloudLineSheet() }
+    }
+}
+
+private struct PreferredCloudLineSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
+
+    private var order: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+
+    private var remaining: [PreferredCloudLine] {
+        let active = Set(order)
+        return PreferredCloudLine.drives.filter { !active.contains($0) }
+    }
+
+    private func save(_ drives: [PreferredCloudLine]) {
+        preferredCloudOrder = PreferredCloudLine.encodeOrder(drives)
+        preferredCloudLine = (drives.first ?? .automatic).rawValue
+    }
+
+    private func move(_ index: Int, by delta: Int) {
+        var next = order
+        let target = index + delta
+        guard next.indices.contains(index), next.indices.contains(target) else { return }
+        next.swapAt(index, target)
+        save(next)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(L10n.text("Automatic"), isOn: Binding(
+                        get: { order.isEmpty },
+                        set: { if $0 { save([]) } else if let first = PreferredCloudLine.drives.first { save([first]) } }
+                    ))
+                } footer: {
+                    Text(L10n.text("Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos."))
+                }
+                if !order.isEmpty {
+                    Section(L10n.text("Priority Order")) {
+                        ForEach(Array(order.enumerated()), id: \.element) { index, drive in
+                            HStack(spacing: 12) {
+                                Text("\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
+                                Text(drive.title)
+                                Spacer(minLength: 8)
+                                Button { move(index, by: -1) } label: { Image(systemName: "arrow.up") }
+                                    .buttonStyle(.borderless)
+                                    .disabled(index == 0)
+                                    .accessibilityLabel(L10n.text("Move Up"))
+                                Button { move(index, by: 1) } label: { Image(systemName: "arrow.down") }
+                                    .buttonStyle(.borderless)
+                                    .disabled(index == order.count - 1)
+                                    .accessibilityLabel(L10n.text("Move Down"))
+                                Button(role: .destructive) {
+                                    var next = order; next.remove(at: index); save(next)
+                                } label: { Image(systemName: "minus.circle") }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(L10n.text("Remove"))
+                            }
+                        }
+                        #if !os(tvOS)
+                        .onMove { offsets, destination in
+                            var next = order
+                            next.move(fromOffsets: offsets, toOffset: destination)
+                            save(next)
+                        }
+                        #endif
+                    }
+                }
+                if !remaining.isEmpty {
+                    Section(L10n.text("Other Drives")) {
+                        ForEach(remaining, id: \.self) { drive in
+                            Button {
+                                save(order + [drive])
+                            } label: {
+                                HStack {
+                                    Text(drive.title).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "plus.circle").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("Preferred Cloud Line"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 420)
+        #endif
     }
 }
