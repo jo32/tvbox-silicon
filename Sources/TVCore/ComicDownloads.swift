@@ -407,6 +407,12 @@ public enum ComicDownloadRetry {
         } else {
             comics.insert(ComicDownloadedComic(comic: comic, chapters: all, added: Date()), at: 0)
         }
+        // The chapter list may have moved since a chapter was cached (a chapter inserted before
+        // it, a rename): keep every cached chapter's place and title current, or the cached list
+        // sorts by a stale index and ties with the chapter that took its place.
+        for (index, chapter) in all.enumerated() {
+            update(ComicDownload.id(comic: identity, chapter: chapter.id)) { $0.index = index; $0.title = chapter.title }
+        }
         let wanted: [(id: String, title: String, index: Int)] = all.isEmpty
             ? [("", comic.title, 0)]
             : chapters.map { chapter in (chapter.id, chapter.title, all.firstIndex(of: chapter) ?? all.firstIndex { $0.id == chapter.id } ?? 0) }
