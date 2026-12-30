@@ -248,8 +248,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Plays a favorite live channel with the other favorite channels to switch through, wherever it was picked: the
     /// Live page, Watch Now or the Favorites page (#1172).
     /// `rooms`: the platform's rooms it was picked among, which the channel list keeps a tap away.
-    func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil) {
-        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: nil) }
+    func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil, source: LiveSource? = nil) {
+        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: source) }
         watch(channel, on: .favorites)
     }
     /// The list with its platform's next page of rooms, where it is playing too (#10093); nil when there are no more.
@@ -711,11 +711,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard let subscription else { return favorites.items }
-        let present = presentSourceKeys, drives = Set(subscription.sites.filter(\.isCloudFiles).map(\.sourceKey))
+        let present = presentSourceKeys
+        let named = presentSources?.named ?? [:]
+        let drives = Set(subscription.sites.filter(\.isCloudFiles).map(\.sourceKey))
         // A drive's titles carry the address of whichever subscription came first when they were saved, which another
         // device, or another order here, doesn't have: they are here while the drive is signed in (#10258).
         func opens(_ video: FavoriteVideo) -> Bool {
-            present.contains("\(video.origin.absoluteString)|\(video.sourceKey)") || drives.contains(video.sourceKey)
+            if present.contains("\(video.origin.absoluteString)|\(video.sourceKey)") || drives.contains(video.sourceKey) { return true }
+            // A title saved under another address of this subscription still opens when key and name name one source
+            // here (#2064, #9821), the same rule Continue Watching uses.
+            return named[Subscription.historySource(key: video.sourceKey, name: video.sourceName)] == 1
         }
         let items = favorites.items.filter { item in
             switch item {
@@ -1680,9 +1685,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
     /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.
     @discardableResult
-    func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
+    func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID, allowBooks: Bool = true) async -> FileImportOutcome {
         guard !files.isEmpty else { return .cancelled }
-        guard let pick = await ImportedFiles.resolve(files, ask: { plan in
+        let others = usesProfiles ? Profiles.shared.subscriptionAddresses(besides: profile) : []
+        guard let pick = await ImportedFiles.resolve(files, allowBooks: allowBooks, own: subscriptions.map(\.address), others: others, ask: { plan in
             await askImportConflict(plan, presenter: presenter)
         }) else { return .cancelled }
         let (books, rest, plan, choice) = pick
@@ -2404,20 +2410,20 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
         CoverShapePreference.key: .string, HeroTintPreference.key: .bool, HomeHeroPosterPreference.key: .bool, PosterTitlePreference.key: .bool,
-        "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
+        "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool, "favorites.hideOfflineLive": .bool,
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
         MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,
-        MusicBrowse.shelfOrderKey: .string, MusicBrowse.shelfStyleKey: .string, MusicEnhancer.key: .bool,
+        MusicBrowse.shelfOrderKey: .string, MusicLibraryOrder.key: .string, MusicBrowse.shelfStyleKey: .string, MusicEnhancer.key: .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool, ChannelLogoAddress.key: .string,
+        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, RemoteEpisodeStep.key: .bool, "live.mergePlaylists": .bool, ChannelLogoAddress.key: .string,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
-        "player.bufferAhead": .int, PreferredCloudLine.key: .string,
+        "player.bufferAhead": .int, BufferAhead.capKey: .int, PreferredCloudLine.key: .string, PreferredCloudLine.orderKey: .string,
         // Return to Video Page at End (#1827).
         PlaybackEndReturn.key: .bool,
         PlayerButtons.sourceKey: .bool,
@@ -2427,9 +2433,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Controls, gestures and player buttons
         PlayerButtons.speedKey: .bool, PlayerButtons.episodesKey: .bool,
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
-        LockPause.key: .bool, SilentSwitch.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool, TVPlayerClock.Corner.key: .string, PlayerHourlyClock.key: .bool,
+        LockPause.key: .bool, SilentSwitch.key: .bool, "player.pauseOnSettings": .bool, PictureInPicturePreference.returnsFullScreenKey: .bool, TVPlayerClock.alwaysKey: .bool, TVPlayerClock.Mode.key: .string, TVPlayerClock.Corner.key: .string, PlayerHourlyClock.key: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool, PictureSlide.rightEpisodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
+        PictureAspect.byOrientationKey: .bool,
         "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool, TimeBesideBar.key: .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
@@ -2474,7 +2481,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
             if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey || key == MusicBrowse.hiddenShelvesKey
-                || key == MusicBrowse.shelfOrderKey {
+                || key == MusicBrowse.shelfOrderKey || key == MusicLibraryOrder.key {
                 if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
@@ -2800,11 +2807,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         guard let subscription, subscription.sites.filter(\.isCloudFiles) != CloudFilesSource.sites() else { return }
         rebuildSubscription()
     }
-    func searchVideos(_ title: String) {
+    /// `scope` keeps the search to one subscription (#10843); without it every source is asked.
+    func searchVideos(_ title: String, within scope: SubscriptionSearchScope? = nil) {
         guard let config = subscription else { return }
         let keyword = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return }
         rememberVideoSearch(keyword)
+        searchModel.limit(to: scope)
         searchModel.search(keyword, config: config) { [weak self] site in
             self?.leftOutOfSearch(site, origin: config.origin) ?? false
         }
@@ -2815,6 +2824,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Global Search with its field, for a button on another page; Back returns to `origin` (#2830).
     func openSearch(from origin: AppSection) {
+        // Asked for Global Search itself, so an earlier search's one subscription doesn't carry over.
+        if searchModel.scope != nil { searchModel.reset() }
         sectionBeforeSearch = origin
         videoSearches += 1
         section = .search
@@ -2839,7 +2850,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
         guard let config = subscription else { return nil }
-        guard let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else {
+        var site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey })
+        if site == nil {
+            // Favorites keep the address they were saved under (#2064, #9821): a redirected subscription or another
+            // device's copy can still hold the same source by key and name, as `site(forHistory:)` resolves it.
+            let same = config.sites.filter { $0.sourceKey == video.sourceKey && ($0.name == video.sourceName || $0.ownName == video.sourceName) }
+            if same.count == 1 { site = same[0] }
+        }
+        guard let site else {
             // At the address the favorite has, so its page knows it as that favorite (`visibleFavorites`).
             guard config.sites.contains(where: { $0.isCloudFiles && $0.sourceKey == video.sourceKey }) else { return nil }
             return CloudFilesSource.drive(sourceKey: video.sourceKey).map { CloudFilesSource.client($0, origin: video.origin) }
@@ -2964,6 +2982,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         hiddenSources.contains(site, origin: origin) || !searchSources.includes(site, origin: origin)
     }
 
+    /// The scope for searching only the subscription whose page `group` is, when it has a source to ask.
+    func searchScope(ofGroup group: String) -> SubscriptionSearchScope? {
+        guard let config = subscription, let entry = subscriptions.first(where: { $0.address == group }),
+              let origin = documents[group]?.origin else { return nil }
+        let scope = SubscriptionSearchScope(origin: origin, title: entry.title)
+        let asks = config.sites.contains { scope.contains($0) && $0.searchable && $0.canBrowse(jarURL: config.spiderURL) && !leftOutOfSearch($0, origin: config.origin) }
+        return asks ? scope : nil
+    }
+
     // Resolve all folders once per merge or membership change, even when all subscriptions are off.
     @ObservationIgnored private var folderCache: (subscription: Int, folders: Int, keys: [String: Set<String>])?
 
@@ -2994,6 +3021,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         rememberSiteLists(stamp)
         groupsCache[includeHidden] = groups
         return groups
+    }
+
+    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: VisibleStamp, groups: [SourceGroup])?
+
+    /// The groups the Sources page lists: with Recently Watched First on (#10932), each group's latest watched sources
+    /// lead. Only that page: the source Watch Now opens on and the order of searches stay as they are.
+    func listedSourceGroups() -> [SourceGroup] {
+        let groups = sourceGroups(includeHidden: false)
+        guard sourceOrder.recentFirst, !sourceOrder.enabled, let config = subscription else { return groups }
+        let stamp = currentSiteListStamp()
+        let history = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+                                   hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
+                                   subscription: subscriptionRevision, mergesSources: false)
+        if let cached = recentGroupsCache, cached.stamp == stamp, cached.history == history { return cached.groups }
+        let arranged = RecentSourceOrder(unmergedHistory).arrange(groups, origin: config.origin)
+        recentGroupsCache = (stamp, history, arranged)
+        return arranged
     }
 
     func catalogChannel(_ resolved: Channel, video: Video, episode: Episode, client: CatalogClient,

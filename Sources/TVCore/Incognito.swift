@@ -7,9 +7,10 @@ import Observation
 /// doesn't back-fill what was played meanwhile. What the viewer keeps on purpose (favorites, downloads, bookmarks,
 /// a followed show) is not history and still works.
 ///
-/// It can cover one kind of content at a time (#4749) — video, comics or novels — so reading a comic privately
-/// doesn't also stop a film's place being kept. The plain switch still covers everything, as it always has, and a
-/// saved plain switch from an older build reads as all three.
+/// It can cover one kind of content at a time (#4749) — video, music, comics or novels — so reading a comic
+/// privately doesn't also stop a film's place being kept, and covering video no longer hides the music widget
+/// with it (#10870). The plain switch still covers everything, as it always has, and a saved plain switch from
+/// an older build reads as all four.
 ///
 /// A source, or a whole subscription, can also be covered on its own: what is watched on it is never remembered,
 /// while every other source still is. That is a standing choice about the source, like hiding it from Playback
@@ -23,13 +24,16 @@ import Observation
     /// The device's standard defaults, not a profile's: the switch is about who is holding the device right now.
     public static let defaultsKey = "incognitoMode"
     static let scopesKey = "incognitoScopes"
+    /// Set once the saved scopes have been read with music as its own kind (#10870): before that, music
+    /// followed video, so a saved cover that included video is read as covering music too, once.
+    static let musicScopeKey = "incognitoMusicScope"
     static let privateSourcesKey = "incognitoPrivateSources"
     static let privateSubscriptionsKey = "incognitoPrivateSubscriptions"
 
     /// One kind of content incognito can cover on its own (#4749).
     public enum Scope: String, CaseIterable, Sendable {
-        /// Video, and everything else that isn't a comic or a novel: music, podcasts, live channels, searches.
-        case video, manga, novels
+        /// Video, live channels and searches. Music has its own kind (#10870); an audiobook is a novel.
+        case video, music, manga, novels
 
         /// The kind a played title is: an audiobook is a novel, though it plays in the music player.
         public static func of(_ context: PlaybackHistoryContext?) -> Scope {
@@ -56,6 +60,14 @@ import Observation
         self.defaults = defaults
         if let saved = defaults.stringArray(forKey: Self.scopesKey) {
             covered = Set(saved.compactMap(Scope.init(rawValue:)))
+            // Music followed video before it had a kind of its own (#10870): a cover saved then that
+            // included video covered music too, and reads that way once. After that the two are
+            // chosen apart, so uncovering music alone stays uncovered across launches.
+            if !defaults.bool(forKey: Self.musicScopeKey) {
+                if covered.contains(.video) { covered.insert(.music) }
+                defaults.set(Scope.allCases.filter(covered.contains).map(\.rawValue), forKey: Self.scopesKey)
+                defaults.set(true, forKey: Self.musicScopeKey)
+            }
         } else {
             covered = defaults.bool(forKey: Self.defaultsKey) ? Set(Scope.allCases) : []
         }
@@ -77,6 +89,7 @@ import Observation
                     covered = newValue
                 }
                 defaults.set(Scope.allCases.filter(newValue.contains).map(\.rawValue), forKey: Self.scopesKey)
+                defaults.set(true, forKey: Self.musicScopeKey)
                 // The plain switch older builds read: on while anything is covered.
                 defaults.set(!newValue.isEmpty, forKey: Self.defaultsKey)
             }
@@ -196,8 +209,8 @@ import Observation
 
     /// The one check before history, a resume position, search history or reading progress is written.
     /// Not observed: writers ask at the moment they write, and views use `isOn`.
-    /// Unscoped writers are the video, music and search ones, so they answer for `.video`;
-    /// novel and comic writers ask for their own kind.
+    /// Unscoped writers are the video and search ones, so they answer for `.video`; music, novel
+    /// and comic writers ask for their own kind.
     public var remembers: Bool { remembers(.video) }
 
     /// Whether new history of `scope` may be written.
@@ -215,6 +228,15 @@ import Observation
         remembers(.of(context)) && context.map { !coversSource(of: $0) } ?? true
     }
 
+    /// Whether what the music player plays may be written: Recently Played, Continue Playing and the
+    /// now-playing widget (#10870). A catalog song has no context and asks for `.music`; an audiobook
+    /// chapter is a novel, as in Playback History; a listening source's episode is music, with its
+    /// source's own cover still applying.
+    public func remembers(music context: PlaybackHistoryContext?) -> Bool {
+        let scope: Scope = context.map(NovelListening.isAudiobook) == true ? .novels : .music
+        return remembers(scope) && context.map { !coversSource(of: $0) } ?? true
+    }
+
     /// Whether a choice made for one title (its speed, tracks, picture) may be kept. `scope` is the title's own key
     /// (`EpisodeSkipSettings.scope`), which names its source; any other key asks the kind alone.
     func remembers(title scope: String?) -> Bool {
@@ -228,6 +250,7 @@ import Observation
     public static var remembers: Bool { shared.remembers }
     public static func remembers(_ scope: Scope) -> Bool { shared.remembers(scope) }
     public static func remembers(playing context: PlaybackHistoryContext?) -> Bool { shared.remembers(playing: context) }
+    public static func remembers(music context: PlaybackHistoryContext?) -> Bool { shared.remembers(music: context) }
     public static func remembers(_ scope: Scope, origin: URL, sourceKey: String) -> Bool {
         shared.remembers(scope, origin: origin, sourceKey: sourceKey)
     }

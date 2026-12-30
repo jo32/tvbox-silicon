@@ -86,7 +86,13 @@ struct WatchLobby: View {
         }
         #if !os(macOS)
         .onAppear { store.catalogSearchSheets.append(token) }
-        .onDisappear { store.catalogSearchSheets.removeAll { $0 == token }; if !together.showsLobby { together.lobbyGone() } }
+        .onDisappear {
+            store.catalogSearchSheets.removeAll { $0 == token }
+            // #11026: whether the old lobby goes away before or after the pill asks for it again is
+            // one of the things that separates the possible causes; say which it was.
+            Diagnostics.shared.record(.info, "watch", "lobby disappeared showsLobby=\(together.showsLobby) inRoom=\(together.inRoom)")
+            if !together.showsLobby { together.lobbyGone() }
+        }
         // The player opens from here, out of the dark, and closes back to the room (as in `DiscoverSearchView`).
         .fullScreenCover(item: Binding(get: { store.catalogSearchSheets.last == token ? store.playing.map(PlayerSlot.init) : nil },
                                        set: { if $0 == nil { store.playing = nil } })) {
@@ -341,7 +347,7 @@ struct WatchLobby: View {
             if let error = together.playError {
                 Text(error).font(.system(size: WatchLook.small)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.55)).lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
             }
-            if notHere, together.offers != nil {
+            if canBorrow {
                 big(L10n.text("Use %@'s Source", lender), symbol: "play.fill") { together.borrow() }
             } else if notHere {
                 big(together.finding == .noSources ? L10n.text("Add a Source") : title?.isLive == true ? L10n.text("Find a Channel") : L10n.text("Search Sources"), symbol: together.finding == .noSources ? "plus" : "magnifyingglass") { lookElsewhere() }
@@ -362,7 +368,7 @@ struct WatchLobby: View {
                 .focusable().focused($playFocused)
                 #endif
             }
-            if notHere, together.offers != nil {
+            if canBorrow {
                 Text(L10n.text("Only in this room. Nothing is added to your subscriptions.")).font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).transition(.opacity)
             }
             // Who the host would leave behind by starting now.
@@ -379,6 +385,9 @@ struct WatchLobby: View {
     }
     /// The title is in none of this viewer's own sources.
     private var notHere: Bool { together.finding == .missing || together.finding == .noSources }
+    private var canBorrow: Bool {
+        notHere && together.offers != nil && !(together.borrowFailed && together.playError != nil)
+    }
     private var waiting: [WatchPerson] { together.others.filter { !$0.isAway && [.choosing, .finding, .missing].contains($0.status) } }
     #if os(tvOS)
     private let bigHeight: CGFloat = 82
@@ -443,6 +452,7 @@ struct WatchLobby: View {
 
     static func words(_ failure: WatchRoomService.Failure) -> (symbol: String, title: String, text: String, retries: Bool) {
         switch failure {
+        case .replaced: ("person.crop.circle", L10n.text("Watch Together"), failure.localizedDescription, false)
         case .gone: ("door.left.hand.closed", L10n.text("This Room Has Closed"), L10n.text("Ask for a new link, or open a room of your own from any title."), false)
         case .full: ("person.3.fill", L10n.text("This Room Is Full"), L10n.text("Ten people are in it already."), true)
         case .removed: ("hand.raised.fill", L10n.text("You Were Removed"), L10n.text("The host asked you to leave this room."), false)
@@ -697,11 +707,13 @@ private struct FollowsAppPhase: ViewModifier {
                     lobby.overrideUserInterfaceStyle = .dark
                     if UIAccessibility.isReduceMotionEnabled { lobby.modalTransitionStyle = .crossDissolve }
                     host = lobby
+                    Diagnostics.shared.record(.info, "watch", "lobby presenting over \(type(of: top))")
                     top.present(lobby, animated: true)
                     return
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
+            Diagnostics.shared.record(.warning, "watch", "lobby never found a presenter; giving up")
             WatchTogether.shared.lobbyGone()
         }
     }
@@ -728,7 +740,10 @@ struct WatchTogetherPill: View {
     var body: some View {
         ZStack {
             if together.inRoom, !together.showsLobby {
-                Button { together.show() } label: {
+                Button {
+                    Diagnostics.shared.record(.info, "watch", "lobby pill tapped inRoom=\(together.inRoom) showsLobby=\(together.showsLobby)")
+                    together.show()
+                } label: {
                     HStack(spacing: 10) {
                         WatchFaceStack(people: together.people, size: 30, shown: 3)
                         Text(together.title.map { ContentText.display($0.name) } ?? "").font(.system(size: 14, weight: .semibold)).lineLimit(1).frame(maxWidth: 130, alignment: .leading).fixedSize(horizontal: true, vertical: false)

@@ -67,6 +67,7 @@ export interface Room {
   pass: string;
   title: Title;
   host: string;
+  needsHost?: boolean;
   /// Only the host plays, pauses and seeks.
   locked: boolean;
   started: boolean;
@@ -159,6 +160,7 @@ export function join(room: Room, who: { id: string; name: string; avatar?: strin
     if (room.people.length >= SEATS) return "full";
     room.people.push({ ...who, status: "choosing", joined: now });
   }
+  if (room.needsHost) passOn(room);
   return [people(room), ...outs.filter((out) => out.message.type !== "people")];
 }
 
@@ -197,9 +199,12 @@ export function prune(room: Room, now: number): Out[] {
 
 /// The host left: whoever has been here longest is host. An empty room keeps its host, who may come back.
 function passOn(room: Room): void {
-  if (room.people.some((person) => person.id === room.host)) return;
-  const next = present(room)[0] ?? room.people[0];
-  if (next) room.host = next.id;
+  if (!room.needsHost && room.people.some((person) => person.id === room.host)) return;
+  const next = present(room)[0];
+  // Alone and only dropped (sending the link from another app): the host may come back.
+  if (!next) { if (room.people.length) room.needsHost = true; return; }
+  room.host = next.id;
+  delete room.needsHost;
 }
 
 const position = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 360_000 ? value : undefined);
@@ -207,7 +212,7 @@ const position = (value: unknown): number | undefined => (typeof value === "numb
 /// One message from someone in the room.
 export function act(room: Room, id: string, message: Record<string, unknown>, now: number): Out[] {
   const me = room.people.find((person) => person.id === id);
-  if (!me) return [];
+  if (!me || me.away !== undefined) return [];
   const isHost = room.host === id, controls = isHost || !room.locked;
   /// Said back to someone whose tap did not count, so their player goes back to where everyone is.
   const refused: Out[] = [{ to: "me", message: { type: "play", play: room.play, now } }];
@@ -279,7 +284,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       return [{ to: "all", message: { type: "lock", locked: room.locked } }];
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
-      if (!isHost || !next) return [];
+      if (!isHost || !next || next.away !== undefined) return [];
       room.host = next.id;
       return [people(room)];
     }

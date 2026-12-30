@@ -43,6 +43,7 @@ enum PlayerIcon {
         "speaker.wave.3.fill": "volume",
         "sun.max.fill": "sun",
         "camera": "camera",
+        "headphones": "headphones",
         "chevron.backward": "chevron-left",
         "xmark": "x",
         "lock.fill": "lock-solid",

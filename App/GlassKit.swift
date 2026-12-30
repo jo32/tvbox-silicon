@@ -381,6 +381,12 @@ extension View {
         }
     }
 
+    /// A circular, high-contrast Back button for dark detail pages whose artwork runs under the toolbar (#11095).
+    /// On macOS 15 the system NavigationStack chevron has no glass platter, and `DetailToolbarAppearance` can miss
+    /// it when the sidebar is collapsed or the push settles late: a near-black `<` over dark artwork. This button
+    /// carries its own dark disc and white glyph, so it stays legible whatever the toolbar's appearance is.
+    func macCircularBackButton() -> some View { modifier(MacCircularBackButton()) }
+
     /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
     /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
     /// are; macOS 15 draws its band behind the title.
@@ -582,6 +588,36 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             controller.sync()
             controller.scheduleSync()
         }
+    }
+}
+
+/// A visible, circular Back button for macOS detail pages over dark artwork (#11095). The system chevron has no
+/// platter before macOS 26, so a theme or a late toolbar push could leave a black `<` on black. Hiding the automatic
+/// button and drawing a disc with a white glyph keeps the way back obvious in every theme and window layout.
+private struct MacCircularBackButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) { content } else { disc(content) }
+    }
+    private func disc(_ content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(.black.opacity(0.62), in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Back"))
+                    .accessibilityLabel(L10n.text("Back"))
+                    .accessibilityIdentifier("discover.detail.back")
+                }
+            }
     }
 }
 
@@ -818,6 +854,12 @@ enum Layout {
     /// A grid of covers of this shape (width over height): posters, or for wide covers fewer, wider cards (#3622).
     static func coverColumns(_ ratio: Double) -> [GridItem] {
         ratio > 1 ? [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] : posterColumns
+    }
+    /// The same grid with the covers drawn larger or smaller (#1889).
+    static func coverColumns(_ ratio: Double, size: CatalogPosterSize) -> [GridItem] {
+        guard size != .medium else { return coverColumns(ratio) }
+        let width = CGFloat(size.minimumWidth(standard: Double(ratio > 1 ? tileMin : posterMin)))
+        return [GridItem(.adaptive(minimum: width), spacing: gridSpacing, alignment: .top)]
     }
     #if os(tvOS)
     static let maxWidth: CGFloat = 1800
@@ -2424,8 +2466,9 @@ struct PosterSkeletonGrid: View {
     var count = 12
     /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
     var landscape = false
+    var size = CatalogPosterSize.medium
     var body: some View {
-        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(CoverShape.poster, size: size), spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)

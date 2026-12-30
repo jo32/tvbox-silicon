@@ -31,3 +31,13 @@ import Testing
     let json = try #require(PosterResource(address: #"/image.jpg@Headers={"Referer":"https://example.org/","User-Agent":"Custom"}"#, origin: origin))
     #expect(json.headers["Referer"] == "https://example.org/")
 }
+
+@Test func watchNowRowsDropOnlyExactRepeats() {
+    // The picks and the first category holding the same titles, in another order: the category row goes (#8361).
+    #expect(DuplicateRows.keepingFirst([["a", "b", "c"], ["c", "a", "b"], ["d"]]) == [0, 2])
+    // A row with anything of its own stays, and so does one holding only part of an earlier row.
+    #expect(DuplicateRows.keepingFirst([["a", "b"], ["a", "b", "c"], ["a"]]) == [0, 1, 2])
+    // Empty rows are left to their own handling, and a repeat of a later row goes too.
+    #expect(DuplicateRows.keepingFirst([[], ["a"], [], ["b"], ["a"]]) == [0, 1, 2, 3])
+    #expect(DuplicateRows.keepingFirst([]) == [])
+}

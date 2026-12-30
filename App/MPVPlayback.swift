@@ -278,6 +278,7 @@ final class MPVPlayback {
         }
         onFirstFrame = nil; onEnd = nil; onFailure = nil; onLayersFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
         onPictureInPictureChange = nil
+        audioOnlyVideoID = nil
         source = nil
     }
 
@@ -323,6 +324,28 @@ final class MPVPlayback {
     func setMuted(_ muted: Bool) { player?.setProperty("mute", muted ? "yes" : "no"); aether?.setMuted(muted) }
 
     func selectAudio(_ id: Int) { player?.setProperty("aid", String(id)); aether?.selectAudio(id) }
+
+    /// The video track Audio Only put away, to bring the same one back.
+    @ObservationIgnored private var audioOnlyVideoID: Int?
+
+    /// Audio Only (`AudioOnlyPlayback`): mpv drops its video track, so nothing decodes a picture
+    /// nobody sees, here or with the app left; off brings the same track back. AetherEngine has no
+    /// video-track switch to ask: its picture is hidden by the player screen, and leaving the app
+    /// without a floating window releases its picture pipeline (`YXAetherBridge`), which is the
+    /// same end by the engine's own road.
+    func setAudioOnly(_ on: Bool) {
+        guard engine == .mpv, let player else { return }
+        if on {
+            if audioOnlyVideoID == nil {
+                audioOnlyVideoID = tracks.first { $0.kind == .video && $0.selected }?.id
+            }
+            player.setProperty("vid", "no")
+        } else {
+            player.setProperty("vid", audioOnlyVideoID.map(String.init) ?? "auto")
+            audioOnlyVideoID = nil
+        }
+    }
+
     /// nil turns the file's subtitles off.
     func selectSubtitle(_ id: Int?) { player?.setProperty("sid", id.map(String.init) ?? "no"); aether?.selectSubtitle(id ?? -1) }
     /// Seconds the file's subtitles wait (`PlaybackSync`); negative shows them early. Both engines go either way (#6030).

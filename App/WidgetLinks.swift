@@ -206,6 +206,8 @@ import WidgetData
             // Just launched: the page shows at once, the search once the subscription has loaded.
             guard let config = await subscription(store) else { return .done }
             let model = store.searchModel
+            // A link searches everything, whatever subscription the page was last limited to.
+            model.limit(to: nil)
             model.draft = text
             model.search(text, config: config) { [store] site in store.leftOutOfSearch(site, origin: config.origin) }
             return .done

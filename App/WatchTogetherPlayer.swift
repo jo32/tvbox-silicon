@@ -100,6 +100,7 @@ struct WatchTogetherPlayer: View {
 
         faces
             .opacity(controls && !together.chatOpen ? 1 : 0)
+            .allowsHitTesting(controls && !together.chatOpen)
             .animation(.easeInOut(duration: 0.25), value: controls)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(.leading, 16).padding(.top, top)

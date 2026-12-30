@@ -38,3 +38,10 @@ private func scratchDefaults() -> UserDefaults {
     #expect(!MusicMatching.sameSong(catalog, other))
     #expect(!MusicMatching.sameSong(catalog, live))
 }
+
+// #10998: a source naming the song in Traditional characters still auto-matches the Simplified catalog entry.
+@Test func aTraditionalTitleMatchesItsSimplifiedCatalogEntry() {
+    let traditional = MusicTrack(platform: .spider, songID: "t", title: "愛情轉移", artists: ["陳奕迅"])
+    let simplified = MusicTrack(platform: .qq, songID: "q2", title: "爱情转移", artists: ["陈奕迅"], duration: 262)
+    #expect(MusicMatching.sameSong(traditional, simplified))
+}

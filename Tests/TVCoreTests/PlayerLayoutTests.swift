@@ -222,3 +222,14 @@ private let base = PlayerLayoutScript.samples[0]
         #expect(again.chosen == nil && again.script == nil && again.items.isEmpty)
     }
 }
+
+@Suite struct TitleArtworkTests {
+    @Test func keptOnTheBarePictureOnlyWhenChosen() {
+        // Off, as it starts: the artwork goes with the controls, as it always has (#11037).
+        #expect(!TitleArtwork.showsOnBarePicture(always: false, controls: false))
+        #expect(!TitleArtwork.showsOnBarePicture(always: false, controls: true))
+        // On: kept at the bottom left while the controls are hidden, and not doubled while they show.
+        #expect(TitleArtwork.showsOnBarePicture(always: true, controls: false))
+        #expect(!TitleArtwork.showsOnBarePicture(always: true, controls: true))
+    }
+}

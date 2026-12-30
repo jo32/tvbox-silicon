@@ -243,12 +243,18 @@ public enum ImportedFiles {
 
     /// Plans how the picked files named `names` are stored, against the files already stored (`existing`). A name is
     /// compared without letter case, as `contains(named:)` does.
-    public static func plan(forNames names: [String], existing: Set<String>) -> Plan {
-        var taken = Set(existing.map { $0.lowercased() })
+    /// `settled` holds the names files of the pick go by instead of their own, by index (`settledNames`).
+    public static func plan(forNames names: [String], existing: Set<String>, settled: [Int: Settled] = [:]) -> Plan {
+        var taken = Set(existing.map { $0.lowercased() }).union(settled.values.map { $0.name.lowercased() })
         var items: [Plan.Item] = []
         // A pick with a subscription in it (`subscriptions(among:)`): its scripts are supporting files.
         let hasSubscription = names.contains { !isScript(name: $0) }
-        for raw in names {
+        for (index, picked) in names.enumerated() {
+            if let decided = settled[index], !decided.asks {
+                items.append(Plan.Item(name: decided.name, isConflict: false, keptName: decided.name))
+                continue
+            }
+            let raw = settled[index]?.name ?? picked
             guard let name = storedName(for: raw) else {
                 items.append(Plan.Item(name: raw, isConflict: false, keptName: raw))
                 continue

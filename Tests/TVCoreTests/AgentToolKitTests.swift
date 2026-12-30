@@ -49,3 +49,28 @@ import Testing
     #expect(throws: AgentToolError.self) { try AgentScriptText.replacing("zzz", with: "", in: text) }
     #expect(throws: AgentToolError.self) { try AgentScriptText.replacing("", with: "x", in: text) }
 }
+
+@Test func scriptExcerptNeverCutsALongLineSilently() throws {
+    // A constant longer than the old 400-character cut comes back whole when it fits the byte budget.
+    let constant = "let k = \"" + String(repeating: "x", count: 900) + "\""
+    let whole = try AgentScriptText.excerpt("a = 1\n" + constant + "\nb = 2\n", from: nil, to: nil)
+    #expect(whole.text.contains(constant) && !whole.truncated && whole.longLines.isEmpty && whole.nextColumn == nil)
+
+    // Longer than the budget: shown in parts, named in longLines, and the parts join back to the exact line.
+    let long = String(repeating: "0123456789", count: 200)
+    var parts: [String] = [], column: Int?
+    for _ in 0..<10 {
+        let part = try AgentScriptText.excerpt(long + "\n", from: 1, to: 1, column: column, maxBytes: 500)
+        #expect(part.longLines == [.init(line: 1, length: 2_000)])
+        parts.append(String(part.text.dropFirst("1| ".count)))
+        column = part.nextColumn
+        if column == nil { #expect(!part.truncated); break }
+        #expect(part.truncated)
+    }
+    #expect(column == nil && parts.joined() == long)
+
+    // A long line after a short one is left for the next read whole, not cut into this one.
+    let mixed = try AgentScriptText.excerpt("a = 1\n" + long + "\n", from: nil, to: nil, maxBytes: 500)
+    #expect(mixed.last == 1 && mixed.truncated && mixed.longLines.isEmpty)
+    #expect(throws: AgentToolError.self) { try AgentScriptText.excerpt(long, from: 1, to: 1, column: 2_002) }
+}

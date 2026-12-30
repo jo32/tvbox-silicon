@@ -192,11 +192,35 @@ struct PlaybackView: View {
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
     /// fitted each time the player opened again, from a video page's next episode, say.
     @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The ratio for this video, from its orientation bucket once its size locks one (#10776); the shared
+    /// choice until then, and a hand pick is remembered for the bucket.
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
+    @State private var pictureAspect = PictureAspect.shared()
+    @State private var aspectLock = AspectOrientationLock()
+    private var pictureAspectBinding: Binding<PictureAspect> {
+        Binding(get: { pictureAspect }, set: { aspect in
+            pictureAspect = aspect
+            aspectLock.pickedByHand(aspect)
+            if aspectByOrientation, let orientation = aspectLock.orientation {
+                PictureAspect.remember(aspect, for: orientation)
+            } else {
+                UserDefaults.standard.set(aspect.rawValue, forKey: PictureAspect.key)
+            }
+        })
+    }
+    private func aspectSizeArrived(_ size: CGSize) {
+        guard aspectByOrientation, let event = aspectLock.sizeArrived(size) else { return }
+        switch event {
+        case .apply(let orientation): pictureAspect = PictureAspect.remembered(for: orientation)
+        case .remember(let orientation, let aspect): PictureAspect.remember(aspect, for: orientation)
+        }
+    }
     private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    /// Up and Down Switch Episodes (#10846).
+    @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     private var backArmed: Bool { transportBar.backDeadline != nil }
     #endif
     #if os(macOS)
@@ -262,7 +286,7 @@ struct PlaybackView: View {
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
                                  speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) },
-                                 fills: fillsScreen, aspect: $pictureAspect, danmakuArea: $danmakuArea,
+                                 fills: fillsScreen, aspect: pictureAspectBinding, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
@@ -271,6 +295,7 @@ struct PlaybackView: View {
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
                                  chapters: session.chapters,
                                  exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack, zap: channelZap,
+                                 episodeSteps: episodeSteps,
                                  episodes: episodeChoices, channels: channelChoices,
                                  lines: store.lineNames(session.lines, of: channel), line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
@@ -354,10 +379,11 @@ struct PlaybackView: View {
             #endif
             status
             #if os(tvOS)
-            WatchTogetherPlayer(channel: channel, session: session, controls: transportBar.visible, top: 0, bottom: 330)
+            WatchTogetherPlayer(channel: channel, session: session, controls: transportBar.visible || session.error != nil, top: 0, bottom: 330)
             #elseif os(iOS)
             if playerLayout != .inline {
-                WatchTogetherPlayer(channel: channel, session: session, controls: chromeVisible && session.error == nil)
+                // Keep the room's faces and chat button up when playback fails (#11093), as on Mac.
+                WatchTogetherPlayer(channel: channel, session: session, controls: chromeVisible)
             }
             #endif
             #if !os(tvOS)
@@ -526,6 +552,13 @@ struct PlaybackView: View {
             if !Task.isCancelled { toggleFullScreen() }
         }
         #endif
+        #if os(tvOS)
+        // The next video decides its orientation bucket afresh (#10776).
+        .onChange(of: channel.id) { _, _ in aspectLock.reset(); pictureAspect = PictureAspect.shared() }
+        .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
+            aspectSizeArrived(size)
+        }
+        #endif
         .onChange(of: channel) { _, channel in
             startCatalogPlayback(session, channel: channel, store: store)
             #if os(tvOS)
@@ -659,6 +692,24 @@ struct PlaybackView: View {
         }
     }
 
+    /// Up and down on the remote while an episode plays with the picture bare (#10846): the previous or next episode,
+    /// the same switch as the Previous and Next Episode buttons. Empty unless turned on in Settings.
+    private var episodeSteps: [Bool: @MainActor () -> Void] {
+        guard RemoteEpisodeStep.offered(enabled: remoteStepsEpisodes, live: session.isLive, showsPicture: session.showsPicture,
+                                        failed: session.error != nil) else { return [:] }
+        var steps: [Bool: @MainActor () -> Void] = [:]
+        for back in [true, false] {
+            let step = store.step(back: back, from: channel, session: session)
+            guard RemoteEpisodeStep.takes(hasStep: step?.channel == false, busy: step?.busy ?? false) else { continue }
+            steps[back] = { [store, channel, session] in
+                // Looked up again at the click: another episode may be opening by then.
+                let now = store.step(back: back, from: channel, session: session)
+                if RemoteEpisodeStep.takes(hasStep: now?.channel == false, busy: now?.busy ?? false) { now?.go() }
+            }
+        }
+        return steps
+    }
+
     /// Finding danmaku by hand from the player's Danmaku menu (#1089). None for live channels: their comments are the room's.
     private var danmakuFinder: (() -> AnyView)? {
         guard !session.isLive else { return nil }
@@ -706,7 +757,8 @@ struct PlaybackView: View {
     /// The list the live channel was picked from, for the info panel's Channel List tab (#1010): nil when there is none.
     private var channelChoices: ChannelChoices? {
         guard let lineup = store.lineup(for: channel) ?? store.replayLineup(for: channel)
-                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil) else { return nil }
+                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil)
+                ?? (store.liveSources.count > 1 ? store.openLineup(for: channel) : nil) else { return nil }
         let store = store, channel = channel
         return ChannelChoices(key: "\(lineup.title):\(lineup.channels.count):\(channel.id)", panel: {
             AnyView(TVPlayerChannelsPanel(channel: channel).environment(store))
@@ -1721,6 +1773,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The remote's up and down clicks while a live channel plays bare (#5044, #4538): the channel above or below in its
     /// list. Nil while it loads, for a replay or a list of one: the clicks are AVKit's then.
     var zap: (@MainActor (LiveChannelZap.Direction) -> Void)? = nil
+    /// The same clicks on an episode (#10846), by whether they go back. A direction missing here stays AVKit's.
+    var episodeSteps: [Bool: @MainActor () -> Void] = [:]
     var episodes: EpisodeChoices? = nil
     var channels: ChannelChoices? = nil
     /// A live channel's lines, for the Lines menu (#679), and the one playing.
@@ -1884,6 +1938,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         /// reaches them, so swiping down still opens the info panel.
         let zapUp = UITapGestureRecognizer(), zapDown = UITapGestureRecognizer()
         var zap: (@MainActor (LiveChannelZap.Direction) -> Void)?
+        var episodeSteps: [Bool: @MainActor () -> Void] = [:]
         /// The Select click with the picture bare: the channel list (`LiveChannelZap.selectKey`).
         let list = UITapGestureRecognizer()
         var showList: (@MainActor () -> Void)?
@@ -1908,7 +1963,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         @objc private func pressedDown() { zapped(up: false) }
         @objc private func pressedSelect() { MainActor.assumeIsolated { showList?() } }
         private func zapped(up: Bool) {
-            MainActor.assumeIsolated { zap?(LiveChannelZap.Direction(up: up)) }
+            MainActor.assumeIsolated {
+                if let zap { zap(LiveChannelZap.Direction(up: up)) } else { episodeSteps[up]?() }
+            }
         }
         private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown || recognizer === list }
         /// Checked at each click, not only when SwiftUI updates the view: the transport bar and the info panel come and
@@ -1916,7 +1973,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard isZap(gestureRecognizer) else { return true }
             return MainActor.assumeIsolated {
-                LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil, controlsShown: transportBar?.visible == true,
+                // Skip Intro or Skip Outro over the picture keeps the clicks, so the remote can still reach it.
+                let steps = episodeSteps[gestureRecognizer === zapUp] != nil && controller?.contextualActions.isEmpty != false
+                return LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil || steps, controlsShown: transportBar?.visible == true,
                                        presenting: controller?.presentedViewController != nil)
             }
         }
@@ -2079,8 +2138,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
         context.coordinator.zap = zap
-        context.coordinator.zapUp.isEnabled = zap != nil
-        context.coordinator.zapDown.isEnabled = zap != nil
+        context.coordinator.episodeSteps = episodeSteps
+        context.coordinator.zapUp.isEnabled = zap != nil || episodeSteps[true] != nil
+        context.coordinator.zapDown.isEnabled = zap != nil || episodeSteps[false] != nil
         // Offered with the up and down clicks: a live channel playing, with others to switch to.
         let opensList = zap != nil && channels != nil && (UserDefaults.standard.object(forKey: LiveChannelZap.selectKey) as? Bool ?? true)
         if opensList, let channels {
@@ -3509,7 +3569,29 @@ private struct DesktopPlaybackView: View {
     @State private var fillsFrame = false
     /// Turned by hand (#1912), until another video plays.
     @State private var turn = PictureTurn.none
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The ratio for this video, from its orientation bucket once its size locks one (#10776), as on iPhone
+    /// and Apple TV; the shared choice until then, and a hand pick is remembered for the bucket.
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
+    @State private var pictureAspect = PictureAspect.shared()
+    @State private var aspectLock = AspectOrientationLock()
+    private var pictureAspectBinding: Binding<PictureAspect> {
+        Binding(get: { pictureAspect }, set: { aspect in
+            pictureAspect = aspect
+            aspectLock.pickedByHand(aspect)
+            if aspectByOrientation, let orientation = aspectLock.orientation {
+                PictureAspect.remember(aspect, for: orientation)
+            } else {
+                UserDefaults.standard.set(aspect.rawValue, forKey: PictureAspect.key)
+            }
+        })
+    }
+    private func aspectSizeArrived(_ size: CGSize) {
+        guard aspectByOrientation, let event = aspectLock.sizeArrived(size) else { return }
+        switch event {
+        case .apply(let orientation): pictureAspect = PictureAspect.remembered(for: orientation)
+        case .remember(let orientation, let aspect): PictureAspect.remember(aspect, for: orientation)
+        }
+    }
     @State private var floats = false
     @State private var idle = ChromeIdle()
     /// The seek bar's position and the frame over its handle, as on iPhone.
@@ -3719,6 +3801,11 @@ private struct DesktopPlaybackView: View {
         .onChange(of: floats) { _, value in window.level = value ? .floating : .normal }
         .onChange(of: fillsFrame, initial: true) { _, value in window.fillsFrame = value }
         .onChange(of: pictureAspect, initial: true) { _, value in window.pictureAspect = value }
+        // The next video decides its orientation bucket afresh (#10776).
+        .onChange(of: channel.id) { _, _ in aspectLock.reset(); pictureAspect = PictureAspect.shared() }
+        .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
+            aspectSizeArrived(size)
+        }
         // Each picture that appears (the next episode too) shapes the window; the size arrives a moment after it.
         .task(id: session.showsPicture) {
             guard session.showsPicture else { return }
@@ -4087,14 +4174,14 @@ private struct DesktopPlaybackView: View {
 
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: pictureAspectBinding, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: pictureAspectBinding, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn,
                            asContextMenu: true)
             .equatable()
@@ -5344,6 +5431,7 @@ struct TVPlayerTitleRow: View {
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Mode.key) private var clockMode = ""
     @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
 
@@ -5371,11 +5459,13 @@ struct TVPlayerTitleRow: View {
                     .padding(.top, Metrics.clockTop)
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
                            alignment: TVPlayerClock.Corner(stored: clockCorner) == .topLeft ? .topLeading : .topTrailing)
-                    // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
-                    // alone (#7925); the rest of the row still comes and goes with the transport bar.
+                    // Off, with the controls, or kept on the picture while they are hidden, as chosen (#7942,
+                    // #10915), or on the hour alone (#7925) unless the clock is off; the rest of the row still
+                    // comes and goes with the transport bar.
                     .opacity(session.showsPicture && session.error == nil
-                             && (TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible)
-                                 || PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date)) ? 1 : 0)
+                             && (TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).shows(controls: transportBar.visible)
+                                 || (TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock) != .off
+                                     && PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date))) ? 1 : 0)
                     .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             }
         }

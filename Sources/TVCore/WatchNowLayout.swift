@@ -50,6 +50,10 @@ public enum RowOrder {
     private var saved: [String]
     /// The sections switched off, by id.
     private var hidden: [String]
+    /// The sources whose rows Discover shows (#10953), in order, named as Watch Now's are. Kept with the profile, apart
+    /// from Watch Now's own rows.
+    static let discoverKey = "discoverSourceRows.v1"
+    public private(set) var discoverRows: [String] = []
     /// Bumps on every change, so rows built from it are rebuilt.
     public private(set) var revision = 0
     private let defaults: UserDefaults
@@ -66,6 +70,7 @@ public enum RowOrder {
         saved = Self.normalized(original)
         hidden = Self.hiddenSections(defaults, legacy: legacy ?? defaults)
         if saved != original { defaults.set(saved, forKey: Self.key) }
+        discoverRows = Self.normalized(defaults.stringArray(forKey: Self.discoverKey) ?? []).filter(Self.isSource)
     }
 
     /// The profile's switched-off sections. The first read in a profile copies the app-wide switches it had before,
@@ -228,11 +233,28 @@ public enum RowOrder {
         let id = Self.identity(row)
         save(saved.filter { Self.identity($0) != id })
     }
+    public func showsOnDiscover(_ site: Site, origin: URL) -> Bool { discoverRows.contains(Self.row(site, origin: origin)) }
+    /// Adds the source's row to Discover after the ones there, or takes it away.
+    public func toggleDiscover(_ site: Site, origin: URL) {
+        let row = Self.row(site, origin: origin)
+        reorderDiscover(discoverRows.contains(row) ? discoverRows.filter { $0 != row } : discoverRows + [row])
+    }
+    public func reorderDiscover(_ rows: [String]) {
+        let next = Self.normalized(rows).filter(Self.isSource)
+        guard next != discoverRows else { return }
+        discoverRows = next
+        defaults.set(next, forKey: Self.discoverKey)
+    }
+
     /// Saves `rows` as the order, as the editor shows it.
     public func reorder(_ rows: [String]) { save(rows) }
 
     /// Rows saved under a subscription's old address, moved to its new one (#982).
     public func moveOrigin(from old: URL, to new: URL) {
+        reorderDiscover(discoverRows.map { row in
+            guard let parts = Self.sourceParts(row), parts[0] == Self.subscriptionID(old.absoluteString) else { return row }
+            return Self.sourceRow(origin: new.absoluteString, key: parts[1])
+        })
         var seen = Set<String>()
         let moved = saved.map { row -> String in
             if Self.isSource(row) {
