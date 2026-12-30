@@ -305,7 +305,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         var folder = root; try? folder.setResourceValues(values)
         #endif
         load()
-        deleteLeftovers()
+        deleteLeftovers(clearingEarlier: true)
         // Downloads that were running when the app quit wait for the app to set `resolver`.
         Task { @MainActor in self.schedule() }
     }
@@ -415,10 +415,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             return nil
         }
     }
-    /// Deleted downloads whose files are still going. What the app was closed on goes at the next launch.
+    /// Deleted downloads whose files are still going. What the app was closed on goes at the next launch, and a
+    /// deletion that failed — the cancelled transfer still had the files open — is retried when a download ends,
+    /// when the app comes back and when a storage page measures, instead of holding its gigabytes until then (#11055).
     private var leftovers: URL { root.appending(path: "Removed") }
-    private func deleteLeftovers() {
-        if root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
+    private func deleteLeftovers(clearingEarlier: Bool = false) {
+        if clearingEarlier, root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
         Self.delete((try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? [])
     }
     @discardableResult
@@ -427,7 +429,11 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         return Task.detached(priority: .utility) {
             for folder in folders {
                 Transfer.discardCopies(of: folder)
-                try? FileManager.default.removeItem(at: folder)
+                for delay in [0, 1, 3] {
+                    if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                    try? FileManager.default.removeItem(at: folder)
+                    if !FileManager.default.fileExists(atPath: folder.path) { break }
+                }
             }
         }
     }
@@ -449,6 +455,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         save()
     }
     public func wake() {
+        deleteLeftovers()
         pruneOldOnceADay()
         schedule()
     }
@@ -758,8 +765,10 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if !missing.isEmpty { remove(missing) }
     }
 
-    /// Measures the downloads on disk and the space left on the device.
+    /// Measures the downloads on disk and the space left on the device. Deleted downloads still on their way
+    /// out are not counted — only the listed downloads are summed — and measuring retries deleting them (#11055).
     public func measure() async {
+        deleteLeftovers()
         let root = root
         let snapshot = items.map { (id: $0.id, completed: $0.status == .completed, media: $0.media) }
         let measured = await Task.detached {

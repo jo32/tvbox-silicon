@@ -211,6 +211,9 @@ struct StorageUsage: Sendable, Equatable {
                                                     errorHandler: { _, _ in true })
         while let url = walker?.nextObject() as? URL {
             guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+            // A cancelled download's files, moved aside for deletion, are not cache the viewer keeps: counting
+            // them left gigabytes on this card after everything was cancelled (#11055).
+            if url.path.contains("/Downloads/Removed/") { continue }
             bytes[kind(of: url.path), default: 0] += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
         }
         return StorageUsage(bytes: bytes)

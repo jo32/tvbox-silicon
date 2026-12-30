@@ -667,6 +667,32 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
 }
 
+/// #11055: cancelling every download left gigabytes counted as cache. What a failed deletion left in `Removed`
+/// after launch is retried when a storage page measures (and when a download ends, which also measures), and
+/// measuring never counts it: only the listed downloads are summed.
+@MainActor @Test func removedLeftoversAreRetriedOnMeasureAndNotCounted() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "yx-removed-retry-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 1, api: "https://example.com/api", raw: [:])
+    let kept = DownloadItem(id: "e1", title: "Show", episode: "e1", poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "show", episode: Episode(id: "e1", name: "e1", address: "https://example.com/e1.m3u8", flag: "m3u8")),
+                            created: Date(), status: .completed, media: "index.m3u8")
+    let files = FileManager.default
+    try files.createDirectory(at: root.appending(path: "e1"), withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: root.appending(path: "e1/index.m3u8"))
+    try JSONEncoder().encode([kept]).write(to: root.appending(path: "downloads.json"))
+    let library = DownloadLibrary(root: root)
+    // Left behind after launch, as a deletion that failed while the cancelled transfer still had it open.
+    let stuck = root.appending(path: "Removed/stuck")
+    try files.createDirectory(at: stuck, withIntermediateDirectories: true)
+    try Data(count: 200_000).write(to: stuck.appending(path: "0.ts"))
+    await library.measure()
+    #expect(library.usage.downloads < 100_000)
+    for _ in 0..<200 where files.fileExists(atPath: stuck.path) { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(!files.fileExists(atPath: stuck.path))
+    #expect(files.fileExists(atPath: root.appending(path: "e1/index.m3u8").path))
+}
+
 /// #6438: a new download takes the quality playback would pick; one that has begun keeps its own, whatever is picked since.
 @MainActor @Test func downloadsFollowThePickedQualityAndKeepIt() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
