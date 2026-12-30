@@ -603,6 +603,7 @@
 "Finishing…" = "正在完成…";
 "Paused" = "已暫停";
 "Caching failed" = "快取失敗";
+"Caching failed: %@" = "快取失敗：%@";
 "1 episode" = "1 集";
 "%lld episodes" = "%lld 集";
 "Play %@" = "播放 %@";
@@ -890,7 +891,9 @@
 "Check your network connection and try again." = "請檢查網路連線後重試。";
 "No Matching Songs" = "沒有相符的歌曲";
 "Try the song's full name, or add the artist." = "試試完整歌名，或加上歌手。";
-"%@ didn't answer, so these results are from the other catalog." = "%@ 沒有回應，以下結果來自另一個曲庫。";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ 拒絕了這次搜尋，以下結果來自其他曲庫。";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ 回應太慢，以下結果來自其他曲庫。";
+"Couldn't reach %@, so these results are from the other catalogs." = "連不上 %@，以下結果來自其他曲庫。";
 "Finding the best channel…" = "正在尋找最佳渠道…";
 "Quality to be confirmed" = "音質待確認";
 "Lossy quality" = "目前使用有損音質";
@@ -1225,6 +1228,8 @@
 "Forward %@ seconds" = "快轉 %@ 秒";
 "Picture Size" = "畫面尺寸";
 "Picture Aspect Ratio" = "畫面比例";
+"Aspect Ratio by Orientation" = "按橫豎記住畫面比例";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "橫屏影片和豎屏影片分別記住畫面比例。";
 "Original Aspect Ratio" = "原始比例";
 "Fit" = "符合螢幕";
 "Fill" = "填滿螢幕";
@@ -2811,6 +2816,7 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "影片標籤是全螢幕時進度列上方的簡短標籤，例如 4K 和 H265。";
 "Show Video Tags" = "顯示影片標籤";
 "Always Show Video Tags" = "始終顯示影片標籤";
+"Always Show Title Artwork" = "始終顯示藝術劇名";
 "Battery Percentage" = "電量百分比";
 "Always Show" = "始終顯示";
 "Transparent Background" = "透明背景";
@@ -3150,6 +3156,7 @@
 "Incognito Is On" = "無痕模式已開啟";
 "Turn Off Incognito" = "關閉無痕模式";
 "Nothing you watch, read or search is saved to history." = "觀看、閱讀和搜尋都不會記入歷史。";
+"Nothing you watch, listen to, read or search is saved to history." = "觀看、收聽、閱讀和搜尋都不會記入歷史。";
 "Incognito: not saved to history" = "無痕模式：不記入歷史";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "立即";
@@ -3565,7 +3572,7 @@
 "Enter the code shown on the screen." = "輸入螢幕上顯示的代碼。";
 "Code" = "代碼";
 "That code isn't right." = "代碼不正確。";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "貼上訂閱或直播清單的網址。在螢幕上確認之前，不會加入任何內容。";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "選擇本機檔案，或貼上訂閱或直播清單的網址。在螢幕上確認之前，不會加入任何內容。";
 "Subscription or live playlist URL" = "訂閱或直播清單網址";
 "Program guide (EPG) URL (optional)" = "節目表（EPG）網址（選填）";
 "Enter a subscription URL." = "請輸入訂閱網址。";
@@ -4324,8 +4331,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
 "Music Sources" = "音樂來源";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "點其他音樂源旁邊的加號，可以把它的榜單也顯示在所選音樂源下方，最多 %lld 個。";
-"Also Show on the Music Page" = "同時顯示在音樂頁";
 "%lld servers" = "%lld 個伺服器";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音樂自訂源、音樂擴充和音樂伺服器都在「隨選來源」頁面，和你的其他來源放在一起。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音樂自訂源、音樂擴充、音樂伺服器和本機音樂都在「隨選來源」頁面，和你的其他來源放在一起。";
@@ -4964,6 +4969,9 @@
 "Use Source Cover" = "使用來源封面";
 "Show Chapter Title" = "顯示章節標題";
 "Show Page Count" = "顯示頁碼";
+"Header/Footer Font Size" = "頁首/頁尾字級";
+"Header/Footer Color" = "頁首/頁尾顏色";
+"Header/Footer Margins" = "頁首/頁尾邊距";
 "Look Up" = "查詞";
 "Press and Hold" = "長按";
 "Press and Hold to Read Aloud" = "長按開始朗讀";
@@ -5152,6 +5160,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "所有漫畫源都已隱藏。可在「漫畫源 › 檢查漫畫源」中重新顯示。";
 "Couldn't cache %lld chapters" = "%lld 章未能快取";
 "Video, Music and Searches" = "影片、音樂和搜尋";
+"Video and Searches" = "影片和搜尋";
 "Not saved to history: %@" = "不記入歷史：%@";
 "New Chapters" = "新章節";
 "New Chapter Alerts" = "新章節提醒";
@@ -5266,6 +5275,7 @@
 "Someone opened the link to your Year in Review." = "有人開啟了你的年度回顧連結。";
 "+%lld points" = "+%lld 積分";
 "Recent Channels" = "最近頻道";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "這裡只是不在直播頁顯示「最近頻道」這一欄。頻道記錄都會保留，重新開啟開關後會再次顯示。";
 "Edit Search Words…" = "修改搜尋詞…";
 "Edit Search Words" = "修改搜尋詞";
 "Read-Aloud Voices" = "朗讀語音";
@@ -5311,6 +5321,9 @@
 "Featured Books" = "精選圖書";
 "Search Bookshelf" = "搜尋書架";
 "Select Books" = "選擇圖書";
+"Select Comics" = "選擇漫畫";
+"Remove %lld comics" = "移除 %lld 部漫畫";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要從書架移除 %lld 部漫畫？它們的收藏、閱讀歷史和書籤會一併移除；快取章節會保留。";
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
 "No books in “%@”." = "「%@」裡沒有圖書。";
@@ -5364,6 +5377,9 @@
 "We'll remind you the day it opens" = "上映當天會提醒你";
 "Remind Me" = "提醒我";
 "Turn Off Reminder" = "取消提醒";
+"Batch Reminders" = "批量預約";
+"Remind Me (%lld)" = "提醒我（%lld）";
+"%lld reminders set" = "已預約 %lld 部";
 "In theaters today" = "今天上映";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AI 模型";
@@ -5511,3 +5527,227 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "請在同一個可信任的區域網路內用手機掃碼。啟用站點並儲存後，在電視上選擇「完成」以重新整理。QR 碼 10 分鐘內有效。";
 "Show in One Row" = "單行顯示";
 "Show as Cards" = "以卡片顯示";
+"Watch Together" = "一起看";
+"A Watch Together room plays at one speed for everyone" = "一起看房間內所有人以同一倍速播放";
+"Together" = "一起看";
+"Chat" = "聊天";
+"%lld people" = "%lld 人";
+"Only Host Controls Playback" = "僅房主控制播放";
+"Line Up My Copy…" = "對齊我的畫面…";
+"If your copy starts earlier or later than the others', move it until the scenes match." = "如果你的片源比別人的早開始或晚開始，在這裡調到畫面一致。";
+"Haha!" = "哈哈哈！";
+"Did you see that?" = "你看到了嗎？";
+"Pause for a moment, please" = "先暫停一下";
+"I'm back" = "我回來了";
+"This is so good" = "太好看了";
+"No playable lines here. Try your own source or ask the host to switch sources." = "沒有可用線路，請使用自己的片源或請房主換源。";
+"Sign In to Watch Together" = "登入後一起看";
+"Friends see your name and picture in the room." = "朋友會在房間裡看到你的名字和頭像。";
+"Join Another Room" = "加入其他房間";
+"Join Another Room…" = "加入其他房間…";
+"Room Code" = "房間碼";
+"The eight letters and numbers from the invitation." = "邀請裡的 8 位字母和數字。";
+"Leave this room?" = "離開這個房間？";
+"Leave Room" = "離開房間";
+"Keep Room Open" = "保留房間";
+"Reconnecting…" = "正在重新連線…";
+"Finding it in your sources…" = "正在你的片源裡尋找…";
+"Not in your live playlists" = "你的直播清單裡沒有這個頻道";
+"Not found in your sources" = "你的片源裡沒有找到";
+"Link Copied" = "已拷貝連結";
+"SharePlay On" = "同播共享中";
+"Join In" = "加入觀看";
+"Play for Everyone" = "一起開始播放";
+"Starts when %@ presses Play" = "等 %@ 按下播放就開始";
+"%@ is still getting ready" = "%@ 還在準備";
+"%lld people are still getting ready" = "還有 %lld 人在準備";
+"This Room Has Closed" = "房間已關閉";
+"Ask for a new link, or open a room of your own from any title." = "請朋友再發一個連結，或在任意影片頁自己開一個房間。";
+"This Room Is Full" = "房間已滿";
+"Ten people are in it already." = "裡面已經有 10 個人了。";
+"You Were Removed" = "你已被移出";
+"The host asked you to leave this room." = "房主把你移出了這個房間。";
+"Too Many Tries" = "嘗試太頻繁";
+"Wait a minute, then try again." = "請過一分鐘再試。";
+"Couldn't Reach the Room" = "連不上房間";
+"Check your connection, then try again." = "檢查網路後再試一次。";
+"Scan to join" = "掃碼加入";
+"Host" = "房主";
+"Getting Ready" = "準備中";
+"Looking for a Source" = "正在找片源";
+"Watching" = "正在觀看";
+"Show Messages" = "顯示 TA 的訊息";
+"Hide Messages" = "不看 TA 的訊息";
+"Make Host" = "設為房主";
+"Remove from Room" = "移出房間";
+"Invite" = "邀請";
+"Love" = "喜歡";
+"Laugh" = "大笑";
+"Wow" = "哇";
+"Cry" = "哭";
+"Clap" = "鼓掌";
+"Fire" = "太燃了";
+"Say hi while everyone gets ready." = "大家準備的時候，先打個招呼吧。";
+"Say something…" = "說點什麼…";
+"%@ joined" = "%@ 來了";
+"%@ left the room" = "%@ 離開了";
+"You're the host now" = "你現在是房主";
+"%@ is the host now" = "%@ 現在是房主";
+"%@ moved to %@" = "%@ 跳到了 %@";
+"%@ pressed Play" = "%@ 繼續播放";
+"%@ paused" = "%@ 暫停了";
+"%@ chose %@" = "%@ 換到了 %@";
+"Only the host controls playback now" = "現在只有房主能控制播放";
+"Everyone can control playback now" = "現在大家都能控制播放";
+"The host controls playback" = "播放由房主控制";
+"Season %lld, Episode %lld" = "第 %lld 季 第 %lld 集";
+"Episode %lld" = "第 %lld 集";
+"This room is full. Ten people can watch together." = "房間已滿，最多 10 人一起看。";
+"The host removed you from this room." = "房主把你移出了這個房間。";
+"This room has closed. Ask for a new link, or start a room of your own." = "房間已關閉。請朋友再發一個連結，或自己開一個房間。";
+"Couldn't reach the room. Check your connection and try again." = "連不上房間，檢查網路後再試一次。";
+"Find a Channel" = "尋找頻道";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近閱讀的漫畫";
+"Recently Read Novels" = "最近閱讀的小說";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "上次開啟的頁面";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "在書架上隱藏聽書";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "查看歌單";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "已儲存的徽章包";
+"Save this pack to switch back to it later." = "儲存這個徽章包，之後可以隨時切換回來。";
+"Save Badge Pack" = "儲存徽章包";
+"Remove from Saved Packs" = "從已儲存的徽章包中移除";
+"Download Badge Pack" = "下載徽章包";
+"Delete Downloaded Badges" = "刪除已下載的徽章";
+"%1$@ of %2$@ badge pictures downloaded" = "已下載 %2$@ 張徽章圖片中的 %1$@ 張";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "這不是 AngelLive 的收藏備份檔案。";
+"Import AngelLive Favorites" = "匯入 AngelLive 收藏";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "加入 AngelLive 匯出的收藏備份中的直播間。請先安裝對應平台的外掛。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "已加入：%1$lld。已在收藏中：%2$lld。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 個直播間缺少對應外掛（%2$@）。安裝後請重新匯入。";
+"Skipped: %lld." = "已略過：%lld。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "已匯入 %lld 個訂閱。";
+"Your source can't be shared here. Friends need the title in their own sources." = "你的片源無法在這裡共享，朋友需要在自己的片源裡有這部影片。";
+"%@ stopped sharing their source" = "%@ 停止了共享片源";
+"Opening %@'s source…" = "正在打開 %@ 的片源…";
+"%@'s Source" = "%@ 的片源";
+"Couldn't open %@'s source" = "打不開 %@ 的片源";
+"Use %@'s Source" = "使用 %@ 的片源";
+"Only in this room. Nothing is added to your subscriptions." = "僅在這個房間使用，不會加入你的訂閱。";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "隱藏此來源";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "已隱藏「%@」。可在「漫畫來源 › 檢查漫畫來源」中重新顯示。";
+"Player Layouts" = "播放器版面";
+"The layout's script failed: %@" = "版面腳本出錯：%@";
+"The layout's script took too long." = "版面腳本執行時間過長。";
+"The layout has no Back button." = "這個版面沒有返回按鈕。";
+"The layout can't be read." = "無法讀取這個版面。";
+"This address is a web page, not a player layout. Enter the address of the layout's file." = "這個位址是網頁，不是播放器版面。請輸入版面檔案的位址。";
+"The player shows the standard layout. %@" = "播放器正在使用標準版面。%@";
+"Layouts need New Player Controls, in Settings › Playback." = "版面需要先在「設定 › 播放」中開啟新播放器控制項。";
+"The controls of the video player on iPhone and iPad." = "iPhone 和 iPad 上影片播放器的控制項版面。";
+"Layout Address" = "版面位址";
+"Add a Layout" = "加入版面";
+"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "版面只能安排播放器介面。它不能連線，不能存取你的檔案和帳號，也不知道你在看什麼。";
+"Copy Template" = "拷貝範本";
+"Make Your Own" = "自己製作";
+"The layout wasn't added. %@" = "版面未加入。%@";
+"Button" = "按鈕";
+"The layout is larger than 256 KB." = "版面超過 256 KB。";
+"My Layout" = "我的版面";
+"New Layout" = "新版面";
+"Edit a Copy" = "編輯副本";
+"Paste or Write" = "貼上或編寫";
+"Copy Guide" = "拷貝編寫指南";
+"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "範本就是用腳本寫成的標準版面，指南說明怎麼寫。可以在這裡或其他地方修改，也可以把想要的效果告訴助理，由它來寫版面。";
+"Changing the player layout…" = "正在修改播放器版面…";
+"Changed the player layout" = "修改了播放器版面";
+"Testing the player layout…" = "正在測試播放器版面…";
+"Tested the player layout" = "測試了播放器版面";
+"Undoing the change…" = "正在還原修改…";
+"Undid the change" = "還原了修改";
+"Looking at the player layouts…" = "正在查看播放器版面…";
+"Looked at the player layouts" = "查看了播放器版面";
+"Undo changes to the player layout “%@”?" = "要還原對播放器版面「%@」的修改嗎？";
+"Use the player layout “%@”?" = "要使用播放器版面「%@」嗎？";
+"Add a player layout from %@?" = "要從 %@ 加入播放器版面嗎？";
+"Delete the player layout “%@”?" = "要刪除播放器版面「%@」嗎？";
+"Make a new player layout?" = "要建立新的播放器版面嗎？";
+"Change the player layout “%@”?" = "要修改播放器版面「%@」嗎？";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "其他網盤";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "按優先級排列網盤。靠前網盤的線路會排在前面，並在開啟新影片時優先選用。";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "預先緩衝空間上限";
+"Default (%@)" = "預設（%@）";
+"Player Clock" = "播放器時鐘";
+"With Controls" = "跟隨控制列";
+"Audio Only" = "只聽聲音";
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "最近觀看的來源優先";
+"In each group, the sources you watched last come first, going by Playback History." = "在每個分組內，依播放記錄將最近觀看的來源排在前面。";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "在「探索」中顯示";
+"Remove from Discover" = "從「探索」中移除";
+"Rows from Your Sources" = "來自你的隨選來源";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "只在此訂閱中找影片";
+"Only Video Sources" = "只搜影視來源";
+"Only Music Sources" = "只搜音樂來源";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "隱藏未開播直播間";
+"All favorite live rooms are off air." = "收藏的直播間均未開播。";
+"Discover Carousel on Apple TV Home Screen" = "在 Apple TV 主畫面輪播「探索」海報";
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "上下鍵切換集數";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "影片播放且控制列隱藏時，按遙控器上鍵播放上一集，按下鍵播放下一集。";
+"This seat is open in another window." = "另一個視窗已接管此席位。";
+"Move “%@” Up" = "上移「%@」";
+"Arrange Playlists" = "調整清單順序";
+"Arrange Stations" = "調整電台順序";
+"Arrange Favorites" = "調整收藏順序";
+"Drag stations to reorder them. New favorites go at the end." = "拖曳電台即可調整順序。新收藏的電台會排在最後。";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "隱藏商店";
+"Takes the store entry out of Settings." = "不在設定中顯示商店入口。";
+"Switch source automatically when playback fails" = "播放失敗時自動換源";
+"another source" = "其他來源";
+"No other source could play this episode." = "其他來源也無法播放這一集。";
+"Follow Host Subtitles" = "字幕跟隨房主";
+"Follow Host Audio" = "音軌跟隨房主";
+"Show Its Lists" = "顯示它的榜單";
+"Open Source Page" = "開啟來源頁";
+"Remove from This Row" = "從這一列移除";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "點其他音樂源旁邊的加號，可以把它放在音樂頁的那一列，最多 %lld 個。";
+"Keep on the Music Page" = "放在音樂頁";
+"Lend My Source…" = "借出我的片源…";
+"Stop Lending My Source" = "停止借出我的片源";
+"Lend your source to %@?" = "把你的片源借給 %@？";
+"Lend" = "借出";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "如果這個片源使用了帳號，同一帳號會同時在多個 IP 位址使用，可能導致帳號被封。對方也會得到訂閱地址，包括地址裡的金鑰。請只借給你信任的人。你停止借出或離開房間後即結束。";
+"%@ can use your source while you're here." = "你在房間時，%@ 可以使用你的片源。";
+"Your source changed, so it isn't lent any more." = "你的片源已更換，不再借出。";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ 沒有這部影片。選擇對方的頭像，可以借出你的片源。";/* Player layout preview editor */
+"Layout Preview" = "版面預覽";
+"Reset Offsets" = "重設偏移";
+"Restore Standard Layout" = "恢復標準版面";
+"Drag a part to move it. Its offset is written into the script." = "拖動部件即可移動，它的偏移會寫回腳本。";
+"Couldn't find %@ in the script, so nothing was changed. Add its offset by hand." = "在腳本中找不到 %@，未作任何更改。請手動添加它的偏移。";
