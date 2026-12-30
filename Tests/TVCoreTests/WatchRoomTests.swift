@@ -79,6 +79,13 @@ struct WatchRoomTests {
         #expect(!String(decoding: try JSONEncoder().encode(title), as: UTF8.self).contains("source.example"))
     }
 
+    @Test func lineChoicesKeepTheRoomEpisodeAndSourceOrder() {
+        let all = [episode("E01", flag: "UC"), episode("E02", flag: "UC"), episode("E01", flag: "115"),
+                   episode("E02", flag: "Quark")]
+        #expect(WatchTitle(name: "Show", episode: 2).playbackLines(in: all) == ["UC", "Quark"])
+        #expect(WatchTitle(name: "Film").playbackLines(in: all) == ["UC", "115", "Quark"])
+    }
+
     @Test func theSameEpisodeIsFoundInEachViewersSource() {
         let host = Video(id: "1", name: "Show", episodes: [episode("第1集"), episode("第2集"), episode("第3集")])
         let title = WatchTitle(name: "Show", season: 1).at(host.episodes[1], in: host)

@@ -203,11 +203,38 @@ struct WatchLobby: View {
                 }
                 // A Bilibili part can have a whole sentence for a name: that is what gives way.
                 source.layoutPriority(1)
+                #if os(tvOS)
+                if together.isHost, together.room?.started == false, together.finding == .ready, let copy = together.copy, let title {
+                    HStack { lines(copy, title) }
+                        .onChange(of: title, initial: true) { _, _ in together.findAlternatives() }
+                        .onDisappear { together.sources?.stop() }
+                }
+                #endif
             }
             .font(.system(size: WatchLook.small, weight: .medium)).foregroundStyle(.white.opacity(0.75))
         }
         .multilineTextAlignment(.center)
     }
+
+    #if os(tvOS)
+    @ViewBuilder private func lines(_ copy: WatchCopy, _ title: WatchTitle) -> some View {
+        let choices = title.playbackLines(in: copy.video.episodes)
+        if choices.count > 1 {
+            Menu {
+                ForEach(choices, id: \.self) { flag in
+                    let name = flag.isEmpty ? L10n.text("Play") : flag
+                    Button { together.switchLine(flag) } label: {
+                        if flag == copy.episode.flag { Label(name, menuIcon: "checkmark") }
+                        else { Text(name) }
+                    }
+                }
+            } label: {
+                capsule(copy.episode.flag.isEmpty ? L10n.text("Switch Line") : copy.episode.flag, symbol: "chevron.down")
+            }
+            .modifier(CapsuleMenu()).accessibilityLabel(L10n.text("Switch Line")).accessibilityIdentifier("watch.line")
+        }
+    }
+    #endif
 
     /// Which episode, for whoever may choose it.
     @ViewBuilder private func episode(_ title: WatchTitle) -> some View {
@@ -239,7 +266,8 @@ struct WatchLobby: View {
         case .ready:
             if let copy = together.copy {
                 let matches = together.sources?.matches ?? []
-                if matches.count > 1 || (together.offers != nil && !(copy.isLent && matches.isEmpty)) {
+                let hasAlternative = matches.contains { $0.site.key != copy.client.site.key || $0.video.id != copy.video.id }
+                if hasAlternative || (together.offers != nil && !(copy.isLent && matches.isEmpty)) {
                     Menu {
                         ForEach(matches) { match in
                             Button { together.choose(match) } label: {

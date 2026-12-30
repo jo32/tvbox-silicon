@@ -72,6 +72,16 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         return title
     }
 
+    /// Preserve the source's line order and offer only lines carrying the room's episode.
+    public func playbackLines(in all: [Episode]) -> [String] {
+        let lines = Dictionary(grouping: all, by: \.flag)
+        var seen = Set<String>()
+        return all.compactMap { item in
+            guard seen.insert(item.flag).inserted, episode(in: lines[item.flag] ?? []) != nil else { return nil }
+            return item.flag
+        }
+    }
+
     /// Which of a source's episodes the room watches. Nil when the source doesn't have it.
     public func episode(in all: [Episode]) -> Episode? {
         // A source that keeps every season under one title has a line for each.

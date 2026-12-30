@@ -491,11 +491,19 @@ struct WatchStation {
     func choose(_ candidate: SourceTitleMatch.Candidate) {
         guard let store, let title = room?.title else { return }
         search?.cancel()
+        playError = nil
         withAnimation(ContinuousMotion.settle) { finding = .looking }
         tell(.finding)
         search = Task {
             guard let config = store.subscription, let copy = await open(candidate, title, config) else {
-                if !Task.isCancelled { found(.missing) }
+                guard !Task.isCancelled else { return }
+                #if os(tvOS)
+                if isHost, room?.started == false, self.copy != nil {
+                    playError = L10n.text("Couldn’t open “%@”.", SourceLabel(candidate.site.name).text)
+                    return found(.ready)
+                }
+                #endif
+                found(.missing)
                 return
             }
             if !Task.isCancelled { self.copy = copy; found(.ready) }
@@ -511,6 +519,31 @@ struct WatchStation {
         if result == .ready { share() }
         if store?.playing == nil || result != .ready { tell(result == .ready ? .ready : result == .looking ? .finding : .missing) }
     }
+
+    private static func matches(for title: WatchTitle) -> DiscoverSources {
+        let series = title.kind == "tv" || (title.kind == nil && title.episode != nil)
+        // A title TMDB doesn't know still needs an ID of its own: below zero, where TMDB has none.
+        let id = title.tmdb ?? -Int(title.name.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value } >> 1) - 1
+        return DiscoverSources.of(TMDBCatalog.Item(id: id, mediaType: series ? .tv : .movie, name: title.name, originalName: title.original ?? title.name,
+                                                          year: title.year, overview: "", poster: title.poster, backdrop: title.backdrop, rating: nil, genreIDs: []))
+    }
+
+    #if os(tvOS)
+    // A room opened on a detail page already has a playable copy. Keep it while other sources answer.
+    func findAlternatives() {
+        guard let store, let title, !title.isLive, let copy, !BilibiliAPI.isVideo(copy.video.id) else { return }
+        let alternatives = Self.matches(for: title)
+        if sources !== alternatives { sources?.stop(); sources = alternatives }
+        alternatives.start(store)
+    }
+
+    func switchLine(_ flag: String) {
+        guard isHost, let room, !room.started, finding == .ready, let copy,
+              let episode = room.title.episode(in: copy.video.episodes.filter { $0.flag == flag }) else { return }
+        self.copy?.episode = episode
+        playError = nil
+    }
+    #endif
 
     /// Looks for the room's title in the viewer's sources, as Discover's title page does: the copy at hand, the best match,
     /// then the others until one has the episode.
@@ -539,11 +572,7 @@ struct WatchStation {
                 // A film or a show may be in another source of the viewer's; someone's video is nowhere else.
                 if BilibiliAPI.isVideo(id) { return notFound(.missing) }
             }
-            let series = title.kind == "tv" || (title.kind == nil && title.episode != nil)
-            // A title TMDB doesn't know still needs an ID of its own: below zero, where TMDB has none.
-            let id = title.tmdb ?? -Int(title.name.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value } >> 1) - 1
-            let sources = DiscoverSources.of(TMDBCatalog.Item(id: id, mediaType: series ? .tv : .movie, name: title.name, originalName: title.original ?? title.name,
-                                                              year: title.year, overview: "", poster: title.poster, backdrop: title.backdrop, rating: nil, genreIDs: []))
+            let sources = Self.matches(for: title)
             self.sources = sources
             sources.start(store)
             defer { sources.stop() }
