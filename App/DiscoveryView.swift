@@ -638,15 +638,26 @@ struct GlobalSearchView: View {
     /// with the works it called unrelated folded behind "Show Other Results" too. Built on the main thread, once per
     /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
     /// titles that are new since the last one (#3993).
-    private var displayed: (cards: [SearchCard], others: Int) {
+    private var displayed: (cards: [SearchCard], others: Int, mine: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
-        if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
-        let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
+        // The sharpest copy alone, except that a work at home keeps the copy at home (#11163): dropping it
+        // for a sharper one elsewhere took the work out of the media servers' section altogether.
+        if bestCopyOnly, merged {
+            cards = cards.map { card in
+                SearchCard(id: card.id, posters: [card.posters.first { CloudFilesSource.mediaServerKind(of: $0.site) != nil } ?? card.best],
+                           showsYear: card.showsYear)
+            }
+        }
+        let ordered = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
+        // The viewer's own media servers first, as a section of their own (#11163), whatever order the rest
+        // is in. One chosen source is already only that source, so it needs no section.
+        let sections = model.selectedSource == nil ? SearchCard.sections(ordered.cards) : (mine: [], rest: ordered.cards)
+        let value = (cards: sections.mine + sections.rest, others: ordered.others, mine: sections.mine.count)
         cardCache.key = key; cardCache.value = value
         return value
     }
@@ -1034,15 +1045,32 @@ struct GlobalSearchView: View {
                                 emptyResults(config)
                             }
                         } else {
+                            // The viewer's own media servers lead, under their own heading (#11163), and the
+                            // rest follow under theirs; with nothing at home the page is as it was.
+                            if display.mine > 0 {
+                                Text(L10n.text("On My Media Servers")).font(.headline)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .accessibilityIdentifier("search.mediaServers")
+                            }
                             LazyVGrid(columns: resultColumns,
                                       spacing: listed ? Layout.gridSpacing : Layout.gridRowSpacing) {
-                                resultLinks(display.cards, config)
+                                resultLinks(Array(display.cards.prefix(display.mine > 0 ? display.mine : display.cards.count)), config)
                             }.scrollTargetLayout()
                             .levelsPosterTitles(allowsFullTitles: true)
                             .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                             // A single row of results leaves nothing under the right of the rows above; as a section the
                             // remote still moves Down onto it (#481).
                             .tvFocusSection()
+                            if display.mine > 0, display.mine < display.cards.count {
+                                Text(L10n.text("Other Sources")).font(.headline)
+                                    .accessibilityAddTraits(.isHeader)
+                                LazyVGrid(columns: resultColumns,
+                                          spacing: listed ? Layout.gridSpacing : Layout.gridRowSpacing) {
+                                    resultLinks(Array(display.cards.dropFirst(display.mine)), config)
+                                }.scrollTargetLayout()
+                                .levelsPosterTitles(allowsFullTitles: true)
+                                .tvFocusSection()
+                            }
                             // Scrolling the end into view asks for the next page; while it stays in view each new page asks again.
                             if display.others > 0 {
                                 // The sources have started answering with other titles: their further pages wait with them.

@@ -72,12 +72,13 @@ public enum CloudFilesSource {
     /// The media-server kinds that Cloud Files actually distinguishes. Emby and Jellyfin share one
     /// configured kind; a user-chosen server name cannot tell us which one is answering.
     public enum MediaServerKind: String, CaseIterable, Hashable, Sendable {
-        case emby, plex
+        case emby, plex, fnos
 
         public var label: String {
             switch self {
             case .emby: "Emby/Jellyfin"
             case .plex: "Plex"
+            case .fnos: "fnOS"
             }
         }
 
@@ -85,6 +86,7 @@ public enum CloudFilesSource {
             guard case .alist(let server) = drive else { return nil }
             if server.isEmby { self = .emby }
             else if server.isPlex { self = .plex }
+            else if server.isFnOS { self = .fnos }
             else { return nil }
         }
     }

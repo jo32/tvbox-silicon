@@ -34,6 +34,29 @@ struct SearchCard: Identifiable, Sendable {
         return CloudFilesSource.MediaServerKind.allCases.filter { kinds.contains($0) }
     }
 
+    /// A copy on one of the viewer's own media servers (Emby/Jellyfin, Plex, fnOS in Cloud Files, #11163).
+    var hasMediaServer: Bool { posters.contains { CloudFilesSource.mediaServerKind(of: $0.site) != nil } }
+
+    /// The same card with the viewer's own servers' copies first, in their order among themselves, so the
+    /// card's best copy, its remarks and the list it opens all lead with the copy at home.
+    func prioritisingMediaServers() -> SearchCard {
+        guard hasMediaServer else { return self }
+        let mine = posters.filter { CloudFilesSource.mediaServerKind(of: $0.site) != nil }
+        let rest = posters.filter { CloudFilesSource.mediaServerKind(of: $0.site) == nil }
+        return SearchCard(id: id, posters: mine + rest, showsYear: showsYear)
+    }
+
+    /// The results as two sections (#11163): the works a media server of the viewer's own has, first and
+    /// with that copy leading each card, then everything else. Each section keeps the order it came in
+    /// (the sources' own, Quality's, or AI Sort's), and no work is in both.
+    static func sections(_ cards: [SearchCard]) -> (mine: [SearchCard], rest: [SearchCard]) {
+        var mine: [SearchCard] = [], rest: [SearchCard] = []
+        for card in cards {
+            if card.hasMediaServer { mine.append(card.prioritisingMediaServers()) } else { rest.append(card) }
+        }
+        return (mine, rest)
+    }
+
     /// What goes under the card: the source for a single copy; for several, how many and the best picture.
     var caption: String { caption(withYear: showsYear) }
 
@@ -366,7 +389,8 @@ struct SearchFollowControl: View {
 /// came to, so the next rebuild of a growing search reads only its new titles (#3993).
 final class SearchCardCache {
     var key: String?
-    var value: (cards: [SearchCard], others: Int) = ([], 0)
+    /// `mine`: how many of `cards` lead, as the viewer's own media servers' section (#11163).
+    var value: (cards: [SearchCard], others: Int, mine: Int) = ([], 0, 0)
     let titles = TitleMatch.Memo()
     let works = SearchTitleGroups.Memo()
     /// What each title, note and source name came to for the Quality sort (`VideoQualityHint.tier`): it runs regular
