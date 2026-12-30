@@ -4309,6 +4309,7 @@ struct AppearanceSettingsView: View {
     @Environment(Store.self) private var store
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
+    @AppStorage(IPadSidebarPlacement.key) private var ipadSidebarPlacement = IPadSidebarPlacement.standard.rawValue
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @AppStorage(CategoryFilterRows.key) private var expandsCategoryFilters = false
@@ -4413,6 +4414,15 @@ struct AppearanceSettingsView: View {
             }
             SettingsGroup {
                 EditTabBarRow().settingsAnchor(.editTabBar)
+                if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad {
+                    Picker(selection: Binding(get: { IPadSidebarPlacement(rawValue: ipadSidebarPlacement) ?? .standard },
+                                              set: { ipadSidebarPlacement = $0.rawValue })) {
+                        ForEach(IPadSidebarPlacement.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "sidebar.left", tint: .indigo, title: L10n.text("iPad Navigation Style"))
+                    }
+                    .accessibilityIdentifier("settings.ipadSidebarPlacement")
+                }
                 SettingsLinkRow(symbol: "eye.slash.fill", tint: .indigo, title: L10n.text("Hide or Show Sections"),
                                 subtitle: L10n.text("Switch sections off to keep them out of the tab bar and More.")) { SectionVisibilitySettingsView() }
                     .accessibilityIdentifier("settings.hiddenSections")
