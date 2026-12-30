@@ -91,6 +91,7 @@
 "Unable to Load Channels" = "채널을 로드할 수 없음";
 "Retry" = "다시 시도";
 "No Matching Channels" = "일치하는 채널 없음";
+"No Matching Options" = "일치하는 옵션 없음";
 "Search channels" = "채널 검색";
 "Refresh" = "새로 고침";
 "Built-in Runtime · Experimental" = "내장 런타임 · 실험적";

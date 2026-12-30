@@ -91,6 +91,7 @@
 "Unable to Load Channels" = "频道加载失败";
 "Retry" = "重试";
 "No Matching Channels" = "没有匹配的频道";
+"No Matching Options" = "没有匹配的选项";
 "Search channels" = "搜索频道";
 "Refresh" = "刷新";
 "Built-in Runtime · Experimental" = "应用内置运行时 · 实验阶段";

@@ -91,6 +91,7 @@
 "Unable to Load Channels" = "チャンネルを読み込めません";
 "Retry" = "再試行";
 "No Matching Channels" = "一致するチャンネルがありません";
+"No Matching Options" = "一致する選択肢がありません";
 "Search channels" = "チャンネルを検索";
 "Refresh" = "更新";
 "Built-in Runtime · Experimental" = "内蔵実行環境 · 試験段階";

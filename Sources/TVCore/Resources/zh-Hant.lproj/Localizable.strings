@@ -91,6 +91,7 @@
 "Unable to Load Channels" = "頻道載入失敗";
 "Retry" = "重試";
 "No Matching Channels" = "沒有符合的頻道";
+"No Matching Options" = "沒有符合的選項";
 "Search channels" = "搜尋頻道";
 "Refresh" = "重新整理";
 "Built-in Runtime · Experimental" = "內建執行環境 · 實驗階段";
