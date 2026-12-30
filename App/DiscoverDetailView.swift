@@ -48,6 +48,7 @@ struct DiscoverDetailView: View {
     @State private var sources: DiscoverSources?
     /// What the embedded episode list would play, for the main button (#6941, #4597).
     @State private var embedPlay = DetailEmbedPlay()
+    @Environment(\.discoverCompactActions) private var compactActions
     #if os(iOS)
     /// This page hid the music strip (#10490), so leaving it brings the strip back exactly once.
     @State private var hidMusicStrip = false
@@ -127,6 +128,28 @@ struct DiscoverDetailView: View {
         if let seasonRating, seasonRating.title == title { return seasonRating.score }
         if title.season == 1, seasons.count == 1, doubanScore?.season == nil { return doubanScore }
         return doubanScore?.season == title.season ? doubanScore : nil
+    }
+
+    /// Douban's cover for this title (#10806): the viewer's own match first, else the Douban card the page
+    /// opened from. It only stands in while the title has no cover of its own (`existingCover`).
+    private var doubanPoster: URL? {
+        if let manualDouban, manualDouban.key == doubanChoiceKey { return manualDouban.match.poster }
+        return usesDoubanItem ? doubanItem?.cover : nil
+    }
+
+    /// What following and Favorites keep: with Douban's cover when the title has none (#10806). Apart from `followItem`,
+    /// which the Douban match itself is looked up by.
+    private var followedCard: TMDBCatalog.Item {
+        let work = followItem
+        guard work.poster == nil, let cover = doubanPoster else { return work }
+        return TMDBCatalog.Item(id: work.id, mediaType: work.mediaType, name: work.name, originalName: work.originalName,
+                                year: work.year, overview: work.overview, poster: cover, backdrop: work.backdrop,
+                                rating: work.rating, genreIDs: work.genreIDs, date: work.date)
+    }
+
+    /// The cover the page already has, from TMDB or the card it opened from; Douban's never replaces it.
+    private var existingCover: URL? {
+        details?.heroPoster ?? item.poster ?? details?.poster ?? details?.backdrop ?? item.backdrop
     }
 
     private var usesDoubanItem: Bool {
@@ -238,6 +261,13 @@ struct DiscoverDetailView: View {
         #if !os(tvOS)
         .sheet(isPresented: $editingDouban) { doubanEditor }
         #endif
+        // Matched to Douban and still coverless: Douban's cover stands in (#10806). The match already
+        // fetched the subject for its score, so this asks Douban nothing more; a cover of the title's own
+        // arriving later paints over it (`paintCover`), and one already there is never replaced.
+        .task(id: [doubanPoster?.absoluteString, details.map { "\($0.id)" }]) {
+            guard existingCover == nil, let doubanPoster else { return }
+            await model.paintFallback(doubanPoster)
+        }
         .onChange(of: details?.id) { _, _ in
             if sources == nil { startSources() }
         }
@@ -268,7 +298,7 @@ struct DiscoverDetailView: View {
             let delay = UserDefaults.standard.double(forKey: "qaToggleFollow")
             guard details != nil, delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
-            if !Task.isCancelled { DiscoverFollowing.toggle(followItem, in: store) }
+            if !Task.isCancelled { DiscoverFollowing.toggle(followedCard, in: store) }
         }
         .task(id: details?.id) {
             // QA: -qaRecommend 1 opens Recommend once the details load.
@@ -415,6 +445,7 @@ struct DiscoverDetailView: View {
         .navigationTitle("")
         #if os(macOS)
         .artUnderToolbar(dark ? .dark : .light)
+        .macCircularBackButton()
         #else
         .toolbar(.visible, for: .navigationBar)
         // The bar keeps its background, transparent over the art at the top: the synopsis and rails ran under its
@@ -574,17 +605,36 @@ struct DiscoverDetailView: View {
             }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
                 .accessibilityIdentifier("discover.detail.playTrailer")
         }
-        // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
-        if AccountStore.shared.signedIn {
+        watchTogetherButton
+        // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too, which is where a
+        // phone finds it when a trailer takes the room beside Play).
+        if AccountStore.shared.signedIn, compactActions || Self.roomy || details?.trailer?.site != "IMDb" {
             Button { recommendShown = true } label: {
                 Image(systemName: "quote.bubble").modifier(DiscoverRoundPlate())
                     .glassSurface(.regular, in: Circle())
             }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
                 .accessibilityIdentifier("discover.detail.recommendButton")
         }
-        if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
-        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
+        if item.mediaType == .tv { DiscoverFollowButton(item: followedCard) }
+        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followedCard) }
     }
+
+    private static var roomy: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        true
+        #endif
+    }
+    /// A room for this title: friends join by link, and everyone plays it from their own sources.
+    private var watchTogetherButton: some View {
+        Button { watchTogether() } label: {
+            Image(systemName: watchTogetherSymbol).modifier(DiscoverRoundPlate(size: 19))
+                .glassSurface(.regular, in: Circle())
+        }.buttonStyle(.plain).help(L10n.text("Watch Together")).accessibilityLabel(L10n.text("Watch Together"))
+            .accessibilityIdentifier("discover.detail.watchTogether")
+    }
+    private func watchTogether() { WatchTogether.shared.open(WatchTitle(followItem, details: details, season: seasonNumber), copy: nil, store: store) }
 
     #if !os(tvOS)
     private var plainTitle: String {
@@ -1161,7 +1211,7 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
     /// `quiet`: the page's own retry of a failed load. The page stays as it is, Try Again included, until it succeeds.
     func load(_ item: TMDBCatalog.Item, quiet: Bool = false) async {
         if !quiet {
-            details = nil; paint = nil
+            details = nil; paint = nil; fallbackPainted = nil
             notesLoad?.cancel()
             notesLoad = Task { [notes] in await notes.load(item.key) }
             loading = true; failure = nil
@@ -1181,6 +1231,9 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
     /// a strip of its middle.
     @ObservationIgnored private var wide = false
     @ObservationIgnored private var painted: (item: TMDBCatalog.Item, wide: Bool)?
+    /// The Douban cover standing in for a missing one (#10806), so a changed match can replace it while a
+    /// cover of the title's own cannot be painted over by it.
+    @ObservationIgnored private var fallbackPainted: URL?
     /// The cover area is this shape now: a cover chosen for the other one is replaced.
     func fit(wide: Bool) async {
         self.wide = wide
@@ -1199,8 +1252,18 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
             let cover = await DiscoverPainter.shared.paint(url)
             // Turned meanwhile: the other shape's cover is on its way.
             guard !Task.isCancelled, self.wide == wide else { return }
-            if let cover { paint = cover; break }
+            if let cover { paint = cover; fallbackPainted = nil; break }
         }
+    }
+
+    /// Douban's cover for a title with none of its own (#10806): painted only while the page has no cover
+    /// yet, or the cover it has is an earlier Douban one. A cover of the title's own, whenever it arrives,
+    /// paints over it in `paintCover` and clears the marker, so this can never replace it afterwards.
+    func paintFallback(_ url: URL) async {
+        guard paint == nil || fallbackPainted != nil, fallbackPainted != url else { return }
+        let cover = await DiscoverPainter.shared.paint(url)
+        guard !Task.isCancelled, paint == nil || fallbackPainted != nil else { return }
+        if let cover { paint = cover; fallbackPainted = url }
     }
 }
 
@@ -1346,6 +1409,10 @@ private struct DiscoverSeasonPicker: View {
     /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
     private let titleKey: String
     @ObservationIgnored private var rememberedSource: String?
+    /// The remembered source is among the sources this search asks, and whether it has answered (#5853).
+    @ObservationIgnored private var rememberedAsked = false
+    @ObservationIgnored private var answeredSources: Set<String> = []
+    @ObservationIgnored private var graceExpired = false
     /// The subscription being searched, for the sources the first search left out.
     @ObservationIgnored private var subscribed: Subscription?
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
@@ -1373,6 +1440,8 @@ private struct DiscoverSeasonPicker: View {
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
     @ObservationIgnored private var order: [String: Int] = [:]
+    /// Whether that is the viewer's own order, which matches follow more closely (#10777).
+    @ObservationIgnored private var followsOwnOrder = false
     @ObservationIgnored private var subscription: String?
     /// Answers still being matched off the main thread.
     @ObservationIgnored private var pending = 0
@@ -1466,7 +1535,7 @@ private struct DiscoverSeasonPicker: View {
         guard isCurrent, let config = store.subscription else { return }
         subscribed = config
         // `rememberedSource` is a match: its source, then its title there. The source last played is asked even when it is further down than the first sources asked (#4925, #4726).
-        search.keeping = rememberedSource.map { [String($0.prefix { $0 != "\u{1F}" })] } ?? []
+        search.keeping = rememberedSource.map { [TitleChoice.sourceKey(of: $0)] } ?? []
         let identity = "\(config.origin)|\(config.importedAt.timeIntervalSince1970)"
         // The viewer's keyword and source for the title (#8141); with neither, the search is the one it always was.
         let current = self.choice
@@ -1481,12 +1550,21 @@ private struct DiscoverSeasonPicker: View {
         let signature = query + "\u{1F}" + (asks.map { $0.origin + "\u{1F}" + $0.key } ?? "")
             + "\u{1F}" + (groupKeys.map { $0.sorted().joined(separator: ",") } ?? "")
         let unavailable = asks != nil && only == nil || groupSites?.isEmpty == true
+        let rememberedKey = rememberedSource.map { TitleChoice.sourceKey(of: $0) }
+        if let only { rememberedAsked = only.key == rememberedKey }
+        else if let groupKeys { rememberedAsked = rememberedKey.map { groupKeys.contains($0) } ?? false }
+        else {
+            rememberedAsked = sites.contains {
+                $0.key == rememberedKey && !store.leftOutOfSearch($0, origin: config.origin)
+            }
+        }
         if subscription != identity || searchedWith != signature || chosenSourceGone != unavailable {
             subscription = identity
             searchedWith = signature
             generation += 1; pending = 0
             grace?.cancel(); grace = nil
             found = []; matches = []; chosen = nil; pickedByViewer = false; finished = false; userStopped = false
+            answeredSources = []; graceExpired = false
             wanted = SourceTitleMatch.Wanted(names: TitleSearchOverride.names(ownNames + otherNames, choice: current),
                                              year: year, numberedSeasons: numberedSeasons, kind: kind)
             search.reset()
@@ -1498,6 +1576,7 @@ private struct DiscoverSeasonPicker: View {
         chosenSourceGone = unavailable
         guard !unavailable else { finished = true; return }
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
+        followsOwnOrder = store.sourceOrder.enabled
         search.order = store.sourceOrder
         search.onResult = { [weak self] in self?.absorb($0) }
         search.onProgress = { [weak self] in self?.settle() }
@@ -1530,7 +1609,11 @@ private struct DiscoverSeasonPicker: View {
     /// The Search Range changed: every source is asked again under it, and the source watched stays chosen if it is still
     /// searched and still has the title.
     func restart(_ store: Store) {
-        if let chosen { rememberedSource = chosen.id }
+        // An automatic fallback is not the viewer's last choice: it must not replace the remembered source (#5853).
+        if let chosen, pickedByViewer || rememberedSource == nil
+            || TitleChoice.isRemembered(chosen.id, remembered: rememberedSource) {
+            rememberedSource = chosen.id
+        }
         subscription = nil
         start(store)
     }
@@ -1563,7 +1646,11 @@ private struct DiscoverSeasonPicker: View {
         grace?.cancel(); grace = nil
         chosen = candidate
         if byViewer { pickedByViewer = true }
-        // The source the page played from is the one it opens on next time (#4726).
+        // The source the page played from is the one it opens on next time (#4726). An automatic fallback from
+        // another source while the remembered one is slow or failing must not overwrite it (#5853); the
+        // viewer's own pick, a first pick, and the same source's new copy all update it.
+        if !byViewer, rememberedSource != nil,
+           !TitleChoice.isRemembered(candidate.id, remembered: rememberedSource) { return }
         rememberedSource = candidate.id
         if isCurrent, context.session == nil, let config = subscribed,
            Incognito.remembers(.video, origin: candidate.site.origin(or: config.origin), sourceKey: candidate.site.sourceKey) {
@@ -1592,14 +1679,16 @@ private struct DiscoverSeasonPicker: View {
         otherNames += names
         generation += 1
         pending = 0
-        grace?.cancel(); grace = nil
+        grace?.cancel(); grace = nil; graceExpired = false; answeredSources = []
         found = []; matches = []
         for result in search.results { absorb(result) }
         settle()
     }
 
     private func absorb(_ result: SearchSourceResult) {
-        guard let videos = result.page?.videos, !videos.isEmpty else { settle(); return }
+        guard let videos = result.page?.videos, !videos.isEmpty else {
+            answeredSources.insert(result.site.key); settle(); return
+        }
         let site = result.site, wanted = wanted, generation = generation
         pending += 1
         Task {
@@ -1607,9 +1696,10 @@ private struct DiscoverSeasonPicker: View {
             let more = await Task.detached(priority: .userInitiated) { SourceTitleMatch.candidates(videos, site: site, wanted: wanted) }.value
             guard generation == self.generation else { return }
             pending -= 1
+            answeredSources.insert(site.key)
             if !more.isEmpty {
                 found += more
-                matches = SourceTitleMatch.ranked(found, sourceOrder: order)
+                matches = SourceTitleMatch.ranked(found, sourceOrder: order, followsOwnOrder: followsOwnOrder)
             }
             settle()
         }
@@ -1629,19 +1719,28 @@ private struct DiscoverSeasonPicker: View {
         }
         if finished != done { finished = done }
         guard chosen == nil, let best = preferred() else { return }
-        if done || best.decisive || best.id == rememberedSource { choose(best); return }
+        // The last chosen source is given the grace to answer before another source settles the page, however
+        // decisive that other match is (#5853); then the best match shows as before.
+        let waiting = rememberedAsked && TitleChoice.waitsForRemembered(
+            remembered: rememberedSource, among: matches.map(\.id), finished: done, graceExpired: graceExpired,
+            rememberedAnswered: rememberedSource.map { answeredSources.contains(TitleChoice.sourceKey(of: $0)) } ?? false)
+        if done || TitleChoice.isRemembered(best.id, remembered: rememberedSource)
+            || (!waiting && best.decisive) { choose(best); return }
         guard grace == nil else { return }
         grace = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled, let self, self.chosen == nil, let best = self.preferred() else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.grace = nil; self.graceExpired = true
+            guard self.chosen == nil, let best = self.preferred() else { return }
             self.choose(best)
         }
     }
 
-    /// The source last played for this title, when it has the title again; else the search's best.
+    /// The source last chosen for this title, when it has the title again (under any of its copies); else the
+    /// search's best.
     private func preferred() -> SourceTitleMatch.Candidate? {
-        if let rememberedSource, let match = matches.first(where: { $0.id == rememberedSource }) { return match }
-        return matches.first
+        guard let id = TitleChoice.preferred(remembered: rememberedSource, among: matches.map(\.id)) else { return nil }
+        return matches.first { $0.id == id }
     }
 }
 
@@ -2470,6 +2569,7 @@ extension DiscoverDetailView {
             }.shadow(color: .black.opacity(0.4), radius: 12)
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
                     Button { if embedPlay.canPlay { embedPlay.play() } else { tvFindSources() } } label: {
                         Label(L10n.text(embedPlay.canPlay ? (embedPlay.continues ? "Continue" : "Play") : findSourcesTitle),
                               systemImage: embedPlay.canPlay ? "play.fill" : "magnifyingglass")
@@ -2477,6 +2577,10 @@ extension DiscoverDetailView {
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
                     .accessibilityIdentifier(embedPlay.canPlay ? "discover.play" : "discover.findSources")
+                        Button { watchTogether() } label: { Image(systemName: watchTogetherSymbol) }
+                            .buttonStyle(DiscoverTVActionStyle(height: 82, font: 28, padding: 24))
+                            .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("discover.detail.watchTogether")
+                    }
                     HStack(spacing: 6) {
                         if details?.trailer != nil {
                             tvIconButton("play.rectangle", "Trailer", "discover.detail.playTrailer") { trailerShown = true }
@@ -2485,11 +2589,11 @@ extension DiscoverDetailView {
                         if item.mediaType == .tv {
                             let following = store.followedShows.contains(item.id)
                             tvIconButton(following ? "calendar.badge.checkmark" : "calendar.badge.plus", following ? "Unfollow Show" : "Follow Show",
-                                         "discover.detail.follow") { DiscoverFollowing.toggle(followItem, in: store) }
+                                         "discover.detail.follow") { DiscoverFollowing.toggle(followedCard, in: store) }
                         } else if item.mediaType == .movie {
                             let favorited = store.followedTitles.contains(item.id)
                             tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
-                                         "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followItem, in: store) }
+                                         "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followedCard, in: store) }
                         }
                         if AccountStore.shared.signedIn {
                             tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }
