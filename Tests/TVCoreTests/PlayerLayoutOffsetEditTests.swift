@@ -67,4 +67,37 @@ import Testing
         #expect(PlayerLayoutOffsetEdit.resetting(part: "Settings", in: "Back()") == nil)
         #expect(PlayerLayoutOffsetEdit.marked(part: "Settings", in: "Back()") == nil)
     }
+    @Test func aDragSnapsToGuidesThenTheGrid() {
+        let frame = PlayerLayoutSnap.Frame(x: 100, y: 100, width: 40, height: 40)
+        let other = PlayerLayoutSnap.Frame(x: 200, y: 20, width: 40, height: 40)
+        // Edges onto the other part's edge lines, guides reported.
+        let guided = PlayerLayoutSnap.snapped(dx: 97, dy: -57, frame: frame, others: [other], canvasWidth: 800, canvasHeight: 400)
+        #expect(guided.dx == 100 && guided.dy == -60 && guided.guideX == 200 && guided.guideY == 40)
+        // Edge onto the canvas edge beats the grid.
+        let edged = PlayerLayoutSnap.snapped(dx: -96, dy: 0, frame: frame, others: [], canvasWidth: 800, canvasHeight: 400)
+        #expect(edged.dx == -100 && edged.guideX == 0)
+        // Near a multiple of eight lands on it; between multiples stays where it was dragged.
+        #expect(PlayerLayoutSnap.snapped(dx: 13, dy: 11, frame: frame, others: [], canvasWidth: 800, canvasHeight: 400).dx == 16)
+        let free = PlayerLayoutSnap.snapped(dx: 12, dy: -12, frame: frame, others: [], canvasWidth: 800, canvasHeight: 400)
+        #expect(free.dx == 12 && free.dy == -12 && free.guideX == nil && free.guideY == nil)
+    }
+    @Test func previewEditsUndoAndRedoUntilTheScriptMovesOn() {
+        var history = PlayerLayoutHistory()
+        #expect(!history.canUndo && !history.canRedo)
+        history.record(before: "a", after: "a")
+        #expect(!history.canUndo)
+        history.record(before: "a", after: "b")
+        history.record(before: "b", after: "c")
+        #expect(history.undo(current: "c") == "b")
+        #expect(history.undo(current: "b") == "a")
+        #expect(history.undo(current: "a") == nil)
+        #expect(history.redo(current: "a") == "b")
+        // A new edit after undoing clears redo.
+        #expect(history.undo(current: "b") == "a")
+        history.record(before: "a", after: "d")
+        #expect(!history.canRedo && history.redo(current: "a") == nil)
+        // Typing in the code since the edit: undo refuses rather than reverting the typing.
+        #expect(history.undo(current: "d typed over") == nil)
+        #expect(history.undo(current: "d") == "a")
+    }
 }

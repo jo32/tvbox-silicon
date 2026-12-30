@@ -5751,6 +5751,7 @@
 "Layout Preview" = "レイアウトプレビュー";
 "Reset Preview Changes" = "プレビューの変更をリセット";
 "Restore Standard Layout" = "標準レイアウトに戻す";
-"Tap a part to select it, or drag it to move it. Changes are written into the script." = "パーツをタップして選択、ドラッグして移動できます。変更はスクリプトに書き込まれます。";
+"Tap a part to select it, drag to move it, or double-tap to reset it. Changes are written into the script." = "パーツをタップして選択、ドラッグして移動、ダブルタップでリセットできます。変更はスクリプトに書き込まれます。";
+"Redo" = "やり直す";
 "Couldn't find %@ in the script, so nothing was changed. Edit it by hand." = "スクリプトに %@ が見つからないため、何も変更されていません。手動で編集してください。";
 "Lock and SaveFrame fade on their own, so Hide and scale do nothing to them." = "Lock と SaveFrame は自動でフェードするため、非表示と拡大縮小は効きません。";

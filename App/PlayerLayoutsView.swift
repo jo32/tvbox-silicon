@@ -177,7 +177,8 @@ private struct PlayerLayoutEditor: View {
     @State private var previewSource: String
     @State private var previewFailure: String?
     @State private var places: [String: CGRect] = [:]
-    @State private var dragging: (part: String, by: CGSize)?
+    @State private var dragging: (part: String, by: CGSize, guideX: Double?, guideY: Double?)?
+    @State private var history = PlayerLayoutHistory()
     @State private var selected: String?
     @Environment(\.dismiss) private var dismiss
     init(draft: PlayerLayoutDraft) {
@@ -217,7 +218,7 @@ private struct PlayerLayoutEditor: View {
                             Button { choosing = true } label: { Label(L10n.text("Choose File…"), menuIcon: "folder") }
                             Button { UIPasteboard.general.string = text } label: { Label(L10n.text("Copy"), menuIcon: "doc.on.doc") }.disabled(isEmpty)
                             Divider()
-                            Button { text = PlayerLayoutOffsetEdit.resettingPreviewEdits(in: text); failure = nil } label: {
+                            Button { apply(PlayerLayoutOffsetEdit.resettingPreviewEdits(in: text)) } label: {
                                 Label(L10n.text("Reset Preview Changes"), menuIcon: "arrow.counterclockwise")
                             }.disabled(!PlayerLayoutOffsetEdit.hasPreviewEdits(in: text))
                             Button { text = PlayerLayoutLibrary.template; failure = nil } label: {
@@ -250,11 +251,34 @@ private struct PlayerLayoutEditor: View {
                 Text(L10n.text("Landscape")).tag("sideways"); Text(L10n.text("Portrait")).tag("upright"); Text(L10n.text("Live")).tag("live_sideways")
             }.pickerStyle(.segmented).padding(.horizontal, 12).accessibilityIdentifier("playerLayouts.scene")
             GeometryReader { geometry in canvas(geometry.size) }.padding(.horizontal, 12)
+            partRow
             if let selected { inspector(selected) } else {
-                Text(L10n.text("Tap a part to select it, or drag it to move it. Changes are written into the script."))
+                Text(L10n.text("Tap a part to select it, drag to move it, or double-tap to reset it. Changes are written into the script."))
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
+    }
+
+    /// Every part by name, for picking one out where boxes overlap, beside undo and redo for the preview's edits.
+    private var partRow: some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(places.keys.sorted(), id: \.self) { part in
+                        Button(part) { selected = part }
+                            .font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(selected == part ? Color.yellow.opacity(0.85) : Color.white.opacity(0.14), in: Capsule())
+                            .foregroundStyle(selected == part ? Color.black : Color.primary)
+                    }
+                }
+            }
+            Button { if let undone = history.undo(current: text) { text = undone; failure = nil } else { history = PlayerLayoutHistory() } } label: {
+                Image(systemName: "arrow.uturn.backward")
+            }.disabled(!history.canUndo).accessibilityLabel(L10n.text("Undo")).accessibilityIdentifier("playerLayouts.undo")
+            Button { if let redone = history.redo(current: text) { text = redone; failure = nil } else { history = PlayerLayoutHistory() } } label: {
+                Image(systemName: "arrow.uturn.forward")
+            }.disabled(!history.canRedo).accessibilityLabel(L10n.text("Redo")).accessibilityIdentifier("playerLayouts.redo")
+        }.padding(.horizontal, 12).accessibilityIdentifier("playerLayouts.parts")
     }
 
     /// The selected part's marked edits, stepped in place: offset by a point, scale by a tenth (held to
@@ -295,8 +319,11 @@ private struct PlayerLayoutEditor: View {
     }
 
     /// A write-back that couldn't place the part changes nothing and says so.
+    private func apply(_ written: String) {
+        history.record(before: text, after: written); text = written; failure = nil
+    }
     private func edit(_ written: String?, _ part: String) {
-        if let written { text = written; failure = nil }
+        if let written { apply(written) }
         else { failure = L10n.text("Couldn't find %@ in the script, so nothing was changed. Edit it by hand.", part) }
     }
 
@@ -311,7 +338,15 @@ private struct PlayerLayoutEditor: View {
                     .id(previewSource + scene)
             }
             // The smallest parts on top, so a button inside a wide row can still be picked up.
-            ForEach(places.sorted { $0.value.width * $0.value.height > $1.value.width * $1.value.height }, id: \.key) { box($0.key, $0.value, scale: scale, origin: origin) }
+            ForEach(places.sorted { $0.value.width * $0.value.height > $1.value.width * $1.value.height }, id: \.key) { box($0.key, $0.value, scale: scale, origin: origin, scene: found.size) }
+            if let guideX = dragging?.guideX {
+                Rectangle().fill(Color.yellow).frame(width: 1, height: found.size.height * scale)
+                    .position(x: origin.x + CGFloat(guideX) * scale, y: origin.y + found.size.height * scale / 2)
+            }
+            if let guideY = dragging?.guideY {
+                Rectangle().fill(Color.yellow).frame(width: found.size.width * scale, height: 1)
+                    .position(x: origin.x + found.size.width * scale / 2, y: origin.y + CGFloat(guideY) * scale)
+            }
             if let previewFailure {
                 Text(previewFailure).font(.footnote).foregroundStyle(Brand.rose).textSelection(.enabled)
                     .padding(10).background(.bar, in: RoundedRectangle(cornerRadius: 10)).padding(12)
@@ -322,7 +357,7 @@ private struct PlayerLayoutEditor: View {
         .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityIdentifier("playerLayouts.preview")
     }
 
-    private func box(_ part: String, _ frame: CGRect, scale: CGFloat, origin: CGPoint) -> some View {
+    private func box(_ part: String, _ frame: CGRect, scale: CGFloat, origin: CGPoint, scene: CGSize) -> some View {
         let by = dragging?.part == part ? dragging!.by : .zero
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4).strokeBorder(selected == part ? Color.yellow : Color.cyan, lineWidth: selected == part ? 2.5 : 1.5)
@@ -334,15 +369,36 @@ private struct PlayerLayoutEditor: View {
         .frame(width: max(frame.width * scale, 30), height: max(frame.height * scale, 30)).contentShape(Rectangle())
         .position(x: origin.x + frame.midX * scale + by.width, y: origin.y + frame.midY * scale + by.height)
         .simultaneousGesture(TapGesture().onEnded { selected = part })
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            selected = part
+            edit(PlayerLayoutOffsetEdit.resetting(part: part, in: text), part)
+        })
         .gesture(DragGesture(minimumDistance: 2)
-            .onChanged { dragging = (part, $0.translation); selected = part }
+            .onChanged { drag in
+                let snapped = snapped(part, frame, drag.translation, scale, scene)
+                dragging = (part, CGSize(width: CGFloat(snapped.dx) * scale, height: CGFloat(snapped.dy) * scale), snapped.guideX, snapped.guideY)
+                selected = part
+            }
             .onEnded { drag in
                 dragging = nil
-                let dx = Int((drag.translation.width / scale).rounded()), dy = Int((drag.translation.height / scale).rounded())
-                guard dx != 0 || dy != 0 else { return }
-                edit(PlayerLayoutOffsetEdit.applying(part: part, dx: dx, dy: dy, to: text), part)
+                // A tap's small wobble is not a drag, however near a snap line it lands.
+                guard abs(drag.translation.width) >= 6 || abs(drag.translation.height) >= 6 else { return }
+                let snapped = snapped(part, frame, drag.translation, scale, scene)
+                guard snapped.dx != 0 || snapped.dy != 0 else { return }
+                edit(PlayerLayoutOffsetEdit.applying(part: part, dx: snapped.dx, dy: snapped.dy, to: text), part)
             })
         .accessibilityLabel(part)
+    }
+
+    /// A drag in canvas points, as the scene move it lands on after snapping to guides and the grid.
+    private func snapped(_ part: String, _ frame: CGRect, _ translation: CGSize, _ scale: CGFloat, _ scene: CGSize)
+        -> (dx: Int, dy: Int, guideX: Double?, guideY: Double?) {
+        func snapFrame(_ rect: CGRect) -> PlayerLayoutSnap.Frame {
+            PlayerLayoutSnap.Frame(x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width), height: Double(rect.height))
+        }
+        return PlayerLayoutSnap.snapped(dx: Double(translation.width / scale), dy: Double(translation.height / scale), frame: snapFrame(frame),
+            others: places.filter { $0.key != part }.values.map(snapFrame),
+            canvasWidth: Double(scene.width), canvasHeight: Double(scene.height))
     }
 
     private func save() {

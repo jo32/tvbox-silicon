@@ -5749,6 +5749,7 @@
 "Layout Preview" = "版面預覽";
 "Reset Preview Changes" = "重設預覽改動";
 "Restore Standard Layout" = "恢復標準版面";
-"Tap a part to select it, or drag it to move it. Changes are written into the script." = "點按部件即可選取，拖動即可移動；改動會寫回腳本。";
+"Tap a part to select it, drag to move it, or double-tap to reset it. Changes are written into the script." = "點按部件即可選取，拖動即可移動，連點兩下即可重置該部件；改動會寫回腳本。";
+"Redo" = "重做";
 "Couldn't find %@ in the script, so nothing was changed. Edit it by hand." = "在腳本中找不到 %@，未作任何更改。請手動編輯。";
 "Lock and SaveFrame fade on their own, so Hide and scale do nothing to them." = "Lock 和 SaveFrame 會自行淡出，隱藏和縮放對它們不起作用。";

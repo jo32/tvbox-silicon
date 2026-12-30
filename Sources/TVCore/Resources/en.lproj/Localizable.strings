@@ -5751,6 +5751,7 @@
 "Layout Preview" = "Layout Preview";
 "Reset Preview Changes" = "Reset Preview Changes";
 "Restore Standard Layout" = "Restore Standard Layout";
-"Tap a part to select it, or drag it to move it. Changes are written into the script." = "Tap a part to select it, or drag it to move it. Changes are written into the script.";
+"Tap a part to select it, drag to move it, or double-tap to reset it. Changes are written into the script." = "Tap a part to select it, drag to move it, or double-tap to reset it. Changes are written into the script.";
+"Redo" = "Redo";
 "Couldn't find %@ in the script, so nothing was changed. Edit it by hand." = "Couldn't find %@ in the script, so nothing was changed. Edit it by hand.";
 "Lock and SaveFrame fade on their own, so Hide and scale do nothing to them." = "Lock and SaveFrame fade on their own, so Hide and scale do nothing to them.";

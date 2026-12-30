@@ -5751,6 +5751,7 @@
 "Layout Preview" = "레이아웃 미리보기";
 "Reset Preview Changes" = "미리보기 변경 재설정";
 "Restore Standard Layout" = "표준 레이아웃 복원";
-"Tap a part to select it, or drag it to move it. Changes are written into the script." = "파트를 탭해 선택하고 드래그해 이동하세요. 변경 사항이 스크립트에 기록됩니다.";
+"Tap a part to select it, drag to move it, or double-tap to reset it. Changes are written into the script." = "파트를 탭해 선택하고 드래그해 이동하세요. 두 번 탭하면 초기화됩니다. 변경 사항이 스크립트에 기록됩니다.";
+"Redo" = "다시 실행";
 "Couldn't find %@ in the script, so nothing was changed. Edit it by hand." = "스크립트에서 %@을(를) 찾을 수 없어 아무것도 변경되지 않았습니다. 직접 편집하세요.";
 "Lock and SaveFrame fade on their own, so Hide and scale do nothing to them." = "Lock과 SaveFrame은 스스로 페이드되므로 숨기기와 크기 조절이 적용되지 않습니다.";

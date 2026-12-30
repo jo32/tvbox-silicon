@@ -123,3 +123,64 @@ public enum PlayerLayoutOffsetEdit {
         return quote != nil || comment
     }
 }
+
+/// Where a dragged part lands in the preview: its edges and centre snap to the canvas centre and edges and to
+/// other parts' edges and centres within a few points (the guide line to draw comes back with it), and a move
+/// near a multiple of eight points lands on it, so parts line up without stepping them one point at a time.
+public enum PlayerLayoutSnap {
+    public struct Frame: Equatable {
+        public let x: Double, y: Double, width: Double, height: Double
+        public init(x: Double, y: Double, width: Double, height: Double) { self.x = x; self.y = y; self.width = width; self.height = height }
+        var minX: Double { x }
+        var midX: Double { x + width / 2 }
+        var maxX: Double { x + width }
+        var minY: Double { y }
+        var midY: Double { y + height / 2 }
+        var maxY: Double { y + height }
+    }
+    public static func snapped(dx: Double, dy: Double, frame: Frame, others: [Frame], canvasWidth: Double, canvasHeight: Double)
+        -> (dx: Int, dy: Int, guideX: Double?, guideY: Double?) {
+        let x = axis(dx, [frame.minX, frame.midX, frame.maxX], [0, canvasWidth / 2, canvasWidth] + others.flatMap { [$0.minX, $0.midX, $0.maxX] })
+        let y = axis(dy, [frame.minY, frame.midY, frame.maxY], [0, canvasHeight / 2, canvasHeight] + others.flatMap { [$0.minY, $0.midY, $0.maxY] })
+        return (Int(x.move.rounded()), Int(y.move.rounded()), x.guide, y.guide)
+    }
+    private static func axis(_ move: Double, _ anchors: [Double], _ lines: [Double]) -> (move: Double, guide: Double?) {
+        var best: (adjust: Double, guide: Double)?
+        for anchor in anchors {
+            for line in lines {
+                let adjust = line - (anchor + move)
+                if abs(adjust) <= 6, best == nil || abs(adjust) < abs(best!.adjust) { best = (adjust, line) }
+            }
+        }
+        if let best { return (move + best.adjust, best.guide) }
+        let grid = (move / 8).rounded() * 8
+        return (abs(move - grid) <= 3 ? grid : move, nil)
+    }
+}
+
+/// Undo and redo for the preview's own edits, as before/after script snapshots. An undo only applies while the
+/// script is still the edit's after state, so typing in the code in between can't be silently reverted; the
+/// caller drops the history then. A new edit clears redo, and only the last fifty edits are kept.
+public struct PlayerLayoutHistory {
+    private var undone: [(before: String, after: String)] = []
+    private var redone: [(before: String, after: String)] = []
+    public init() {}
+    public var canUndo: Bool { !undone.isEmpty }
+    public var canRedo: Bool { !redone.isEmpty }
+    public mutating func record(before: String, after: String) {
+        guard before != after else { return }
+        undone.append((before, after))
+        if undone.count > 50 { undone.removeFirst() }
+        redone = []
+    }
+    public mutating func undo(current: String) -> String? {
+        guard let last = undone.last, last.after == current else { return nil }
+        undone.removeLast(); redone.append(last)
+        return last.before
+    }
+    public mutating func redo(current: String) -> String? {
+        guard let last = redone.last, last.before == current else { return nil }
+        redone.removeLast(); undone.append(last)
+        return last.after
+    }
+}
