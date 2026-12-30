@@ -65,7 +65,7 @@ public actor EmbeddedNodeHost {
             "settings": .string(settingsPath),
             "profile": .string(root.appendingPathComponent("Profiles/" + key).path),
             // Saved Quark/UC/Baidu sign-ins, which bundles with a config center take as their own.
-            "cloudAccounts": .string(CloudDriveAccounts.pluginFileURL.path),
+            "cloudAccounts": .string(LentSubscriptions.shared.contains(origin) ? "" : CloudDriveAccounts.pluginFileURL.path),
             "proxy": Self.systemProxy(), "params": .object(params.mapValues(JSONValue.string)),
             // The drive sign-ins this source's subscription may read through `ENV` (worker.mjs).
             "drives": DriveAccess.call?.payload ?? .object([:]),

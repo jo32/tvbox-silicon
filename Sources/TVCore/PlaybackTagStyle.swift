@@ -117,6 +117,32 @@ public struct PlaybackTagStyle: Equatable, Sendable {
     public var hidden: Set<Kind>
     /// The badges look's tiles (`badgeBackgroundKey`); the other looks draw their tags as they always have.
     public var badgeBackground: Bool
+    /// A size a player layout asks for in place of the viewer's.
+    public var zoom: Double?
+    /// The tags' type, pictures, padding and spacing are the standard ones times this.
+    public var scale: Double { zoom ?? size.scale }
+
+    /// What a player layout changes about the tags (Docs/player-layouts.md); nil keeps what the viewer chose.
+    public struct Change: Equatable, Sendable {
+        public var look: Look?, tiles: Bool?, only: Set<Kind>?, zoom: Double?
+        /// `Tags({ look, show }).size(points).glass(false)`; a tag's type is 13 points.
+        public init?(_ options: [String: JSONValue]) {
+            look = options["look"]?.string.flatMap(Look.init)
+            if case .bool(let plain)? = options["plain"] { tiles = !plain }
+            only = options["show"]?.array.map { Set($0.compactMap { $0.string.flatMap(Kind.init) }) }
+            zoom = options["size"]?.number.map { min(60, max(6, $0)) / 13 }
+            if look == nil, tiles == nil, only == nil, zoom == nil { return nil }
+        }
+    }
+    public func changed(by change: Change?) -> Self {
+        guard let change else { return self }
+        var next = self
+        if let look = change.look { next.look = look }
+        if let tiles = change.tiles { next.badgeBackground = tiles }
+        if let only = change.only { next.hidden = Set(Kind.allCases).subtracting(only) }
+        if let zoom = change.zoom { next.zoom = zoom }
+        return next
+    }
 
     public init(look: Look = .badges, size: Size = .standard, hidden: Set<Kind> = [], badgeBackground: Bool = true) {
         self.look = look; self.size = size; self.hidden = hidden; self.badgeBackground = badgeBackground

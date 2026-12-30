@@ -26,3 +26,4 @@ exports/
 
 # Build-injected release private-script key vault (Docs/PRIVATE_SCRIPTS.md); never committed.
 Sources/TVCore/BundledScriptVault.generated.swift
+Config/tvOS/SharePlay.generated.entitlements

@@ -157,6 +157,8 @@ struct NovelPageKey: Equatable {
     /// The longest displacement in the active touch. Tracking the touch must not invalidate the scroll layout.
     @ObservationIgnored var scrollTouchDistance: CGFloat = 0
     @ObservationIgnored private var progress = NovelLibrary.ReaderProgress()
+    /// The shelf this book was opened from (#7599): a reader torn down by a profile switch saves nowhere else.
+    @ObservationIgnored private let shelfGeneration = NovelStore.shared.shelfGeneration
     @ObservationIgnored private var saved = Date.distantPast
     /// Goes up with every chapter opened, so one that fails late doesn't replace the one opened after it.
     @ObservationIgnored private var openings = 0
@@ -532,6 +534,7 @@ struct NovelPageKey: Equatable {
         }
 
         func record(_ chapter: Int, _ displayed: Double) {
+            guard shelfGeneration == NovelStore.shared.shelfGeneration else { return }
             guard progress.moved(to: chapter, position: displayed, relayout: relayout) else { return }
             // Keep the requested fraction on open. The nearest line or character can round it down.
             NovelStore.shared.record(book, chapter: chapters[chapter], count: chapters.count, position: opening ?? displayed,
