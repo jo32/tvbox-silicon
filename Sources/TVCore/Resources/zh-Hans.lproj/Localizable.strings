@@ -5652,3 +5652,5 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+"Show Store" = "显示商店";
+"The store entry at the top of Settings, for T-shirts and Pro." = "设置页顶部的商店入口，可购买 T 恤和 Pro。";
