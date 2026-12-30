@@ -3899,6 +3899,10 @@
 "Black Gold and Pink are for Pro members." = "黑金和粉紅圖示僅限 Pro 會員使用。";
 "Liquid Glass" = "液態玻璃";
 "Controls Style" = "控制項樣式";
+"Menu Bar Playback Style" = "選單列播放樣式";
+"Minimal (Menu Bar)" = "極簡";
+"Waveform" = "聲波";
+"Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume." = "極簡只顯示名稱，聲波同時顯示名稱和模擬波形。按一下名稱或波形可暫停或繼續播放。";
 "Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";
 "New Player Controls (Beta)" = "新播放器控制項（測試版）";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "如果播放時 App 閃退，請關閉此項，恢復之前的控制項，並傳送意見。";

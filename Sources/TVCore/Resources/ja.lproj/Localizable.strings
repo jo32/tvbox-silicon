@@ -3893,6 +3893,10 @@
 "Black Gold and Pink are for Pro members." = "ブラックゴールドとピンクは Pro メンバー専用です。";
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "コントロールのスタイル";
+"Menu Bar Playback Style" = "メニューバーの再生スタイル";
+"Minimal (Menu Bar)" = "シンプル";
+"Waveform" = "波形";
+"Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume." = "シンプルではタイトルだけを、波形ではタイトルと模擬波形を表示します。タイトルまたは波形をクリックすると一時停止または再生できます。";
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
 "New Player Controls (Beta)" = "新しいプレーヤーコントロール（ベータ版）";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "再生中にアプが終了する場合は、オフにすると以前のコントロールに戻ります。フィードバックもお送りください。";

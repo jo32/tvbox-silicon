@@ -503,7 +503,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             switch key {
             case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "dataSaver", "tagStyle",
-                 "controlsStyle", "keepControls", "controlsHideDelay": .player
+                 "controlsStyle", "menuBarStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL", "objectAudio", "headphoneSurround": .picture
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
@@ -1080,6 +1080,10 @@ struct SettingsIcon: View {
             Image(artwork).resizable().interpolation(.high).scaledToFit()
                 .frame(width: side * 1.12, height: side * 1.12)
                 .grayscale(tint == .gray && !artwork.hasSuffix("-gray") ? 1 : 0)
+                #if os(macOS)
+                // Kubai has only a pink waveform. Match the indigo player controls without recoloring other rows.
+                .hueRotation(artwork == "k-audio-lines-pink" && tint == .indigo ? .degrees(-92) : .zero)
+                #endif
                 .frame(width: side, height: side)
                 .accessibilityHidden(true)
         } else {
@@ -1405,6 +1409,7 @@ struct FormSettingsView: View {
     #if os(macOS)
     /// Hold ⌘Q to Quit (#6078): off unless turned on.
     @AppStorage(MacHoldToQuit.key) private var holdsToQuit = false
+    @StoredSetting(MacMenuBarStyle.key) private var menuBarStyle = MacMenuBarStyle.off
     #endif
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
@@ -2053,6 +2058,14 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.playerWindowSize")
                 .settingsAnchor(.playerWindowSize)
+                Picker(selection: $menuBarStyle) {
+                    ForEach(MacMenuBarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "waveform", tint: .indigo, title: L10n.text("Menu Bar Playback Style"),
+                        subtitle: MacMenuBarStyle.note)
+                }
+                .accessibilityIdentifier("settings.menuBarStyle")
+                .settingsAnchor(.playbackRow("menuBarStyle"))
                 // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
                 Picker(selection: $controlsStyle) {
                     ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
@@ -3409,6 +3422,8 @@ private extension FormSettingsView {
             keywords: ["cloudflare", "cf", "captcha", "verify", "human", "popup", "验证", "人机验证", "弹窗", "盾"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
+        add(.playbackRow("menuBarStyle"), title: L10n.text("Menu Bar Playback Style"), section: secPlayback,
+            subtitle: MacMenuBarStyle.note, keywords: ["menu bar", "minimal", "waveform", "菜单栏", "状态栏", "极简", "声波"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.subtitleStyle, title: L10n.text("Subtitle Style"), section: secPlayback,

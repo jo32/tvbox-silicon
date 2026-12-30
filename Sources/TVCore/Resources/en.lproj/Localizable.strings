@@ -3896,6 +3896,10 @@
 "Black Gold and Pink are for Pro members." = "Black Gold and Pink are for Pro members.";
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "Controls Style";
+"Menu Bar Playback Style" = "Menu Bar Playback Style";
+"Minimal (Menu Bar)" = "Minimal";
+"Waveform" = "Waveform";
+"Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume." = "Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume.";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
 "New Player Controls (Beta)" = "New Player Controls (Beta)";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "If the app closes while playing, turn this off to go back to the previous controls, and send feedback.";

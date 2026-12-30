@@ -2784,6 +2784,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     static let shared = PlayerWindowController()
     private var window: PlaybackWindow?
     private let session = PlaybackSession()
+    private var statusItem: MacPlaybackStatusItem?
     // PiP hides the view without closing the playback window. Keep its remote alive until close.
     private let remote = MacNowPlaying()
     /// Owned here so hiding the window for Picture in Picture never stops it (#2533, #2318, #1847).
@@ -2800,6 +2801,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     func follow(_ store: Store) {
         guard self.store !== store else { return }
         self.store = store
+        statusItem = MacPlaybackStatusItem(store: store, video: session)
         track()
     }
 
