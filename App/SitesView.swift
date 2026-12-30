@@ -4354,6 +4354,7 @@ struct VideoDetailView: View {
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     /// The line the optional preference picked on this visit; a plug-in may still need its own sign-in (#1707).
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
     @State private var preferenceChosenFlag: String?
     @State private var preferenceNeedsManualPlay = false
     @State private var error: String?
@@ -4449,7 +4450,11 @@ struct VideoDetailView: View {
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
     /// The lines the picker offers: all of them, or only the original-quality ones with Hide Fast Lines on (#4447).
-    private var flags: [String] { PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines) }
+    private var cloudOrder: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+    private var flags: [String] { PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder) }
     private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
     /// in the filter it made each page update quadratic (4 lines of 1,000 episodes took seconds, and iOS killed the app).
@@ -4987,9 +4992,12 @@ struct VideoDetailView: View {
             if selectedFlag == nil {
                 if let existing = watchedFlag ?? seasonFlag { selectedFlag = existing }
                 else {
-                    let preference = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
-                    preferenceChosenFlag = preference.initialFlag(allFlags, hideFast: hideFastLines)
-                    if preferenceChosenFlag != nil { preferenceNeedsManualPlay = !CloudDrive.canAutoPlayPreferred(preference) }
+                    if let matched = PreferredCloudLine.match(allFlags, hideFast: hideFastLines, order: cloudOrder) {
+                        preferenceChosenFlag = matched.flag
+                        preferenceNeedsManualPlay = !CloudDrive.canAutoPlayPreferred(matched.provider)
+                    } else {
+                        preferenceChosenFlag = nil
+                    }
                     selectedFlag = preferenceChosenFlag ?? CloudDrive.preferredFlag(flags)
                 }
             }
@@ -9265,9 +9273,10 @@ private struct MergedSeasonsView: View {
             for episode in detail.episodes where !flags.contains(episode.flag) { flags.append(episode.flag) }
             // Every season is a new title; its picker is a manual choice, so the preferred visible line can
             // be offered here too. Without a matching preference, leave the existing policy untouched.
-            let preference = PreferredCloudLine.current()
-            let flag = preference.initialFlag(flags, hideFast: PlaybackLineFilter.isHideFast())
-                ?? CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
+            let order = PreferredCloudLine.currentOrder()
+            let orderedFlags = PreferredCloudLine.ordered(flags, by: order)
+            let flag = PreferredCloudLine.match(flags, hideFast: PlaybackLineFilter.isHideFast(), order: order)?.flag
+                ?? CloudDrive.preferredFlag(orderedFlags) ?? orderedFlags.first ?? ""
             // The details may answer under another id than the season was found by; history keeps the found one,
             // as a season's own page keeps the id it was opened with.
             groups.append(SeasonGroup(season: item.season, video: detail.opened(as: item.video.id),
