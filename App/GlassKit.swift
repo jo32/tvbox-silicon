@@ -381,6 +381,12 @@ extension View {
         }
     }
 
+    /// A circular, high-contrast Back button for dark detail pages whose artwork runs under the toolbar (#11095).
+    /// On macOS 15 the system NavigationStack chevron has no glass platter, and `DetailToolbarAppearance` can miss
+    /// it when the sidebar is collapsed or the push settles late: a near-black `<` over dark artwork. This button
+    /// carries its own dark disc and white glyph, so it stays legible whatever the toolbar's appearance is.
+    func macCircularBackButton() -> some View { modifier(MacCircularBackButton()) }
+
     /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
     /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
     /// are; macOS 15 draws its band behind the title.
@@ -582,6 +588,36 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             controller.sync()
             controller.scheduleSync()
         }
+    }
+}
+
+/// A visible, circular Back button for macOS detail pages over dark artwork (#11095). The system chevron has no
+/// platter before macOS 26, so a theme or a late toolbar push could leave a black `<` on black. Hiding the automatic
+/// button and drawing a disc with a white glyph keeps the way back obvious in every theme and window layout.
+private struct MacCircularBackButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) { content } else { disc(content) }
+    }
+    private func disc(_ content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(.black.opacity(0.62), in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Back"))
+                    .accessibilityLabel(L10n.text("Back"))
+                    .accessibilityIdentifier("discover.detail.back")
+                }
+            }
     }
 }
 
@@ -818,6 +854,12 @@ enum Layout {
     /// A grid of covers of this shape (width over height): posters, or for wide covers fewer, wider cards (#3622).
     static func coverColumns(_ ratio: Double) -> [GridItem] {
         ratio > 1 ? [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] : posterColumns
+    }
+    /// The same grid with the covers drawn larger or smaller (#1889).
+    static func coverColumns(_ ratio: Double, size: CatalogPosterSize) -> [GridItem] {
+        guard size != .medium else { return coverColumns(ratio) }
+        let width = CGFloat(size.minimumWidth(standard: Double(ratio > 1 ? tileMin : posterMin)))
+        return [GridItem(.adaptive(minimum: width), spacing: gridSpacing, alignment: .top)]
     }
     #if os(tvOS)
     static let maxWidth: CGFloat = 1800
@@ -1834,17 +1876,21 @@ private actor PosterLoader {
         let key = Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString
         if let image = cache.object(forKey: key) { return image }
         let plain = try await load(resource, pixels: pixels, frame: frame)
-        let fitted = trim ? CoverBorders.trimmed(plain.image) ?? plain.image : plain.image
-        guard let shape, let whole = PosterImage.whole(fitted, shape: shape) else {
-            // Kept under this key also when there was nothing to trim, so `cached` finds it for a view made again.
-            let bitmap = fitted === plain.image ? plain : PosterBitmap(fitted, aspect: plain.aspect)
-            cache.setObject(bitmap, forKey: key, cost: fitted.bytesPerRow * fitted.height)
-            return bitmap
-        }
-        // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
-        // wide one as wide, not as the poster frame it was fitted into.
-        let bitmap = PosterBitmap(whole, aspect: plain.aspect)
-        cache.setObject(bitmap, forKey: key, cost: whole.bytesPerRow * whole.height)
+        // Trimming scans every pixel and fitting blurs a whole frame: off this actor, under the same
+        // limit as decoding, so neither waits behind the other covers nor piles up beside them.
+        let bitmap = try await Task.detached { () async throws -> PosterBitmap in
+            try await Self.shared.acquireDecodeSlot()
+            defer { Task { await Self.shared.releaseDecodeSlot() } }
+            let fitted = trim ? CoverBorders.trimmed(plain.image) ?? plain.image : plain.image
+            guard let shape, let whole = PosterImage.whole(fitted, shape: shape) else {
+                // Kept under this key also when there was nothing to trim, so `cached` finds it for a view made again.
+                return fitted === plain.image ? plain : PosterBitmap(fitted, aspect: plain.aspect)
+            }
+            // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
+            // wide one as wide, not as the poster frame it was fitted into.
+            return PosterBitmap(whole, aspect: plain.aspect)
+        }.value
+        cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height)
         return bitmap
     }
 
@@ -1873,27 +1919,74 @@ private actor PosterLoader {
         let id = Self.key(resource, pixels, frame: frame), key = id as NSString
         if let image = cache.object(forKey: key) { return image }
         if let task = pending[id] { return try await task.value }
-        let task = Task {
-            let file = try await PosterFile.load(resource, pixels: pixels)
-            guard let source = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: Self.side(source, pixels: pixels, frame: frame),
-                    kCGImageSourceShouldCacheImmediately: true
-                  ] as CFDictionary) else {
-                throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
-            }
-            file.keep()
-            return PosterBitmap(image)
-        }
+        // Detached, not a plain `Task`: that inherits this actor, so reading each cover from disk and
+        // decoding it ran one at a time on the actor, however many cards were waiting. The actor keeps
+        // only the bookkeeping — `pending`, the cache, the decode limit below.
+        let task = Task.detached { try await Self.decode(resource, pixels: pixels, frame: frame) }
         pending[id] = task
         do {
             let bitmap = try await task.value
-            pending[id] = nil
+            if pending[id] == task { pending[id] = nil }
             if current == MediaCache.shared.revision { cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height) }
             return bitmap
-        } catch { pending[id] = nil; throw error }
+        } catch {
+            if pending[id] == task { pending[id] = nil }
+            throw error
+        }
+    }
+
+    /// How many covers decode (or are trimmed and fitted) at once. Each holds its file and a bitmap of
+    /// up to `standardPixels` a side while it does — more for a Now Playing cover — so an unbounded grid
+    /// of them is a memory spike; five keeps a page of cards filling without one.
+    private var decodeSlots = 5
+    private var decodeWaiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    private func acquireDecodeSlot() async throws {
+        if decodeSlots > 0 { decodeSlots -= 1; return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                // Cancelled before the waiter was even queued: the handler below found nothing to
+                // resume, so this throws here instead of waiting for a slot nobody will give it.
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { decodeWaiters.append((id, continuation)) }
+            }
+        } onCancel: {
+            Task { await self.cancelDecodeWaiter(id) }
+        }
+        // The slot was handed over as the task was cancelled: give it back rather than decode a
+        // cover nobody is waiting for, and never lose it.
+        if Task.isCancelled { releaseDecodeSlot(); throw CancellationError() }
+    }
+
+    private func cancelDecodeWaiter(_ id: UUID) {
+        guard let index = decodeWaiters.firstIndex(where: { $0.id == id }) else { return }
+        decodeWaiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    private func releaseDecodeSlot() {
+        if decodeWaiters.isEmpty { decodeSlots += 1 }
+        else { decodeWaiters.removeFirst().continuation.resume() }
+    }
+
+    /// One cover's file, read or fetched, then decoded under the limit. Fetching stays outside the
+    /// limit — a slow host must not hold a decode slot — so what waits for a slot is the file's data,
+    /// one per cover already asked for.
+    private nonisolated static func decode(_ resource: PosterResource, pixels: Int, frame: CGSize?) async throws -> PosterBitmap {
+        let file = try await PosterFile.load(resource, pixels: pixels)
+        try await shared.acquireDecodeSlot()
+        defer { Task { await shared.releaseDecodeSlot() } }
+        guard let source = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: side(source, pixels: pixels, frame: frame),
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else {
+            throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
+        }
+        file.keep()
+        return PosterBitmap(image)
     }
 }
 
@@ -2424,8 +2517,9 @@ struct PosterSkeletonGrid: View {
     var count = 12
     /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
     var landscape = false
+    var size = CatalogPosterSize.medium
     var body: some View {
-        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(CoverShape.poster, size: size), spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)
