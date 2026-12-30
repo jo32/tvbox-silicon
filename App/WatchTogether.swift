@@ -91,6 +91,9 @@ struct WatchStation {
     private(set) var wanted: WatchTitle?
     /// Seconds this viewer's copy runs ahead of the others'.
     private(set) var ahead = 0.0
+    /// Lined up before, per title: kept on this device for the next room of the same title.
+    @ObservationIgnored private var aheadMemory = WatchAheadMemory.decoded(from: UserDefaults.standard.data(forKey: WatchTogether.aheadKey))
+    private static let aheadKey = "watchTogether.aheadByTitle"
     /// Said in the player for a moment: "Alex paused".
     private(set) var notice: String?
     /// Who the host is about to lend their source to, asked in the lobby or in the player.
@@ -173,6 +176,7 @@ struct WatchStation {
         }
         wanted = title
         self.copy = copy
+        restoreAhead(for: title)
         begin(.new)
     }
 
@@ -187,6 +191,7 @@ struct WatchStation {
         }
         wanted = title
         self.station = station
+        restoreAhead(for: title)
         begin(.new)
     }
 
@@ -292,6 +297,7 @@ struct WatchStation {
         if closing { hide() }
         stage = .none; room = nil; you = ""; copy = nil; station = nil; from = 0; wanted = nil; entry = nil; countdown = nil; reconnecting = false
         lines = []; fresh = []; waves = []; arrivals = []; muted = []; unread = 0; chatOpen = false; playError = nil; notice = nil
+              // This room lets go of its offset; the next title brings its own back.
         finding = .looking; status = .choosing; ahead = 0; sync = WatchSync(); ended = false
         lender = nil; loan = nil; borrowing = false; borrowFailed = false; saidUnshareable = false; saidMissing = []; agreed = nil; asksToLend = nil
         // What was lent goes with the room.
@@ -342,6 +348,7 @@ struct WatchStation {
             resetTracks(leaving: room?.host != fresh.host && fresh.host == you)
             let titleChanged = room?.title.isSame(as: fresh.title) == false
             withAnimation(ContinuousMotion.settle) { room = fresh; stage = .room }
+                      restoreAhead(for: fresh.title)
             // Back after a gap: what was said meanwhile, without what is here already.
             let known = Set(lines.map(\.id))
             lines += fresh.messages.map(Line.message).filter { !known.contains($0.id) }
@@ -412,6 +419,7 @@ struct WatchStation {
             withAnimation(ContinuousMotion.settle) { room?.title = title }
             room?.play = play
             sync.reset(); ended = false
+            restoreAhead(for: title)
             // The room marked everyone but the one who chose it as finding it.
             if play.by != you { status = .finding }
             if let by = play.by, by != you, let person = person(by) { flash(L10n.text("%@ chose %@", Self.name(person), Self.episodeText(title) ?? title.name)) }
@@ -496,6 +504,15 @@ struct WatchStation {
         ahead = min(600, max(-600, ahead + seconds))
         sync.ahead = ahead
         sync.roomChanged(at: now)
+        if let title {
+            aheadMemory.remember(ahead, for: title)
+            if let data = aheadMemory.encoded() { UserDefaults.standard.set(data, forKey: Self.aheadKey) }
+        }
+    }
+    /// The offset lined up for this title last time; another title, or live, starts at zero.
+    private func restoreAhead(for title: WatchTitle?) {
+        ahead = title.map { aheadMemory.ahead(for: $0) } ?? 0
+        sync.ahead = ahead
     }
 
     /// The host's Play: everyone sees the countdown.
@@ -518,6 +535,7 @@ struct WatchStation {
     }
 
     private func change(to title: WatchTitle) {
+        restoreAhead(for: title)
         connection?.send(.title(title))
     }
     /// An episode picked in the lobby.
@@ -1044,6 +1062,7 @@ struct WatchStation {
         if controls {
             resetTracks()
             self.room?.title = title
+            restoreAhead(for: title)
             self.room?.play = WatchPlay(playing: true, position: 0, at: now, by: you)
             connection?.send(.title(title))
         } else {
