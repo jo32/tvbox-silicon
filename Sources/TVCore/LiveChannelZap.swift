@@ -38,4 +38,12 @@ public enum LiveChannelZap {
     public static func handles(offered: Bool, controlsShown: Bool, presenting: Bool) -> Bool {
         offered && !controlsShown && !presenting
     }
+
+    /// Whether a swipe up opens the live lines panel (#11197): swiping down opens AVKit's info panel, but swiping up
+    /// bare did nothing, and the clicks switch channel or open the channel list, so Lines had no gesture reaching it.
+    /// Live only, with another line or a channel list to show, and nothing of AVKit's up for the swipe to move through.
+    public static func swipeUpOpensPanel(live: Bool, lineCount: Int, hasChannels: Bool,
+                                         controlsShown: Bool, presenting: Bool) -> Bool {
+        live && (lineCount > 1 || hasChannels) && !controlsShown && !presenting
+    }
 }
