@@ -246,6 +246,9 @@ struct SourcesLibraryView: View {
     }
     /// Not saved: a filter forgotten from last time would look like lost subscriptions.
     @State private var subscriptionStatus = SubscriptionStatusFilter.all
+    /// The turned-off subscriptions folded below the ones on (#11278), opened for this visit only:
+    /// folded again next time is the point of folding them.
+    @State private var showOffSubscriptions = false
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -960,46 +963,83 @@ struct SourcesLibraryView: View {
             // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
             // Every subscription keeps its card unless hiding grouped ones is on (#9935): a source in one of
             // the viewer's groups otherwise stays in its subscription too.
+            // The ones turned off sink below the ones on, folded away (#11278): in the order they were
+            // added they sat over newer subscriptions, taking the room. Display only, as the sort is:
+            // each part keeps the chosen order, and `store.subscriptions` (the merge order) is untouched.
+            // Not while selecting or under a status filter, where every shown card is being acted on,
+            // and not in the turned-off view, which is these cards alone.
+            let foldsOff = !off && !selecting && subscriptionStatus == .all
+            let on = foldsOff ? subscriptions.filter(\.enabled) : subscriptions
+            let turnedOff = foldsOff ? subscriptions.filter { !$0.enabled } : []
             let items = (!off && !selecting && subscriptionStatus == .all ? collections.map(SubscriptionsItem.collection) : [])
-                + subscriptions.map(SubscriptionsItem.subscription)
-            LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
-                switch item {
-                case .collection(let group):
-                    RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group, count: store.sourceCount(in: group)) }
-                        .tileButton()
-                        .contextMenu {
-                            if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
-                                SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) }
-                            }
-                            // A channel is removed from its own subscription, whose card sits far down the
-                            // list; the Telegram card is where the channel shows, so its menu offers each
-                            // channel's subscription here too (#6652).
-                            if group.kind == .telegram {
-                                ForEach(group.sites) { site in
-                                    if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
-                                        Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
-                                    }
+                + on.map(SubscriptionsItem.subscription)
+            VStack(alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+                subscriptionGrid(items: items, groups: groups)
+                if !turnedOff.isEmpty {
+                    Button {
+                        withAnimation(.smooth(duration: 0.25)) { showOffSubscriptions.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: showOffSubscriptions ? "chevron.down" : "chevron.right")
+                                .font(LibraryFont.caption.weight(.bold))
+                            Text(L10n.text("Turned Off"))
+                            Text(turnedOff.count.formatted()).monospacedDigit()
+                            Spacer(minLength: 0)
+                        }
+                        .font(LibraryFont.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("sources.subscriptions.turnedOff")
+                    .accessibilityAddTraits(showOffSubscriptions ? .isSelected : [])
+                    if showOffSubscriptions {
+                        subscriptionGrid(items: turnedOff.map(SubscriptionsItem.subscription), groups: groups)
+                    }
+                }
+            }
+        }
+    }
+
+    /// One grid of subscription and collection cards, as the section and its folded turned-off part draw them.
+    private func subscriptionGrid(items: [SubscriptionsItem], groups: [SourceGroup]) -> some View {
+        LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
+            switch item {
+            case .collection(let group):
+                RouteLink { SitesView(only: group.id) } label: { CollectionCard(group: group, count: store.sourceCount(in: group)) }
+                    .tileButton()
+                    .contextMenu {
+                        if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
+                            SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) }
+                        }
+                        // A channel is removed from its own subscription, whose card sits far down the
+                        // list; the Telegram card is where the channel shows, so its menu offers each
+                        // channel's subscription here too (#6652).
+                        if group.kind == .telegram {
+                            ForEach(group.sites) { site in
+                                if let entry = SubscriptionFiling.entry(for: site, entries: store.subscriptions, documents: store.documents) {
+                                    Menu(entry.title, menuIcon: "paperplane") { subscriptionMenu(entry) }
                                 }
                             }
                         }
-                        #if !os(tvOS)
-                        .modifier(FolderDropTarget(folderID: group.folderID, target: $folderDropTarget) { dragged in
-                            guard let folderID = group.folderID else { return false }
-                            return store.moveSubscription(dragged, toFolder: folderID)
-                        })
-                        #endif
-                        .accessibilityIdentifier("sources.collection." + SourceLists.accessibilityID(group.id))
-                case .subscription(let entry):
-                    // A Telegram channel's card opens the group its channel is in (#4559).
-                    subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
-                }
+                    }
+                    #if !os(tvOS)
+                    .modifier(FolderDropTarget(folderID: group.folderID, target: $folderDropTarget) { dragged in
+                        guard let folderID = group.folderID else { return false }
+                        return store.moveSubscription(dragged, toFolder: folderID)
+                    })
+                    #endif
+                    .accessibilityIdentifier("sources.collection." + SourceLists.accessibilityID(group.id))
+            case .subscription(let entry):
+                // A Telegram channel's card opens the group its channel is in (#4559).
+                subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
             }
-            #if !os(tvOS)
-            // Sorted, moved, added or removed, a card goes to its new place.
-            .animation(ContinuousMotion.rows, value: items.map(\.id))
-            .modifier(SwitchRoom(size: $switchSize))
-            #endif
         }
+        #if !os(tvOS)
+        // Sorted, moved, added or removed, a card goes to its new place.
+        .animation(ContinuousMotion.rows, value: items.map(\.id))
+        .modifier(SwitchRoom(size: $switchSize))
+        #endif
     }
 
     /// Cards that lay out alike, for the grid's guess at the height of the ones it hasn't built: whether the counts show,
