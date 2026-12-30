@@ -91,6 +91,8 @@ final class MPVPlayback {
     @ObservationIgnored var onLayersFailure: (() -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
+    /// When the last sync sample was logged (`sampleSync`).
+    @ObservationIgnored private var syncSampled = Date.distantPast
     @ObservationIgnored private let opened = Date()
     @ObservationIgnored private var ended = false
     @ObservationIgnored private var seekStarted: Date?
@@ -203,8 +205,30 @@ final class MPVPlayback {
                     }
                 }
                 if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
+                self.sampleSync()
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
+        }
+    }
+
+    /// A sync sample a minute while playing (#10387, #10619): both reports drift apart over time and
+    /// recover on reopening, and the log held nothing between load and stop to say whether the engine's
+    /// own audio/video offset moved, frames were dropped to catch up, or neither. mpv reports that
+    /// offset (`avsync`, and how much it has corrected in total); AetherEngine exposes neither, so its
+    /// line carries position against the log's own timestamps. Logging only; nothing is corrected.
+    private func sampleSync() {
+        guard started, !paused, Date().timeIntervalSince(syncSampled) >= 60 else { return }
+        syncSampled = Date()
+        func seconds(_ value: Double?) -> String { value.map { String(format: "%.3f", $0) } ?? "-" }
+        if let player {
+            Diagnostics.shared.record(.info, "player", "sync sample engine=mpv at=\(Int(position))s "
+                + "avsync=\(seconds(player.double("avsync"))) total-avsync-change=\(seconds(player.double("total-avsync-change"))) "
+                + "dropped=\(player.int("frame-drop-count") ?? -1) decoder-dropped=\(player.int("decoder-frame-drop-count") ?? -1) "
+                + "delayed=\(player.int("vo-delayed-frame-count") ?? -1) mistimed=\(player.int("mistimed-frame-count") ?? -1) "
+                + "speed=\(speed) buffering=\(buffering)")
+        } else if aether != nil {
+            Diagnostics.shared.record(.info, "player", "sync sample engine=aether at=\(Int(position))s "
+                + "speed=\(speed) buffering=\(buffering)")
         }
     }
 
@@ -254,6 +278,7 @@ final class MPVPlayback {
         }
         onFirstFrame = nil; onEnd = nil; onFailure = nil; onLayersFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
         onPictureInPictureChange = nil
+        audioOnlyVideoID = nil
         source = nil
     }
 
@@ -299,6 +324,28 @@ final class MPVPlayback {
     func setMuted(_ muted: Bool) { player?.setProperty("mute", muted ? "yes" : "no"); aether?.setMuted(muted) }
 
     func selectAudio(_ id: Int) { player?.setProperty("aid", String(id)); aether?.selectAudio(id) }
+
+    /// The video track Audio Only put away, to bring the same one back.
+    @ObservationIgnored private var audioOnlyVideoID: Int?
+
+    /// Audio Only (`AudioOnlyPlayback`): mpv drops its video track, so nothing decodes a picture
+    /// nobody sees, here or with the app left; off brings the same track back. AetherEngine has no
+    /// video-track switch to ask: its picture is hidden by the player screen, and leaving the app
+    /// without a floating window releases its picture pipeline (`YXAetherBridge`), which is the
+    /// same end by the engine's own road.
+    func setAudioOnly(_ on: Bool) {
+        guard engine == .mpv, let player else { return }
+        if on {
+            if audioOnlyVideoID == nil {
+                audioOnlyVideoID = tracks.first { $0.kind == .video && $0.selected }?.id
+            }
+            player.setProperty("vid", "no")
+        } else {
+            player.setProperty("vid", audioOnlyVideoID.map(String.init) ?? "auto")
+            audioOnlyVideoID = nil
+        }
+    }
+
     /// nil turns the file's subtitles off.
     func selectSubtitle(_ id: Int?) { player?.setProperty("sid", id.map(String.init) ?? "no"); aether?.selectSubtitle(id ?? -1) }
     /// Seconds the file's subtitles wait (`PlaybackSync`); negative shows them early. Both engines go either way (#6030).
@@ -533,6 +580,7 @@ final class MPVPlayback {
                         return
                     }
                 }
+                self.sampleSync()
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
         }

@@ -8,8 +8,8 @@ import ImageIO
 /// Plugins run in `LivePluginRuntime`; installed ones are live platforms (`LivePlatform.plugin`) like the
 /// built-in ones. What is installed is kept in the app's preferences and the files in Application Support
 /// (Caches on tvOS, which keeps nothing else: missing files are downloaded again when a plugin is used).
+/// Each profile has its own list (`LivePluginLibraries`, #10320): `shared` is the open profile's.
 public final class LivePlugins: @unchecked Sendable {
-    public static let shared = LivePlugins()
     public static let changed = Notification.Name("LivePluginsChanged")
     /// Short source keys (`angellive://install-source?source=<key>`) name an index here.
     static let keyHost = "https://plugins.carsonn.works/s/"

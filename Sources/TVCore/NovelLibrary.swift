@@ -318,6 +318,12 @@ public enum NovelLibrary {
         return order + updated.map(\.entry)
     }
 
+    /// The books reading has started in, the one read last first, for Watch Now's row of them (#10787). Unlike `shown`,
+    /// a book with new chapters keeps its place until it is read.
+    public static func recentlyRead(_ shelf: [ShelfBook]) -> [ShelfBook] {
+        shelf.filter(\.started).sorted { $0.updated > $1.updated }
+    }
+
     /// How the shelf is ordered (#8490): as it always was — recently read first, books with new
     /// chapters woven in — or by title, author or when each was added, for a shelf long enough
     /// that finding a book by its name beats finding it by when it was read.

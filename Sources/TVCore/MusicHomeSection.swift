@@ -36,3 +36,20 @@ public enum MusicHomeSection: String, CaseIterable, Identifiable, Sendable {
 
     private static func names(_ saved: String) -> [String] { saved.split(separator: ",").map(String.init) }
 }
+
+/// The places in the Music page's My Library, in the listener's own order (#10917). Kept as the shelves' order is, so a
+/// place that is away for now (no liked songs left) comes back where it was.
+public enum MusicLibraryOrder {
+    public static let key = "music.library.order"
+
+    public static func arrange<Item>(_ items: [Item], saved: String, id: (Item) -> String) -> [Item] {
+        let order = MusicBrowse.shelfOrder(saved)
+        guard !order.isEmpty else { return items }
+        let byID = Dictionary(items.map { (id($0), $0) }, uniquingKeysWith: { first, _ in first })
+        return RowOrder.arrange(order, defaults: items.map(id)).compactMap { byID[$0] }
+    }
+
+    public static func storing(_ ids: [String], preserving saved: String) -> String {
+        MusicBrowse.storingShelfOrder(ids, preserving: saved)
+    }
+}

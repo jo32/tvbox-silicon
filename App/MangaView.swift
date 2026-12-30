@@ -199,6 +199,11 @@ struct MangaView: View {
         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker() }
         Section {
             Button(L10n.text("Search Library"), menuIcon: "magnifyingglass") { openLibrarySearch(.all) }
+            // The shelf's own multi-select, as the bookshelf's Select Books and the history's Select
+            // already offer (#10742): tick several comics and take them off together.
+            Button(L10n.text("Select Comics"), menuIcon: "checklist") { openRoute?(Route { AnyView(MangaShelfSelectView()) }) }
+                .disabled(store.favorites.isEmpty && store.history.isEmpty && store.bookmarks.isEmpty)
+                .accessibilityIdentifier("manga.shelf.select")
             // Ask every favorite's source now, past the six-hour wait.
             Button(L10n.text("Check for Updates…"), menuIcon: "arrow.clockwise") { store.checkUpdates(force: true) }
                 .disabled(store.checkingUpdates || store.favorites.isEmpty)
@@ -213,6 +218,9 @@ struct MangaView: View {
             Button(L10n.text("Search This Source"), menuIcon: "text.magnifyingglass") { openRoute?(Route { AnyView(MangaSourceSearchView(source: source.key)) }) }
             Button(L10n.text("Categories"), menuIcon: "square.grid.2x2") { openRoute?(Route { AnyView(MangaCategoriesView(source: source.key)) }) }
             Menu(L10n.text("Featured Comics"), menuIcon: "rectangle.portrait") { MangaFeaturedPicker() }
+            // Looked at and found wanting (#10896): hide it here, not by searching for it again elsewhere.
+            Button(L10n.text("Hide This Source"), menuIcon: "eye.slash") { store.hideBrowsedSource(source.key) }
+                .accessibilityIdentifier("manga.source.hide")
         }
         Section { sourcesButton }
     }
@@ -615,6 +623,10 @@ struct MangaSourceBrowse: View {
                     Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right")
                 }
                 .mangaPill()
+                // As on the other platforms (#10896): hide this source from its own page.
+                .contextMenu {
+                    Button(L10n.text("Hide This Source"), menuIcon: "eye.slash") { MangaStore.shared.hideBrowsedSource(source) }
+                }
                 .accessibilityIdentifier("manga.source.switch")
                 // Search this source alone, not every installed one (#4098).
                 RouteLink { MangaSourceSearchView(source: source) } label: {
@@ -1735,6 +1747,11 @@ private struct MangaSourcePicker: View {
                 }
             }
         }
+        // Half height first, as the video source picker opens: switching source was a small window
+        // before it became this list (#10511), and a full-screen sheet is more than picking a name
+        // needs (#10808). Pull up for the whole list.
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 #endif

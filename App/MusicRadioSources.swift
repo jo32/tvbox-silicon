@@ -14,6 +14,8 @@ struct MusicRadioSourcesSection: View {
     #else
     @State private var adding = false
     @State private var offered = false
+    @State private var arrangingPlaylists = false
+    @State private var arrangingOwn = false
     #endif
 
     var body: some View {
@@ -28,14 +30,28 @@ struct MusicRadioSourcesSection: View {
         if !library.playlists.isEmpty {
             TVSettingsSection(title: L10n.text("Radio Playlists")) {
                 TVSettingsAction(title: L10n.text("Refresh All"), busy: !library.refreshing.isEmpty) { Task { await library.refreshAll() } }
-                ForEach(library.playlists) { playlist in
+                ForEach(Array(library.playlists.enumerated()), id: \.element.id) { index, playlist in
+                    if index > 0 {
+                        TVSettingsAction(title: L10n.text("Move “%@” Up", playlist.title)) {
+                            var addresses = library.playlists.map { $0.address.absoluteString }
+                            addresses.swapAt(index, index - 1)
+                            library.arrangePlaylists(as: addresses)
+                        }
+                    }
                     TVSettingsAction(title: L10n.text("Unsubscribe from “%@”", playlist.title), value: value(playlist)) { library.remove(playlist) }
                 }
             }
         }
         if !library.own.isEmpty {
             TVSettingsSection(title: L10n.text("My Stations")) {
-                ForEach(library.own) { station in
+                ForEach(Array(library.own.enumerated()), id: \.element.id) { index, station in
+                    if index > 0 {
+                        TVSettingsAction(title: L10n.text("Move “%@” Up", station.name)) {
+                            var streams = library.own.map { $0.stream.absoluteString }
+                            streams.swapAt(index, index - 1)
+                            library.arrangeOwn(as: streams)
+                        }
+                    }
                     TVSettingsAction(title: L10n.text("Remove “%@”", station.name)) { library.remove(station) }
                 }
             }
@@ -48,10 +64,30 @@ struct MusicRadioSourcesSection: View {
             }
         }
         if !library.playlists.isEmpty {
-            SettingsGroup(title: L10n.text("Radio Playlists")) { ForEach(library.playlists) { row($0) } }
+            SettingsGroup(title: L10n.text("Radio Playlists")) {
+                ForEach(library.playlists) { row($0) }
+                if library.playlists.count > 1 {
+                    Button { arrangingPlaylists = true } label: {
+                        FormLabel(symbol: "arrow.up.arrow.down", tint: kind.tint, title: L10n.text("Arrange Playlists"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .formRowButton().tint(.primary)
+                    .accessibilityIdentifier("music.radio.arrangePlaylists")
+                }
+            }
         }
         if !library.own.isEmpty {
-            SettingsGroup(title: L10n.text("My Stations")) { ForEach(library.own) { row($0) } }
+            SettingsGroup(title: L10n.text("My Stations")) {
+                ForEach(library.own) { row($0) }
+                if library.own.count > 1 {
+                    Button { arrangingOwn = true } label: {
+                        FormLabel(symbol: "arrow.up.arrow.down", tint: kind.tint, title: L10n.text("Arrange Stations"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .formRowButton().tint(.primary)
+                    .accessibilityIdentifier("music.radio.arrangeStations")
+                }
+            }
         }
         // The same row before and after the first station: the sheet hangs on it, and a sheet whose row went away with
         // what it added could not be opened a second time.
@@ -78,6 +114,18 @@ struct MusicRadioSourcesSection: View {
     #if !os(tvOS)
     private func addSheet(_ content: some View) -> some View {
         content
+            .sheet(isPresented: $arrangingPlaylists) {
+                RadioArrangeSheet(title: L10n.text("Arrange Playlists"),
+                                  items: library.playlists.map { .init(id: $0.address.absoluteString, title: $0.title, detail: value($0)) }) {
+                    library.arrangePlaylists(as: $0)
+                }
+            }
+            .sheet(isPresented: $arrangingOwn) {
+                RadioArrangeSheet(title: L10n.text("Arrange Stations"),
+                                  items: library.own.map { .init(id: $0.stream.absoluteString, title: $0.name, detail: $0.stream.host() ?? "") }) {
+                    library.arrangeOwn(as: $0)
+                }
+            }
             .sheet(isPresented: $adding) { RadioAddSheet() }
             .task {
                 #if DEBUG
@@ -207,5 +255,71 @@ private struct RadioAddSheet: View {
         .onDisappear { model.cancel() }
     }
     private func add() { model.add { dismiss() } }
+}
+#endif
+
+#if !os(tvOS)
+/// Arrange Playlists / Arrange Stations (#10891), as Arrange Songs does it: drag in edit mode, one-tap
+/// moves in a row's menu, saved on Done; Cancel leaves the order as it was. The Radio page's sections
+/// follow the playlists' order, My Stations the stations'.
+private struct RadioArrangeSheet: View {
+    struct Item: Identifiable { let id: String; let title: String; let detail: String }
+    let title: String
+    let save: ([String]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var items: [Item]
+
+    init(title: String, items: [Item], save: @escaping ([String]) -> Void) {
+        self.title = title; self.save = save
+        _items = State(initialValue: items)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(item.title).font(.body.weight(.medium)).lineLimit(1)
+                            if !item.detail.isEmpty {
+                                Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        .contextMenu {
+                            if index > 0 {
+                                Button(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") { move(index, to: 0) }
+                                Button(L10n.text("Move Up"), menuIcon: "arrow.up") { move(index, to: index - 1) }
+                            }
+                            if index < items.count - 1 {
+                                Button(L10n.text("Move Down"), menuIcon: "arrow.down") { move(index, to: index + 2) }
+                                Button(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line") { move(index, to: items.count) }
+                            }
+                        }
+                    }
+                    .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+                }
+            }
+            #if os(iOS)
+            .environment(\.editMode, .constant(.active))
+            #endif
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { save(items.map(\.id)); dismiss() }
+                        .fontWeight(.semibold)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 520, minHeight: 520, idealHeight: 640)
+        #endif
+    }
+
+    private func move(_ index: Int, to offset: Int) {
+        withAnimation(.smooth) { items.move(fromOffsets: IndexSet(integer: index), toOffset: offset) }
+    }
 }
 #endif

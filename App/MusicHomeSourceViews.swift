@@ -431,6 +431,7 @@ struct MusicHomeLayoutEditor: View {
     @StoredSetting(MusicHomeSection.hiddenKey) private var hidden = ""
     @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
     @StoredSetting(MusicBrowse.shelfOrderKey) private var shelfOrder = ""
+    @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
     @StoredSetting(MusicBrowse.shelfStyleKey) private var shelfStyle = MusicBrowse.ShelfStyle.standard
 
     var body: some View {
@@ -497,6 +498,7 @@ struct MusicHomeLayoutEditor: View {
                     Text(L10n.text("Drag a shelf to move it."))
                 }
             }
+            librarySection
             // Shelves hidden from their heading's menu (#6866), each with its way back.
             let away = MusicBrowse.hiddenShelves(hiddenShelves)
             if !away.isEmpty {
@@ -515,9 +517,9 @@ struct MusicHomeLayoutEditor: View {
             }
             Section {
                 Button(L10n.text("Restore Defaults")) {
-                    order = ""; hidden = ""; hiddenShelves = ""; shelfOrder = ""; shelfStyle = .standard
+                    order = ""; hidden = ""; hiddenShelves = ""; shelfOrder = ""; libraryOrder = ""; shelfStyle = .standard
                 }
-                    .disabled(order.isEmpty && hidden.isEmpty && hiddenShelves.isEmpty && shelfOrder.isEmpty && shelfStyle == .standard)
+                    .disabled(order.isEmpty && hidden.isEmpty && hiddenShelves.isEmpty && shelfOrder.isEmpty && libraryOrder.isEmpty && shelfStyle == .standard)
                     .accessibilityIdentifier("music.layout.reset")
             }
         }
@@ -528,6 +530,30 @@ struct MusicHomeLayoutEditor: View {
         .navigationTitle(L10n.text("Edit Layout"))
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+
+    /// The places inside My Library (#10917), moved as the shelves are.
+    private var librarySection: some View {
+        let items = MusicLibraryItem.current(store, order: libraryOrder), ids = items.map(\.kind.identifier)
+        let save: ([String]) -> Void = { libraryOrder = MusicLibraryOrder.storing($0, preserving: libraryOrder) }
+        return Section {
+            ForEach(items) { item in
+                let id = item.kind.identifier
+                Text(item.title).lineLimit(1)
+                    .accessibilityIdentifier("music.layout.library." + id)
+                    .contextMenu {
+                        Button { save(RowOrder.step(ids, id, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
+                            .disabled(id == ids.first)
+                        Button { save(RowOrder.step(ids, id, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
+                            .disabled(id == ids.last)
+                    }
+            }
+            .onMove { save(RowOrder.move(ids, fromOffsets: $0, toOffset: $1)) }
+        } header: {
+            Text(L10n.text("My Library"))
+        } footer: {
+            Text(L10n.text("Drag a shelf to move it."))
+        }
     }
 }
 #endif

@@ -567,7 +567,7 @@ public final class PodcastStore: @unchecked Sendable {
 
     /// Alert checks leave unopened shows on disk, including when reusing a recent fetch.
     public func alertEpisodes(_ feed: URL) async -> [PodcastEpisode] {
-        guard !Task.isCancelled, Incognito.remembers, show(feed)?.isEnabled == true else { return [] }
+        guard !Task.isCancelled, Incognito.remembers(.music), show(feed)?.isEnabled == true else { return [] }
         if isStale(feed) { return (try? await refresh(feed, retainEpisodes: false).episodes) ?? [] }
         if let loaded = episodes[feed.absoluteString] { return loaded }
         guard let store else { return [] }

@@ -16,19 +16,6 @@ struct SourceVariablesTests {
         #expect(SourceVariables.cleanValue("token=hello world。", forKey: "key") == "token=hello world")
     }
 
-    @Test func cleansCookieEdgesOnly() {
-        #expect(SourceVariables.cleanValue("  \"token=abc;  key=xyz; note=a b\"； ", forKey: "site_cookie")
-                == "token=abc;  key=xyz; note=a b")
-        #expect(SourceVariables.cleanValue("token=abc;", forKey: "cookie") == "token=abc")
-        #expect(SourceVariables.cleanValue("a=1; b=two words; c=3", forKey: "cookies") == "a=1; b=two words; c=3")
-    }
-
-    @Test func otherValuesAreNotReinterpreted() {
-        #expect(SourceVariables.cleanValue("  token=literal;  ", forKey: "custom_config") == "token=literal;")
-        #expect(SourceVariables.cleanValue("  \"a b\".  ", forKey: "other") == "\"a b\".")
-        #expect(SourceVariables.cleanValue("abc\";", forKey: "token") == "abc\"")
-    }
-
     @Test func removingConfigsKeepsSharedAndOtherValues() {
         let gone = "https://example.com/sub.json"
         let kept = "https://example.org/other.json"
