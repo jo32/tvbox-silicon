@@ -29,6 +29,7 @@ struct DanmakuSettings: DynamicProperty {
     @AppStorage(DanmakuFilter.wordsKey) var storedWords = ""
     @AppStorage(DanmakuStyle.spacingKey) var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) var density = DanmakuDensity.standard
+    @AppStorage(DanmakuScope.key) var scope = DanmakuScope.all
 
     var words: [String] { DanmakuFilter.words(storedWords) }
 
@@ -75,6 +76,9 @@ struct DanmakuSettings: DynamicProperty {
     }
     static var densityNote: String {
         L10n.text("Fewer and Fewest hide a comment repeated within a few seconds and let fewer comments start scrolling each second.")
+    }
+    static var scopeNote: String {
+        L10n.text("A short drama is one its source calls a short drama, or one from a source or line named for them. Finding danmaku by hand still shows it for that play.")
     }
     static var appliesNote: String { L10n.text("Applies to comments in every video, including one that is playing.") }
 }
@@ -223,6 +227,18 @@ private struct FormDanmakuSettingsPage: View {
                     Text(L10n.text("Display"))
                 } footer: {
                     Text(DanmakuSettings.presetNote + " " + DanmakuSettings.densityNote)
+                }
+                SettingsCardSection {
+                    Picker(selection: settings.$scope) {
+                        ForEach(DanmakuScope.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: {
+                        FormLabel(symbol: "text.bubble", tint: .teal, title: L10n.text("Show Danmaku For"))
+                    }
+                    .accessibilityIdentifier("danmaku.scope")
+                } header: {
+                    Text(L10n.text("Danmaku"))
+                } footer: {
+                    Text(DanmakuSettings.scopeNote)
                 }
                 SettingsCardSection {
                     Toggle(isOn: settings.$scrolling) {
@@ -379,6 +395,11 @@ private struct TVDanmakuSettingsPage: View {
                             settings.spacing = DanmakuStyle.nextSpacing(after: settings.spacing)
                         }
                         TVSettingsAction(title: L10n.text("Density"), value: settings.density.title) { settings.density = settings.density.next }
+                    }
+                    TVSettingsSection(title: L10n.text("Danmaku"), footer: DanmakuSettings.scopeNote) {
+                        TVSettingsAction(title: L10n.text("Show Danmaku For"), value: settings.scope.title) {
+                            settings.scope = settings.scope.next
+                        }
                     }
                     TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote) {
                         TVSettingsToggle(title: L10n.text("Scrolling Comments"), isOn: settings.$scrolling)

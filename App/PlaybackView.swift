@@ -636,6 +636,9 @@ import CoreAudio
     private var usesCatalogDanmaku: Bool { sourceDanmaku.isEmpty || catalogDanmaku.overridesSourceComments }
     @ObservationIgnored private var joinedDanmaku: (key: String, comments: [Danmaku]) = ("", [])
     var danmaku: [Danmaku] {
+        // The danmaku scope (#11208) leaves this title out — source, matched and viewer comments
+        // alike — unless a track was picked by hand for this play.
+        guard catalogDanmaku.scopeAllowsComments else { return [] }
         let viewers = viewerDanmaku.rendered
         guard !viewers.isEmpty else { return ownDanmaku }
         let own = ownDanmaku, key = "\(danmakuRevision)|\(own.count)"

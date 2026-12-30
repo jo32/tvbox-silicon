@@ -5808,3 +5808,10 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
 "%lld comics queued for caching." = "%lld comics queued for caching.";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";
+
+"All Videos" = "All Videos";
+"Short Dramas Only" = "Short Dramas Only";
+"Except Short Dramas" = "Except Short Dramas";
+"Show Danmaku For" = "Show Danmaku For";
+"A short drama is one its source calls a short drama, or one from a source or line named for them. Finding danmaku by hand still shows it for that play." = "A short drama is one its source calls a short drama, or one from a source or line named for them. Finding danmaku by hand still shows it for that play.";
+"Off for this kind of video (Settings › Danmaku). Finding danmaku by hand still shows it." = "Off for this kind of video (Settings › Danmaku). Finding danmaku by hand still shows it.";

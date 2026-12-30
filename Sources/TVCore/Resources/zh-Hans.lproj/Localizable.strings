@@ -5806,3 +5806,10 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
 "%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
+
+"All Videos" = "全部视频";
+"Short Dramas Only" = "只看短剧";
+"Except Short Dramas" = "短剧以外";
+"Show Danmaku For" = "显示弹幕的视频";
+"A short drama is one its source calls a short drama, or one from a source or line named for them. Finding danmaku by hand still shows it for that play." = "短剧指源分类标为短剧的作品，或来自名称带短剧的源或线路。手动查找弹幕时，本次播放仍会显示。";
+"Off for this kind of video (Settings › Danmaku). Finding danmaku by hand still shows it." = "此类视频已关闭弹幕（设置 › 弹幕）。手动查找仍可显示。";

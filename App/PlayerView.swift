@@ -4822,6 +4822,9 @@ extension Store {
     session.scrobblesToTrakt = store.profile.isMain
     session.catalogDanmaku.enabled = UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
+    // The title's category, for the danmaku scope's short-drama test (#11208); a title reached
+    // without its catalog (history alone) is judged by its source and line names instead.
+    session.catalogDanmaku.titleCategory = store.catalog(for: channel)?.video.category
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store, weak session] in
         guard channel.replay == nil, let store, store.autoPlayNext else { return }

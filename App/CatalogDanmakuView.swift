@@ -35,6 +35,19 @@ import UniformTypeIdentifiers
     private var prefetchTask: Task<Void, Never>?
     private var automaticContext: PlaybackHistoryContext?
     private var usesSourceComments = false
+    /// The playing title's category from its source (`Video.category`), set before playback starts:
+    /// with the source and line names it says whether this is a short drama (`DanmakuScope`, #11208).
+    var titleCategory: String?
+    /// The viewer's danmaku scope leaves this title out: nothing is matched for it and nothing shows,
+    /// until a track is picked by hand for this play.
+    private(set) var scopeExcluded = false
+    var scopeAllowsComments: Bool { !scopeExcluded || manuallySelected }
+    private func scopeExcludes(_ context: PlaybackHistoryContext?) -> Bool {
+        let short = context.map {
+            DanmakuScope.isShortDrama(sourceName: $0.sourceName, episodeFlag: $0.episodeFlag, category: titleCategory)
+        } ?? false
+        return !DanmakuScope.current().allows(isShortDrama: short)
+    }
     private var allowsAutomatic = true
     private var manuallySelected = false
     private var selectedOverridesSource = false
@@ -82,6 +95,7 @@ import UniformTypeIdentifiers
         let automatic: Bool
         let dmkuServer: String
         let officialLookup: Bool
+        let scope: DanmakuScope
         /// A platform chosen in Settings replaces the source's own comments. A server added by hand no longer does: the
         /// source's own feed is asked first and the servers only when it has none (#4044).
         var overridesSource: Bool { preferredSource != .automatic }
@@ -90,7 +104,8 @@ import UniformTypeIdentifiers
             return Self(servers: DanmakuService.servers(), preferredSource: DanmakuService.preferredSource(),
                         automatic: defaults.object(forKey: DanmakuService.automaticKey) == nil || defaults.bool(forKey: DanmakuService.automaticKey),
                         dmkuServer: defaults.string(forKey: "danmakuDmkuServer") ?? "https://dmku.hls.one/",
-                        officialLookup: defaults.object(forKey: DanmakuService.officialLookupKey) == nil || defaults.bool(forKey: DanmakuService.officialLookupKey))
+                        officialLookup: defaults.object(forKey: DanmakuService.officialLookupKey) == nil || defaults.bool(forKey: DanmakuService.officialLookupKey),
+                        scope: DanmakuScope.current(defaults))
         }
         func resolver(server: String? = nil) -> DanmakuResolver {
             DanmakuResolver(dandanServer: server ?? self.server,
@@ -136,6 +151,11 @@ import UniformTypeIdentifiers
         opacity = defaults.object(forKey: DanmakuStyle.opacityKey) as? Double ?? DanmakuStyle.standardOpacity
         fontSize = defaults.object(forKey: DanmakuStyle.fontSizeKey) as? Double ?? DanmakuStyle.standardFontSize
         synchronizingPreferences = false
+        if updated.scope != previous.scope {
+            scopeExcluded = scopeExcludes(automaticContext)
+            if scopeExcluded { cancelAutomatic() }
+            else if comments.isEmpty { resumeAutomatic() }
+        }
         let serviceChanged = updated.servers != previous.servers || updated.preferredSource != previous.preferredSource
             || updated.dmkuServer != previous.dmkuServer || updated.officialLookup != previous.officialLookup
         if serviceChanged || (retry && automatic) {
@@ -202,7 +222,8 @@ import UniformTypeIdentifiers
         let settings = Preferences.load()
         preferences = settings
         synchronizingPreferences = true; automatic = settings.automatic; synchronizingPreferences = false
-        guard let context, enabled, allowsAutomatic, comments.isEmpty else { return }
+        scopeExcluded = scopeExcludes(context)
+        guard let context, enabled, allowsAutomatic, comments.isEmpty, !scopeExcluded else { return }
         // A show matched by hand keeps that match for its next episodes, with automatic matching off or over the
         // source's own comments too; then only the pick is followed and nothing is searched. Before, only the episode
         // picked had comments (#963).
@@ -259,7 +280,7 @@ import UniformTypeIdentifiers
     func prefetch(_ context: PlaybackHistoryContext?) {
         prefetchTask?.cancel()
         let settings = Preferences.load()
-        guard let context, settings.automatic, enabled, allowsAutomatic,
+        guard let context, settings.automatic, enabled, allowsAutomatic, !scopeExcludes(context),
               !usesSourceComments || settings.overridesSource else { return }
         let active = generation, ticket = MediaCache.shared.ticket()
         let automaticTask = automaticTask, chain = settings.chain()
@@ -347,6 +368,9 @@ import UniformTypeIdentifiers
 
     /// What is loaded or why nothing is, for the sheet, the Apple TV's tab and the player panel's row.
     var status: String {
+        if scopeExcluded && !manuallySelected {
+            return L10n.text("Off for this kind of video (Settings \u{203A} Danmaku). Finding danmaku by hand still shows it.")
+        }
         if showsSourceComments { return L10n.text("Loaded %lld comments", sourceCommentCount) }
         if sourceFeedSelected && automaticState != "searching" { return L10n.text("Automatic matching is idle.") }
         return switch automaticState {
@@ -383,7 +407,7 @@ import UniformTypeIdentifiers
             currentResolver?.forget(context); currentResolver?.forgetPick(context)
         }
         if !keepingContext {
-            automaticContext = nil; usesSourceComments = false; allowsAutomatic = true
+            automaticContext = nil; usesSourceComments = false; allowsAutomatic = true; scopeExcluded = false; titleCategory = nil
             sourceCommentCount = 0; sourceCommentsCleared = false; sourceRevision = UUID()
         }
         resetComments()

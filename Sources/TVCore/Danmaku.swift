@@ -334,6 +334,44 @@ public enum DanmakuArea: Int, CaseIterable, Sendable {
     public var next: DanmakuArea { Self.allCases[((Self.allCases.firstIndex(of: self) ?? 0) + 1) % Self.allCases.count] }
 }
 
+/// Which videos show danmaku at all (#11208): every one, short dramas only (红果 and the like), or
+/// everything except short dramas, so a series or a film stays clear while a short drama keeps its
+/// comments. Stored under `key`; absent or unknown reads as `all`, as before the choice existed.
+/// The player's own Show Danmaku switch and a track picked by hand still win for that play.
+public enum DanmakuScope: String, CaseIterable, Sendable {
+    case all, shortOnly, nonShortOnly
+    public static let key = "danmakuScope"
+    public static func current(_ defaults: UserDefaults = .standard) -> DanmakuScope {
+        defaults.string(forKey: key).flatMap(DanmakuScope.init(rawValue:)) ?? .all
+    }
+    public var title: String {
+        switch self {
+        case .all: L10n.text("All Videos")
+        case .shortOnly: L10n.text("Short Dramas Only")
+        case .nonShortOnly: L10n.text("Except Short Dramas")
+        }
+    }
+    /// The choice after this one, for a row that steps through them with each press.
+    public var next: DanmakuScope { Self.allCases[((Self.allCases.firstIndex(of: self) ?? 0) + 1) % Self.allCases.count] }
+    public func allows(isShortDrama: Bool) -> Bool {
+        switch self {
+        case .all: true
+        case .shortOnly: isShortDrama
+        case .nonShortOnly: !isShortDrama
+        }
+    }
+    /// Whether the playing title is a short drama, from what playback knows of it: the source's own
+    /// category for the title (`Video.category`, as `FavoriteType` reads it), or a source or line
+    /// named for short dramas — the sign automatic matching already trusts (`AutomaticDanmaku`).
+    /// A title neither says is not one: a series from a general source stays a series.
+    public static func isShortDrama(sourceName: String, episodeFlag: String, category: String?) -> Bool {
+        if FavoriteType(category: category) == .short { return true }
+        return [sourceName, episodeFlag].contains { name in
+            ["短剧", "短劇", "爽剧", "爽劇"].contains { name.contains($0) }
+        }
+    }
+}
+
 /// Display preferences for every comment track (matched or imported comments, Bilibili videos and live rooms).
 /// The size is stored in points under `fontSizeKey`, where 22 is the standard size. Comment types default to shown.
 public enum DanmakuStyle {
