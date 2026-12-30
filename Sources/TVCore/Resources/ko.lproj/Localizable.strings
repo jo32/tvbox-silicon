@@ -3899,7 +3899,6 @@
 "Menu Bar Playback Style" = "메뉴 막대 재생 스타일";
 "Minimal (Menu Bar)" = "미니멀";
 "Waveform" = "파형";
-"Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume." = "미니멀은 제목만 표시하고 파형은 제목과 모의 파형을 표시합니다. 제목이나 파형을 클릭하면 일시 정지하거나 다시 재생합니다.";
 "Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
 "New Player Controls (Beta)" = "새 플레이어 컨트롤(베타)";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "재생 중에 앱이 종료되면 이 설정을 꺼서 이전 컨트롤로 돌아가고 피드백을 보내 주세요.";
@@ -5768,3 +5767,9 @@
 "Remember Last" = "마지막 상태 기억";
 "Top Tab Bar" = "상단 탭 막대";
 "iPad Navigation Style" = "iPad 탐색 스타일";
+/* Menu bar player (#11141), a source's own cloud drive order (#7563) */
+"Shows what is playing in the menu bar. Click it for the timeline and controls, or right-click to play or pause." = "재생 중인 제목을 메뉴 막대에 표시합니다. 클릭하면 타임라인과 제어 버튼이 열리고, 오른쪽 클릭하면 재생하거나 일시 정지합니다.";
+"Cloud Drive Lines" = "클라우드 드라이브 회선";
+"Use App Settings" = "앱 설정 사용";
+"Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "끄면 이 소스만의 드라이브 순서를 정할 수 있습니다. iCloud 동기화로 다른 기기에도 적용됩니다.";
+"Select a drive to put it first." = "드라이브를 선택하면 맨 앞으로 이동합니다.";

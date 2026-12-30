@@ -961,6 +961,7 @@
 		CB40EB8463342F91C50AF39E /* libffi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06D9469858E5C5A118DED875 /* libffi.txt */; };
 		CB6FE891BF55F0F16C9FF101 /* MangaSourceCheckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E764A980B61B5AC3720886F /* MangaSourceCheckView.swift */; };
 		CB7B213A62876D06B4A452A1 /* MediaTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2475103E66CAADAC4AE2C78D /* MediaTools.swift */; };
+		CB9441E9FD0B00A8819BCEF4 /* SourceLineRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786A795A662AFDA9C9E05066 /* SourceLineRulesView.swift */; };
 		CBDE414B498EDD055608760B /* SettingsCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3BEBE02E8261CD7A093EE3 /* SettingsCatalog.swift */; };
 		CBF613DA256AE5437ACE4D8B /* YXAether.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E8BA0184C3E836A927DB76CF /* YXAether.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		CCB9CE2A4CFCFFC566D72366 /* PointsGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */; };
@@ -981,6 +982,7 @@
 		D11988ABF65DBE78A598B68F /* MusicOwnQA.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29DC4755A320F784A3DBA7E /* MusicOwnQA.swift */; };
 		D12592CD6F7F8CECB8483B43 /* DiscoverTitleNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A50E9543BEB644B642C93A5 /* DiscoverTitleNotes.swift */; };
 		D133816FD7E3D8D169BE0712 /* RefreshFailures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE66AD6EA902D54340F0398 /* RefreshFailures.swift */; };
+		D1763C54A59B9EA96648A8E4 /* SourceLineRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786A795A662AFDA9C9E05066 /* SourceLineRulesView.swift */; };
 		D1D9F47FB99274063EAFAEBB /* MusicLyricsLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C7908D11708695F4F559A8F /* MusicLyricsLook.swift */; };
 		D1EB626B830B002859DEE796 /* AetherLibzvbi.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = EB394FB4E0E9A481F11EF655 /* AetherLibzvbi.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D1F876B93DE927A38563F7E6 /* MusicWordLyrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A6D84CAB907E18DD6DE5E0 /* MusicWordLyrics.swift */; };
@@ -1107,6 +1109,7 @@
 		EA59E4954399A7E5BC6C2348 /* unidbg.txt in Resources */ = {isa = PBXBuildFile; fileRef = 995F5F0DB35FE66B4F90B4FF /* unidbg.txt */; };
 		EA8B0F722536174B63F53506 /* SourcesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */; };
 		EAC19EA571F9E4B0601103C9 /* RatingBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B66D8197BC4B3837E60DB35 /* RatingBadges.swift */; };
+		EB0943DD7342A3098F177BD3 /* SourceLineRulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 786A795A662AFDA9C9E05066 /* SourceLineRulesView.swift */; };
 		EB73E6FE3C0D3D5A6404A623 /* MusicLikedArtistsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33080E5A7749F1DDC6A5C232 /* MusicLikedArtistsView.swift */; };
 		EB7FFF09875CFD55C0853770 /* MusicOnlineLyricsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 909B86BBD97FA7B4D392AB00 /* MusicOnlineLyricsSettings.swift */; };
 		EB88563AEDFC9141CE37BBE0 /* ContinuousMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2065DFAB0D2D74785B5CC900 /* ContinuousMotion.swift */; };
@@ -1512,6 +1515,7 @@
 		7729755AD38DD49AD151E07E /* turntable-walnut.glb */ = {isa = PBXFileReference; path = "turntable-walnut.glb"; sourceTree = "<group>"; };
 		77D75493765469B6134467AE /* Unicorn-LGPL2.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Unicorn-LGPL2.txt"; sourceTree = "<group>"; };
 		781912838F2DF6F1DD3963CF /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		786A795A662AFDA9C9E05066 /* SourceLineRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceLineRulesView.swift; sourceTree = "<group>"; };
 		78809B44550E3B732CE2AC11 /* AetherLibavcodec.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = AetherLibavcodec.xcframework; path = Vendor/Aether/Frameworks/AetherLibavcodec.xcframework; sourceTree = "<group>"; };
 		78A0CA832D7024E3E3ECF93C /* MusicChannelsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicChannelsPage.swift; sourceTree = "<group>"; };
 		79ABEF8CC3883B021CEF3CEE /* LivePluginSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePluginSignIn.swift; sourceTree = "<group>"; };
@@ -2115,6 +2119,7 @@
 				EAD3549C5D178AA00074C299 /* SourceCheckView.swift */,
 				05C2D01E8E74277AFB47F802 /* SourceFolderViews.swift */,
 				8636A1E1F813B84BC6EF20D4 /* SourceHistoryMenu.swift */,
+				786A795A662AFDA9C9E05066 /* SourceLineRulesView.swift */,
 				CA738077D1171C79E4DF230C /* SourceSelection.swift */,
 				986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */,
 				181339ADD649EDEED644E9F7 /* SourceVariablesView.swift */,
@@ -3281,6 +3286,7 @@
 				680802EFEFE0C8D1CB521F1D /* SourceFolderViews.swift in Sources */,
 				056745906921616A74D7B98A /* SourceGroupTools.swift in Sources */,
 				7A4FD78B7FBE07ED03303C04 /* SourceHistoryMenu.swift in Sources */,
+				EB0943DD7342A3098F177BD3 /* SourceLineRulesView.swift in Sources */,
 				7630D008394DC77A84766476 /* SourceSelection.swift in Sources */,
 				173879DE576A89D15B592E60 /* SourceVariablesView.swift in Sources */,
 				DB6B2ABC52A5A3F6273DAA08 /* SourcesLibraryView.swift in Sources */,
@@ -3669,6 +3675,7 @@
 				72B91E28747AA7CA44FD2271 /* SourceFolderViews.swift in Sources */,
 				6DB9C1B930E8A631E70225C7 /* SourceGroupTools.swift in Sources */,
 				0990BD03D9BC4664B1EC28C2 /* SourceHistoryMenu.swift in Sources */,
+				D1763C54A59B9EA96648A8E4 /* SourceLineRulesView.swift in Sources */,
 				B0DD3940693293CC29B9D5AC /* SourceSelection.swift in Sources */,
 				A7B0C823271512CAEEAC4433 /* SourceVariablesView.swift in Sources */,
 				1E4F9610F30ABB2C63D6A0B9 /* SourcesLibraryView.swift in Sources */,
@@ -4020,6 +4027,7 @@
 				0F48C2356BF6DD88C9999695 /* SourceFolderViews.swift in Sources */,
 				01BCB9C69A2E9D4318FEDBF6 /* SourceGroupTools.swift in Sources */,
 				DEAF937ED9206388A304C80E /* SourceHistoryMenu.swift in Sources */,
+				CB9441E9FD0B00A8819BCEF4 /* SourceLineRulesView.swift in Sources */,
 				58E3324F849F49A11BB880AE /* SourceSelection.swift in Sources */,
 				68AB642BF69783D79206DC13 /* SourceVariablesView.swift in Sources */,
 				EA8B0F722536174B63F53506 /* SourcesLibraryView.swift in Sources */,

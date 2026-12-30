@@ -2913,6 +2913,15 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     private func close() { window?.close() }
 
+    /// Open Player in the menu bar: the window in front, out of the Dock and Picture in Picture.
+    func bringForward() {
+        guard let window else { return }
+        if pipWindow.willPresent(continuing: false) == .stopPiPAndShowWindow { pip.stop() }
+        NSApp.activate()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         (sender as? PlaybackWindow)?.resized(to: frameSize) ?? frameSize
     }

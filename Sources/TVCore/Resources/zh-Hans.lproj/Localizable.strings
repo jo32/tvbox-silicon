@@ -3908,7 +3908,6 @@
 "Menu Bar Playback Style" = "菜单栏播放样式";
 "Minimal (Menu Bar)" = "极简";
 "Waveform" = "声波";
-"Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume." = "极简只显示名称，声波同时显示名称和模拟波形。点按名称或波形可暂停或继续播放。";
 "Classic draws the player's buttons without Liquid Glass." = "“经典”会去掉播放器按钮的液态玻璃效果。";
 "New Player Controls (Beta)" = "新播放器控件（测试版）";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "如果播放时 App 闪退，请关闭此项，恢复之前的控件，并发送反馈。";
@@ -5766,3 +5765,9 @@
 "Remember Last" = "记住上次状态";
 "Top Tab Bar" = "顶部标签栏";
 "iPad Navigation Style" = "iPad 导航栏位置";
+/* Menu bar player (#11141), a source's own cloud drive order (#7563) */
+"Shows what is playing in the menu bar. Click it for the timeline and controls, or right-click to play or pause." = "在菜单栏显示正在播放的内容。点按可打开进度条和控制按钮，右键点按可播放或暂停。";
+"Cloud Drive Lines" = "网盘线路";
+"Use App Settings" = "使用 App 设置";
+"Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "关闭后可单独设置这个源的网盘顺序，并通过 iCloud 同步到你的其他设备。";
+"Select a drive to put it first." = "选择一个网盘即可排到最前。";

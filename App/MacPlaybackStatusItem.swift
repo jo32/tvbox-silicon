@@ -1,16 +1,17 @@
 #if os(macOS)
 import AppKit
-import CoreText
 import Observation
 import QuartzCore
+import SwiftUI
 import TVCore
 
+/// What plays, in the Mac's menu bar (#11141): off unless chosen in Settings.
 enum MacMenuBarStyle: String, CaseIterable {
     case off, minimal, waveform
 
     static let key = "macMenuBarPlaybackStyle"
     static var note: String {
-        L10n.text("Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume.")
+        L10n.text("Shows what is playing in the menu bar. Click it for the timeline and controls, or right-click to play or pause.")
     }
 
     var title: String {
@@ -22,174 +23,93 @@ enum MacMenuBarStyle: String, CaseIterable {
     }
 }
 
-/// Shape a long name once, then move it through a fixed viewport so neighboring items stay put.
-private struct MacMenuBarTitle {
-    private static let width: CGFloat = 120
-    private static let height: CGFloat = 18
-    private let line: CTLine
-    private let scroll: TitleScroll
-    private let baseline: CGFloat
-    private let fade: CGGradient?
+/// Five bars that move while something plays. Core Animation runs them, so the app does no work per frame.
+private final class MenuBarWave: NSView {
+    static let size = NSSize(width: 18, height: 16)
+    private static let heights: [CGFloat] = [6, 11, 14, 9, 5]
+    private static let resting: [CGFloat] = [4, 6, 8, 6, 4]
+    private static let durations: [Double] = [0.46, 0.58, 0.41, 0.64, 0.52]
+    private let bars = (0..<5).map { _ in CALayer() }
+    var moving = false { didSet { if moving != oldValue { update() } } }
 
-    init?(_ title: String, font: NSFont) {
-        let text = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: NSColor.black])
-        line = CTLineCreateWithAttributedString(text)
-        let width = ceil(CTLineGetTypographicBounds(line, nil, nil, nil))
-        guard let scroll = TitleScroll(titleWidth: width, shownWidth: Self.width, speed: TitleScroll.speed) else { return nil }
-        self.scroll = scroll
-        baseline = ((Self.height - font.ascender - font.descender) / 2).rounded()
-        fade = CGGradient(colorSpace: CGColorSpaceCreateDeviceGray(),
-            colorComponents: [0, 0, 0, 1], locations: [0, 1], count: 2)
-    }
-
-    func offset(at time: Double) -> CGFloat {
-        // Mirror the outward trip so the return is just as readable, with a pause at both ends.
-        let period = TitleScroll.leadIn + 2 * scroll.duration + TitleScroll.hold
-        let phase = time.truncatingRemainder(dividingBy: period)
-        return scroll.offset(at: min(phase, TitleScroll.leadIn + period - phase)).rounded()
-    }
-
-    func image(at offset: CGFloat, waveform: NSImage?) -> NSImage {
-        let leading = waveform.map { $0.size.width + 5 } ?? 0
-        let size = NSSize(width: leading + Self.width, height: Self.height)
-        let image = NSImage(size: size, flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else { return false }
-            if let waveform {
-                waveform.draw(at: NSPoint(x: 0, y: rect.midY - waveform.size.height / 2),
-                              from: .zero, operation: .sourceOver, fraction: 1)
-            }
-            context.saveGState()
-            context.clip(to: CGRect(x: leading, y: 0, width: Self.width, height: rect.height))
-            context.textMatrix = .identity
-            context.textPosition = CGPoint(x: leading - offset, y: baseline)
-            CTLineDraw(line, context)
-            // Only soften a cut edge. Keep the first and last characters opaque at the stops.
-            if let fade {
-                context.setBlendMode(.destinationIn)
-                let trailing = leading + Self.width
-                if offset > 0 {
-                    context.drawLinearGradient(fade, start: CGPoint(x: leading, y: 0),
-                        end: CGPoint(x: leading + min(8, offset), y: 0), options: [])
-                }
-                if offset < scroll.distance {
-                    context.drawLinearGradient(fade, start: CGPoint(x: trailing, y: 0),
-                        end: CGPoint(x: trailing - min(8, scroll.distance - offset), y: 0), options: [])
-                }
-            }
-            context.restoreGState()
-            return true
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for (index, bar) in bars.enumerated() {
+            bar.cornerRadius = 1
+            bar.position = CGPoint(x: CGFloat(index) * 4 + 1, y: Self.size.height / 2)
+            layer?.addSublayer(bar)
         }
-        image.isTemplate = true
-        return image
+        update()
     }
-}
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-/// A second display can show a snapshot of the status button, without the animations of its subviews.
-/// Publish both animations as one template image so AppKit updates every copy of the menu bar.
-@MainActor private final class MacMenuBarAnimation: NSObject {
-    private weak var button: NSStatusBarButton?
-    private var name: String?
-    private var title: MacMenuBarTitle?
-    private var showsWaveform = false
-    private var elapsed = 0.0
-    private var titleStart = 0.0
-    private var lastOffset: CGFloat?
-    private var lastWave: NSImage?
-    private var playing = false
-    private var animation: Task<Void, Never>?
+    /// The button under it takes the clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// The menu bar is light or dark by what is behind it, not by the app's appearance.
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); tint() }
+    /// A view taken out of its window loses its animations.
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); update() }
 
-    init(button: NSStatusBarButton) {
-        self.button = button
-        super.init()
-        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateMotion(_:)),
-            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
-    }
-
-    deinit { animation?.cancel() }
-
-    func show(_ name: String, waveform: Bool, playing: Bool) {
-        guard let button, name != self.name || waveform != showsWaveform || playing != self.playing else { return }
-        if name != self.name {
-            self.name = name
-            title = MacMenuBarTitle(name, font: button.font ?? .menuBarFont(ofSize: 0))
-            titleStart = elapsed
-            lastOffset = nil
-            button.title = title == nil ? name : ""
-            button.toolTip = title == nil ? nil : name
+    private func tint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let color = NSColor.labelColor.cgColor
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            bars.forEach { $0.backgroundColor = color }
+            CATransaction.commit()
         }
-        self.playing = playing
-        showsWaveform = waveform
-        // A scrolling name is part of the template image. Short names keep AppKit's native text.
-        button.imagePosition = button.title.isEmpty ? .imageOnly : (waveform ? .imageLeading : .noImage)
-        updateMotion()
     }
 
-    // One small loop shared by all tracks. AppKit supplies the tint and scale for each display.
-    private static let frames: [NSImage] = (0..<32).map { index in
-        let phase = Double(index) * .pi / 16
-        let heights = (0..<5).map { bar -> CGFloat in
-            let offset = Double(bar - 2)
-            let pulse = cos(phase * 2 + offset * 1.5)
-            let ripple = cos(phase * 3 - offset * 1.2)
-            return (9 + 3.5 * pulse + 2 * ripple).rounded()
-        }
-        let image = NSImage(size: NSSize(width: 18, height: 16), flipped: false) { rect in
-            NSColor.black.setFill()
-            for (bar, height) in heights.enumerated() {
-                let bounds = NSRect(x: CGFloat(bar) * 4, y: rect.midY - height / 2, width: 2, height: height)
-                NSBezierPath(roundedRect: bounds, xRadius: 1, yRadius: 1).fill()
-            }
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    private func render() {
-        let wave = showsWaveform ? Self.frames[Int(elapsed * 12) % Self.frames.count] : nil
-        let offset = title?.offset(at: elapsed - titleStart) ?? 0
-        guard offset != lastOffset || wave !== lastWave else { return }
-        lastOffset = offset
-        lastWave = wave
-        button?.image = title?.image(at: offset, waveform: wave) ?? wave
-    }
-
-    @objc private func updateMotion(_: Notification? = nil) {
-        animation?.cancel()
-        animation = nil
-        let reduced = MacMotion.reduced
-        if reduced { titleStart = elapsed }
-        render()
-        guard playing, !reduced, title != nil || showsWaveform else { return }
-        let interval = Duration.seconds(1.0 / (title == nil ? 12 : 24))
-        animation = Task { [weak self] in
-            var last = CACurrentMediaTime()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: interval, tolerance: .milliseconds(2))
-                guard !Task.isCancelled, let self else { return }
-                let now = CACurrentMediaTime()
-                elapsed += min(now - last, 0.1)
-                last = now
-                render()
-            }
+    private func update() {
+        tint()
+        for (index, bar) in bars.enumerated() {
+            bar.removeAnimation(forKey: "wave")
+            bar.bounds = CGRect(x: 0, y: 0, width: 2, height: moving ? Self.heights[index] : Self.resting[index])
+            guard moving else { continue }
+            let wave = CABasicAnimation(keyPath: "transform.scale.y")
+            wave.fromValue = 0.35
+            wave.toValue = 1
+            wave.duration = Self.durations[index]
+            wave.autoreverses = true
+            wave.repeatCount = .infinity
+            wave.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            bar.add(wave, forKey: "wave")
         }
     }
 }
 
-/// Follows the same playback window through PiP and library window closures. The system's Now Playing
-/// item and media keys remain independent. No position observer is needed.
-@MainActor final class MacPlaybackStatusItem: NSObject {
+/// Follows the playback window through Picture in Picture and closed library windows. The system's Now Playing item and
+/// the media keys stay as they are.
+@MainActor final class MacPlaybackStatusItem: NSObject, NSPopoverDelegate {
+    /// A longer name ends in an ellipsis, so the items beside it stay put; the panel shows it whole.
+    private static let titleWidth: CGFloat = 150
     private weak var store: Store?
     private let video: PlaybackSession
     @StoredSetting(MacMenuBarStyle.key) private var style = MacMenuBarStyle.off
     private var item: NSStatusItem?
-    private var animation: MacMenuBarAnimation?
+    private var wave: MenuBarWave?
+    private var popover: NSPopover?
+    private var closed = 0.0
+    private var outsideClicks: Any?
 
     init(store: Store, video: PlaybackSession) {
         self.store = store
         self.video = video
         super.init()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(motionChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         update()
+        #if DEBUG
+        // `-qaMenuBarPanel <s>` opens the panel that long after something plays, for screenshots.
+        let delay = UserDefaults.standard.double(forKey: "qaMenuBarPanel")
+        if delay > 0 {
+            Task { [weak self] in
+                while self?.display == nil { try? await Task.sleep(for: .seconds(1)) }
+                try? await Task.sleep(for: .seconds(delay))
+                self?.open()
+            }
+        }
+        #endif
     }
 
     private struct Display {
@@ -199,33 +119,14 @@ private struct MacMenuBarTitle {
         let playing: Bool
     }
 
+    /// Stays while the next episode or song loads: an item that left would move the ones beside it.
     private var display: Display? {
         let style = self.style
         guard style != .off, let store, !AppLock.shared.hidesContent else { return nil }
-        let privacy = Incognito.shared
-        // Like the music widget, observe changes even for tracks without a source.
-        _ = privacy.isOn
-        let paused: Bool, playing: Bool, name: String, mayShowTitle: Bool
-        if let channel = store.playing {
-            guard video.error == nil, !video.loading || video.showsPicture else { return nil }
-            paused = video.paused
-            playing = !paused && !video.buffering
-            name = channel.name
-            mayShowTitle = privacy.remembers(playing: channel.historyContext)
-        } else {
-            let music = store.music
-            guard !NovelReadAloud.shared.isActive, let track = music.track else { return nil }
-            let phase = music.phase
-            paused = phase == .paused
-            playing = phase == .playing
-            guard playing || paused || phase == .loading else { return nil }
-            name = track.title
-            mayShowTitle = privacy.remembers(music: track.source?.context)
-        }
-        let title = mayShowTitle ? name.split(whereSeparator: \.isWhitespace).joined(separator: " ") : ""
-        // A text-only item has nothing to show for a private or untitled track.
-        guard style == .waveform || !title.isEmpty else { return nil }
-        return Display(style: style, title: title, paused: paused, playing: playing)
+        let playback = MenuBarPlayback(store: store, video: video)
+        guard playback.isActive else { return nil }
+        let title = playback.title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return Display(style: style, title: title, paused: playback.paused, playing: playback.playing)
     }
 
     private func update() {
@@ -233,26 +134,348 @@ private struct MacMenuBarTitle {
             Task { @MainActor [weak self] in self?.update() }
         }
         guard let current else {
-            animation = nil
+            popover?.close()
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
+            wave = nil
             return
         }
-        if item == nil { item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }
-        guard let button = item?.button else { return }
-        if animation == nil {
-            button.target = self
-            button.action = #selector(toggle)
-            animation = MacMenuBarAnimation(button: button)
+        if item == nil {
+            item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            item?.button?.target = self
+            item?.button?.action = #selector(clicked)
+            item?.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        animation?.show(current.title, waveform: current.style == .waveform, playing: current.playing)
+        guard let button = item?.button else { return }
+        show(current, in: button)
         let action = current.paused ? L10n.text("Play") : L10n.text("Pause")
-        button.setAccessibilityLabel([L10n.text("Yingxia"), current.title, action].filter { !$0.isEmpty }.joined(separator: ", "))
+        button.setAccessibilityLabel([L10n.text("Yingxia"), current.title].filter { !$0.isEmpty }.joined(separator: ", "))
+        button.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action) { [weak self] in
+            MainActor.assumeIsolated { self?.togglePlayback() }
+            return true
+        }])
     }
 
-    @objc private func toggle() {
+    private func show(_ current: Display, in button: NSStatusBarButton) {
+        let short = Self.shortened(current.title, font: button.font ?? .menuBarFont(ofSize: 0))
+        if button.title != short { button.title = short }
+        button.toolTip = short == current.title ? nil : current.title
+        guard current.style == .waveform else {
+            wave?.removeFromSuperview()
+            wave = nil
+            button.image = nil
+            return
+        }
+        if wave == nil {
+            // An empty picture keeps the bars' place in the button's own layout.
+            button.image = NSImage(size: NSSize(width: MenuBarWave.size.width + 4, height: MenuBarWave.size.height))
+            let bars = MenuBarWave(frame: NSRect(origin: .zero, size: MenuBarWave.size))
+            button.addSubview(bars)
+            wave = bars
+        }
+        button.imagePosition = short.isEmpty ? .imageOnly : .imageLeading
+        button.layoutSubtreeIfNeeded()
+        if let frame = (button.cell as? NSButtonCell)?.imageRect(forBounds: button.bounds) {
+            wave?.setFrameOrigin(NSPoint(x: frame.minX, y: ((button.bounds.height - MenuBarWave.size.height) / 2).rounded()))
+        }
+        wave?.moving = current.playing && !MacMotion.reduced
+    }
+
+    private static func shortened(_ title: String, font: NSFont) -> String {
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        guard width(title) > titleWidth else { return title }
+        var low = 0, high = title.count
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if width(title.prefix(middle) + "…") <= titleWidth { low = middle } else { high = middle - 1 }
+        }
+        return title.prefix(low).trimmingCharacters(in: .whitespaces) + "…"
+    }
+
+    @objc private func motionChanged() { update() }
+
+    @objc private func clicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true { return togglePlayback() }
+        // The press that closed the panel ends here too.
+        guard popover == nil, CACurrentMediaTime() - closed > 0.25 else { popover?.performClose(nil); return }
+        open()
+    }
+
+    private func togglePlayback() {
         guard let store, display != nil else { return }
-        if store.playing != nil { video.togglePlayback() } else { store.music.toggle() }
+        MenuBarPlayback(store: store, video: video).toggle()
+    }
+
+    func open() {
+        guard popover == nil, let store, let button = item?.button, display != nil else { return }
+        let host = NSHostingController(rootView: MenuBarPlayerPanel(video: video) { [weak self] in self?.popover?.performClose(nil) }
+            .environment(store))
+        host.sizingOptions = .preferredContentSize
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.animates = !MacMotion.reduced
+        popover.contentViewController = host
+        popover.delegate = self
+        self.popover = popover
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        // Not activated: that would bring the app's windows over what the viewer is doing. A click in another app is then
+        // not heard by the popover itself.
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.popover?.performClose(nil) }
+        }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
+        popover = nil
+        closed = CACurrentMediaTime()
+    }
+}
+
+/// The video or the song that plays, as the menu bar shows and controls it. A video goes before a song.
+@MainActor struct MenuBarPlayback {
+    let store: Store
+    let video: PlaybackSession
+    private var music: MusicPlaybackSession { store.music }
+    private var channel: Channel? { store.playing }
+
+    var isActive: Bool {
+        channel != nil || (!NovelReadAloud.shared.isActive && music.track != nil && music.phase != .idle)
+    }
+    var paused: Bool { channel != nil ? video.paused : music.phase == .paused }
+    var playing: Bool {
+        channel != nil ? !video.paused && !video.buffering && !video.loading && video.error == nil : music.phase == .playing
+    }
+    var waiting: Bool {
+        channel != nil ? video.error == nil && (video.loading && !video.showsPicture) : music.busy && !music.isPlaying
+    }
+    /// Incognito keeps the name and the cover out of the menu bar.
+    var concealed: Bool {
+        let privacy = Incognito.shared
+        // Observed even for a song without a source.
+        _ = privacy.isOn
+        if let channel { return !privacy.remembers(playing: channel.historyContext) }
+        return !privacy.remembers(music: music.track?.source?.context)
+    }
+    var title: String {
+        if concealed { return L10n.text("Incognito") }
+        if let channel { return channel.historyContext?.displayVideoName ?? channel.name }
+        return music.track?.title ?? ""
+    }
+    var subtitle: String {
+        if concealed { return "" }
+        if let channel {
+            let episode = channel.historyContext?.episodeName ?? (channel.group.isEmpty ? "" : channel.displayGroup)
+            return episode == title ? "" : episode
+        }
+        return music.failure ?? MusicMacNowPlaying.byline(music.track)
+    }
+    var isVideo: Bool { channel != nil }
+    var isLive: Bool { channel != nil && video.isLive }
+    var duration: Double { channel != nil ? video.duration : music.duration ?? 0 }
+    var position: Double { channel != nil ? video.position : music.seekingTo ?? music.position }
+
+    func toggle() {
+        if channel != nil { video.togglePlayback() } else if music.failure != nil { music.retry() } else { music.toggle() }
+    }
+    func seek(to seconds: Double) {
+        if channel != nil { video.seekPlayback(to: seconds) } else { music.seek(to: seconds) }
+    }
+    /// The step before or after, nil without one.
+    func step(back: Bool) -> (title: String, go: () -> Void)? {
+        if let channel {
+            guard let step = store.step(back: back, from: channel, session: video), !step.busy else { return nil }
+            return (step.title(back: back), { step.go() })
+        }
+        guard back || music.canAdvance else { return nil }
+        return (L10n.text(back ? "Previous Song" : "Next Song"), { back ? music.previous() : music.next() })
+    }
+    func openPlayer() {
+        if channel != nil { return PlayerWindowController.shared.bringForward() }
+        MusicMiniWindow.showMain()
+        if music.track != nil { music.presentsPlayer = true }
+    }
+}
+
+/// Under the menu bar item: what plays, where it is, and its controls.
+private struct MenuBarPlayerPanel: View {
+    @Environment(Store.self) private var store
+    let video: PlaybackSession
+    let close: () -> Void
+
+    var body: some View {
+        let playback = MenuBarPlayback(store: store, video: video)
+        VStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                artwork(playback)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(playback.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                    if !playback.subtitle.isEmpty {
+                        Text(playback.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                MenuBarButton(symbol: "arrow.up.left.and.arrow.down.right", label: L10n.text("Open Player"), size: 12, frame: 28) {
+                    close()
+                    playback.openPlayer()
+                }
+            }
+            // Every song or film has the same three rows, so Next never moves the buttons under the pointer.
+            MenuBarTimeline(video: video)
+            controls(playback)
+        }
+        .padding(14)
+        .frame(width: 304)
+        .tint(Brand.accent)
+    }
+
+    @ViewBuilder private func artwork(_ playback: MenuBarPlayback) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        Group {
+            if playback.concealed {
+                shape.fill(.quaternary).overlay { Image(systemName: "eye.slash").foregroundStyle(.secondary) }
+            } else if playback.isVideo {
+                let context = store.playing?.historyContext
+                PosterImage(url: context?.poster ?? store.playing?.logo, headers: context?.posterHeaders ?? [:],
+                            symbol: playback.isLive ? "tv" : "film", shape: 1)
+            } else {
+                MusicArtwork(url: store.music.track?.artwork, size: 56)
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(shape)
+        .accessibilityHidden(true)
+    }
+
+    private func controls(_ playback: MenuBarPlayback) -> some View {
+        let back = playback.step(back: true), next = playback.step(back: false)
+        let skips = playback.isVideo && !playback.isLive
+        let seconds = SkipInterval.current()
+        return HStack(spacing: 10) {
+            MenuBarButton(symbol: "backward.end.fill", label: back?.title ?? L10n.text("Previous Song"), size: 14) { back?.go() }
+                .disabled(back == nil)
+            if skips {
+                MenuBarButton(symbol: SkipInterval.symbol(forward: false, seconds: seconds), label: L10n.text("Back %@ seconds", String(Int(seconds))), size: 16) { video.skip(-seconds) }
+            }
+            if playback.waiting {
+                ProgressView().appControlSize(.small).frame(width: 40, height: 40)
+            } else {
+                MenuBarButton(symbol: playback.paused || !playback.playing && video.error != nil ? "play.fill" : "pause.fill",
+                              label: L10n.text(playback.paused ? "Play" : "Pause"), size: 20, frame: 40) { playback.toggle() }
+            }
+            if skips {
+                MenuBarButton(symbol: SkipInterval.symbol(forward: true, seconds: seconds), label: L10n.text("Forward %@ seconds", String(Int(seconds))), size: 16) { video.skip(seconds) }
+            }
+            MenuBarButton(symbol: "forward.end.fill", label: next?.title ?? L10n.text("Next Song"), size: 14) { next?.go() }
+                .disabled(next == nil)
+        }
+    }
+}
+
+/// The line that is dragged, with its times; LIVE for a live channel. On its own, so the panel around it isn't drawn again
+/// every second.
+private struct MenuBarTimeline: View {
+    @Environment(Store.self) private var store
+    let video: PlaybackSession
+    @State private var dragged: Double?
+    @State private var hovering = false
+    @State private var settling: Task<Void, Never>?
+
+    var body: some View {
+        let playback = MenuBarPlayback(store: store, video: video)
+        let duration = playback.duration.isFinite ? playback.duration : 0
+        let position = min(dragged ?? playback.position, duration)
+        VStack(spacing: 3) {
+            if playback.isLive {
+                HStack(spacing: 6) {
+                    Circle().fill(Brand.rose).frame(width: 6, height: 6)
+                    Text(L10n.text("LIVE")).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 31)
+            } else {
+                line(position: position, duration: duration, playback)
+                HStack {
+                    Text(duration > 0 ? Self.time(position) : "--:--")
+                    Spacer()
+                    Text(duration > 0 ? "-" + Self.time(duration - position) : "--:--")
+                }
+                .font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func line(position: Double, duration: Double, _ playback: MenuBarPlayback) -> some View {
+        GeometryReader { proxy in
+            let wide = hovering || dragged != nil
+            Capsule().fill(Color.primary.opacity(0.14))
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(Color.primary.opacity(wide ? 0.9 : 0.6))
+                        .frame(width: duration > 0 ? proxy.size.width * position / duration : 0)
+                }
+                .clipShape(Capsule())
+                .frame(height: wide ? 7 : 4)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard duration > 0 else { return }
+                        settling?.cancel()
+                        dragged = min(1, max(0, value.location.x / proxy.size.width)) * duration
+                    }
+                    .onEnded { _ in
+                        guard let target = dragged else { return }
+                        playback.seek(to: target)
+                        // The player says the old place for a moment longer.
+                        settling = Task {
+                            try? await Task.sleep(for: .milliseconds(500))
+                            if !Task.isCancelled { dragged = nil }
+                        }
+                    })
+        }
+        .frame(height: 15)
+        .onHover { hovering = $0 && duration > 0 }
+        .animation(MacMotion.reduced ? nil : .easeOut(duration: 0.15), value: hovering)
+        .accessibilityElement()
+        .accessibilityLabel(L10n.text("Playback Position"))
+        .accessibilityValue(Self.time(position))
+        .accessibilityAdjustableAction { direction in
+            let step = SkipInterval.current()
+            playback.seek(to: min(duration, max(0, position + (direction == .increment ? step : -step))))
+        }
+    }
+
+    private static func time(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds).rounded(.down))
+        guard total >= 3600 else { return MusicTime.text(seconds) }
+        return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+    }
+}
+
+private struct MenuBarButton: View {
+    let symbol: String
+    let label: String
+    var size: CGFloat = 14
+    var frame: CGFloat = 34
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            PlayerIcon.image(symbol)
+                .font(.system(size: size, weight: .semibold))
+                .opacity(enabled ? 1 : 0.3)
+                .frame(width: frame, height: frame)
+                .background(Color.primary.opacity(hovering && enabled ? 0.1 : 0), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 #endif

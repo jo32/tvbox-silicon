@@ -3902,7 +3902,6 @@
 "Menu Bar Playback Style" = "Menu Bar Playback Style";
 "Minimal (Menu Bar)" = "Minimal";
 "Waveform" = "Waveform";
-"Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume." = "Minimal shows only the title. Waveform adds a simulated waveform. Click the title or waveform to pause or resume.";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
 "New Player Controls (Beta)" = "New Player Controls (Beta)";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "If the app closes while playing, turn this off to go back to the previous controls, and send feedback.";
@@ -5768,3 +5767,9 @@
 "Remember Last" = "Remember Last";
 "Top Tab Bar" = "Top Tab Bar";
 "iPad Navigation Style" = "iPad Navigation Style";
+/* Menu bar player (#11141), a source's own cloud drive order (#7563) */
+"Shows what is playing in the menu bar. Click it for the timeline and controls, or right-click to play or pause." = "Shows what is playing in the menu bar. Click it for the timeline and controls, or right-click to play or pause.";
+"Cloud Drive Lines" = "Cloud Drive Lines";
+"Use App Settings" = "Use App Settings";
+"Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices.";
+"Select a drive to put it first." = "Select a drive to put it first.";

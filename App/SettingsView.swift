@@ -1080,10 +1080,6 @@ struct SettingsIcon: View {
             Image(artwork).resizable().interpolation(.high).scaledToFit()
                 .frame(width: side * 1.12, height: side * 1.12)
                 .grayscale(tint == .gray && !artwork.hasSuffix("-gray") ? 1 : 0)
-                #if os(macOS)
-                // Kubai has only a pink waveform. Match the indigo player controls without recoloring other rows.
-                .hueRotation(artwork == "k-audio-lines-pink" && tint == .indigo ? .degrees(-92) : .zero)
-                #endif
                 .frame(width: side, height: side)
                 .accessibilityHidden(true)
         } else {
@@ -2061,7 +2057,7 @@ struct FormSettingsView: View {
                 Picker(selection: $menuBarStyle) {
                     ForEach(MacMenuBarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
                 } label: {
-                    FormLabel(symbol: "waveform", tint: .indigo, title: L10n.text("Menu Bar Playback Style"),
+                    FormLabel(symbol: "rectangle.tophalf.inset.filled", tint: .teal, title: L10n.text("Menu Bar Playback Style"),
                         subtitle: MacMenuBarStyle.note)
                 }
                 .accessibilityIdentifier("settings.menuBarStyle")
@@ -7603,22 +7599,9 @@ private struct PreferredCloudLineSheet: View {
                                           rawOrder: preferredCloudOrder)
     }
 
-    private var remaining: [PreferredCloudLine] {
-        let active = Set(order)
-        return PreferredCloudLine.drives.filter { !active.contains($0) }
-    }
-
     private func save(_ drives: [PreferredCloudLine]) {
         preferredCloudOrder = PreferredCloudLine.encodeOrder(drives)
         preferredCloudLine = (drives.first ?? .automatic).rawValue
-    }
-
-    private func move(_ index: Int, by delta: Int) {
-        var next = order
-        let target = index + delta
-        guard next.indices.contains(index), next.indices.contains(target) else { return }
-        next.swapAt(index, target)
-        save(next)
     }
 
     var body: some View {
@@ -7632,53 +7615,7 @@ private struct PreferredCloudLineSheet: View {
                 } footer: {
                     Text(L10n.text("Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos."))
                 }
-                if !order.isEmpty {
-                    Section(L10n.text("Priority Order")) {
-                        ForEach(Array(order.enumerated()), id: \.element) { index, drive in
-                            HStack(spacing: 12) {
-                                Text("\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
-                                Text(drive.title)
-                                Spacer(minLength: 8)
-                                Button { move(index, by: -1) } label: { MenuIcon.image("arrow.up") }
-                                    .buttonStyle(.borderless)
-                                    .disabled(index == 0)
-                                    .accessibilityLabel(L10n.text("Move Up"))
-                                Button { move(index, by: 1) } label: { MenuIcon.image("arrow.down") }
-                                    .buttonStyle(.borderless)
-                                    .disabled(index == order.count - 1)
-                                    .accessibilityLabel(L10n.text("Move Down"))
-                                Button(role: .destructive) {
-                                    var next = order; next.remove(at: index); save(next)
-                                } label: { MenuIcon.image("minus.circle") }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel(L10n.text("Remove"))
-                            }
-                        }
-                        #if !os(tvOS)
-                        .onMove { offsets, destination in
-                            var next = order
-                            next.move(fromOffsets: offsets, toOffset: destination)
-                            save(next)
-                        }
-                        #endif
-                    }
-                }
-                if !remaining.isEmpty {
-                    Section(L10n.text("Other Drives")) {
-                        ForEach(remaining, id: \.self) { drive in
-                            Button {
-                                save(order + [drive])
-                            } label: {
-                                HStack {
-                                    Text(drive.title).foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: "plus.circle").foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                        }
-                    }
-                }
+                CloudLineOrderSections(order: order, save: save)
             }
             .navigationTitle(L10n.text("Preferred Cloud Line"))
             .toolbar {
