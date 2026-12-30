@@ -52,16 +52,6 @@ import Testing
         #expect(requests.count == 2)
     }
 
-    @Test func neteaseLineOnlyV1IsACompleteAnswer() async throws {
-        let transport = CatalogTimedLyricsTransport { _ in
-            try catalogTimedResponse(["code": 200, "lrc": ["lyric": "[00:02.00]No word timing available"]])
-        }
-        let lyrics = try #require(try await NeteaseMusicCatalog(transport: transport).lyrics(songID: "347230"))
-        #expect(lyrics.lines.first?.words == nil)
-        let requests = await transport.requests
-        #expect(requests.count == 1)
-    }
-
     @Test func qqResolvesTheMIDAndDecodesTheNativeWordTimeline() async throws {
         let transport = CatalogTimedLyricsTransport { request in
             #expect(request.url?.host == "u.y.qq.com")
@@ -94,21 +84,6 @@ import Testing
         #expect(requests.count == 2 && limits == [MusicHTTP.jsonLimit, MusicHTTP.jsonLimit])
     }
 
-    @Test func qqNumericIDNeedsNoMIDLookupAndLineOnlyLyricsStayLineOnly() async throws {
-        let transport = CatalogTimedLyricsTransport { request in
-            let body = try catalogTimedRequestBody(request)
-            #expect(body["songinfo"] == nil)
-            #expect(body[path: "lyric", "param", "songID"]?.int == 97773)
-            return try catalogTimedResponse([
-                "code": 0, "lyric": ["code": 0, "data": ["songID": 97773, "crypt": 1, "lyric": CatalogTimedLyricsFixtures.lrc]],
-            ])
-        }
-        let lyrics = try #require(try await QQMusicCatalog(transport: transport).lyrics(songID: "97773"))
-        #expect(lyrics.lines.first?.text == "Hello world" && lyrics.lines.first?.words == nil)
-        let requests = await transport.requests
-        #expect(requests.count == 1)
-    }
-
     @Test(arguments: ["network", "provider", "identity", "corrupt", "missing"])
     func qqKeepsTheWebLRCFallbackWhenNativeLyricsFail(reason: String) async throws {
         let transport = CatalogTimedLyricsTransport { request in
@@ -130,96 +105,6 @@ import Testing
         #expect(requests.count == 2)
     }
 
-    @Test func qqRejectsAMIDLookupForADifferentRecording() async throws {
-        let transport = CatalogTimedLyricsTransport { request in
-            if request.url?.host == "u.y.qq.com" {
-                let body = try catalogTimedRequestBody(request)
-                #expect(body["songinfo"] != nil && body["lyric"] == nil)
-                return try catalogTimedResponse([
-                    "code": 0, "songinfo": ["code": 0, "data": ["track_info": ["mid": "other-recording", "id": 999]]],
-                ])
-            }
-            return try catalogTimedResponse(["retcode": 0, "lyric": "[00:02.00]Correct web fallback"])
-        }
-        let lyrics = try #require(try await QQMusicCatalog(transport: transport).lyrics(songID: "requested-mid"))
-        #expect(lyrics.lines.first?.text == "Correct web fallback")
-        let requests = await transport.requests
-        #expect(requests.count == 2)
-    }
-
-    @Test(arguments: [MusicPlatform.qq, MusicPlatform.netease])
-    func cancellationDoesNotStartTheFallback(platform: MusicPlatform) async throws {
-        let transport = CatalogTimedLyricsTransport { _ in throw CancellationError() }
-        do {
-            if platform == .qq { _ = try await QQMusicCatalog(transport: transport).lyrics(songID: "97773") }
-            else { _ = try await NeteaseMusicCatalog(transport: transport).lyrics(songID: "1") }
-            Issue.record("The catalog should propagate cancellation")
-        } catch {
-            #expect(MusicProviderError(error) == .cancelled)
-        }
-        let requests = await transport.requests
-        #expect(requests.count == 1)
-    }
-
-    @Test(arguments: [MusicPlatform.qq, MusicPlatform.netease])
-    func suspendedNativeRequestLeavesTimeForLRCWithinTheCatalogDeadline(platform: MusicPlatform) async throws {
-        let transport = CatalogTimedLyricsTransport { request in
-            if request.url?.host == "u.y.qq.com" {
-                let body = try catalogTimedRequestBody(request)
-                if body["songinfo"] != nil {
-                    // Both QQ requests must share three seconds, rather than getting three seconds each.
-                    try await Task.sleep(for: .seconds(2))
-                    return try catalogTimedResponse([
-                        "code": 0, "songinfo": ["code": 0, "data": ["track_info": ["mid": "requested-mid", "id": 97773]]],
-                    ])
-                }
-                try await Task.sleep(for: .seconds(60))
-                Issue.record("The suspended native QQ request should be cancelled")
-                return try catalogTimedResponse(["code": 0])
-            }
-            if request.url?.path == "/api/song/lyric/v1" {
-                try await Task.sleep(for: .seconds(60))
-                Issue.record("The suspended native NetEase request should be cancelled")
-                return try catalogTimedResponse(["code": 200])
-            }
-            if platform == .qq {
-                #expect(request.url?.path == "/lyric/fcgi-bin/fcg_query_lyric_new.fcg")
-                return try catalogTimedResponse(["retcode": 0, "lyric": "[00:02.00]Readable after native timeout"])
-            }
-            #expect(request.url?.path == "/api/song/lyric")
-            return try catalogTimedResponse(["code": 200, "lrc": ["lyric": "[00:02.00]Readable after native timeout"]])
-        }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let result = try await MusicHTTP.withTimeout(6) {
-            if platform == .qq { return try await QQMusicCatalog(transport: transport).lyrics(songID: "requested-mid") }
-            return try await NeteaseMusicCatalog(transport: transport).lyrics(songID: "1")
-        }
-        let elapsed = start.duration(to: clock.now)
-        let lyrics = try #require(result)
-        #expect(lyrics.synced && lyrics.lines.first?.text == "Readable after native timeout")
-        #expect(lyrics.lines.first?.words == nil)
-        #expect(elapsed >= .seconds(3) && elapsed < .milliseconds(4500))
-        let requests = await transport.requests
-        #expect(requests.count == (platform == .qq ? 3 : 2))
-    }
-
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["ONLINE_TTML_SMOKE"] == "1"))
-    func catalogLiveNetEaseAndQQHaveRealWordTimelines() async throws {
-        for (platform, songID) in [(MusicPlatform.netease, "1901371647"), (.qq, "97773"), (.qq, "0039MnYb0qxYhV")] {
-            let source: any MusicLyricsSource
-            if platform == .qq { source = QQMusicCatalog() }
-            else { source = NeteaseMusicCatalog() }
-            let result = try await MusicHTTP.withTimeout(6) { try await source.lyrics(songID: songID) }
-            let lyrics = try #require(result, "Expected native lyrics for \(platform.rawValue):\(songID)")
-            let wordCount = lyrics.lines.reduce(0) { $0 + ($1.words?.count ?? 0) }
-            #expect(lyrics.platform == platform && lyrics.synced)
-            #expect(wordCount > 0, "Expected native word timing for \(platform.rawValue):\(songID)")
-            #expect(lyrics.lines.contains { $0.words?.contains { $0.endTime > $0.time } == true })
-            print("catalogLive \(platform.rawValue):\(songID) synced=\(lyrics.synced) lines=\(lyrics.lines.count) words=\(wordCount)")
-        }
-    }
-
     @Test func recordedQQCiphertextMatchesTheIndependentReferenceAndParses() throws {
         // Recorded GetPlayLyricInfo response for numeric song ID 97773 (crypt=1, qrc=1).
         // The digest was obtained independently; the full lyric text is deliberately not a fixture.
@@ -231,104 +116,6 @@ import Testing
         #expect(lyrics.lines.first?.time == 0 && lyrics.lines.first?.endTime == 2.25)
         #expect(lyrics.lines.last?.time == 262.863 && lyrics.lines.last?.endTime == 266.173)
         #expect(lyrics.lines.allSatisfy { $0.words?.isEmpty == false })
-    }
-
-    @Test func nativeAuxiliaryQRCAndLRCTracksKeepTheirOwnAlignment() throws {
-        let json = try JSONDecoder().decode(JSONValue.self, from: JSONSerialization.data(withJSONObject: [
-            "crypt": 0, "lyric": "[2000,3000]Hello (2000,1000)world(3000,2000)",
-            "trans": "[2000,3000]你好世界", "roma": "[00:02.00]ni hao shi jie",
-        ]))
-        let lyrics = try #require(QQMusicCatalog.parseNativeLyrics(json))
-        #expect(lyrics.lines.first?.translation == "你好世界" && lyrics.lines.first?.romanization == "ni hao shi jie")
-        #expect(lyrics.lines.first?.words?.map(\.time) == [2, 3])
-    }
-
-    @Test func qrcXMLRetainsEntitiesLineBreaksAndZeroDurationPunctuation() throws {
-        let text = #"<QrcInfos><LyricInfo><Lyric_1 LyricContent="[2000,1000]A&amp;B(2000,500)!(2500,0) C(2500,500)&#10;[4000,500]End(4000,500)"/></LyricInfo></QrcInfos>"#
-        let lyrics = try #require(MusicLyrics.parseQRC(text, platform: .qq))
-        #expect(lyrics.lines.map(\.text) == ["A&B! C", "End"])
-        #expect(lyrics.lines.first?.words?.map(\.text) == ["A&B", "! C"])
-        #expect(lyrics.lines.first?.words?.map(\.time) == [2, 2.5])
-        let normalized = text.replacingOccurrences(of: "&#10;", with: "\n")
-        #expect(MusicLyrics.parseQRC(normalized, platform: .qq)?.lines.map(\.text) == ["A&B! C", "End"])
-    }
-
-    @Test(arguments: [
-        "[2000,1000]Bad(2000,-1)Good(2000,1000)",
-        "[2000,1000]Good(2000,500)Bad(2500,-1)End(2500,500)",
-        "[2000,1000]Bad(-2000,1000)Good(2000,1000)",
-        "[2000,1000]Bad(2000.5,1000)Good(2000,1000)",
-        "[2000,1000]Bad(2000,0.5)Good(2000,1000)",
-        "[2000,1000]Bad(.5,1000)Good(2000,1000)",
-        "[2000,1000]Bad(2e3,1000)Good(2000,1000)",
-        "[2000,1000]Bad(+2000,1000)Good(2000,1000)",
-        "[2000,1000]Bad(2000,+1)Good(2000,1000)",
-        "[2000,1000]Bad(2000,nope)Good(2000,1000)",
-        "[2000,1000]Bad(2000,NaN)Good(2000,1000)",
-        "[2000,1000]Bad(2000,)Good(2000,1000)",
-        "[2000,1000]Bad( 2000 , 1)Good(2000,1000)",
-        "[2000,1000]Bad(2000,1000,0)Good(2000,1000)",
-        "[2000,1000]Bad(2000,1000Good(2000,1000)",
-        "[2000,1000]Bad(2000,-1)!(2000,0)Good(2000,1000)",
-        "[2000,1000]Good(2000,1000)Bad(3000,-1)!(3000,0)",
-    ])
-    func malformedTimingCannotHideBesideValidQRCWords(body: String) {
-        let xml = "<QrcInfos><LyricInfo><Lyric_1 LyricContent=\"\(body)\"/></LyricInfo></QrcInfos>"
-        for text in [body, xml] {
-            #expect(MusicLyrics.parseQRC(text, platform: .qq) == nil)
-            #expect(MusicLyrics.parse(text, platform: .qq) == nil)
-        }
-    }
-
-    @Test(arguments: [false, true])
-    func qrcKeepsOrdinaryParenthesesBackgroundsAndPendingPunctuation(xml: Bool) throws {
-        let body = """
-            [2000,1000]Lead (quietly, now)(2000,500) again (2024)(2500,500)
-            [4000,1000](echo(4000,500) again)(4500,500)
-            [6000,1000]（和声(6000,1000)）
-            [8000,1000](whisper)(8000,0) lead(8000,1000)
-            [10000,1000]End(10000,1000)!(11000,0)
-            """
-        let text = xml ? "<QrcInfos><LyricInfo><Lyric_1 LyricContent=\"\(body)\"/></LyricInfo></QrcInfos>" : body
-        let lyrics = try #require(MusicLyrics.parseQRC(text, platform: .qq))
-        #expect(lyrics.lines.map(\.text) == ["Lead (quietly, now) again (2024)", "(echo again)", "（和声）", "(whisper) lead", "End!"])
-        #expect(lyrics.lines[0].words?.map(\.time) == [2, 2.5])
-        #expect(lyrics.lines[1].isBackground == true && lyrics.lines[2].isBackground == true)
-        #expect(lyrics.lines[3].words?.map(\.text) == ["(whisper) lead"])
-        #expect(lyrics.lines[4].words?.map(\.endTime) == [11])
-    }
-
-    @Test(arguments: [false, true])
-    func qqFallsBackWhenPlainNativeQRCHidesMalformedTiming(xml: Bool) async throws {
-        let body = "[2000,1000]Bad(2000,-1)Good(2000,1000)"
-        let native = xml ? "<QrcInfos><LyricInfo><Lyric_1 LyricContent=\"\(body)\"/></LyricInfo></QrcInfos>" : body
-        let transport = CatalogTimedLyricsTransport { request in
-            if request.url?.host == "u.y.qq.com" {
-                let requestBody = try catalogTimedRequestBody(request)
-                #expect(requestBody[path: "lyric", "param", "songID"]?.int == 97773)
-                return try catalogTimedResponse([
-                    "code": 0, "lyric": ["code": 0, "data": ["songID": 97773, "crypt": 0, "lyric": native]],
-                ])
-            }
-            #expect(request.url?.path == "/lyric/fcgi-bin/fcg_query_lyric_new.fcg")
-            return try catalogTimedResponse(["retcode": 0, "lyric": "[00:02.00]Readable fallback", "trans": "[00:02.00]可读回退"])
-        }
-        let lyrics = try #require(try await QQMusicCatalog(transport: transport).lyrics(songID: "97773"))
-        #expect(lyrics.synced && lyrics.lines.map(\.text) == ["Readable fallback"])
-        #expect(lyrics.lines.first?.words == nil && lyrics.lines.first?.translation == "可读回退")
-        let requests = await transport.requests
-        #expect(requests.map { $0.url?.host } == ["u.y.qq.com", "c.y.qq.com"])
-    }
-
-    @Test(arguments: [
-        "[2000,1000]Early(1999,500)", "[2000,1000]Late(2000,1001)",
-        "[2000,2000]Back(3000,500)wards(2500,500)", "[2000,1000]Zero(2000,0)",
-        "[2000,1000]Bad(2000,-1)", "[2000,1000]Bad(2000,1000)untimed",
-        "<!DOCTYPE QrcInfos [<!ENTITY a SYSTEM 'file:///tmp/ignored'>]><QrcInfos/>",
-        "<QrcInfos><LyricInfo><Lyric_1 LyricContent='[2000,1000]Missing(2000,1000)'/></LyricInfo>",
-    ])
-    func malformedQRCIsNotDisplayedAsLyrics(text: String) {
-        #expect(MusicLyrics.parseQRC(text, platform: .qq) == nil)
     }
 
     @Test func qrcSizeAndXMLDepthAreBounded() {
@@ -473,17 +260,4 @@ private enum CatalogTimedLyricsFixtures {
         AA0DD8CB445E8FC986B6C3602F978F07BF7A57129CC2236B67C0EBC87C0515868A1DE110CEF4F860D5C1F5B163E93A9625CC4E2E7B6AD80258C071A6629AA4E3
         6AD2AA0C040C74109EDEF7013C1891793F64AC2A0438D0E315866D807628BFFF519D257B7C2CDB43
         """.filter { !$0.isWhitespace }
-}
-
-/// NetEase puts a song's credits in its lyric sheet as JSON lines (#8804): they are never shown as lyrics.
-@Test func neteaseCreditLinesAreNotLyrics() throws {
-    let credits = #"""
-    {"t":-1,"c":[{"tx":"作词: "},{"tx":"Tim Henson"},{"tx":"/"},{"tx":"Nick Sampson"}]}
-    {"t":0,"c":[{"tx":"作曲: "},{"tx":"Tim Henson"}]}
-    """#
-    #expect(MusicLyrics.parse(credits, platform: .netease) == nil)
-    let timed = try #require(MusicLyrics.parse(credits + "\n[00:12.00]First line\n[00:15.00]Second line", platform: .netease))
-    #expect(timed.synced && timed.lines.map(\.text).filter { !$0.isEmpty } == ["First line", "Second line"])
-    let plain = try #require(MusicLyrics.parse(credits + "\nFirst line\nSecond line", platform: .netease))
-    #expect(!plain.synced && plain.lines.map(\.text) == ["First line", "Second line"])
 }

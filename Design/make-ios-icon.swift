@@ -1,5 +1,6 @@
 // Renders the dark and tinted iOS app icons from the light one, for Classic (an alternate icon since MediaPocketPurple).
-// Usage: swift Design/make-ios-icon.swift Config/iOS/Assets.xcassets/AppIcon-Classic.appiconset
+// Usage: swift Design/make-ios-icon.swift <folder with Design/AppIcon-Classic.png in it as AppIcon.png>; then scale the results to
+// the sizes in Config/iOS/Assets.xcassets/AppIcon-Classic.appiconset.
 import AppKit
 import CoreGraphics
 

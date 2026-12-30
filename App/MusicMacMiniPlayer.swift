@@ -61,6 +61,7 @@ struct MusicMacMiniPlayer: View {
         .contentShape(.rect)
         .gesture(WindowDragGesture())
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background { MiniWindowTransparency() }
         .overlay(alignment: .topLeading) { if hovering { close } }
         .onHover { hovering = $0 }
         .onAppear { MusicMiniWindow.isOpen = true }
@@ -102,6 +103,23 @@ struct MusicMacMiniPlayer: View {
         .padding(5)
         .help(L10n.text("Close"))
         .accessibilityLabel(L10n.text("Close"))
+    }
+}
+
+/// The mini player's window itself, made transparent (#10788): the card above is rounded, but a plain
+/// SwiftUI window is opaque, so its grey background showed at the four corners outside the rounding.
+/// The floating lyrics panel sets the same pair on its window (`MusicFloatingLyrics`); the shadow
+/// stays, and now follows the card's shape.
+private struct MiniWindowTransparency: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        // After this update: the view is in its window by then, as `NowPlayingWindowChrome` relies on.
+        DispatchQueue.main.async {
+            guard let window = view.window, window.isOpaque || window.backgroundColor != .clear else { return }
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.invalidateShadow()
+        }
     }
 }
 

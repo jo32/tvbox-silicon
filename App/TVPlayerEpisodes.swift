@@ -117,7 +117,7 @@ struct TVPlayerEpisodesPanel: View {
                     ForEach(flags, id: \.self) { line in
                         Button { selectedFlag = line } label: {
                             HStack(spacing: 8) {
-                                if line == current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                if line == current { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                                 Text(line.isEmpty ? L10n.text("Play") : line).lineLimit(1)
                             }
                         }
@@ -178,7 +178,7 @@ struct TVPlayerEpisodesPanel: View {
                                 ForEach(flags, id: \.self) { line in
                                     Button { selectedFlag = line } label: {
                                         HStack(spacing: 8) {
-                                            if line == current?.flag { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                            if line == current?.flag { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                                             Text(line.isEmpty ? L10n.text("Play") : line).lineLimit(1)
                                         }
                                     }
@@ -380,7 +380,7 @@ struct TVPlayerChannelsPanel: View {
                                             Text(item.name).font(.headline).lineLimit(1)
                                             NowOnText(channel: item).font(.caption).lineLimit(1).opacity(0.7)
                                         }
-                                        if current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                        if current { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                                     }
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                 }
@@ -476,7 +476,7 @@ struct TVLiveChannelList: View {
                         Button { chosen = value } label: {
                             HStack(spacing: 12) {
                                 if let shelf = Self.shelf(value) {
-                                    Image(systemName: shelf.symbol).font(.caption)
+                                    PlayerIcon.image(shelf.symbol).font(.caption)
                                     Text(shelf == .recents ? L10n.text("Recent") : shelf.title).lineLimit(1)
                                 } else {
                                     Text(title ?? (value.isEmpty ? L10n.text("Ungrouped") : value)).lineLimit(1)
@@ -521,7 +521,7 @@ struct TVLiveChannelList: View {
                                     NowOnText(channel: item).font(.caption).lineLimit(1).opacity(0.7)
                                 }
                                 Spacer(minLength: 0)
-                                if current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                if current { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                             }
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
