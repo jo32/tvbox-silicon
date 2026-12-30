@@ -317,10 +317,18 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var episodeError: String?
     /// Bounded automatic line switching for the playing catalog episode (#2560).
     @ObservationIgnored var lineFallback = PlaybackLineFallback()
+    /// Bounded automatic source switching once a source's lines have all failed (#10757).
+    @ObservationIgnored var sourceFallback = PlaybackSourceFallback()
     /// When a cached episode's next one may be looked for again (`cacheNext`).
     @ObservationIgnored private var nextCacheAttempts: [String: Date] = [:]
     var autoPlayNext: Bool {
         didSet { if persistsChanges { defaults.set(autoPlayNext, forKey: "autoPlayNextEpisode") } }
+    }
+    /// When a source's lines have all failed, the same episode is looked for on the other sources and
+    /// played from the first that answers (#10757), instead of stopping at the failure screen for the
+    /// viewer to change source by hand. On unless turned off in the player's menu.
+    var autoSwitchSource: Bool {
+        didSet { if persistsChanges { defaults.set(autoSwitchSource, forKey: "autoSwitchSourceOnFailure") } }
     }
     /// While a short episode plays, the next one's first bytes are fetched ahead (`StreamPrecache`), so
     /// switching episodes starts at once. Only what auto-play would play is precached.
@@ -872,6 +880,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        autoSwitchSource = library.defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
@@ -1057,6 +1066,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        autoSwitchSource = library.defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
@@ -2647,6 +2657,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode, parts: parts))
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
+                autoSwitchSource = defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || defaults.bool(forKey: "autoSwitchSourceOnFailure")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)
                 precacheCapMegabytes = StreamPrecache.capMegabytes(defaults)
@@ -3358,7 +3369,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         let candidates = alternateLines(for: channel)
         guard let next = lineFallback.nextAutomatic(for: context, candidates: candidates,
-                                                    allowed: { CloudDrive.canAutoPlay($0.flag, accounts: accounts) }) else { return nil }
+                                                    allowed: { CloudDrive.canAutoPlay($0.flag, accounts: accounts) }) else {
+            // No safe line of this source is left: another source's copy of the episode (#10757).
+            return autoSwitchSourceAfterFailure(from: channel, session: session)
+        }
         let label = next.flag.isEmpty ? L10n.text("another line") : next.flag
         selectEpisode(next, from: channel) { [weak self, weak session] message in
             guard let self, let session else { return }
@@ -3377,6 +3391,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @discardableResult
     func retryPlayback(for channel: Channel, session: PlaybackSession, fallback: @escaping @MainActor () -> Void) -> Bool {
         lineFallback.reset()
+        sourceFallback.reset()
+        cancelAutoSourceSwitch()
         guard playing == channel, let context = channel.historyContext, let catalog = catalog(for: channel),
               !LiveCatalog.isRoom(channel.url),
               let episode = catalog.video.episodes.first(where: { $0.id == context.episodeID && $0.flag == context.episodeFlag })
@@ -3533,55 +3549,146 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Change Source in the player (#3981): the episode playing, from `candidate`'s copy of the title, in the same player,
     /// from `position`. Going back to the search results to pick another source was the only way before.
     func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
-        guard playing == channel, let config = subscription, let context = channel.historyContext,
-              let catalog = catalog(for: channel) else { return }
-        sourceSwitchTask?.cancel()
-        switchingSource = candidate.id; sourceSwitchError = nil
-        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-        let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
         // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
         let wasDead = PlaybackSession.current?.error != nil || position == nil
+        #if !os(tvOS)
+        cancelAutoSourceSwitch()
+        #endif
+        sourceSwitchTask?.cancel()
         sourceSwitchTask = Task { [weak self] in
-            guard let self else { return }
-            defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
-            do {
-                // A source that never answers left the sheet spinning with every row disabled and
-                // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
-                // resolving can take twenty — and `withTimeout` returns even when a plugin call
-                // ignores cancellation, so the switch always ends one way or the other.
-                let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
-                guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
-                    throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
-                }
-                let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
-                guard !Task.isCancelled, self.playing == channel else { return }
-                // Where it is now, not where it was when the source was tapped: resolving the other
-                // source can take twenty seconds, and the video played on meanwhile — resuming at the
-                // tapped position replayed those seconds. The tapped position is only a fallback.
-                let fresh = PlaybackSession.current?.currentSeconds
-                let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
-                // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
-                let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
-                PlaybackSession.current?.saveHistory()
-                let next = self.catalogChannel(resolved, video: video, episode: episode, client: client,
-                                               resumePosition: sameNumber ? resumeAt : nil)
-                self.keepInWatchPage(next, of: context.id)
-                Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
-                self.playing = next
-                // The new source plays: a favorite of the old copy now points at this one, in its
-                // place in the list (#4775), instead of staying on the source that failed.
-                if wasDead, let moved = next.historyContext?.favoriteItem() {
-                    self.favorites.replace(context.favoriteItem(), with: moved)
-                }
-            } catch {
-                guard !Task.isCancelled, self.playing == channel else { return }
-                Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
-                self.sourceSwitchError = error is AgentToolError
-                    ? L10n.text("That source didn't answer in time. Try another one.")
-                    : ErrorPresentation.reason(for: error)
-            }
+            await self?.attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: wasDead)
         }
     }
+
+    /// One source switch, the viewer's or the automatic fallback's (#10757): resolves `candidate`'s copy of the
+    /// episode playing and plays it in the same player. False when it could not be resolved, with the reason in
+    /// `sourceSwitchError`; a cancelled or superseded switch is false too and says nothing.
+    @discardableResult
+    private func attemptSourceSwitch(to candidate: SourceTitleMatch.Candidate, from channel: Channel,
+                                     position: Double?, wasDead: Bool) async -> Bool {
+        guard playing == channel, let config = subscription, let context = channel.historyContext,
+              let catalog = catalog(for: channel) else { return false }
+        switchingSource = candidate.id; sourceSwitchError = nil
+        defer { if switchingSource == candidate.id { switchingSource = nil } }
+        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
+        do {
+            // A source that never answers left the sheet spinning with every row disabled and
+            // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
+            // resolving can take twenty — and `withTimeout` returns even when a plugin call
+            // ignores cancellation, so the switch always ends one way or the other.
+            let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
+            guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
+                throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
+            }
+            let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
+            guard !Task.isCancelled, playing == channel else { return false }
+            // Where it is now, not where it was when the source was tapped: resolving the other
+            // source can take twenty seconds, and the video played on meanwhile — resuming at the
+            // tapped position replayed those seconds. The tapped position is only a fallback.
+            let fresh = PlaybackSession.current?.currentSeconds
+            let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
+            // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
+            let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
+            PlaybackSession.current?.saveHistory()
+            let next = catalogChannel(resolved, video: video, episode: episode, client: client,
+                                      resumePosition: sameNumber ? resumeAt : nil)
+            keepInWatchPage(next, of: context.id)
+            Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
+            playing = next
+            // The new source plays: a favorite of the old copy now points at this one, in its
+            // place in the list (#4775), instead of staying on the source that failed.
+            if wasDead, let moved = next.historyContext?.favoriteItem() {
+                favorites.replace(context.favoriteItem(), with: moved)
+            }
+            return true
+        } catch {
+            guard !Task.isCancelled, playing == channel else { return false }
+            Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
+            sourceSwitchError = error is AgentToolError
+                ? L10n.text("That source didn't answer in time. Try another one.")
+                : ErrorPresentation.reason(for: error)
+            return false
+        }
+    }
+
+    #if !os(tvOS)
+    @ObservationIgnored private var autoSourceTask: Task<Void, Never>?
+    @ObservationIgnored private var autoSourceSearch: PlayerSources?
+    #endif
+
+    /// Every safe line of the source playing has failed: look for the same episode on the other sources and
+    /// play it from the first that answers (#10757), at most `PlaybackSourceFallback.limit` of them. Returns
+    /// what the waiting screen names, or nil when automatic switching is off, spent, or not for this channel —
+    /// the failure screen then shows as before, with Change Source by hand. Change Source itself is not on
+    /// Apple TV (`PlayerSources`), so neither is this.
+    private func autoSwitchSourceAfterFailure(from channel: Channel, session: PlaybackSession) -> String? {
+        #if os(tvOS)
+        return nil
+        #else
+        guard autoSwitchSource, autoSourceTask == nil, playing == channel, subscription != nil,
+              catalog(for: channel) != nil, let context = channel.historyContext,
+              !context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let scope = PlaybackSourceFallback.scope(for: context)
+        guard sourceFallback.canTry(scope: scope) else { return nil }
+        sourceFallback.markSiteTried(scope: scope, site: context.sourceKey)
+        // The engine-aware position, as Change Source reads it: an mpv/AetherEngine file's AVPlayer stays empty at zero.
+        let seconds = session.currentSeconds
+        let position = seconds.isFinite && seconds > 0 ? seconds : channel.resumePosition
+        autoSourceTask = Task { [weak self, weak session] in
+            await self?.runAutoSourceSwitch(from: channel, scope: scope, position: position, session: session)
+        }
+        return L10n.text("another source")
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// Searches the other sources for the title, as Change Source's sheet does, and tries their copies best
+    /// first. A copy that resolves but then won't play fails in the player again, which comes back here for
+    /// the next source within the same budget; a copy that won't even resolve is passed over at once.
+    private func runAutoSourceSwitch(from channel: Channel, scope: String, position: Double?,
+                                     session: PlaybackSession?) async {
+        defer { autoSourceTask = nil }
+        guard let context = channel.historyContext else { return }
+        let sources = PlayerSources()
+        autoSourceSearch = sources
+        defer {
+            sources.stop()
+            if autoSourceSearch === sources { autoSourceSearch = nil }
+        }
+        sources.start(self, name: context.videoName, year: context.year, playing: context.sourceKey)
+        // A search of many sources can run for minutes; the viewer is waiting on a failure screen, so a
+        // decisive copy is tried as soon as it answers, any copy after a short grace, and the whole
+        // attempt is given a minute before the failure screen takes over.
+        let grace = Date().addingTimeInterval(10), deadline = Date().addingTimeInterval(60)
+        while !Task.isCancelled, playing == channel, Date() < deadline {
+            // Only the work itself: a later season, another kind, or another year is not switched to unseen.
+            let eligible = sources.matches.filter { $0.laterSeason == nil && $0.kind != .other && $0.year != .other }
+            if let first = eligible.first, sources.finished || first.decisive || Date() >= grace {
+                // A switch the viewer started meanwhile takes over; this one stands down.
+                guard switchingSource == nil else { return }
+                guard let id = sourceFallback.next(scope: scope,
+                                                   candidates: eligible.map { (id: $0.id, site: $0.site.key) }),
+                      let candidate = eligible.first(where: { $0.id == id }) else { break }
+                session?.beginLineSwitch(to: candidate.site.name)
+                if await attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: true) {
+                    return
+                }
+                continue
+            }
+            if sources.finished { break }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        guard !Task.isCancelled, playing == channel else { return }
+        Diagnostics.shared.record(.warning, "catalog", "no other source could play the episode")
+        session?.lineSwitchFailed(sourceSwitchError ?? L10n.text("No other source could play this episode."))
+    }
+
+    private func cancelAutoSourceSwitch() {
+        autoSourceTask?.cancel(); autoSourceTask = nil
+        autoSourceSearch?.stop(); autoSourceSearch = nil
+    }
+    #endif
 
     /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
     /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
@@ -3596,7 +3703,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func cancelSourceSwitch() {
         sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
+        #if !os(tvOS)
+        cancelAutoSourceSwitch()
+        #endif
     }
+
+    #if os(tvOS)
+    private func cancelAutoSourceSwitch() {}
+    #endif
 
     func cancelEpisodeSelection() {
         episodeRequest = UUID()

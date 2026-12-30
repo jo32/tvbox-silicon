@@ -129,4 +129,33 @@ struct PlaybackFailureTests {
         #expect(PlaybackFailure.describe(error(NSURLErrorDomain, NSURLErrorCannotConnectToHost)).allowsAutomaticLineSwitch)
         #expect(PlaybackFailure.describe(error("AVFoundationErrorDomain", -11828)).allowsAutomaticLineSwitch)
     }
+
+    @Test func sourceFallbackTriesAtMostThreeOtherSourcesAndNeverLoops() {
+        var fallback = PlaybackSourceFallback()
+        let scope = PlaybackSourceFallback.scope(for: context(flag: "Line A", name: "第5集"))
+        // The same episode from another source names the same scope, by its number.
+        #expect(scope == PlaybackSourceFallback.scope(for: context(flag: "HD", name: "05")))
+        #expect(scope != PlaybackSourceFallback.scope(for: context(flag: "HD", name: "第6集")))
+
+        fallback.markSiteTried(scope: scope, site: "dead")
+        let candidates = [(id: "dead\u{1F}v1", site: "dead"), (id: "a\u{1F}v1", site: "a"),
+                          (id: "a\u{1F}v2", site: "a"), (id: "b\u{1F}v1", site: "b"),
+                          (id: "c\u{1F}v1", site: "c"), (id: "d\u{1F}v1", site: "d")]
+        // The source that failed first is not tried straight back, and one copy per source.
+        #expect(fallback.next(scope: scope, candidates: candidates) == "a\u{1F}v1")
+        #expect(fallback.next(scope: scope, candidates: candidates) == "b\u{1F}v1")
+        #expect(fallback.canTry(scope: scope))
+        #expect(fallback.next(scope: scope, candidates: candidates) == "c\u{1F}v1")
+        #expect(!fallback.canTry(scope: scope))
+        #expect(fallback.next(scope: scope, candidates: candidates) == nil)
+        #expect(fallback.attempts == PlaybackSourceFallback.limit)
+
+        // Another episode starts a fresh budget; resetting does too.
+        let nextScope = PlaybackSourceFallback.scope(for: context(flag: "HD", name: "第6集"))
+        #expect(fallback.canTry(scope: nextScope))
+        #expect(fallback.next(scope: nextScope, candidates: candidates) == "dead\u{1F}v1")
+        fallback.reset()
+        #expect(fallback.canTry(scope: scope))
+        #expect(fallback.attempts == 0)
+    }
 }

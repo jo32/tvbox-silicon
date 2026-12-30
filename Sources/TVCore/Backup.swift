@@ -430,6 +430,7 @@ public enum BackupSettings {
         "precacheNextEpisode": .bool, "precacheNextMegabytes": .int, "precacheNextProgress": .int,
         // The prefix in minutes since #4166; the megabytes stay readable from older backups and do nothing.
         "precacheNextMinutes": .int, StreamPrecache.capKey: .int,
+        "autoSwitchSourceOnFailure": .bool,
     ]
     /// The profile keys every backup before `settingsKeys` (#6342) held: Replace clears only these when such a
     /// backup lacks one. A key added since is left as this device has it.

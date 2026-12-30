@@ -744,6 +744,7 @@
 "Removing a title also clears its cached content and skip times." = "删除记录也会清理该剧的缓存与跳过时间。";
 "Auto-play next episode" = "自动播放下一集";
 "Precache next episode" = "预取下一集";
+"Switch source automatically when playback fails" = "播放失败时自动换源";
 "Precache Size" = "预取大小";
 "Start Precaching" = "开始预取";
 "When %@ has played" = "播放到 %@ 时";
@@ -2872,6 +2873,8 @@
 "%@ didn't play. Trying %@." = "%@ 无法播放，正在尝试 %@。";
 "Trying %@…" = "正在尝试 %@…";
 "another line" = "其他线路";
+"another source" = "其他源";
+"No other source could play this episode." = "其他源也无法播放这一集。";
 "PGS bitmap subtitles use this size and position." = "PGS 位图字幕共用这里的大小和位置。";
 
 // Online intro and outro times, opt-in (#2653).
@@ -5730,3 +5733,6 @@
 "Drag stations to reorder them. New favorites go at the end." = "拖动电台即可调整顺序。新收藏的电台会排在最后。";
 "Show Store" = "显示商店";
 "The store entry at the top of Settings, for T-shirts and Pro." = "设置页顶部的商店入口，可购买 T 恤和 Pro。";
+"The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
+"The layout wasn't added. %@" = "布局未添加。%@";
+"Button" = "按钮";
