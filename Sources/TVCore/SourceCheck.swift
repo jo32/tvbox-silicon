@@ -173,6 +173,18 @@ import Observation
     }
     public func outcome(_ site: Site) -> Outcome? { outcomes[site.id] }
 
+    /// Drops sources the viewer removed after the check (#10996), so the page stops listing them as not
+    /// responding and the saved check doesn't bring them back. The other answers stay.
+    public func forget(_ removed: [Site]) {
+        let ids = Set(removed.map(\.id))
+        guard !running, !ids.isEmpty, sites.contains(where: { ids.contains($0.id) }) else { return }
+        sites.removeAll { ids.contains($0.id) }
+        round.removeAll { ids.contains($0.id) }
+        for id in ids { outcomes[id] = nil; timeouts[id] = nil }
+        waiting.subtract(ids)
+        if finishedAt != nil { save() }
+    }
+
     /// Checks `sites` with `probe`, `width` at a time; a check already running stops first.
     public func start(_ sites: [Site], origin: URL? = nil, width: Int = SourceCheck.width, deadline: Int? = nil,
                       probe: @escaping @Sendable (Site) async -> Outcome) {
@@ -325,5 +337,30 @@ import Observation
         if !SourceHealth.counts(error) { return .skipped }
         if (error as? URLError)?.code == .timedOut { return .timedOut }
         return .failed(error.localizedDescription)
+    }
+}
+
+/// Which not-responding sources can be removed outright after a check (#10671, #10996), as the addresses of
+/// the subscriptions to remove. A source that is its subscription's only source — a lone script file imports
+/// that way — is removed by removing that subscription. A source inside a subscription with others belongs
+/// to that subscription's document, which a refresh would bring back, so it is not removed here and hiding
+/// stays its way out; a subscription that also brings live playlists is left alone too, so removing one
+/// dead source never takes working channels with it. Built-in sources name no subscription and are left.
+public enum RemovableFailingSources {
+    public static func addresses(failing: [Site], entries: [SubscriptionEntry],
+                                 documents: [String: Subscription]) -> [String] {
+        var addresses: [String] = []
+        for site in failing where !site.isBuiltIn && !site.isTelegram {
+            guard let origin = site.provenance?.origin else { continue }
+            let owners = entries.filter { $0.enabled && documents[$0.address]?.origin == origin }
+            // Two subscriptions answering from one origin: removing the first would leave the source
+            // standing under the second, so neither is removed for it.
+            guard owners.count == 1, let entry = owners.first, entry.sitesEnabled,
+                  let document = documents[entry.address],
+                  document.sites.count == 1, document.lives.isEmpty,
+                  !addresses.contains(entry.address) else { continue }
+            addresses.append(entry.address)
+        }
+        return addresses
     }
 }

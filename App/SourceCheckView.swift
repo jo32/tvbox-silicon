@@ -139,6 +139,7 @@ extension Store {
 struct SourceCheckView: View {
     @Environment(Store.self) private var store
     @State private var confirmsHiding = false
+    @State private var confirmsRemoving = false
     #if os(tvOS)
     @FocusState private var focusedSite: Site.ID?
     /// Only an explicit Hide requests a focus move. The check and normal browsing must not steal focus.
@@ -160,6 +161,12 @@ struct SourceCheckView: View {
                 Button(L10n.text("Cancel"), role: .cancel) {}
             } message: {
                 Text(L10n.text("They stay listed under Hidden Sources at the end of the Sources page, where they can be shown again."))
+            }
+            .confirmationDialog(L10n.text("Remove %lld Sources?", removable.count), isPresented: $confirmsRemoving, titleVisibility: .visible) {
+                Button(L10n.text("Remove"), role: .destructive) { removeRemovable() }
+                Button(L10n.text("Cancel"), role: .cancel) {}
+            } message: {
+                Text(L10n.text("Each of these sources is a subscription of its own, so removing them removes those subscriptions and any files imported for them. This cannot be undone. A source that shares its subscription with others isn't removed here; hide it instead."))
             }
             // Opening the page the first time starts a check, once the sources have loaded; coming back shows the latest one.
             .task(id: store.subscription == nil) {
@@ -254,6 +261,11 @@ struct SourceCheckView: View {
                     TVSettingsAction(title: L10n.text("Hide These"), value: "\(shown.count)") { confirmsHiding = true }
                         .disabled(check.running || shown.isEmpty)
                         .accessibilityIdentifier("sourceCheck.hideAll")
+                    if !removable.isEmpty {
+                        TVSettingsAction(title: L10n.text("Remove These (%lld)", removable.count)) { confirmsRemoving = true }
+                            .disabled(check.running)
+                            .accessibilityIdentifier("sourceCheck.removeAll")
+                    }
                     ForEach(failing) { site in
                         let asking = check.isAsking(site)
                         Button {
@@ -348,6 +360,11 @@ struct SourceCheckView: View {
                     SettingsActionRow(symbol: "eye.slash", tint: Brand.rose, title: L10n.text("Hide These (%lld)", shown.count)) { confirmsHiding = true }
                         .disabled(check.running || shown.isEmpty)
                         .accessibilityIdentifier("sourceCheck.hideAll")
+                    if !removable.isEmpty {
+                        SettingsActionRow(symbol: "trash", tint: Brand.rose, title: L10n.text("Remove These (%lld)", removable.count)) { confirmsRemoving = true }
+                            .disabled(check.running)
+                            .accessibilityIdentifier("sourceCheck.removeAll")
+                    }
                     ForEach(failing) { site in row(site, asking: check.isAsking(site)) }
                 } header: { Text(L10n.text("Not Responding")) }
             }
@@ -452,6 +469,30 @@ struct SourceCheckView: View {
 
     private func isHidden(_ site: Site) -> Bool {
         store.subscription.map { store.hiddenSources.contains(site, origin: $0.origin) } ?? false
+    }
+
+    /// The not-responding sources that can be removed outright, as their subscriptions' addresses
+    /// (#10671, #10996): each is its subscription's only source, as a lone script file imports. The rest
+    /// share a subscription with other sources and can only be hidden.
+    private var removable: [String] {
+        RemovableFailingSources.addresses(failing: store.sourceCheck.failing,
+                                          entries: store.subscriptions, documents: store.documents)
+    }
+
+    /// Removes those subscriptions for good, then drops their sources from the check's list so the page
+    /// stops asking for a decision about sources that are gone.
+    private func removeRemovable() {
+        let addresses = Set(removable)
+        guard !addresses.isEmpty else { return }
+        let removed = store.sourceCheck.failing.filter { site in
+            site.provenance.map { origin in
+                store.subscriptions.contains { addresses.contains($0.address) && store.documents[$0.address]?.origin == origin.origin }
+            } ?? false
+        }
+        withAnimation(.smooth) {
+            store.removeSubscriptions(addresses)
+            store.sourceCheck.forget(removed)
+        }
     }
 
     private func setHidden(_ sites: [Site], _ hidden: Bool) {
