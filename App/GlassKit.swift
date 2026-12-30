@@ -596,7 +596,10 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
 /// button and drawing a disc with a white glyph keeps the way back obvious in every theme and window layout.
 private struct MacCircularBackButton: ViewModifier {
     @Environment(\.dismiss) private var dismiss
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) { content } else { disc(content) }
+    }
+    private func disc(_ content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(true)
             .toolbar {

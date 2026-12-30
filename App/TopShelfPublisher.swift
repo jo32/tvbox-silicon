@@ -144,8 +144,11 @@ import UniformTypeIdentifiers
         guard !Task.isCancelled, link.profile == nil || link.profile == store.profile.id else { return }
         switch link {
         case .discover(let id, _):
-            guard !store.hiddenSections.contains(.discover), let item = await DiscoverPreload.featuredItem(id),
-                  !Task.isCancelled, link.profile == store.profile.id else { return }
+            guard !store.hiddenSections.contains(.discover) else { return }
+            let item = await DiscoverPreload.featuredItem(id)
+            guard !Task.isCancelled, link.profile == store.profile.id else { return }
+            // No longer featured: Discover itself.
+            guard let item else { store.section = .discover; return }
             try? await AgentNavigator.push(Route { AnyView(DiscoverDetailView(item: item)) }, in: .discover, store: store)
         case .watch:
             guard let entry = link.watchEntry(in: store.visibleHistory) else { return }
@@ -165,7 +168,7 @@ extension View {
 
 private struct TopShelfHost: ViewModifier {
     let store: Store
-    @AppStorage(TopShelfPublisher.carouselKey) private var carousel = false
+    @StoredSetting(TopShelfPublisher.carouselKey) private var carousel = false
     @Environment(\.scenePhase) private var scenePhase
     func body(content: Content) -> some View {
         content

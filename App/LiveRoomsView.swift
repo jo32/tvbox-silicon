@@ -637,7 +637,7 @@ struct LiveRoomCard: View {
             // A favorite streamer switches among the favorites (#9135, #4995): in landscape the
             // channel list is then the favorites, ready to hop between them. Any other room
             // switches among the rooms it was picked from.
-            let source = store.liveSources.first { $0.id == room.platform.source.id }
+            let source = rooms.allSatisfy { $0.platform == room.platform } ? store.liveSources.first { $0.id == room.platform.source.id } : nil
             let lineup = rooms.count > 1 ? LiveLineup(title: source?.name ?? L10n.text("Live Rooms"), channels: rooms.map(\.channel), isRooms: true, more: pager()) : nil
             if store.favorites.liveChannels.contains(where: { $0.id == room.channel.id }) {
                 store.watchFavorite(room.channel, among: lineup, source: source)

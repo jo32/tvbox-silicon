@@ -1029,9 +1029,10 @@ private struct TVEmptyPageBack: ViewModifier {
     @State private var receivedFocus = false
 
     func body(content: Content) -> some View {
-        content.focused($pageFocused).background {
+        // A line along the top, not the whole page: content that arrives later is then below it and takes focus as usual.
+        content.focused($pageFocused).background(alignment: .top) {
             if needed {
-                Color.clear.loadingFocus(takeFocus: true) { dismiss() }
+                Color.clear.frame(height: 1).loadingFocus(takeFocus: true) { dismiss() }
             }
         }.task {
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }

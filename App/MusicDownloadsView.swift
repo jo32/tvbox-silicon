@@ -514,7 +514,7 @@ struct MusicDownloadMenuItems: View {
             if tracks.count == 1, let failed = saved.first, failed.status == .failed {
                 Button {} label: {
                     Label(failed.failureReason.map { L10n.text("Caching failed: %@", $0) } ?? L10n.text("Caching failed"),
-                          menuIcon: "exclamationmark.circle")
+                          menuIcon: "info.circle")
                 }
                 .disabled(true)
                 .accessibilityIdentifier("music.downloadFailure")

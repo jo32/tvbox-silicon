@@ -5702,3 +5702,4 @@
 /* Apple TV remote episode switching (#10846) */
 "Up and Down Switch Episodes" = "上下鍵切換集數";
 "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "影片播放且控制列隱藏時，按遙控器上鍵播放上一集，按下鍵播放下一集。";
+"This seat is open in another window." = "另一個視窗已接管此席位。";

@@ -76,8 +76,8 @@ struct WatchRoomTests {
         let all = [episode("EP02", flag: "夸父原1"), episode("EP02", flag: "UC"),
                    episode("EP02", flag: "第1季"), episode("EP01", flag: "HD"), episode("EP02", flag: "HD"),
                    episode("EP03", flag: "SD")]
-        #expect(title.guestEpisodes(in: all, lent: false) { $0 == .uc } == [all[1], all[4]])
-        #expect(title.guestEpisodes(in: all, lent: false) { _ in false } == [all[4]])
+        #expect(title.guestEpisodes(in: all, lent: false) { $0 == .uc } == [all[1], all[4], all[0]])
+        #expect(title.guestEpisodes(in: all, lent: false) { _ in false } == [all[4], all[0], all[1]])
         #expect(title.guestEpisodes(in: all, lent: true) { _ in
             Issue.record("A loan asked about the viewer's accounts")
             return true

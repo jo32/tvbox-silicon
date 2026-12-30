@@ -21,7 +21,11 @@ public enum MusicMatching {
     public static func normalize(_ text: String) -> String {
         var text = text
         if text.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }) {
-            text = text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
+            if let known = simplified.object(forKey: text as NSString) { text = known as String } else {
+                let converted = text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
+                simplified.setObject(converted as NSString, forKey: text as NSString)
+                text = converted
+            }
         }
         let folded = text.precomposedStringWithCompatibilityMapping.lowercased()
         return String(String.UnicodeScalarView(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }))
@@ -39,6 +43,7 @@ public enum MusicMatching {
     }
     /// Results repeat their artists many times over.
     nonisolated(unsafe) private static let spellings = NSCache<NSString, NSString>()
+    nonisolated(unsafe) private static let simplified = NSCache<NSString, NSString>()
 
     /// A query typed without Han characters ("xufei", "xu fei"), normalized; it can name an artist by pinyin.
     static func latinQuery(_ normalizedQuery: String) -> Bool {

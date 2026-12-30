@@ -5704,3 +5704,4 @@
 /* Apple TV remote episode switching (#10846) */
 "Up and Down Switch Episodes" = "위아래 버튼으로 회차 전환";
 "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "컨트롤이 숨겨진 채 동영상이 재생될 때 리모컨의 위 버튼은 이전 회차, 아래 버튼은 다음 회차를 재생합니다.";
+"This seat is open in another window." = "다른 창에서 이 자리를 사용 중입니다.";

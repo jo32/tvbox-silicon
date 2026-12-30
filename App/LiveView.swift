@@ -1568,6 +1568,8 @@ struct FavoritesView: View {
                     group.addTask { (room.url, await LiveStatusProbe.shared.probe(room)) }
                 }
                 for await (url, status) in group {
+                    // A check cut short says nothing: the rooms keep what was known.
+                    guard !Task.isCancelled else { return }
                     if let status {
                         liveStatuses[url] = status
                     } else {

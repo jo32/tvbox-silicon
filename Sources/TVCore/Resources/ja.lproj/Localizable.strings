@@ -5658,7 +5658,7 @@
 "Hide This Source" = "このソースを隠す";
 
 /* Hiding the comic source being browsed (#10896) */
-"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "「%@」を隠しました。再び表示するには「コミックソース › コミックソースを確認」を開いてください。";
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "「%@」を隠しました。再び表示するには「コミックソース › コミックソースをチェック」を開いてください。";
 "Player Layouts" = "プレーヤーのレイアウト";
 "The layout's script failed: %@" = "レイアウトのスクリプトでエラーが起きました：%@";
 "The layout's script took too long." = "レイアウトのスクリプトに時間がかかりすぎました。";
@@ -5704,3 +5704,4 @@
 /* Apple TV remote episode switching (#10846) */
 "Up and Down Switch Episodes" = "上下ボタンでエピソードを切り替え";
 "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "コントロールが非表示の再生中に、リモコンの上ボタンで前のエピソード、下ボタンで次のエピソードを再生します。";
+"This seat is open in another window." = "この席は別のウインドウで使用中です。";

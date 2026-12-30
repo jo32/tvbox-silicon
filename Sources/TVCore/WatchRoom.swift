@@ -92,15 +92,20 @@ public struct WatchTitle: Codable, Hashable, Sendable {
     /// A borrowed subscription gets no drive grants, even when this viewer has signed in locally.
     public func guestEpisodes(in all: [Episode], lent: Bool, signedIn: (PreferredCloudLine) -> Bool) -> [Episode] {
         let lines = Dictionary(grouping: all, by: \.flag)
-        var seen = Set<String>()
-        return all.compactMap { item in
+        var seen = Set<String>(), later: [Episode] = []
+        let first: [Episode] = all.compactMap { item in
             let flag = item.flag
             guard seen.insert(flag).inserted, let line = lines[flag] else { return nil }
             if let season, let numbered = SeasonTitles.parse(flag).season, numbered != season { return nil }
             guard let match = episode(in: line) else { return nil }
-            if let drive = PreferredCloudLine.provider(of: flag), drive != .xunlei, lent || !signedIn(drive) { return nil }
+            if let drive = PreferredCloudLine.provider(of: flag), drive != .xunlei {
+                if lent { return nil }
+                // Not signed in here, but the source's own plugin may be: after the lines sure to play.
+                if !signedIn(drive) { later.append(match); return nil }
+            }
             return match
         }
+        return first + later
     }
 }
 

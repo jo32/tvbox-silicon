@@ -623,6 +623,10 @@ struct MangaSourceBrowse: View {
                     Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right")
                 }
                 .mangaPill()
+                // As on the other platforms (#10896): hide this source from its own page.
+                .contextMenu {
+                    Button(L10n.text("Hide This Source"), menuIcon: "eye.slash") { MangaStore.shared.hideBrowsedSource(source) }
+                }
                 .accessibilityIdentifier("manga.source.switch")
                 // Search this source alone, not every installed one (#4098).
                 RouteLink { MangaSourceSearchView(source: source) } label: {
@@ -635,12 +639,6 @@ struct MangaSourceBrowse: View {
                     Label(L10n.text("Search Comics"), systemImage: "text.magnifyingglass")
                 }
                 .mangaPill()
-                // As on the other platforms' browse menu (#10896): hide this source from its own page.
-                Button { MangaStore.shared.hideBrowsedSource(source) } label: {
-                    Label(L10n.text("Hide This Source"), systemImage: "eye.slash")
-                }
-                .mangaPill()
-                .accessibilityIdentifier("manga.source.hide")
             }
             if let info, info.explore.count > 1 {
                 let pinIDs = info.explorePinIDs

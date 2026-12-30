@@ -201,7 +201,8 @@ export function prune(room: Room, now: number): Out[] {
 function passOn(room: Room): void {
   if (!room.needsHost && room.people.some((person) => person.id === room.host)) return;
   const next = present(room)[0];
-  if (!next) { room.needsHost = true; return; }
+  // Alone and only dropped (sending the link from another app): the host may come back.
+  if (!next) { if (room.people.length) room.needsHost = true; return; }
   room.host = next.id;
   delete room.needsHost;
 }

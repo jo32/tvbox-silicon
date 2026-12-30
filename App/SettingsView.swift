@@ -5710,7 +5710,7 @@ private struct DiagnosticDetail: View {
 // and anything that needs typing or choosing opens a page of its own.
 
 struct TVSettingsView: View {
-    @AppStorage(TopShelfPublisher.carouselKey) private var carousel = false
+    @StoredSetting(TopShelfPublisher.carouselKey) private var carousel = false
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
     private var openSection = SectionOpener()

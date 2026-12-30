@@ -182,10 +182,10 @@ import TVCore
     static let verticalMarginRange: ClosedRange<Double> = 0...80
     #endif
     #if os(tvOS)
-    static let chromeFontSizeRange: ClosedRange<Double> = 16...48
+    static let chromeFontSizeRange: ClosedRange<Double> = 16...36
     fileprivate static let defaultChromeFontSize = 24.0
     #else
-    static let chromeFontSizeRange: ClosedRange<Double> = 8...30
+    static let chromeFontSizeRange: ClosedRange<Double> = 8...20
     fileprivate static let defaultChromeFontSize = 12.0
     #endif
 

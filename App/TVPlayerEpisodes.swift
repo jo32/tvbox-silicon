@@ -437,7 +437,7 @@ struct TVLiveChannelList: View {
     private static func shelf(_ id: String) -> Store.LiveShelf? { Store.LiveShelf.allCases.first { Self.id(of: $0) == id } }
 
     private var playing: Channel { store.playing ?? channel }
-    private var playingSource: String { store.liveLineupSource ?? Self.baseID }
+    private var playingSource: String { store.liveLineupSource ?? store.liveBase?.source?.id ?? Self.baseID }
     private var shownSource: String { browsed == nil ? playingSource : browsedSource?.id ?? Self.baseID }
     private var sourceChoices: [SourceChoice] {
         let base = store.liveBase.flatMap { $0.source == nil ? SourceChoice(id: Self.baseID, name: $0.lineup.title, source: nil) : nil }

@@ -224,7 +224,13 @@ struct LANAddView: View {
 
     var body: some View {
         page
+            #if os(tvOS)
+            // Asked in the page itself (`LANReceivedSection`): an alert on a pushed page hangs tvOS 27.
+            .onAppear { store.importConflicts.appear(session.conflictPresenter) }
+            .onDisappear { store.importConflicts.dismiss(presenter: session.conflictPresenter) }
+            #else
             .importConflictDialog(presenter: session.conflictPresenter)
+            #endif
             .task { session.start() }
             .onDisappear { session.stop() }
             // Never listens in the background; iOS and tvOS would take the socket back anyway.
@@ -416,11 +422,20 @@ private struct LANReceivedSection: View {
         #if os(tvOS)
         TVSettingsSection(title: L10n.text("Received from Another Device")) {
             fields
-            TVSettingsAction(title: session.adding ? L10n.text("Importing…") : L10n.text("Add"), busy: session.adding) {
-                Task { await session.add(store) }
+            if let prompt = store.importConflicts.current(for: session.conflictPresenter) {
+                LANFieldText(title: nil, value: L10n.text("“%@” Is Already Added", prompt.question.names.first ?? ""))
+                TVSettingsAction(title: L10n.text("Replace")) { store.importConflicts.answer(prompt.id, with: .replace) }
+                if prompt.question.canKeepBoth {
+                    TVSettingsAction(title: L10n.text("Keep Both")) { store.importConflicts.answer(prompt.id, with: .keepBoth) }
+                }
+                TVSettingsAction(title: L10n.text("Cancel")) { store.importConflicts.answer(prompt.id, with: .cancel) }
+            } else {
+                TVSettingsAction(title: session.adding ? L10n.text("Importing…") : L10n.text("Add"), busy: session.adding) {
+                    Task { await session.add(store) }
+                }
+                .disabled(session.adding)
+                TVSettingsAction(title: L10n.text("Don't Add")) { session.decline() }.disabled(session.adding)
             }
-            .disabled(session.adding)
-            TVSettingsAction(title: L10n.text("Don't Add")) { session.decline() }.disabled(session.adding)
         }
         #else
         VStack(alignment: .leading, spacing: 14) {

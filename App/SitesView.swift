@@ -6359,7 +6359,6 @@ struct VideoDetailView: View {
     private func leaveWatchPage() {
         requestTask?.cancel()
         if let id = store.resumingHistoryID, watchScopes.contains(id) { store.cancelResume() }
-        if watchChannel != nil { store.playing = nil }
         dismiss()
     }
 
@@ -7893,7 +7892,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: Controller, context: Context) {}
     static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) {
         controller.handBack()
-        if #available(iOS 26, *) { controller.showBarLeftHidden() }
+        controller.showBarLeftHidden()
     }
 
     final class Controller: UIViewController {
@@ -7911,9 +7910,12 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// The bar this page hid itself, weak: the page comes and goes, the tab controller stays. A bar SwiftUI hid
         /// is never handed back from here, so the next page's own hide stands.
         private weak var bar: UITabBar?
+        /// The page is on its way out: a layout during that must not take down the bar just handed back (#10988).
+        private var leaving = false
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
+            leaving = false
             if let tabs = tabBarController { leftTabs = tabs }
             if let stack = navigationController { leftStack = stack }
             // Not while a finger drags the page back into view: it may let go, and the page on top keep its bar.
@@ -7962,11 +7964,11 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             } else {
                 tabs.setTabBarHidden(false, animated: true)
             }
-            coordinator.animate(alongsideTransition: nil) { [weak tabs, weak stack] context in
+            coordinator.animate(alongsideTransition: nil) { [weak tabs, weak stack, weak to] context in
                 if context.isCancelled {
                     tabs?.setTabBarHidden(true, animated: false)
                 } else {
-                    DispatchQueue.main.async { Self.restoreBarIfNeeded(tabs: tabs, stack: stack) }
+                    DispatchQueue.main.async { Self.restoreBarIfNeeded(tabs: tabs, stack: stack, page: to) }
                 }
             }
         }
@@ -7974,30 +7976,31 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         private weak var leftTabs: UITabBarController?
         private weak var leftStack: UINavigationController?
 
-        /// Gone back from before it had finished opening or loading, the page's hide could land after it had left, and the
-        /// page behind stayed without its bar until another was opened (#10355, #10937). Looked at again once everything has
-        /// settled, including after the zoom transition completes.
-        @available(iOS 26, *) func showBarLeftHidden() {
-            guard let tabs = leftTabs, let stack = leftStack else { return }
+        /// Gone back from before it had finished opening or loading, the page's hide could land after it had left: SwiftUI's own
+        /// on iOS 26, where the zoom back can take three seconds, and `hold()` on a last layout before it. The page behind then
+        /// stayed without its bar until another was opened (#10355, #10937, #10988). Looked at again until everything has settled.
+        /// Only for the page that was behind: one opened meanwhile may hide the bar itself.
+        func showBarLeftHidden() {
+            guard let tabs = leftTabs, let stack = leftStack, let page = stack.topViewController else { return }
             leftTabs = nil; leftStack = nil
             for wait in [0.1, 0.5, 1.0, 1.8, 2.8, 4.0] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack] in
-                    Self.restoreBarIfNeeded(tabs: tabs, stack: stack)
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak tabs, weak stack, weak page] in
+                    Self.restoreBarIfNeeded(tabs: tabs, stack: stack, page: page)
                 }
             }
         }
 
-        @available(iOS 26, *) private static func restoreBarIfNeeded(tabs: UITabBarController?, stack: UINavigationController?) {
-            guard let tabs, let stack, stack.viewIfLoaded?.window != nil,
-                  let page = stack.topViewController, !holdsBar(page) else { return }
+        private static func restoreBarIfNeeded(tabs: UITabBarController?, stack: UINavigationController?, page: UIViewController?) {
+            guard let tabs, let stack, let page, stack.viewIfLoaded?.window != nil,
+                  stack.topViewController === page, !holdsBar(page) else { return }
             if let coordinator = stack.transitionCoordinator {
-                coordinator.animate(alongsideTransition: nil) { [weak tabs, weak stack] _ in
-                    DispatchQueue.main.async { restoreBarIfNeeded(tabs: tabs, stack: stack) }
+                coordinator.animate(alongsideTransition: nil) { [weak tabs, weak stack, weak page] _ in
+                    DispatchQueue.main.async { restoreBarIfNeeded(tabs: tabs, stack: stack, page: page) }
                 }
                 return
             }
-            if tabs.isTabBarHidden {
-                tabs.setTabBarHidden(false, animated: true)
+            if #available(iOS 26, *) {
+                if tabs.isTabBarHidden { tabs.setTabBarHidden(false, animated: true) }
             } else if tabs.tabBar.isHidden {
                 tabs.tabBar.isHidden = false
             }
@@ -8005,7 +8008,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
 
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
-            if #available(iOS 26, *) { showBarLeftHidden() }
+            showBarLeftHidden()
         }
 
         /// Whether a page hides the bar too: another watch page, gone back to from one opened on it.
@@ -8017,7 +8020,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
             // hiding must not be fought with the flag.
             if #available(iOS 26, *) { return }
-            guard let tabs = tabBarController ?? presentingTabBarController, !tabs.tabBar.isHidden else { return }
+            guard !leaving, let tabs = tabBarController ?? presentingTabBarController, !tabs.tabBar.isHidden else { return }
             bar = tabs.tabBar
             tabs.tabBar.isHidden = true
             if givesStripToPage { giveStrip(to: tabs.selectedViewController) }
@@ -8053,6 +8056,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
 
         /// Other pages get their bar back.
         func handBack() {
+            leaving = true
             if let bar, bar.isHidden { bar.isHidden = false }
             bar = nil
         }
@@ -8676,6 +8680,7 @@ extension VideoDetailView {
         // back chevron whatever the cover, so a bright cover's light toolbar drew a black chevron on black on macOS 15,
         // whose toolbar buttons have no platter.
         .artUnderToolbar(titled: macPastHero)
+        .macCircularBackButton()
     }
 
     private var bilibiliMacPage: some View {

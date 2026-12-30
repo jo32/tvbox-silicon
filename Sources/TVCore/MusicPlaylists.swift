@@ -128,15 +128,17 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
                 .map(\.track)
             return dated + tracks.filter { added[$0.id] == nil }.reversed()
         case .title, .artist, .album:
-            return tracks.enumerated().sorted { a, b in
-                let keysA = Self.sortKeys(a.element, for: order), keysB = Self.sortKeys(b.element, for: order)
-                for (x, y) in zip(keysA, keysB) where x != y {
+            // The names are read once: a long list compares them thousands of times.
+            let keyed = tracks.enumerated().map { (offset: $0.offset, track: $0.element, keys: Self.sortKeys($0.element, for: order)) }
+            return keyed.sorted { a, b in
+                for (x, y) in zip(a.keys, b.keys) where x != y {
                     // No album (an empty key last) goes after every named album.
                     if x.isEmpty != y.isEmpty { return y.isEmpty }
-                    return x.localizedStandardCompare(y) == .orderedAscending
+                    let result = x.localizedStandardCompare(y)
+                    if result != .orderedSame { return result == .orderedAscending }
                 }
                 return a.offset < b.offset
-            }.map(\.element)
+            }.map(\.track)
         }
     }
 
@@ -232,7 +234,9 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = [], at date: Date = Date(),
                                           importedFrom: String? = nil) -> MusicPlaylist {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let unique = Self.unique(tracks)
+        // Only the same entry twice: an imported list keeps every song it came with.
+        var seen = Set<String>()
+        let unique = tracks.filter { seen.insert($0.id).inserted }
         let stamp = Self.stamp(date)
         let playlist = MusicPlaylist(name: typed.isEmpty ? unused(fallback) : typed, tracks: unique,
                                      added: Dictionary(unique.map { ($0.id, stamp) }, uniquingKeysWith: { first, _ in first }),

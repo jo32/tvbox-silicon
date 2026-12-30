@@ -322,7 +322,7 @@ struct WatchStation {
         case .hello(let you, let fresh):
             let first = room == nil
             let missedStart = room?.started == false && fresh.started
-            let lostLoan = (usesLent || borrowing) && (fresh.shared?.by != lender || fresh.shared?.lends != true)
+            let lostLoan = (usesLent || borrowing) && fresh.shared?.lends != true && fresh.people.contains { $0.id == lender }
             self.you = you
             let titleChanged = room?.title.isSame(as: fresh.title) == false
             withAnimation(ContinuousMotion.settle) { room = fresh; stage = .room }
@@ -335,6 +335,7 @@ struct WatchStation {
             if titleChanged {
                 starting?.cancel(); countdown = nil
                 sync.reset(); ended = false
+                status = .finding
                 follow(fresh.title)
             } else {
                 tell(status, always: true)
@@ -521,7 +522,10 @@ struct WatchStation {
         tell(.finding)
         search = Task {
             guard let config = store.subscription, let copy = await open(candidate, title, config) else {
-                if !Task.isCancelled { found(.missing) }
+                guard !Task.isCancelled else { return }
+                // The copy in hand still plays: only the other one couldn't be opened.
+                if self.copy != nil { playError = L10n.text("Couldn’t open “%@”.", SourceLabel(candidate.site.name).text); found(.ready) }
+                else { found(.missing) }
                 return
             }
             if !Task.isCancelled { self.copy = copy; found(.ready) }
@@ -1040,7 +1044,7 @@ struct WatchStation {
             }
         }
         // Everyone watches at one speed, whatever this title was last watched at.
-        if session.chosenSpeed != 1 || session.roomSpeed != nil { session.followRoom(at: session.roomSpeed ?? 1) }
+        session.followRoom(at: session.roomSpeed ?? 1)
         if !showing || session.buffering { bufferingSince = bufferingSince ?? Date() } else { bufferingSince = nil }
         // A moment's wait is not news.
         if let bufferingSince { if Date().timeIntervalSince(bufferingSince) > 1.5 { tell(.buffering) } }
