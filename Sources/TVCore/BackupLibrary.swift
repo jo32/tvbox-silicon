@@ -45,8 +45,10 @@ import Foundation
 
     /// A library that isn't open: read from, and written to, its saved state. `legacy` holds the switches that were
     /// global before they were each profile's (`WatchNowLayout`).
-    public init(defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, legacy: UserDefaults? = nil) {
-        self.init(defaults: defaults, favorites: Favorites(defaults: defaults), playlists: MusicPlaylists(defaults: defaults),
+    /// `database`: the profile's `UserDatabase` file, where its favorites are kept; nil reads their defaults keys.
+    public init(defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, legacy: UserDefaults? = nil,
+                database: URL? = nil) {
+        self.init(defaults: defaults, favorites: Favorites(defaults: defaults, database: database), playlists: MusicPlaylists(defaults: defaults),
                   followedShows: FollowedShows(defaults: defaults), followedTitles: FollowedTitles(defaults: defaults), history: history,
                   pinned: PinnedSources(defaults: playback), hidden: HiddenSources(defaults: playback),
                   search: SearchSources(defaults: playback),
