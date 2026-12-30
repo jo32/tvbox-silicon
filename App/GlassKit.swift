@@ -1677,7 +1677,6 @@ enum PosterPalette {
         return Color(red: Double(red) / scale, green: Double(green) / scale, blue: Double(blue) / scale)
     }
 
-    #if os(macOS)
     /// A few of the cover's most colourful patches, distinct from one another, for backdrops that drift between
     /// them (the detail page's aurora). Empty when the cover can't be read.
     static func colors(_ url: URL, headers: [String: String] = [:], count: Int = 4) async -> [Color] {
@@ -1703,7 +1702,6 @@ enum PosterPalette {
         }
         return picked.map { Color(red: $0.x, green: $0.y, blue: $0.z) }
     }
-    #endif
 
     /// The cover itself, from the same cache, for the Lock Screen and Control Center.
     static func image(_ url: URL, headers: [String: String] = [:]) async -> CGImage? {
@@ -2173,10 +2171,12 @@ struct TVCoverImage: View {
     /// layout again, and SwiftUI stopped the app (#10460; the player's row before it, #9456).
     @State private var measured: CGSize?
     var body: some View {
-        artwork(tileSize ?? measured ?? .zero)
-            // As a GeometryReader takes its room: all of what is offered, never the picture's own pixels.
-            .frame(minWidth: 0, idealWidth: 10, maxWidth: .infinity, minHeight: 0, idealHeight: 10, maxHeight: .infinity)
+        // The room is an empty view's, all of what is offered, and the picture only lies over it. In a frame of its own the
+        // picture was asked for its size and alignment while a lazy grid was still measuring its rows; the card button
+        // was changing what it draws around the picture then, and SwiftUI stopped the app (#10913, builds 108 and 109).
+        Color.clear
             .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
+            .overlay { artwork(tileSize ?? measured ?? .zero) }
     }
 
     private func artwork(_ size: CGSize) -> some View {
