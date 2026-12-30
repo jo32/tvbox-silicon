@@ -162,7 +162,7 @@ struct HomeView: View {
             || showsRecommendations
             || (showsFavorites && !store.homeFavorites.isEmpty)
             || (showsMangaRecent && !MangaStore.shared.history.isEmpty)
-            || (showsNovelRecent && !NovelLibrary.recentlyRead(NovelStore.shared.shelf).isEmpty)
+            || (showsNovelRecent && NovelLibrary.hasRecentlyRead(NovelStore.shared.shelf))
             || (showsMangaFavorites && !MangaStore.shared.favorites.isEmpty)
             || (showsNovelFavorites && !NovelLibrary.shown(NovelStore.shared.shelf).isEmpty)
             || (showsLiveTV && !store.liveSources.isEmpty)
@@ -207,7 +207,7 @@ struct HomeView: View {
         case .mangaRecent:
             if !MangaStore.shared.history.isEmpty { mangaRecent }
         case .novelRecent:
-            if !NovelLibrary.recentlyRead(NovelStore.shared.shelf).isEmpty { novelRecent }
+            if NovelLibrary.hasRecentlyRead(NovelStore.shared.shelf) { novelRecent }
         case .mangaFavorites:
             if !MangaStore.shared.favorites.isEmpty { mangaFavorites }
         case .novelFavorites:
@@ -248,7 +248,7 @@ struct HomeView: View {
             if showsMangaRecent, !MangaStore.shared.history.isEmpty {
                 loadingSection(HomeSection.mangaRecent.title, action: { openSection(.manga) }) { cardRow }
             }
-            if showsNovelRecent, !NovelLibrary.recentlyRead(NovelStore.shared.shelf).isEmpty {
+            if showsNovelRecent, NovelLibrary.hasRecentlyRead(NovelStore.shared.shelf) {
                 loadingSection(HomeSection.novelRecent.title, action: { openSection(.novels) }) { cardRow }
             }
             if showsMangaFavorites, !MangaStore.shared.favorites.isEmpty {
