@@ -109,7 +109,8 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
     /// Effective priority list: the saved multi-drive order when non-empty, else the legacy single-drive choice.
     public static func effectiveOrder(primary: Self, rawOrder: String) -> [Self] {
         let parsed = parseOrder(rawOrder)
-        if !parsed.isEmpty { return parsed }
+        // The Apple TV row and the assistant write only the single choice: an order that no longer starts with it is old.
+        if !parsed.isEmpty, parsed.first == primary { return parsed }
         return primary == .automatic ? [] : [primary]
     }
 

@@ -445,7 +445,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
         var stale = (try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? []
         // Sweep orphaned download folders outside the index (e.g. from a cancelled transfer or a crash, #11055).
-        if indexFile != nil || !FileManager.default.fileExists(atPath: index.path) {
+        // Only with an index that could be read: without one, every download would look orphaned.
+        if indexFile != nil {
             let known = Set(items.map(\.id))
             let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
             for url in entries where UUID(uuidString: url.lastPathComponent) != nil && !known.contains(url.lastPathComponent) {

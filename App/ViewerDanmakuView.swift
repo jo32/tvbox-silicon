@@ -245,7 +245,7 @@ struct DanmakuComposer: View {
         guard ready else { return }
         let words = trimmed
         failure = nil; sent = false
-        #if !os(tvOS)
+        #if os(iOS)
         // The keyboard goes away as Send is tapped, not only once the comment lands (#11069):
         // a slow send left it covering the picture. On failure the words stay for another tap.
         writing = false

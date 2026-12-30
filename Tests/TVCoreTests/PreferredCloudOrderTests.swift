@@ -14,7 +14,7 @@ struct PreferredCloudOrderTests {
     func effectiveOrder() {
         #expect(PreferredCloudLine.effectiveOrder(primary: .baidu, rawOrder: "") == [.baidu])
         #expect(PreferredCloudLine.effectiveOrder(primary: .automatic, rawOrder: "") == [])
-        #expect(PreferredCloudLine.effectiveOrder(primary: .quark, rawOrder: "baidu,uc") == [.baidu, .uc])
+        #expect(PreferredCloudLine.effectiveOrder(primary: .baidu, rawOrder: "baidu,uc") == [.baidu, .uc])
     }
 
     @Test("match picks first available drive in priority order")

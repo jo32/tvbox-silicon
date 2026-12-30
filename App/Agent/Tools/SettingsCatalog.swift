@@ -549,7 +549,7 @@ import TVCore
                          anchor: "playback", keywords: ["button", "fill", "画面尺寸", "按钮"]))
         list.append(flag("picture_aspect_button", PlayerButtons.pictureAspectKey, "Picture Aspect Ratio", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["button", "aspect", "ratio", "画面比例", "比例", "按钮"]))
-        list.append(flag("aspect_by_orientation", PictureAspect.byOrientationKey, "Aspect Ratio by Orientation", page: playback, standard: true,
+        list.append(flag("aspect_by_orientation", PictureAspect.byOrientationKey, "Aspect Ratio by Orientation", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.aspectByOrientation" : "playback", keywords: ["aspect", "ratio", "portrait", "landscape", "orientation", "画面比例", "横屏", "竖屏", "比例"]))
         list.append(flag("danmaku_button", PlayerButtons.danmakuKey, "Danmaku", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "弹幕", "按钮"], available: extras))

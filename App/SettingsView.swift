@@ -1429,7 +1429,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
-    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
@@ -1854,6 +1854,7 @@ struct FormSettingsView: View {
                 } label: {
                     FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Storage Limit"))
                 }
+                .disabled(bufferAhead == 0)
                 .settingsAnchor(.playbackRow("bufferCap"))
                 // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here.
                 Toggle(isOn: $autoPlays) {
@@ -3563,7 +3564,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
     @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
-    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
@@ -3824,6 +3825,7 @@ struct PlaybackSettingsView: View {
                 } label: {
                     FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Storage Limit"))
                 }
+                .disabled(bufferAhead == 0)
                 .accessibilityIdentifier("settings.bufferCap")
                 .settingsAnchor(.playbackRow("bufferCap"))
             }
@@ -5759,7 +5761,7 @@ struct TVSettingsView: View {
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
-    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
 
     @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     // The remote's skip buttons step by this much (#10694), as on iPhone, iPad and Mac; the player
@@ -5931,11 +5933,13 @@ struct TVSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.bufferAhead")
                 // The most storage those minutes may take (#11014).
-                TVSettingsAction(title: L10n.text("Buffer Storage Limit"), value: BufferAhead.capLabel(bufferCap)) {
-                    let all = BufferAhead.capChoices
-                    bufferCap = all[((all.firstIndex(of: bufferCap) ?? 0) + 1) % all.count]
+                if bufferAhead > 0 {
+                    TVSettingsAction(title: L10n.text("Buffer Storage Limit"), value: BufferAhead.capLabel(bufferCap)) {
+                        let all = BufferAhead.capChoices
+                        bufferCap = all[((all.firstIndex(of: bufferCap) ?? 0) + 1) % all.count]
+                    }
+                    .accessibilityIdentifier("settings.bufferCap")
                 }
-                .accessibilityIdentifier("settings.bufferCap")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {
@@ -7543,17 +7547,17 @@ private struct PreferredCloudLineSheet: View {
                                 Text("\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
                                 Text(drive.title)
                                 Spacer(minLength: 8)
-                                Button { move(index, by: -1) } label: { Image(systemName: "arrow.up") }
+                                Button { move(index, by: -1) } label: { MenuIcon.image("arrow.up") }
                                     .buttonStyle(.borderless)
                                     .disabled(index == 0)
                                     .accessibilityLabel(L10n.text("Move Up"))
-                                Button { move(index, by: 1) } label: { Image(systemName: "arrow.down") }
+                                Button { move(index, by: 1) } label: { MenuIcon.image("arrow.down") }
                                     .buttonStyle(.borderless)
                                     .disabled(index == order.count - 1)
                                     .accessibilityLabel(L10n.text("Move Down"))
                                 Button(role: .destructive) {
                                     var next = order; next.remove(at: index); save(next)
-                                } label: { Image(systemName: "minus.circle") }
+                                } label: { MenuIcon.image("minus.circle") }
                                     .buttonStyle(.borderless)
                                     .accessibilityLabel(L10n.text("Remove"))
                             }
@@ -7578,6 +7582,7 @@ private struct PreferredCloudLineSheet: View {
                                     Spacer()
                                     Image(systemName: "plus.circle").foregroundStyle(.secondary)
                                 }
+                                .contentShape(Rectangle())
                             }
                         }
                     }

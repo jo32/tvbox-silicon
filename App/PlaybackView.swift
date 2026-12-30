@@ -1326,7 +1326,7 @@ import CoreAudio
         // CoreMedia -16170 on a repackaged drive MP4: AVPlayer lists the video track but gives up on the file's
         // QuickTime metadata (a dangling chapter track left its AAC track out of the asset), while FFmpeg reads both
         // tracks. One reopen through the repackager in mpv gets past it without changing the engine setting.
-        if SilentStallMPVFallback.incompleteOperation(failure),
+        if Remux.isRemuxed(url), SilentStallMPVFallback.incompleteOperation(failure),
            silentStallMPVFallback.claimCoreMediaFailure(
                automatic: PlayerEngine.effective == .automatic,
                mpvEnabled: MPVPlayback.enabled,

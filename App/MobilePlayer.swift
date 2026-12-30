@@ -66,7 +66,7 @@ struct MobilePlayerView: View {
     @StoredSetting(VideoFill.key) private var globalVideoFill = VideoFill.fit
     @StoredSetting(PictureAspect.key) private var globalPictureAspect = PictureAspect.original
     /// A ratio for landscape videos and another for portrait ones (#10776).
-    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     /// This video's orientation bucket, locked by its first known size (#10776).
     @State private var aspectLock = AspectOrientationLock()
     /// This title's size: its remembered one, else the global.
@@ -304,8 +304,8 @@ struct MobilePlayerView: View {
     /// locking the device with Pause When Locked on (#8520): coming back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
     /// Audio Only for this sitting (`AudioOnlyPlayback`): the picture is put away and only the sound
-    /// plays, here, locked and with the app left. Not a setting and not kept: the next video, and a
-    /// player screen made again, starts with its picture.
+    /// plays, here, locked and with the app left. Not a setting: the next episode keeps it, and a
+    /// player screen made again starts with its picture.
     @State private var audioOnly = false
     @State private var level: (volume: Bool, start: Double, value: Double)?
     @State private var leveling = false
@@ -1665,10 +1665,11 @@ struct MobilePlayerView: View {
     /// foot, as the tags do (#9546); upright, the screen's round corner would cut it.
     @ViewBuilder private var titleArtworkCornerView: some View {
         if TitleArtwork.showsOnBarePicture(always: alwaysShowsTitleArtwork, controls: chromeVisible && !locked)
-            && !inline && !pip.active && playingOn == nil && session.error == nil {
+            && !inline && !pip.active && !audioOnly && playingOn == nil && session.error == nil && session.showsPicture {
             PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
                 .padding(.horizontal, 20)
-                .padding(.bottom, phoneSideways ? 8 : 16)
+                // Above the tags when they are always shown in the same corner.
+                .padding(.bottom, (phoneSideways ? 8 : 16) + (showsTags && alwaysShowsTags && tagsCorner == .bottomLeft ? 32 : 0))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .playerBleed(phoneSideways, edges: .bottom)
                 .allowsHitTesting(false)

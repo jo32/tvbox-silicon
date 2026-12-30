@@ -194,7 +194,7 @@ struct PlaybackView: View {
     @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
     /// The ratio for this video, from its orientation bucket once its size locks one (#10776); the shared
     /// choice until then, and a hand pick is remembered for the bucket.
-    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     @State private var pictureAspect = PictureAspect.shared()
     @State private var aspectLock = AspectOrientationLock()
     private var pictureAspectBinding: Binding<PictureAspect> {
@@ -3540,7 +3540,7 @@ private struct DesktopPlaybackView: View {
     @State private var turn = PictureTurn.none
     /// The ratio for this video, from its orientation bucket once its size locks one (#10776), as on iPhone
     /// and Apple TV; the shared choice until then, and a hand pick is remembered for the bucket.
-    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = true
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     @State private var pictureAspect = PictureAspect.shared()
     @State private var aspectLock = AspectOrientationLock()
     private var pictureAspectBinding: Binding<PictureAspect> {

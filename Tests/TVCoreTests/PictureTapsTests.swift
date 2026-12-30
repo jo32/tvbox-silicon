@@ -6,7 +6,7 @@ import Testing
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     // Nothing picked yet: on by default, Original for both shapes.
-    #expect(PictureAspect.byOrientation(defaults))
+    #expect(!PictureAspect.byOrientation(defaults))
     #expect(PictureAspect.remembered(for: .landscape, defaults: defaults) == .original)
     #expect(PictureAspect.remembered(for: .portrait, defaults: defaults) == .original)
     // The old single choice is where both shapes start (the migration).

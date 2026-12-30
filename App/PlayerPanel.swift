@@ -411,19 +411,6 @@ struct PlayerPanel: View {
                         .accessibilityIdentifier("player.changeSource")
                 }
             }
-            // Sharper Picture, SDR to HDR and Smooth Motion sit with the source and quality they enhance (#11018).
-            if VideoEnhancement.offered {
-                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
-                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
-                if VideoEnhancement.canSmooth {
-                    Section {
-                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
-                            .settingsSwitch()
-                    } footer: {
-                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
-                    }
-                }
-            }
             // A live channel's lines (#6593).
             if session.lines.count > 1 {
                 let names = store.lineNames(session.lines, of: channel)
@@ -444,6 +431,19 @@ struct PlayerPanel: View {
                 Section(L10n.text("Playing a compressed copy")) {
                     Button { perform(.tvSignIn(drive)) } label: { Label(L10n.text("Play Original Quality…"), menuIcon: "tv") }
                         .accessibilityIdentifier("player.tvSignIn")
+                }
+            }
+            // Sharper Picture, SDR to HDR and Smooth Motion sit with the source and quality they enhance (#11018).
+            if VideoEnhancement.offered {
+                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
+                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
+                if VideoEnhancement.canSmooth {
+                    Section {
+                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
+                            .settingsSwitch()
+                    } footer: {
+                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
+                    }
                 }
             }
         }

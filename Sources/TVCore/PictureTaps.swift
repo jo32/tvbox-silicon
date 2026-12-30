@@ -135,7 +135,7 @@ public enum PictureAspect: String, CaseIterable, Codable, Sendable {
     public static let byOrientationKey = "player.pictureAspect.byOrientation"
 
     public static func byOrientation(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: byOrientationKey) as? Bool ?? true
+        defaults.object(forKey: byOrientationKey) as? Bool ?? false
     }
 
     /// The old single choice, which both shapes start from and the last pick keeps current.
