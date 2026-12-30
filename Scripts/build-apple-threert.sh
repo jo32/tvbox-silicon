@@ -75,5 +75,6 @@ for SLICE in ios-arm64:aarch64-apple-ios:iphoneos: ios-arm64-simulator:aarch64-a
     rsync -a --delete "$WORK/js/assets/licenses/" "$FRAMEWORK/licenses/"
   fi
   cp "$WORK/js/assets/runtime.js" "$WORK/js/assets/three.js" "$WORK/js/film.js" "$WORK/js/store.js" "$WORK/js/pages.js" "$FRAMEWORK/"
+  mkdir -p "$FRAMEWORK/licenses/acorn"; cp "$WORK/acorn-$ACORN/node_modules/acorn/LICENSE" "$FRAMEWORK/licenses/acorn/"
 done
 du -sh "$OUT"/*/ThreeRT.framework
