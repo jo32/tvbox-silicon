@@ -164,6 +164,7 @@ public struct WatchRoom: Codable, Equatable, Sendable {
     public let pass: String
     public var title: WatchTitle
     public var host: String
+    public var tracks: WatchTracks?
     public var locked: Bool
     public var started: Bool
     public var play: WatchPlay
@@ -211,6 +212,35 @@ public enum WatchReaction: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// Language and accessibility role only. A missing hint leaves the viewer's own choice alone.
+public struct WatchTracks: Codable, Equatable, Sendable {
+    public var audio: String?
+    public var subtitles: String?
+
+    public init(audio: String?, subtitles: String?) {
+        self.audio = audio
+        self.subtitles = subtitles
+    }
+
+    public static func hint(_ option: TrackLabel.Option) -> String? {
+        guard let language = option.language else { return nil }
+        let parts = TrackLanguage.parts(language)
+        let tag = parts.base + (parts.variant.map { "-" + $0 } ?? "")
+        guard parts.base != "und", tag.wholeMatch(of: /[a-z]{2,3}(-[a-z]{2,4})?/) != nil else { return nil }
+        return tag + ":" + String(option.kind.rawValue)
+    }
+
+    public static func match(_ hint: String, in options: [TrackLabel.Option]) -> Int? {
+        let fields = hint.split(separator: ":")
+        guard fields.count == 2, let kind = Int(fields[1]) else { return nil }
+        let tags = options.map { option -> String? in
+            guard option.kind.rawValue == kind, let tag = self.hint(option) else { return nil }
+            return String(tag.prefix { $0 != ":" })
+        }
+        return TrackLanguage.candidates(String(fields[0]), among: tags).first
+    }
+}
+
 public enum WatchEvent: Equatable, Sendable {
     case hello(you: String, room: WatchRoom)
     case people([WatchPerson], host: String)
@@ -219,6 +249,7 @@ public enum WatchEvent: Equatable, Sendable {
     case title(WatchTitle, WatchPlay)
     case chat(WatchMessage)
     case react(by: String, WatchReaction)
+    case tracks(WatchTracks)
     case lock(Bool)
     /// `off`: its owner took it back, so nobody goes on with it.
     case shared(WatchShared?, off: Bool)
@@ -226,6 +257,7 @@ public enum WatchEvent: Equatable, Sendable {
     private struct Wire: Decodable {
         let type: String
         var you: String?, room: WatchRoom?, people: [WatchPerson]?, host: String?, play: WatchPlay?, seek: Bool?, title: WatchTitle?
+        var tracks: WatchTracks?
         var message: WatchMessage?, by: String?, reaction: String?, locked: Bool?, sent: Double?, now: Double?
         var shared: WatchShared?, off: Bool?
     }
@@ -240,6 +272,7 @@ public enum WatchEvent: Equatable, Sendable {
         case "title": wire.title.flatMap { title in wire.play.map { .title(title, $0) } }
         case "chat": wire.message.map { .chat($0) }
         case "react": wire.by.flatMap { by in wire.reaction.flatMap(WatchReaction.init).map { .react(by: by, $0) } }
+        case "tracks": wire.tracks.map { .tracks($0) }
         case "lock": wire.locked.map { .lock($0) }
         case "shared": .shared(wire.shared, off: wire.off ?? false)
         default: nil
@@ -251,16 +284,19 @@ public enum WatchEvent: Equatable, Sendable {
 public enum WatchCommand: Sendable {
     case status(WatchPerson.Status), start(position: Double), play(playing: Bool, position: Double, seek: Bool), title(WatchTitle)
     case chat(String), react(WatchReaction), lock(Bool), host(String), remove(String), leave, time(Double)
+    case tracks(WatchTitle, WatchTracks)
     /// Nil takes it back.
     case share(WatchShared?)
 
     private struct Wire: Encodable {
         let type: String
+        var tracks: WatchTracks?
         var status: String?, position: Double?, playing: Bool?, seek: Bool?, title: WatchTitle?, text: String?, reaction: String?
         var locked: Bool?, person: String?, sent: Double?, shared: WatchShared?
     }
     var text: String {
         let wire: Wire = switch self {
+        case .tracks(let title, let tracks): Wire(type: "tracks", tracks: tracks, title: title)
         case .status(let status): Wire(type: "status", status: status.rawValue)
         case .start(let position): Wire(type: "start", position: position)
         case .play(let playing, let position, let seek): Wire(type: "play", position: position, playing: playing, seek: seek)

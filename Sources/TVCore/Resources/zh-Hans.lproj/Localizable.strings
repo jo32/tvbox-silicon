@@ -5645,6 +5645,8 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "已导入 %lld 个订阅。";
+"Follow Host Subtitles" = "字幕跟随房主";
+"Follow Host Audio" = "音轨跟随房主";
 "Share My Source with the Room" = "与房间共享我的片源";
 "Friends in this room can use your source while you're here." = "你在房间时，朋友可以使用你的片源。";
 "Your source can't be shared here. Friends need the title in their own sources." = "你的片源无法在这里共享，朋友需要在自己的片源里有这部影片。";

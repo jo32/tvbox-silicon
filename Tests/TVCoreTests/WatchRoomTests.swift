@@ -11,6 +11,17 @@ struct WatchRoomTests {
         }
     }
 
+    @Test func roomTracksMatchAcrossSourcesWithoutSharingNames() throws {
+        let host = TrackLabel.Option(displayName: "private", language: "chi", title: "SDH")
+        let hint = try #require(WatchTracks.hint(host))
+        #expect(hint == "zh:2")
+        let options = [TrackLabel.Option(displayName: "", language: "zh", title: nil),
+                       TrackLabel.Option(displayName: "", language: "zh-TW", title: "SDH")]
+        #expect(WatchTracks.match(hint, in: options) == 1)
+        #expect(WatchTracks.match("zh-hans:2", in: options) == nil)
+        #expect(WatchTracks.match("ja:0", in: options) == nil)
+    }
+
     @Test func aSubscriptionIsLentOnlyFromAPublicAddress() throws {
         for address in ["https://source.example/sub.json?key=1", "http://203.0.114.9:8080/a", "https://source.example/iptv.m3u%7CUser-Agent=okhttp", "http://[2606:4700::1]/a"] {
             #expect(WatchShared(address: address) != nil, "\(address)")

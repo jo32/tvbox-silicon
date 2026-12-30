@@ -70,6 +70,7 @@ export interface Room {
   needsHost?: boolean;
   /// Only the host plays, pauses and seeks.
   locked: boolean;
+  tracks?: { audio?: string; subtitles?: string };
   started: boolean;
   play: Play;
   shared?: Shared;
@@ -203,6 +204,7 @@ function passOn(room: Room): void {
   const next = present(room)[0];
   // Alone and only dropped (sending the link from another app): the host may come back.
   if (!next) { if (room.people.length) room.needsHost = true; return; }
+  if (room.host !== next.id) delete room.tracks;
   room.host = next.id;
   delete room.needsHost;
 }
@@ -250,6 +252,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       const lent = other && room.shared ? [taken()] : [];
       if (other) delete room.shared;
       room.title = title;
+      delete room.tracks;
       room.play = { playing: room.started, position: 0, at: now, by: id };
       for (const person of room.people) if (person.id !== id) person.status = "finding";
       return [{ to: "all", message: { type: "title", title, play: room.play, now } }, people(room), ...lent];
@@ -265,6 +268,17 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       if (!shared) return [];
       room.shared = shared;
       return [{ to: "all", message: { type: "shared", shared } }];
+    }
+    case "tracks": {
+      const title = readTitle(message.title);
+      if (!isHost || me.away !== undefined || !room.started || !title || !same(title, room.title)) return [];
+      const tracks = message.tracks as Record<string, unknown>;
+      if (!tracks || typeof tracks !== "object") return [];
+      // No filenames, track IDs or free-form source metadata.
+      const valid = (tag: unknown) => tag === undefined || typeof tag === "string" && /^[a-z]{2,3}(-[a-z]{2,4})?:[0-7]$/.test(tag);
+      if (!valid(tracks.audio) || tracks.subtitles !== "off" && !valid(tracks.subtitles)) return [];
+      room.tracks = { audio: tracks.audio as string | undefined, subtitles: tracks.subtitles as string | undefined };
+      return [{ to: "all", message: { type: "tracks", tracks: room.tracks } }];
     }
     case "chat": {
       const words = text(message.text, TEXT_LIMIT);
@@ -285,6 +299,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
       if (!isHost || !next || next.away !== undefined) return [];
+      if (next.id !== id) delete room.tracks;
       room.host = next.id;
       return [people(room)];
     }
