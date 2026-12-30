@@ -51,13 +51,15 @@ public struct MusicCollection: Identifiable, Hashable, Codable, Sendable {
 public protocol MusicCollectionSource: Sendable {
     var platform: MusicPlatform { get }
     func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection]
-    /// The tracks in order, at most `MusicCollections.trackLimit`.
+    /// The tracks in order, at most `MusicCollections.trackLimit` (an album: `albumLimit`).
     func tracks(of collection: MusicCollection) async throws -> [MusicTrack]
 }
 
 public enum MusicCollections {
     /// A playlist can hold thousands of songs; a queue this long is plenty to play through.
     public static let trackLimit = 500
+    /// A catalog's album, whole: QQ Music lists audiobooks as albums of thousands of chapters (#11140).
+    public static let albumLimit = 6000
     /// One title's chapters on a source: an audiobook runs past a thousand, and the rest could not be reached (#8770).
     public static let chapterLimit = 3000
 
