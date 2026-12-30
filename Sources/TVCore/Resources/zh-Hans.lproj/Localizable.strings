@@ -5530,6 +5530,7 @@
 "Show in One Row" = "单行显示";
 "Show as Cards" = "以卡片显示";
 "Watch Together" = "一起看";
+"A Watch Together room plays at one speed for everyone" = "一起看房间内所有人以同一倍速播放";
 "Together" = "一起看";
 "Chat" = "聊天";
 "%lld people" = "%lld 人";

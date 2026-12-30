@@ -2120,6 +2120,12 @@ import CoreAudio
 
     /// The speed picked in a player's menu (or by the assistant): this title's speed from now on (#3813).
     func setSpeed(_ speed: Float) {
+        // A Watch Together room keeps everyone at one speed (`WatchTogether.tick`): a pick here used to be put back
+        // half a second later without a word (#11034).
+        if roomSpeed != nil {
+            if speed != 1 { WatchTogether.shared.speedKept() }
+            return
+        }
         clearBoost()
         setDefaultSpeed(speed)
         mpv?.setSpeed(speed)
