@@ -13,7 +13,7 @@ extension Site {
     /// Cover Shape › Landscape, or Bilibili's videos, whose covers are 16:9 stills — its own page already
     /// tiles those (`showsBilibiliTiles`), while its anime and films keep posters, so the first title decides.
     public func watchNowLandscapeCovers(firstVideoID: String?, choice: CoverShapePreference = .current()) -> Bool {
-        landscapeCovers || choice == .landscape
+        landscapeCovers || choice.isLandscape
             || (isBilibili && firstVideoID.map { BilibiliAPI.isVideo($0) } == true)
     }
     /// Answered by the embedded Node (CatPawOpen) on iPhone, iPad and Apple TV, as `CatalogClient` routes it.
