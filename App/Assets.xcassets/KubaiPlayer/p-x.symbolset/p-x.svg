@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!--Generator: Kubai line icon via build/b25icons/symbolize.py-->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="3300" height="2200">
+ <!--glyph: "", point size: 100.0, font version: "", template writer version: "138.0.0"-->
+ <g id="Notes">
+  <rect height="2200" id="artboard" style="fill:white;opacity:1" width="3300" x="0" y="0"/>
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.3.0</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="625.541" y2="625.541"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Regular-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="1391.000" x2="1391.000" y1="1030.79" y2="1150.12"/>
+  <line id="right-margin-Regular-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="1515.800" x2="1515.800" y1="1030.79" y2="1150.12"/>
+ </g>
+ <g id="Symbols">
+  <g id="Regular-M">
+   <path d="M1425.877 1055.894L1453.400 1083.417L1480.923 1055.894Q1481.654 1055.162 1482.610 1054.766Q1483.566 1054.370 1484.600 1054.370Q1485.634 1054.370 1486.590 1054.766Q1487.546 1055.162 1488.277 1055.894Q1489.008 1056.625 1489.404 1057.581Q1489.800 1058.536 1489.800 1059.571Q1489.800 1060.605 1489.404 1061.560Q1489.008 1062.516 1488.277 1063.247L1460.754 1090.771L1488.277 1118.294Q1489.008 1119.025 1489.404 1119.981Q1489.800 1120.936 1489.800 1121.971Q1489.800 1123.005 1489.404 1123.960Q1489.008 1124.916 1488.277 1125.647Q1487.546 1126.379 1486.590 1126.775Q1485.634 1127.171 1484.600 1127.171Q1483.566 1127.171 1482.610 1126.775Q1481.654 1126.379 1480.923 1125.647L1453.400 1098.124L1425.877 1125.647Q1425.146 1126.379 1424.190 1126.775Q1423.234 1127.171 1422.200 1127.171Q1421.166 1127.171 1420.210 1126.775Q1419.254 1126.379 1418.523 1125.647Q1417.792 1124.916 1417.396 1123.960Q1417.000 1123.005 1417.000 1121.970Q1417.000 1120.936 1417.396 1119.981Q1417.792 1119.025 1418.523 1118.294L1446.046 1090.771L1418.523 1063.247Q1417.792 1062.516 1417.396 1061.560Q1417.000 1060.605 1417.000 1059.570Q1417.000 1058.536 1417.396 1057.581Q1417.792 1056.625 1418.523 1055.894Q1419.254 1055.162 1420.210 1054.766Q1421.166 1054.370 1422.200 1054.370Q1423.234 1054.370 1424.190 1054.766Q1425.146 1055.162 1425.877 1055.894Z"/>
+  </g>
+ </g>
+</svg>

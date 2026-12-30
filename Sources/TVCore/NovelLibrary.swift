@@ -309,13 +309,30 @@ public enum NovelLibrary {
             guard entry.newChapters > 0, let date = entry.newSince, date > entry.updated else { return nil }
             return date
         }
-        var updated = shelf.compactMap { entry in since(entry).map { (entry: entry, date: $0) } }.sorted { $0.date > $1.date }[...]
+        let updated = shelf.compactMap { entry in since(entry).map { (entry: entry, date: $0) } }.sorted { $0.date > $1.date }
         var order: [ShelfBook] = []
+        order.reserveCapacity(shelf.count)
+        // An index into `updated`, not `removeFirst()`: taking from the front of an array shifts
+        // everything after it, so weaving a long shelf's updated books in was quadratic.
+        var next = updated.startIndex
         for entry in shelf where since(entry) == nil {
-            while let next = updated.first, next.date > entry.updated { order.append(next.entry); updated.removeFirst() }
+            while next < updated.endIndex, updated[next].date > entry.updated { order.append(updated[next].entry); next += 1 }
             order.append(entry)
         }
-        return order + updated.map(\.entry)
+        order += updated[next...].map(\.entry)
+        return order
+    }
+
+    /// The books reading has started in, the one read last first, for Watch Now's row of them (#10787). Unlike `shown`,
+    /// a book with new chapters keeps its place until it is read.
+    public static func recentlyRead(_ shelf: [ShelfBook]) -> [ShelfBook] {
+        shelf.filter(\.started).sorted { $0.updated > $1.updated }
+    }
+
+    /// Whether `recentlyRead` would hold anything, for a page that only asks if the row shows:
+    /// filtering and sorting the whole shelf to test it for emptiness ran on every redraw.
+    public static func hasRecentlyRead(_ shelf: [ShelfBook]) -> Bool {
+        shelf.contains(where: \.started)
     }
 
     /// How the shelf is ordered (#8490): as it always was — recently read first, books with new

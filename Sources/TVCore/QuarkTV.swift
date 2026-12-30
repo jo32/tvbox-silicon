@@ -97,12 +97,7 @@ public actor QuarkTV {
          now: @escaping @Sendable () -> Date = { Date() }) {
         self.service = service
         client = Self.client(service)
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.load = load ?? { Self.account(service) }
         self.store = store ?? { replacing, account in
             // A sign-out or a new sign-in since the refresh began wins.

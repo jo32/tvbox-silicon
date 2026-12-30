@@ -235,7 +235,15 @@ private final class RecapFilmEngine: NSObject, @unchecked Sendable {
             guard let id = message["id"] as? Int else { return }
             // Only this site's own pictures.
             guard let text = message["url"] as? String, let url = URL(string: text), url.scheme == origin.scheme, url.host() == origin.host(), url.port == origin.port else { return reply(id, nil, nil) }
-            URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in self?.reply(id, data, response as? HTTPURLResponse) }.resume()
+            // The scene asks for its own pictures: bound the wait and the answer, or one bad
+            // address stalls the film and a huge body is handed to the native side whole.
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 15
+            URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+                let limit = 20 * 1024 * 1024
+                if let data, data.count > limit { self?.reply(id, nil, nil) }
+                else { self?.reply(id, data, response as? HTTPURLResponse) }
+            }.resume()
         default: break
         }
     }

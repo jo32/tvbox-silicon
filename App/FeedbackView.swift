@@ -622,7 +622,7 @@ private struct FeedbackPage: View {
                         #endif
                         .allowsHitTesting(false)
                 }
-                TextEditor(text: $message)
+                TextEditor(text: $message).steady()
                     .scrollContentBackground(.hidden)
                     .focused($editing)
             }
@@ -807,7 +807,7 @@ private struct FeedbackPage: View {
                     .settingsSwitch()
             }
             if includeDetails {
-                TextEditor(text: $context)
+                TextEditor(text: $context).steady()
                     .font(.system(compact ? .footnote : .callout, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .frame(height: compact ? 160 : 180)
@@ -1367,7 +1367,7 @@ private struct FeedbackDetailsComposer: View {
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextEditor(text: $text)
+            TextEditor(text: $text).steady()
                 .focused($focused)
                 .font(compact ? .callout : .body)
                 .scrollContentBackground(.hidden)

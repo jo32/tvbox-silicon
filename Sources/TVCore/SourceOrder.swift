@@ -8,6 +8,10 @@ import Observation
     public var enabled: Bool {
         didSet { defaults.set(enabled, forKey: "sourceOrder.enabled"); revision += 1; onChange?() }
     }
+    /// While the viewer's own order is off, the Sources page lists the sources watched last first (#10932).
+    public var recentFirst: Bool {
+        didSet { defaults.set(recentFirst, forKey: "sourceOrder.recentFirst") }
+    }
     private var keys: [String]
     /// Bumps when the saved order or its switch changes, so a cached source row can be reused until then.
     public private(set) var revision = 0
@@ -17,6 +21,7 @@ import Observation
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         enabled = defaults.bool(forKey: "sourceOrder.enabled")
+        recentFirst = defaults.bool(forKey: "sourceOrder.recentFirst")
         keys = defaults.packedList(forKey: "sourceOrder.v1") ?? []
     }
     /// Nothing arranged yet: `arrange` keeps the order it is given.

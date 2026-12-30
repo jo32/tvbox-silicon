@@ -22,11 +22,7 @@ public actor FnOS {
     static let pageSize = 100
 
     init(session: URLSession? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20)
     }
 
     /// `nonce=…&timestamp=…&sign=…`, where sign is the MD5 of the key, the request's path, the nonce, the time in

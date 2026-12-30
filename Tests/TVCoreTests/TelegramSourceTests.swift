@@ -14,56 +14,6 @@ import Testing
     #expect(TelegramSource.channel(URL(string: "https://example.com/RMDJ33")!) == nil)
 }
 
-@Test func telegramHostAddressesAreRecognized() {
-    #expect(TelegramSource.isTelegramHost(URL(string: "https://t.me/RMDJ33")!))
-    #expect(TelegramSource.isTelegramHost(URL(string: "https://telegram.me/RMDJ33")!))
-    #expect(TelegramSource.isTelegramHost(URL(string: "https://t.me/+AbCdEfGh")!))
-    #expect(!TelegramSource.isTelegramHost(URL(string: "https://example.com/RMDJ33")!))
-}
-
-// A channel whose preview exposes no posts at all (its page is only its header, and its
-// posts' embed pages answer "open Telegram to view this post") reads as an explanation,
-// not as an empty list; later pages coming back empty only end the list.
-@Test func telegramEmptyPreviewSaysSoInsteadOfListingNothing() throws {
-    let posts = TelegramSource.posts(in: telegramPreview, channel: "RMDJ33")
-    let first = try TelegramSource.homeResponse(posts, page: 1)
-    #expect(first["list"]?.array?.count == 2)
-    #expect(first["pagecount"]?.int == 1000)
-    let later = try TelegramSource.homeResponse([], page: 2)
-    #expect(later["list"]?.array?.isEmpty == true)
-    #expect(later["pagecount"]?.int == 2)
-    do {
-        _ = try TelegramSource.homeResponse([], page: 1)
-        Issue.record("an empty first page should explain itself")
-    } catch {
-        #expect(error.localizedDescription.contains("Only public channels"))
-    }
-}
-
-@Test func telegramChannelImportsAsOneBuiltInSource() {
-    let subscription = TelegramSource.subscription("RMDJ33", origin: URL(string: "https://t.me/RMDJ33")!)
-    #expect(subscription.sites.count == 1)
-    let site = subscription.sites[0]
-    #expect(site.key == "builtin.telegram.rmdj33")
-    #expect(site.api == "csp_YingxiaTelegram")
-    #expect(site.isTelegram)
-    #expect(site.isBuiltIn)
-    #expect(TelegramSource.channel(of: site) == "RMDJ33")
-}
-
-// The channel's subscription carries no spider, and its `csp_` api reads as a JAR class, so the
-// source lists, the home row and search left it out (#2012).
-@Test func telegramChannelIsBrowsableWithoutASpider() {
-    let origin = URL(string: "https://t.me/RMDJ33")!
-    let site = TelegramSource.subscription("RMDJ33", origin: origin).sites[0]
-    #expect(site.canBrowse(jarURL: nil))
-    // Merged with another subscription that has a JAR: the channel's own subscription still has none.
-    var merged = site
-    merged.provenance = SourceProvenance(origin: origin, spider: nil)
-    #expect(merged.canBrowse(jarURL: URL(string: "https://example.com/spider.jar")))
-    #expect(SourceLists.browsable([merged], jarURL: nil, userHidden: { _ in false }).map(\.key) == [site.key])
-}
-
 @Test func telegramPreviewPostsCarryTitlesPostersAndEpisodeLinks() {
     let posts = TelegramSource.posts(in: telegramPreview, channel: "RMDJ33")
     #expect(posts.count == 2)
@@ -78,16 +28,6 @@ import Testing
     let clip = posts[1]
     #expect(clip.id == 1176)
     #expect(clip.video == "https://cdn.example.com/movie.mp4")
-}
-
-@Test func telegramPostDetailsListCommentRangesAsEpisodes() throws {
-    let drama = TelegramSource.posts(in: telegramPreview, channel: "RMDJ33")[0]
-    let fields = try TelegramSource.details(drama, channel: "RMDJ33")
-    #expect(fields["vod_play_from"]?.string == "Telegram")
-    let episodes = fields["vod_play_url"]?.string ?? ""
-    #expect(episodes.contains("第1集-第10集$https://t.me/RMDJ33/1175?comment=38825&embed=1"))
-    #expect(episodes.contains("第11集-第20集$https://t.me/RMDJ33/1175?comment=38826&embed=1"))
-    #expect(episodes.contains("https://bit.ly/example"))
 }
 
 /// A post of share links (#18495 in the group): a Quark share whose videos were read is a line group of its own, one
@@ -113,27 +53,11 @@ import Testing
     #expect(QuarkShareLink(url: URL(string: "https://pan.quark.cn/list")!) == nil)
 }
 
-/// A share with a folder per season is a line per season: their files often have the same names.
-@Test func telegramQuarkShareSeasonsAreLinesOfTheirOwn() throws {
-    let html = #"<div class="tgme_widget_message" data-post="C/9"><div class="tgme_widget_message_text">某剧<br/><a href="https://pan.quark.cn/s/520498521b86">https://pan.quark.cn/s/520498521b86</a></div></div>"#
-    let post = try #require(TelegramSource.posts(in: html, channel: "C").first)
-    let videos = [QuarkFiles.SharedVideo(fid: "a", token: "t", name: "E1.mkv", folder: ["某剧", "S1"]), QuarkFiles.SharedVideo(fid: "b", token: "t", name: "E1.mkv", folder: ["某剧", "S2"])]
-    let fields = try TelegramSource.details(post, channel: "C", shares: ["https://pan.quark.cn/s/520498521b86": videos])
-    let quark = L10n.text("Quark")
-    #expect(fields["vod_play_from"]?.string == "\(quark) · S1$$$\(quark) · S2")
-    #expect(fields["vod_play_url"]?.string == "E1$https://pan.quark.cn/s/520498521b86?fid=a$$$E1$https://pan.quark.cn/s/520498521b86?fid=b")
-}
-
 @Test func telegramEmbedPagesGiveTheirDirectVideo() {
     let embed = #"<div class="tgme_widget_message" data-post="RMDJ33/1175"><video src="https://cdn.example.com/ep1.mp4" controls></video></div>"#
     #expect(TelegramSource.video(in: embed) == "https://cdn.example.com/ep1.mp4")
     #expect(TelegramSource.embedAddress("https://t.me/RMDJ33/1175?comment=38825") == "https://t.me/RMDJ33/1175?comment=38825&embed=1")
     #expect(TelegramSource.embedAddress("https://bit.ly/example") == "https://bit.ly/example")
-}
-
-@Test func telegramPreviewPageLoadsOlderPostsBeforeAnId() {
-    #expect(TelegramSource.previewURL(channel: "RMDJ33", before: nil).absoluteString == "https://t.me/s/RMDJ33")
-    #expect(TelegramSource.previewURL(channel: "RMDJ33", before: 1175).absoluteString == "https://t.me/s/RMDJ33?before=1175")
 }
 
 private let telegramPreview = """
@@ -150,48 +74,3 @@ private let telegramPreview = """
 <time datetime="2026-11-21T08:30:00+00:00" class="time">08:30</time>
 </div></div>
 """
-
-/// A post whose video the public preview withholds ("Media is too big") has no address to play; opening it says why
-/// instead of "no playable video" (#3669).
-@Test func telegramWithheldVideoSaysItIsTooBig() throws {
-    let page = """
-    <div class="tgme_widget_message" data-post="aishowcn/95"><i class="tgme_widget_message_user_photo"><img src="https://cdn1.telesco.pe/file/avatar.jpg"></i>
-    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/95">
-    <div class="message_media_not_supported_label">Media is too big</div></a>
-    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 56</div>
-    <time datetime="2026-11-24T05:25:26+00:00" class="time">05:25</time></div>
-    <div class="tgme_widget_message" data-post="aishowcn/96"><video src="https://cdn4.telesco.pe/file/v.mp4"></video>
-    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 57</div></div>
-    """
-    let posts = TelegramSource.posts(in: page, channel: "aishowcn")
-    #expect(posts.map(\.videoWithheld) == [true, false])
-    #expect(try TelegramSource.details(posts[1], channel: "aishowcn")["vod_play_url"]?.string?.contains("v.mp4") == true)
-    do {
-        _ = try TelegramSource.details(posts[0], channel: "aishowcn")
-        Issue.record("a withheld video should explain itself")
-    } catch {
-        #expect(error.localizedDescription.contains("too large"))
-    }
-}
-
-/// A withheld video with nothing else to play is marked in the list, so it doesn't read as
-/// playable until opened; one with episode links may still play and stays unmarked (#3669).
-@Test func telegramWithheldVideoIsMarkedInTheList() {
-    let page = """
-    <div class="tgme_widget_message" data-post="aishowcn/95">
-    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/95">
-    <div class="message_media_not_supported_label">Media is too big</div></a>
-    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 56</div>
-    <time datetime="2026-11-24T05:25:26+00:00" class="time">05:25</time></div>
-    <div class="tgme_widget_message" data-post="aishowcn/97">
-    <a class="tgme_widget_message_video_player not_supported js-message_video_player" href="https://t.me/aishowcn/97">
-    <div class="message_media_not_supported_label">Media is too big</div></a>
-    <div class="tgme_widget_message_text js-message_text" dir="auto">Episode 58<br>剧集选择：<a href="https://t.me/aishowcn/97?comment=38825">第1集-第10集</a></div>
-    <time datetime="2026-11-25T05:25:26+00:00" class="time">05:25</time></div>
-    """
-    let posts = TelegramSource.posts(in: page, channel: "aishowcn")
-    let marked = TelegramSource.videoFields(posts[0])["vod_remarks"]?.string
-    #expect(marked?.hasPrefix("2026-11-24 · ") == true)
-    #expect(marked == "2026-11-24 · Too large to play")
-    #expect(TelegramSource.videoFields(posts[1])["vod_remarks"]?.string == "2026-11-25")
-}

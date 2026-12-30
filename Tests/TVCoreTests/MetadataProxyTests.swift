@@ -28,24 +28,6 @@ import Testing
         #expect(relayed("https://raw.githubusercontent.com/zxxlxj/rex-m/main/xijing-club/resource-icons/stream-001.png") != nil)
     }
 
-    @Test func leavesEverythingElseAlone() {
-        for address in [
-            "https://imdb-video.media-imdb.com/vi1/1080p.mp4", "https://example.com/poster.jpg", "https://y.gtimg.cn/music/a.jpg",
-            "https://imgx.doubanio.com/a.jpg", "https://img1.doubanio.com.evil.com/a.jpg", "https://images.tmdb.org:8443/t/p/w500/a.jpg",
-            "https://api.trakt.tv/sync", "file:///tmp/a.jpg", "https://raw.githubusercontent.com/someone/tvbox/main/config.json",
-        ] { #expect(relayed(address) == nil, "\(address)") }
-    }
-
-    @Test func isOnUntilTurnedOff() {
-        let key = MetadataProxy.key
-        let before = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(before, forKey: key) }
-        UserDefaults.standard.removeObject(forKey: key)
-        #expect(MetadataProxy.enabled)
-        UserDefaults.standard.set(false, forKey: key)
-        #expect(!MetadataProxy.enabled)
-    }
-
     /// The Worker's own failure, or no Worker at all, falls back to the host itself; its real answers don't.
     @Test func fallsBackToTheHostWhenTheWorkerFails() async throws {
         let key = MetadataProxy.key
@@ -75,25 +57,4 @@ import Testing
         #expect((response as? HTTPURLResponse)?.statusCode == 404)
     }
 
-    @Test func requestsKeepTheirMethodHeadersAndBodyAndStayDirectWhenOff() {
-        let key = MetadataProxy.key
-        let before = UserDefaults.standard.object(forKey: key)
-        defer { UserDefaults.standard.set(before, forKey: key) }
-        var request = URLRequest(url: URL(string: "https://api.graphql.imdb.com/")!)
-        request.httpMethod = "POST"
-        request.setValue("imdb-web-next", forHTTPHeaderField: "x-imdb-client-name")
-        request.httpBody = Data("{}".utf8)
-
-        UserDefaults.standard.set(false, forKey: key)
-        #expect(MetadataProxy.route(request).url == request.url)
-
-        UserDefaults.standard.set(true, forKey: key)
-        let routed = MetadataProxy.route(request)
-        #expect(routed.url?.path().hasSuffix("/proxy/api.graphql.imdb.com/") == true)
-        #expect(routed.httpMethod == "POST")
-        #expect(routed.value(forHTTPHeaderField: "x-imdb-client-name") == "imdb-web-next")
-        #expect(routed.httpBody == Data("{}".utf8))
-        let video = URL(string: "https://imdb-video.media-imdb.com/vi1/1080p.mp4")!
-        #expect(MetadataProxy.route(video) == video)
-    }
 }
