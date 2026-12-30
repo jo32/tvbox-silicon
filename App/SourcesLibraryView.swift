@@ -183,6 +183,9 @@ struct SourcesLibraryView: View {
     /// The server being added (a blank one) or edited.
     @State private var editingServer: AListServer?
     @State private var removingServer: AListServer?
+    /// Why a sign-out or a server removal in Cloud Drives failed, shown at the top of that section:
+    /// these used to swallow the error and close as if they had worked.
+    @State private var driveActionError: String?
     /// The music extensions, read again with the page (their library isn't observed) for the Music section's row.
     @State private var musicExtensions: [MusicExtension] = []
     #if !os(tvOS)
@@ -1233,6 +1236,7 @@ struct SourcesLibraryView: View {
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
+            if let driveActionError { StatusNotice(text: driveActionError) }
             LibraryGrid(minimum: LibraryMetrics.tileMin) {
                 ForEach(entries) { entry in
                     switch entry {
@@ -1303,7 +1307,10 @@ struct SourcesLibraryView: View {
                                             isPresented: Binding(get: { removingServer == server },
                                                                  set: { if !$0 { removingServer = nil } }),
                                             titleVisibility: .visible) {
-                            Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
+                            Button(L10n.text("Remove Server"), role: .destructive) {
+                                do { try AListServers.remove(server.id); driveActionError = nil } catch { driveActionError = error.localizedDescription }
+                                reload()
+                            }
                             Button(L10n.text("Cancel"), role: .cancel) {}
                         }
                     }
@@ -1366,7 +1373,10 @@ struct SourcesLibraryView: View {
                         .confirmationDialog(L10n.text("Sign Out of %@", DriveTVSignIn.row(service)),
                                             isPresented: Binding(get: { tvSigningOut == service }, set: { if !$0 { tvSigningOut = nil } }),
                                             titleVisibility: .visible) {
-                            Button(L10n.text("Sign Out"), role: .destructive) { try? QuarkTV.signOut(service); tvRevision += 1 }
+                            Button(L10n.text("Sign Out"), role: .destructive) {
+                                do { try QuarkTV.signOut(service); driveActionError = nil } catch { driveActionError = error.localizedDescription }
+                                tvRevision += 1
+                            }
                             Button(L10n.text("Cancel"), role: .cancel) {}
                         }
                     }
@@ -1835,7 +1845,7 @@ struct SourcesLibraryView: View {
     }
 
     private func signOut(_ provider: CloudProvider) {
-        CloudProvider.signOut(provider)
+        do { try CloudProvider.signOut(provider); driveActionError = nil } catch { driveActionError = error.localizedDescription }
         reload()
     }
 
@@ -2015,16 +2025,14 @@ struct LibraryAccount: Identifiable {
 
 extension CloudProvider {
     /// Forgets the drive's sign-in, and the copy a plugin kept of it, then restarts plugin sessions.
-    @MainActor static func signOut(_ provider: CloudProvider) {
-        // A saved copy that cannot be read is not an empty one: clearing one drive from
-        // empty and saving would sign every other drive out too.
-        guard var accounts = try? CloudDriveAccounts.load() else {
-            Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; sign-out not saved")
-            return
-        }
+    /// Throws when the accounts can't be read or the cleared ones can't be saved: reading them as
+    /// empty and saving that would forget every other drive too, and a failed save left the
+    /// sign-in in place while the page closed as if it were gone.
+    @MainActor static func signOut(_ provider: CloudProvider) throws {
+        var accounts = try CloudDriveAccounts.load()
         provider.clear(&accounts)
+        try accounts.save()
         EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)
-        try? accounts.save()
         #if os(macOS)
         // The Mac's plugin hosts keep sessions with the old sign-in; elsewhere plugins read it on their next request.
         Task {
