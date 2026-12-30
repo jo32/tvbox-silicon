@@ -94,7 +94,8 @@ struct WatchLobby: View {
             if !together.showsLobby { together.lobbyGone() }
         }
         // The player opens from here, out of the dark, and closes back to the room (as in `DiscoverSearchView`).
-        .fullScreenCover(item: Binding(get: { store.catalogSearchSheets.last == token ? store.playing.map(PlayerSlot.init) : nil },
+        // Not once the lobby is leaving: a watch page behind it starts its own video again, and that belongs to the page.
+        .fullScreenCover(item: Binding(get: { store.catalogSearchSheets.last == token && together.showsLobby ? store.playing.map(PlayerSlot.init) : nil },
                                        set: { if $0 == nil { store.playing = nil } })) {
             PlaybackView(channel: $0.channel).environment(store)
         }
@@ -687,6 +688,17 @@ private struct FollowsAppPhase: ViewModifier {
     }
 }
 
+/// Says when the lobby is off the screen for good; a player over it only covers it.
+private final class WatchLobbyHost<Content: View>: UIHostingController<Content> {
+    var onGone: ((UIViewController) -> Void)?
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        DispatchQueue.main.async { [self] in
+            if presentingViewController == nil { onGone?(self) }
+        }
+    }
+}
+
 /// Puts the lobby over whatever is on screen: a tab's page, a sheet, the catalog search.
 @MainActor final class WatchLobbyPresenter {
     static let shared = WatchLobbyPresenter()
@@ -700,13 +712,20 @@ private struct FollowsAppPhase: ViewModifier {
             // A page still opening or a player still closing goes first; at launch, the window and the app's lock do.
             for _ in 0..<150 {
                 guard !Task.isCancelled, WatchTogether.shared.showsLobby else { return }
-                if !AppLock.shared.hidesContent, let top = Self.top() {
-                    let lobby = UIHostingController(rootView: WatchLobby().environment(store).modifier(FollowsAppPhase()))
+                if !AppLock.shared.hidesContent, !store.fullScreenPlayerPresented, let top = Self.top() {
+                    let lobby = WatchLobbyHost(rootView: WatchLobby().environment(store).modifier(FollowsAppPhase()))
                     lobby.modalPresentationStyle = .fullScreen
                     lobby.view.backgroundColor = UIColor(red: 0.035, green: 0.035, blue: 0.055, alpha: 1)
                     lobby.overrideUserInterfaceStyle = .dark
                     if UIAccessibility.isReduceMotionEnabled { lobby.modalTransitionStyle = .crossDissolve }
                     host = lobby
+                    // Swept away with what was under it: the room is still open, so its pill comes back.
+                    lobby.onGone = { [weak self] gone in
+                        guard let self, host === gone else { return }
+                        host = nil
+                        Diagnostics.shared.record(.warning, "watch", "lobby swept away")
+                        WatchTogether.shared.lobbyGone()
+                    }
                     Diagnostics.shared.record(.info, "watch", "lobby presenting over \(type(of: top))")
                     top.present(lobby, animated: true)
                     return
