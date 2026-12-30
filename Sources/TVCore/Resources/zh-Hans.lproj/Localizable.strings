@@ -5652,3 +5652,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "上下键切换剧集";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "视频播放且控制栏隐藏时，按遥控器上键播放上一集，按下键播放下一集。";

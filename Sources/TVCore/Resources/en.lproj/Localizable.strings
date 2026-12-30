@@ -5654,3 +5654,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "The template is the standard layout as a script. Change it, put the file on a web address and add that address here.";
 "The layout wasn't added. %@" = "The layout wasn't added. %@";
 "Button" = "Button";
+
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "Up and Down Switch Episodes";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next.";

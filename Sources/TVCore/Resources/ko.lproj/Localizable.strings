@@ -5654,3 +5654,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "템플릿은 표준 레이아웃을 스크립트로 작성한 것입니다. 수정한 파일을 웹에 올리고 그 주소를 여기에 추가하세요.";
 "The layout wasn't added. %@" = "레이아웃을 추가하지 못했습니다. %@";
 "Button" = "버튼";
+
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "위아래 버튼으로 회차 전환";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "컨트롤이 숨겨진 채 동영상이 재생될 때 리모컨의 위 버튼은 이전 회차, 아래 버튼은 다음 회차를 재생합니다.";
