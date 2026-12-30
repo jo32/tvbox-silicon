@@ -3572,7 +3572,7 @@
 "Enter the code shown on the screen." = "输入屏幕上显示的代码。";
 "Code" = "代码";
 "That code isn't right." = "代码不正确。";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "粘贴订阅或直播列表的地址。在屏幕上确认之前，不会添加任何内容。";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "选择本地文件，或粘贴订阅或直播列表的地址。在屏幕上确认之前，不会添加任何内容。";
 "Subscription or live playlist URL" = "订阅或直播列表地址";
 "Program guide (EPG) URL (optional)" = "节目单（EPG）地址（可选）";
 "Enter a subscription URL." = "请输入订阅地址。";

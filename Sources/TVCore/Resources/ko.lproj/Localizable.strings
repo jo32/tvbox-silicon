@@ -3572,7 +3572,7 @@
 "Enter the code shown on the screen." = "화면에 표시된 코드를 입력하세요.";
 "Code" = "코드";
 "That code isn't right." = "코드가 올바르지 않습니다.";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "구독 또는 라이브 재생목록 주소를 붙여 넣으세요. 화면에서 확인하기 전에는 아무것도 추가되지 않습니다.";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "로컬 파일을 선택하거나 구독 또는 라이브 재생목록 주소를 붙여 넣으세요. 화면에서 확인하기 전에는 아무것도 추가되지 않습니다.";
 "Subscription or live playlist URL" = "구독 또는 라이브 재생목록 URL";
 "Program guide (EPG) URL (optional)" = "편성표(EPG) URL(선택 사항)";
 "Enter a subscription URL." = "구독 URL을 입력하세요.";

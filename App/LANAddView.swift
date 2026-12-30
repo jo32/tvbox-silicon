@@ -18,6 +18,7 @@ import TVCore
     private(set) var deadline: Date?
     /// The address a phone sent, waiting for Add or Don't Add.
     private(set) var received: LANDrop.Submission?
+    let conflictPresenter = UUID()
     private(set) var adding = false
     /// The backup another device sent, for Copy from iPhone or iPad; the server stops once one comes.
     private(set) var backup: BackupDocument?
@@ -139,7 +140,35 @@ import TVCore
         guard let submission = received, !adding else { return }
         adding = true
         defer { adding = false }
-        await store.importSubscription(address: submission.address, name: submission.name.isEmpty ? nil : submission.name)
+        let id = serverID
+        if let upload = submission.upload {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                defer { try? FileManager.default.removeItem(at: directory) }
+                let file = directory.appendingPathComponent(upload.filename, isDirectory: false)
+                try await Task.detached { try upload.data.write(to: file, options: .atomic) }.value
+                guard id == serverID else { return }
+                let result = await store.importSubscriptionFiles([file], presenter: conflictPresenter, allowBooks: false)
+                guard id == serverID else { return }
+                if result == .cancelled {
+                    received = nil
+                    outcome = L10n.text("Not added.")
+                    server?.update(.declined)
+                    return
+                }
+            } catch {
+                guard id == serverID else { return }
+                received = nil
+                let message = L10n.text("Import failed: %@", error.localizedDescription)
+                outcome = message
+                server?.update(.failed(message))
+                return
+            }
+        } else {
+            await store.importSubscription(address: submission.address, name: submission.name.isEmpty ? nil : submission.name)
+            guard id == serverID else { return }
+        }
         received = nil
         if let error = store.importError {
             outcome = error
@@ -195,6 +224,7 @@ struct LANAddView: View {
 
     var body: some View {
         page
+            .importConflictDialog(presenter: session.conflictPresenter)
             .task { session.start() }
             .onDisappear { session.stop() }
             // Never listens in the background; iOS and tvOS would take the socket back anyway.
@@ -416,7 +446,11 @@ private struct LANReceivedSection: View {
     }
 
     @ViewBuilder private var fields: some View {
-        LANFieldText(title: L10n.text("Subscription URL"), value: received.address)
+        if let upload = received.upload {
+            LANFieldText(title: L10n.text("File"), value: upload.filename)
+        } else {
+            LANFieldText(title: L10n.text("Subscription URL"), value: received.address)
+        }
         if !received.name.isEmpty { LANFieldText(title: L10n.text("Name"), value: received.name) }
         if !received.guide.isEmpty { LANFieldText(title: L10n.text("Program Guide"), value: received.guide) }
     }

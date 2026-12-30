@@ -126,11 +126,11 @@ extension ImportedFiles {
     /// the viewer accepts all conflicts against the current contents of the folder.
     /// `own` and `others` are the subscription addresses of this profile and of the others: a file only another
     /// profile added is no clash (`settledNames`, #11015).
-    @MainActor public static func resolve(_ files: [URL], own: [String] = [], others: [String] = [], ask: (Plan) async -> ImportConflictChoice)
+    @MainActor public static func resolve(_ files: [URL], allowBooks: Bool = true, own: [String] = [], others: [String] = [], ask: (Plan) async -> ImportConflictChoice)
         async -> (books: [URL], files: [URL], plan: Plan, choice: ImportConflictChoice)? {
         var books: [URL] = [], rest: [URL] = []
         for file in files {
-            if isLocalBook(file) { books.append(file) } else { rest.append(file) }
+            if allowBooks && isLocalBook(file) { books.append(file) } else { rest.append(file) }
         }
         let picked = rest.map(\.lastPathComponent)
         func current() -> Plan {
