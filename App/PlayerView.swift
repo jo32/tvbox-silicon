@@ -736,7 +736,8 @@ struct PlaybackView: View {
     /// The list the live channel was picked from, for the info panel's Channel List tab (#1010): nil when there is none.
     private var channelChoices: ChannelChoices? {
         guard let lineup = store.lineup(for: channel) ?? store.replayLineup(for: channel)
-                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil) else { return nil }
+                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil)
+                ?? (store.liveSources.count > 1 ? store.openLineup(for: channel) : nil) else { return nil }
         let store = store, channel = channel
         return ChannelChoices(key: "\(lineup.title):\(lineup.channels.count):\(channel.id)", panel: {
             AnyView(TVPlayerChannelsPanel(channel: channel).environment(store))
