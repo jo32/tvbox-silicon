@@ -5652,3 +5652,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "最近观看的源优先";
+"In each group, the sources you watched last come first, going by Playback History." = "在每个分组内，按播放历史把最近观看的源排在前面。";

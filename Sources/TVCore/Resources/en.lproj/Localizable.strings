@@ -5654,3 +5654,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "The template is the standard layout as a script. Change it, put the file on a web address and add that address here.";
 "The layout wasn't added. %@" = "The layout wasn't added. %@";
 "Button" = "Button";
+
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "Recently Watched First";
+"In each group, the sources you watched last come first, going by Playback History." = "In each group, the sources you watched last come first, going by Playback History.";

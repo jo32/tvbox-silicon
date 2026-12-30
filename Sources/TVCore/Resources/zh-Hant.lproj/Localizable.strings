@@ -5652,3 +5652,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "範本就是用腳本寫成的標準版面。修改後把檔案放到網路上，再在這裡加入它的位址。";
 "The layout wasn't added. %@" = "版面未加入。%@";
 "Button" = "按鈕";
+
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "最近觀看的來源優先";
+"In each group, the sources you watched last come first, going by Playback History." = "在每個分組內，依播放記錄將最近觀看的來源排在前面。";
