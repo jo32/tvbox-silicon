@@ -45,11 +45,16 @@ actor XunleiFiles {
         }()
         self.load = load ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).xunlei }
         self.store = store ?? { replacing, account in
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-            // A sign-out or a new sign-in since the refresh began wins.
-            guard accounts.xunlei?.refreshToken == replacing else { return }
-            accounts.xunlei = account
-            try? accounts.save()
+            do {
+                try CloudDriveAccounts.update { accounts in
+                    // A sign-out or a new sign-in since the refresh began wins.
+                    guard accounts.xunlei?.refreshToken == replacing else { return false }
+                    accounts.xunlei = account
+                    return true
+                }
+            } catch {
+                Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; refreshed sign-in not saved: \(error)")
+            }
         }
     }
 
