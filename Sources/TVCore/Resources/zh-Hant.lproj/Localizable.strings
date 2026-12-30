@@ -4969,6 +4969,9 @@
 "Use Source Cover" = "使用來源封面";
 "Show Chapter Title" = "顯示章節標題";
 "Show Page Count" = "顯示頁碼";
+"Header/Footer Font Size" = "頁首/頁尾字級";
+"Header/Footer Color" = "頁首/頁尾顏色";
+"Header/Footer Margins" = "頁首/頁尾邊距";
 "Look Up" = "查詞";
 "Press and Hold" = "長按";
 "Press and Hold to Read Aloud" = "長按開始朗讀";

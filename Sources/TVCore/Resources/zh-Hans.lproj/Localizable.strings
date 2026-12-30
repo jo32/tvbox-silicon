@@ -4969,6 +4969,9 @@
 "Use Source Cover" = "使用源封面";
 "Show Chapter Title" = "显示章节标题";
 "Show Page Count" = "显示页码";
+"Header/Footer Font Size" = "页眉/页脚字号";
+"Header/Footer Color" = "页眉/页脚颜色";
+"Header/Footer Margins" = "页眉/页脚边距";
 "Look Up" = "查词";
 "Press and Hold" = "长按";
 "Press and Hold to Read Aloud" = "长按开始朗读";
