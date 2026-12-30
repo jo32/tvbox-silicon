@@ -92,7 +92,8 @@ struct MusicView: View {
 
     /// Notes a search the viewer asked for, newest first, once each, twenty deep: as on the video side.
     private func remember(_ text: String) {
-        guard Incognito.remembers else { return }
+        // A music search is music's, not video's (#10870): covering video alone keeps it.
+        guard Incognito.remembers(.music) else { return }
         historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
     }
 
@@ -106,6 +107,31 @@ struct MusicView: View {
                 remember(item)
                 store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
             }
+        }
+    }
+
+    /// Past searches matching what is typed, as a chip row in the page above the results
+    /// (#10563): not the system suggestion list, which would cover the results music search
+    /// shows while typing (#10771). Picking a chip fills the field; on iPhone, iPad and the
+    /// Mac that searches as typing does, and on Apple TV the Search button above the results
+    /// still starts it, as with a typed query. At most six chips, from this profile's own
+    /// history only — no music service here has been shown to answer with suggestions.
+    @ViewBuilder private var historyMatches: some View {
+        let matches = SearchHistory.matching(query, in: history)
+        if !matches.isEmpty {
+            // The clock on each chip says what they are: no heading over a row that comes and goes with the typing.
+            ChipRow {
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(matches, id: \.self) { item in
+                            Chip(title: item, symbol: "clock.arrow.circlepath") { query = item }
+                        }
+                    }
+                }.padding(.vertical, 4)
+            }
+            .tvFocusSection()
+            .padding(.bottom, 8)
+            .transition(.opacity)
         }
     }
 
@@ -133,6 +159,7 @@ struct MusicView: View {
                 if searchesHere {
                     MusicImportSuggestion(text: query).padding(.bottom, 12)
                     recentSearches
+                    historyMatches
                     #if !os(macOS)
                     if !search.query.isEmpty { kinds(search) }
                     #endif
@@ -141,6 +168,8 @@ struct MusicView: View {
                 // The shelves fade into the results and back, where a search takes their place (the Mac).
                 Group { content(search) }.animation(.easeInOut(duration: 0.2), value: showsHome)
             }
+            // The results slide as the matching past searches come and go, instead of jumping.
+            .animation(ContinuousMotion.rows, value: SearchHistory.matching(query, in: history).isEmpty)
             .glassRowInsets()
             .pageContainer()
         }
@@ -419,7 +448,7 @@ struct MusicView: View {
             EmptyResults(symbol: "music.note", title: L10n.text("No Matching Songs"), message: L10n.text("Try the song's full name, or add the artist."))
         } else {
             ForEach(search.failures.keys.sorted { $0.rawValue < $1.rawValue }, id: \.self) { platform in
-                StatusNotice(text: L10n.text("%@ didn't answer, so these results are from the other catalog.", platform.name))
+                StatusNotice(text: failureNotice(platform, search.failures[platform]))
                     .padding(.bottom, 10)
             }
             if search.kind == .top {
@@ -463,6 +492,16 @@ struct MusicView: View {
         let results = store.musicSearch.results
         guard let index = results.firstIndex(of: track) else { store.music.play(track); return }
         store.music.play(MusicQueue(tracks: results, start: index))
+    }
+
+    /// Why one catalog is missing from the results, as far as its error says: a refusal, a
+    /// timeout and no connection used to read as the same "didn't answer".
+    private func failureNotice(_ platform: MusicPlatform, _ error: MusicProviderError?) -> String {
+        switch error {
+        case .timeout: L10n.text("%@ took too long to answer, so these results are from the other catalogs.", platform.name)
+        case .network: L10n.text("Couldn't reach %@, so these results are from the other catalogs.", platform.name)
+        default: L10n.text("%@ turned the search away, so these results are from the other catalogs.", platform.name)
+        }
     }
 
     private func failureDetails(_ search: MusicSearchModel) -> String {
@@ -551,6 +590,7 @@ private struct MusicHome: View {
     @State private var continuing: MusicResumePoint??
     #if !os(tvOS)
     @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
+    @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
     @StoredSetting(MusicHomeSource.extraKey) private var extraSourceIDs = ""
     /// The one source whose shelves show (#10343); nil shows every source's, as before.
@@ -646,7 +686,7 @@ private struct MusicHome: View {
             case .library:
                 // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
                 // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
-                MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: store.playlists.playlists.isEmpty)
+                MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
             case .popular:
                 // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
                 MusicHotShelves()
@@ -1134,6 +1174,32 @@ struct MusicAlbumMenu: View {
 
     static func route(for track: MusicTrack) -> Route {
         Route { AnyView(MusicTrackAlbumView(track: track)) }
+    }
+}
+
+/// "Go to Playlist" in Now Playing's menu (#9627): the page of the playlist the queue plays, the listener's own or a
+/// catalog's. Left out when the queue plays anything else, or its playlist was deleted since.
+struct MusicQueuePlaylistMenu: View {
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+        if let openRoute, let target = Self.target(store) {
+            Button { openRoute(target.route) } label: { Label(L10n.text("Go to Playlist"), menuIcon: "music.note.list") }
+                .accessibilityIdentifier("music.goToPlaylist")
+        }
+    }
+
+    @MainActor static func target(_ store: Store) -> (title: String, route: Route)? {
+        switch store.music.queue?.playlistOrigin {
+        case .playlist(let id)?:
+            guard let playlist = store.playlists.playlist(id) else { return nil }
+            return (playlist.name, Route { AnyView(MusicPlaylistView(id: id)) })
+        case .collection(let collection)?:
+            return (ContentText.display(collection.title), Route { AnyView(MusicCollectionView(collection: collection)) })
+        case nil:
+            return nil
+        }
     }
 }
 

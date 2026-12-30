@@ -12,6 +12,11 @@ import TVCore
     /// nothing to show on that first frame. The page's static shelves (Browse by Genre) drew alone at the top, then the
     /// hero and the shelves arrived a moment later and pushed them down the screen.
     static let shared = DiscoverModel()
+    var featured: [TMDBCatalog.Item] {
+        let charts = items(.featured).filter { $0.poster != nil }
+        guard charts.isEmpty, featuredAnswered else { return Array(charts.prefix(10)) }
+        return Array(items(.trending).filter { $0.poster != nil }.prefix(8))
+    }
     /// One feed's titles, observed by themselves: a list landing redraws the shelves that show it, not the whole page.
     @MainActor @Observable final class Shelf { fileprivate(set) var page: TMDBCatalog.Page? }
     @ObservationIgnored private let shelves = Dictionary(uniqueKeysWithValues: DiscoverModel.feeds.map { ($0, Shelf()) })
@@ -328,6 +333,15 @@ import TVCore
 /// Reads Discover's kept lists from disk as the app opens, so the page has them on its first frame however it is first
 /// opened (its tab, the sidebar, a heading's link). Nothing is asked of the network here: the page does that once shown.
 enum DiscoverPreload {
+    #if os(tvOS)
+    @MainActor static var featured: [TMDBCatalog.Item] { DiscoverModel.shared.featured }
+
+    @MainActor static func featuredItem(_ key: String) async -> TMDBCatalog.Item? {
+        await DiscoverModel.shared.restore()
+        return featured.first { $0.key == key }
+    }
+    #endif
+
     @MainActor static func start() {
         let region = TMDBCalendar.Region.saved(in: Profiles.shared.currentDefaults)
         Task {
@@ -395,11 +409,7 @@ struct DiscoverView: View {
     }
     /// IMDb's and Douban's charts of the day (#631), or this week's TMDB trending titles when those didn't load.
     /// Not trending while they still may: the carousel would change under the viewer.
-    private var featured: [TMDBCatalog.Item] {
-        let charts = model.items(.featured).filter { $0.poster != nil }
-        guard charts.isEmpty, model.featuredAnswered else { return Array(charts.prefix(10)) }
-        return Array(model.items(.trending).filter { $0.poster != nil }.prefix(8))
-    }
+    private var featured: [TMDBCatalog.Item] { model.featured }
     /// The carousel's titles as shown. A newer list (a background refresh) comes in only once its first cover is painted,
     /// and the title on show stays where the new list still has it: the hero doesn't go blank or jump under the viewer.
     @State private var heroItems: [TMDBCatalog.Item] = []
@@ -456,6 +466,8 @@ struct DiscoverView: View {
                             // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
                             if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
                             DiscoverRows {
+                                // The sources the viewer added (#10953).
+                                if !waiting { DiscoverSourceRows() }
                                 ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
                                     DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }
                                 }
@@ -3105,6 +3117,9 @@ private struct DiscoverLayoutEditor: View {
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     /// Whether the movies starred here also show on the Favorites page (#6854); off by default.
     @StoredSetting("favorites.discoverMovies") private var moviesInFavorites = false
+    #if !os(tvOS)
+    @State private var addsSource = false
+    #endif
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
@@ -3140,6 +3155,9 @@ private struct DiscoverLayoutEditor: View {
             } footer: {
                 Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
             }
+            #if !os(tvOS)
+            DiscoverSourceRowsEditor(adding: $addsSource)
+            #endif
             Section {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
@@ -3176,6 +3194,9 @@ private struct DiscoverLayoutEditor: View {
         #if os(iOS)
         // The drag handles from the start: this page is only for arranging.
         .environment(\.editMode, .constant(.active))
+        #endif
+        #if !os(tvOS)
+        .sheet(isPresented: $addsSource) { DiscoverSourceRowPicker() }
         #endif
     }
 

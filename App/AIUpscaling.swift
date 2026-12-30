@@ -191,14 +191,6 @@ enum MangaMosaicSmoothing {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
 }
 
-/// The reader menu's switch for `MangaMosaicSmoothing`, under the Upscale Pages choice.
-struct MangaMosaicSmoothingToggle: View {
-    @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
-    var body: some View {
-        Toggle(isOn: $smooth) { Label(L10n.text("Smooth Mosaic Blocks"), menuIcon: "wand.and.sparkles") }
-    }
-}
-
 /// The player's own Sharper Picture control: Off, or which upscaler (Apple, Anime4K, Waifu2x), the same two settings
 /// as Settings › Picture. The pipeline reads them four times a second, so a choice applies to the video playing.
 enum PlayerUpscaling {
@@ -261,6 +253,7 @@ struct PlayerUpscalerMenu: View {
             } }
         } else {
             Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), menuIcon: "wand.and.sparkles") }
+                .settingsSwitch()
         }
     }
 }
@@ -551,17 +544,50 @@ struct VideoUpscalerPicker: View {
 
 #endif
 
-/// The comic reader's choice of page upscaling, for its menu (iPhone, iPad, Mac) and Apple TV's Settings.
-struct MangaPageUpscalingPicker: View {
+#if !os(tvOS)
+/// The comic reader's choice of page upscaling, in a half sheet rather than a menu (#10949): trying another model or level leaves the choices open, with the page
+/// showing the change above them.
+struct MangaPageUpscalingPanel: View {
     @StoredSetting(MangaPageUpscaling.key) private var stored = MangaPageUpscaling.off.rawValue
+    @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let current = MangaPageUpscaling(rawValue: stored) ?? .off
-        Picker(L10n.text("Upscale Pages"), selection: Binding(get: { current }, set: { stored = $0.rawValue; prepare($0) })) {
-            ForEach(MangaPageUpscaling.allCases) { Text($0.title).tag($0) }
+        NavigationStack {
+            Form {
+                if MangaPageUpscaling.available {
+                    Section(L10n.text("Upscaler")) {
+                        Picker(L10n.text("Upscaler"), selection: Binding(get: { current }, set: { stored = $0.rawValue; prepare($0) })) {
+                            ForEach(MangaPageUpscaling.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                        .accessibilityIdentifier("manga.upscaling.model")
+                    }
+                    if current == .waifu2x {
+                        Section(L10n.text("Denoise")) {
+                            Waifu2xDenoisePicker().pickerStyle(.segmented).labelsHidden()
+                                .accessibilityIdentifier("manga.upscaling.denoise")
+                        }
+                    }
+                }
+                Section {
+                    Toggle(L10n.text("Smooth Mosaic Blocks"), isOn: $smooth).settingsSwitch()
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(L10n.text("Upscale Pages"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
         }
-        if current == .waifu2x { Waifu2xDenoisePicker() }
-        MangaMosaicSmoothingToggle()
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        #else
+        .frame(minWidth: 380, minHeight: 300)
+        #endif
     }
 
     private func prepare(_ choice: MangaPageUpscaling) {
@@ -569,6 +595,7 @@ struct MangaPageUpscalingPicker: View {
         Task { try? await AIUpscaleModels.shared.prepare(upscaler.chosenModels(for: .pages), retry: true) }
     }
 }
+#endif
 
 #if os(tvOS)
 /// Apple TV Settings › Picture, under Sharper Picture: which upscaler. Each press moves to the next choice, as the other

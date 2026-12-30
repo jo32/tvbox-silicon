@@ -111,6 +111,32 @@ struct WatchNowTVPage: View {
                 }
                 .id("favorites")
             }
+        case .mangaRecent:
+            let comics = MangaStore.shared.history
+            if !comics.isEmpty {
+                WatchNowTVRail(title: HomeSection.mangaRecent.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .manga }) {
+                    ForEach(Array(comics.prefix(20))) { progress in
+                        RouteLink { MangaDetailView(comic: progress.comic) } label: {
+                            WatchNowTVCover(title: progress.comic.title, detail: MangaProgressText.short(progress), poster: nil, comic: progress.comic)
+                        }
+                        .cardButton()
+                    }
+                }
+                .id("mangaRecent")
+            }
+        case .novelRecent:
+            let novels = NovelLibrary.recentlyRead(NovelStore.shared.shelf)
+            if !novels.isEmpty {
+                WatchNowTVRail(title: HomeSection.novelRecent.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .novels }) {
+                    ForEach(Array(novels.prefix(20))) { entry in
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                            WatchNowTVCover(title: entry.book.name, detail: NovelProgressText.short(entry), poster: nil, book: entry.book)
+                        }
+                        .cardButton()
+                    }
+                }
+                .id("novelRecent")
+            }
         case .mangaFavorites:
             let comics = MangaStore.shared.favorites
             if !comics.isEmpty {

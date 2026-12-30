@@ -15,6 +15,7 @@ struct TVPlayerEpisodesPanel: View {
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
 
     private enum Focus: Hashable { case line(String), episode(Episode.ID) }
 
@@ -44,9 +45,11 @@ struct TVPlayerEpisodesPanel: View {
         let current = allItems.first { $0.id == playing.url.host() }
         var seen = Set<String>()
         let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
-        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                           rawOrder: preferredCloudOrder)
+        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines,
-                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
+                                                    cloudOrder: cloudOrder) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let title = current?.title ?? playing.name
@@ -117,7 +120,7 @@ struct TVPlayerEpisodesPanel: View {
                     ForEach(flags, id: \.self) { line in
                         Button { selectedFlag = line } label: {
                             HStack(spacing: 8) {
-                                if line == current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                if line == current { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                                 Text(line.isEmpty ? L10n.text("Play") : line).lineLimit(1)
                             }
                         }
@@ -145,10 +148,12 @@ struct TVPlayerEpisodesPanel: View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
-        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                           rawOrder: preferredCloudOrder)
+        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
         let current = playing.historyContext?.episode(in: episodes)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
-                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
+                                                    cloudOrder: cloudOrder) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let marks = watchMarks(items)
@@ -178,7 +183,7 @@ struct TVPlayerEpisodesPanel: View {
                                 ForEach(flags, id: \.self) { line in
                                     Button { selectedFlag = line } label: {
                                         HStack(spacing: 8) {
-                                            if line == current?.flag { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                            if line == current?.flag { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                                             Text(line.isEmpty ? L10n.text("Play") : line).lineLimit(1)
                                         }
                                     }
@@ -380,7 +385,7 @@ struct TVPlayerChannelsPanel: View {
                                             Text(item.name).font(.headline).lineLimit(1)
                                             NowOnText(channel: item).font(.caption).lineLimit(1).opacity(0.7)
                                         }
-                                        if current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                        if current { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                                     }
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                 }
@@ -411,22 +416,44 @@ struct TVLiveChannelList: View {
     let close: () -> Void
     @Environment(Store.self) private var store
     @State private var chosen: String?
+    /// Another live source browsed inside the list without exiting the player (#11074).
+    @State private var browsed: LiveLineup?
+    @State private var browsedSource: LiveSource?
+    @State private var browsedGuide: LiveGuide?
+    @State private var loadingSource: String?
+    @State private var browseFailed = false
+    @State private var browseTask: Task<Void, Never>?
     @FocusState private var focus: Item?
 
-    private enum Item: Hashable { case group(String), channel(String) }
+    private enum Item: Hashable { case source(String), group(String), channel(String) }
+    private struct SourceChoice: Identifiable {
+        let id: String
+        let name: String
+        let source: LiveSource?
+    }
+    private static let baseID = "list:base"
     /// The viewer's favorites and recent channels stand above the playlist's groups (#10109), named apart from any group.
     private static func id(of shelf: Store.LiveShelf) -> String { "\u{1}" + shelf.rawValue }
     private static func shelf(_ id: String) -> Store.LiveShelf? { Store.LiveShelf.allCases.first { Self.id(of: $0) == id } }
 
     private var playing: Channel { store.playing ?? channel }
+    private var playingSource: String { store.liveLineupSource ?? store.liveBase?.source?.id ?? Self.baseID }
+    private var shownSource: String { browsed == nil ? playingSource : browsedSource?.id ?? Self.baseID }
+    private var sourceChoices: [SourceChoice] {
+        let base = store.liveBase.flatMap { $0.source == nil ? SourceChoice(id: Self.baseID, name: $0.lineup.title, source: nil) : nil }
+        return (base.map { [$0] } ?? []) + store.liveSources.map { SourceChoice(id: $0.id, name: $0.name, source: $0) }
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            // While a favorite plays, the groups are still those of the playlist watched before it.
-            if let own = store.openLineup(for: playing) ?? store.replayLineup(for: playing) {
-                columns(store.liveShelf == nil ? own : store.liveBase?.lineup ?? LiveLineup(title: "", channels: []))
+        VStack(alignment: .leading, spacing: 0) {
+            if sourceChoices.count > 1 { sourceStrip }
+            HStack(spacing: 0) {
+                // While a favorite plays, the groups are still those of the playlist watched before it.
+                if let own = store.openLineup(for: playing) ?? store.replayLineup(for: playing) {
+                    columns(browsed ?? (store.liveShelf == nil ? own : store.liveBase?.lineup ?? LiveLineup(title: "", channels: [])))
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(alignment: .leading) {
@@ -435,9 +462,81 @@ struct TVLiveChannelList: View {
                                    .init(color: .clear, location: 0.72)], startPoint: .leading, endPoint: .trailing)
         }
         .ignoresSafeArea()
-        .environment(store.guide(for: playing))
+        .environment(browsedGuide ?? store.guide(for: playing))
         .environment(\.colorScheme, .dark)
         .onExitCommand(perform: close)
+        .onDisappear { browseTask?.cancel() }
+    }
+
+    private var sourceStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 14) {
+                        ForEach(sourceChoices) { choice in
+                            let selected = choice.id == shownSource
+                            Button { browse(choice) } label: {
+                                Text(choice.name).lineLimit(1)
+                            }
+                            .buttonStyle(TVEpisodePlateStyle(selected: selected, capsule: true))
+                            .focused($focus, equals: .source(choice.id))
+                            .id(choice.id)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityIdentifier("live.source.\(choice.name)")
+                        }
+                    }
+                    .padding(.horizontal, 80).padding(.top, 44).padding(.bottom, 8)
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .focusSection()
+                .onAppear { proxy.scrollTo(shownSource, anchor: .center) }
+            }
+            if loadingSource != nil {
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text(L10n.text("Loading channels…")).font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.leading, 80).padding(.bottom, 8)
+            } else if browseFailed {
+                Text(L10n.text("That source didn't load. The list is unchanged."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.leading, 80).padding(.bottom, 8)
+            }
+        }
+    }
+
+    /// Loads another live source into the list without changing playback until a channel is picked (#11074).
+    private func browse(_ choice: SourceChoice) {
+        guard loadingSource != choice.id else { return }
+        browseTask?.cancel()
+        loadingSource = nil; browseFailed = false
+        if choice.id == playingSource {
+            browsed = nil; browsedSource = nil; browsedGuide = nil; chosen = nil
+            return
+        }
+        guard let source = choice.source else {
+            if let base = store.liveBase {
+                browsed = base.lineup; browsedSource = base.source; browsedGuide = base.guide; chosen = nil
+            }
+            return
+        }
+        if browsedSource?.id == source.id { return }
+        if let base = store.liveBase, base.source?.id == source.id {
+            browsed = base.lineup; browsedSource = source; browsedGuide = base.guide; chosen = nil
+            return
+        }
+        loadingSource = source.id
+        browseTask = Task {
+            let playlist = try? await HTTPClient().playlist(source)
+            guard !Task.isCancelled else { return }
+            loadingSource = nil
+            guard let playlist, !playlist.channels.isEmpty else { browseFailed = true; return }
+            browsed = LiveLineup(title: source.name, channels: playlist.channels, isRooms: source.isBuiltIn, more: LiveCatalog.pager(source))
+            browsedSource = source
+            browsedGuide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: store)
+            chosen = nil
+        }
     }
 
     private func columns(_ lineup: LiveLineup) -> some View {
@@ -445,7 +544,9 @@ struct TVLiveChannelList: View {
         let own = lineup.isRooms ? [""] : lineup.groups
         let shelves = Store.LiveShelf.allCases.filter { $0 == store.liveShelf || !store.channels(on: $0).isEmpty }
         let groups = shelves.map(Self.id) + own
-        let start = store.liveShelf.map(Self.id) ?? (own.contains(playing.group) ? playing.group : own.first ?? "")
+        let start = browsed == nil
+            ? (store.liveShelf.map(Self.id) ?? (own.contains(playing.group) ? playing.group : own.first ?? ""))
+            : (own.first ?? "")
         let group = chosen.flatMap { groups.contains($0) ? $0 : nil } ?? start
         let shelf = Self.shelf(group)
         let items = shelf.map { $0 == .recents && $0 == store.liveShelf ? store.liveLineup?.channels ?? [] : store.channels(on: $0) }
@@ -476,7 +577,7 @@ struct TVLiveChannelList: View {
                         Button { chosen = value } label: {
                             HStack(spacing: 12) {
                                 if let shelf = Self.shelf(value) {
-                                    Image(systemName: shelf.symbol).font(.caption)
+                                    PlayerIcon.image(shelf.symbol).font(.caption)
                                     Text(shelf == .recents ? L10n.text("Recent") : shelf.title).lineLimit(1)
                                 } else {
                                     Text(title ?? (value.isEmpty ? L10n.text("Ungrouped") : value)).lineLimit(1)
@@ -489,7 +590,7 @@ struct TVLiveChannelList: View {
                         .id(value)
                     }
                 }
-                .padding(.horizontal, 24).padding(.vertical, 60)
+                .padding(.horizontal, 24).padding(.top, sourceChoices.count > 1 ? 20 : 60).padding(.bottom, 60)
             }
             .scrollIndicators(.hidden)
             .frame(width: 330)
@@ -499,9 +600,16 @@ struct TVLiveChannelList: View {
     }
 
     private func play(_ item: Channel, on shelf: Store.LiveShelf?) {
-        if let shelf { store.watch(item, on: shelf) } else if store.liveShelf != nil, let base = store.liveBase {
+        if let shelf {
+            store.watch(item, on: shelf)
+        } else if let browsed {
+            store.watch(item, in: browsed, guide: browsedGuide, source: browsedSource)
+            self.browsed = nil; browsedSource = nil; browsedGuide = nil
+        } else if store.liveShelf != nil, let base = store.liveBase {
             store.watch(item, in: base.lineup, guide: base.guide, source: base.source)
-        } else { store.playing = item }
+        } else {
+            store.playing = item
+        }
     }
 
     private func channelColumn(_ items: [Channel], playing: Channel, shelf: Store.LiveShelf?, lineup: LiveLineup?) -> some View {
@@ -521,7 +629,7 @@ struct TVLiveChannelList: View {
                                     NowOnText(channel: item).font(.caption).lineLimit(1).opacity(0.7)
                                 }
                                 Spacer(minLength: 0)
-                                if current { Image(systemName: "speaker.wave.2.fill").font(.caption) }
+                                if current { PlayerIcon.image("speaker.wave.2.fill").font(.caption) }
                             }
                             .padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -529,12 +637,18 @@ struct TVLiveChannelList: View {
                         .buttonStyle(TVEpisodePlateStyle(selected: current, capsule: false))
                         .focused($focus, equals: .channel(item.id))
                         .id(item.id)
-                        .onAppear { if let lineup, item.id == items.last?.id { Task { await store.loadMoreRooms(in: lineup) } } }
+                        .onAppear {
+                            guard let lineup, item.id == items.last?.id else { return }
+                            Task {
+                                guard let longer = await store.loadMoreRooms(in: lineup), browsed?.more === longer.more else { return }
+                                browsed = longer
+                            }
+                        }
                         .accessibilityAddTraits(current ? .isSelected : [])
                         .accessibilityIdentifier("live.list.\(item.name)")
                     }
                 }
-                .padding(.horizontal, 36).padding(.vertical, 60)
+                .padding(.horizontal, 36).padding(.top, sourceChoices.count > 1 ? 20 : 60).padding(.bottom, 60)
             }
             .scrollIndicators(.hidden)
             .frame(width: 640)

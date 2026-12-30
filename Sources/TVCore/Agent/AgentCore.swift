@@ -268,6 +268,25 @@ public extension APIKeyProvider {
         default: return []
         }
     }
+
+    /// Chat and vision models the preset's server accepts on `/chat/completions` but leaves out of `GET /models`.
+    /// Zhipu's `/api/paas/v4/models` only lists its mainline paid models (13 in #10872) and omits the free Flash and
+    /// vision models shown in its own model overview and pricing pages. Appended after the server's list so the
+    /// server stays authoritative for ordering and Automatic still takes its first model.
+    var catalogModels: [AgentModelInfo] {
+        guard self == .glm else { return [] }
+        return [
+            "glm-5.4", "glm-5.3", "glm-5.3-flash", "glm-5.3-flashx", "glm-5.3-flashx-legal",
+            "glm-5.2", "glm-5.1", "glm-5v-turbo", "glm-5-turbo", "glm-5",
+            "glm-4.7", "glm-4.7-flashx", "glm-4.7-flash",
+            "glm-4.6", "glm-4.6v", "glm-4.6v-flash",
+            "glm-4.5", "glm-4.5-air", "glm-4.5-airx", "glm-4.5-flash",
+            "glm-4.1v-thinking-flashx", "glm-4.1v-thinking-flash",
+            "glm-4-long",
+           
+            "glm-4-flashx-250414", "glm-4-flash-250414",
+        ].map { AgentModelInfo(id: $0, name: $0) }
+    }
 }
 
 public extension AgentConnection {

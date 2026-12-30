@@ -205,12 +205,14 @@ public actor EmbeddedJarHost {
         let ext = try value?.string ?? value.map { String(decoding: try encoder.encode($0), as: UTF8.self) } ?? ""
         // Preserve existing account/preferences location when adding content-based session identity.
         // Sources from the same archive share one runtime: its Init and native guard load once.
-        let runtime = root.appendingPathComponent("Runtimes", isDirectory: true).appendingPathComponent(digest, isDirectory: true)
-        var input: [String: JSONValue] = ["session": .string(key), "runtime": .string(digest), "runtimeCache": .string(runtime.path), "jar": .string(jar.path), "cache": .string(job.path), "conversionCache": .string(root.appendingPathComponent("Converted").path), "profile": .string(root.appendingPathComponent(profileKey).appendingPathComponent("profile").path), "api": .string(site.api), "key": .string(site.sourceKey), "ext": .string(ext)]
+        // A friend's, lent for one room (`LentSubscriptions`), runs in one of its own and gets none of the viewer's sign-ins.
+        let lent = LentSubscriptions.shared.contains(configurationOrigin), runtimeID = lent ? digest + "-room" : digest
+        let runtime = root.appendingPathComponent("Runtimes", isDirectory: true).appendingPathComponent(runtimeID, isDirectory: true)
+        var input: [String: JSONValue] = ["session": .string(key), "runtime": .string(runtimeID), "runtimeCache": .string(runtime.path), "jar": .string(jar.path), "cache": .string(job.path), "conversionCache": .string(root.appendingPathComponent("Converted").path), "profile": .string(root.appendingPathComponent(profileKey).appendingPathComponent("profile").path), "api": .string(site.api), "key": .string(site.sourceKey), "ext": .string(ext)]
         // Plugins read the loaded subscription from the host app's database (see HostDatabase.java).
         input["subscription"] = .string(configurationOrigin.absoluteString)
         // Saved Quark/UC sign-ins; the spider reads them when it is created.
-        input["cloudAccounts"] = .string(CloudDriveAccounts.pluginFileURL.path)
+        if !lent { input["cloudAccounts"] = .string(CloudDriveAccounts.pluginFileURL.path) }
         #if !os(macOS)
         // The embedded JVM cannot restart, so a new sign-in opens a fresh session for the source.
         var accounts = CloudDriveAccounts.revision
@@ -256,7 +258,7 @@ public actor EmbeddedJarHost {
         }
         PluginPreparation.runtimeReady = true
         // A Baidu or Aliyun sign-in only this plugin had becomes the app's, for every source.
-        Self.adoptPluginAccounts(in: job)
+        if !lent { Self.adoptPluginAccounts(in: job) }
         var envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
         // NewCz's upstream cookie challenge is intermittent. Retry once; the spider keeps its cookie.
         if site.api == "csp_NewCzGuard", envelope["errorCode"]?.string == "source_http", envelope["status"]?.int == 403 {
