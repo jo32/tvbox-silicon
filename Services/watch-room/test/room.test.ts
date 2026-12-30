@@ -60,6 +60,23 @@ test("a dropped connection keeps its seat for a moment, and the host's place goe
   assert.equal(room.host, "b", "an empty room keeps its host");
 });
 
+test("only the host sets track hints for the current episode, including late arrivals", () => {
+  const room = filled("a", "b");
+  act(room, "a", { type: "start" }, 1);
+  const message = { type: "tracks", title: TITLE, tracks: { audio: "ja:0", subtitles: "zh-hans:2", filename: "private" } };
+  assert.deepEqual(act(room, "b", message, 2), []);
+  assert.deepEqual(act(room, "a", { ...message, tracks: { audio: "private" } }, 2), []);
+  act(room, "a", message, 3);
+  join(room, who("c"), 4);
+  assert.deepEqual(room.tracks, { audio: "ja:0", subtitles: "zh-hans:2" });
+  act(room, "a", { type: "title", title: { ...TITLE, episode: 2 } }, 5);
+  assert.equal(room.tracks, undefined);
+  assert.deepEqual(act(room, "a", message, 6), []);
+  act(room, "a", { ...message, title: room.title }, 7);
+  act(room, "a", { type: "host", person: "c" }, 8);
+  assert.equal(room.tracks, undefined);
+});
+
 test("with nobody at the picture it waits where it is", () => {
   const room = filled("a", "b");
   act(room, "a", { type: "start" }, 0);

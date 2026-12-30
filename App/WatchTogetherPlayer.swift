@@ -172,6 +172,7 @@ private struct WatchChatPanel: View {
                 }
                 .scrollIndicators(.hidden)
                 Menu {
+                    WatchTrackMenu()
                     if together.isHost {
                         Toggle(L10n.text("Only Host Controls Playback"), menuIcon: "lock.fill", isOn: Binding(get: { together.room?.locked ?? false }, set: { together.setLocked($0) }))
                     }
@@ -226,7 +227,14 @@ extension WatchTogether {
     static func transportMenu() -> UIMenu? {
         let together = shared
         guard let channel = together.store?.playing, together.covers(channel) else { return nil }
-        let reactions = UIMenu(options: .displayInline, children: WatchReaction.allCases.map { reaction in
+        let follow = UIDeferredMenuElement.uncached { complete in
+            guard !together.isHost, together.title?.isLive == false else { return complete([]) }
+            complete([
+                UIAction(title: L10n.text("Follow Host Subtitles"), state: together.followsSubtitles ? .on : .off) { _ in together.followsSubtitles.toggle() },
+                UIAction(title: L10n.text("Follow Host Audio"), state: together.followsAudio ? .on : .off) { _ in together.followsAudio.toggle() }
+            ])
+        }
+        let reactions = UIMenu(options: .displayInline, children: [follow] + WatchReaction.allCases.map { reaction in
             UIAction(title: "\(reaction.emoji)  \(WatchReactions.name(reaction))") { _ in together.react(reaction) }
         })
         let words = UIMenu(options: .displayInline, children: quickWords.map { words in UIAction(title: words) { _ in together.send(words) } })
@@ -237,3 +245,14 @@ extension WatchTogether {
     }
 }
 #endif
+
+struct WatchTrackMenu: View {
+    @State private var together = WatchTogether.shared
+
+    var body: some View {
+        if !together.isHost, together.title?.isLive == false {
+            Toggle(L10n.text("Follow Host Subtitles"), isOn: $together.followsSubtitles)
+            Toggle(L10n.text("Follow Host Audio"), isOn: $together.followsAudio)
+        }
+    }
+}

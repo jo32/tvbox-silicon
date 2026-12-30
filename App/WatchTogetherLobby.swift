@@ -185,6 +185,7 @@ struct WatchLobby: View {
     #endif
 
     @ViewBuilder private var menu: some View {
+        WatchTrackMenu()
         if together.isHost {
             Toggle(L10n.text("Only Host Controls Playback"), menuIcon: "lock.fill", isOn: Binding(get: { together.room?.locked ?? false }, set: { together.setLocked($0) }))
             Toggle(L10n.text("Share My Source with the Room"), menuIcon: "square.and.arrow.up", isOn: Binding(get: { together.sharesSource }, set: { together.setSharesSource($0) }))

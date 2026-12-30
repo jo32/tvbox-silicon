@@ -56,6 +56,11 @@ struct WatchStation {
     struct Wave: Identifiable, Equatable { let id = UUID(); let by: String; let reaction: WatchReaction; let lean = Double.random(in: -1...1) }
 
     private(set) var stage = Stage.none
+    var followsAudio = false { didSet { if !followsAudio { audioOverride.restore() } } }
+    var followsSubtitles = false { didSet { if !followsSubtitles { subtitleOverride.restore() } } }
+    @ObservationIgnored private let audioOverride = RoomTrackOverride()
+    @ObservationIgnored private let subtitleOverride = RoomTrackOverride()
+    @ObservationIgnored private var publishedTracks: WatchTracks?
     private(set) var room: WatchRoom?
     private(set) var you = ""
     private(set) var reconnecting = false
@@ -241,6 +246,7 @@ struct WatchStation {
     }
 
     private func fail(_ failure: WatchRoomService.Failure) {
+        resetTracks(leaving: true)
         connection?.leave(); connection = nil
         room = nil
         if usesLent {
@@ -275,6 +281,7 @@ struct WatchStation {
     func wake() { connection?.wake() }
 
     func leave(closing: Bool = true) {
+        resetTracks(leaving: true)
         let givesBack = usesLent && inPlayer
         opening?.cancel(); search?.cancel(); starting?.cancel()
         connection?.leave(); connection = nil
@@ -322,6 +329,7 @@ struct WatchStation {
         case .hello(let you, let fresh):
             let first = room == nil
             self.you = you
+            resetTracks(leaving: room?.host != fresh.host && fresh.host == you)
             let titleChanged = room?.title.isSame(as: fresh.title) == false
             withAnimation(ContinuousMotion.settle) { room = fresh; stage = .room }
             // Back after a gap: what was said meanwhile, without what is here already.
@@ -340,6 +348,7 @@ struct WatchStation {
             for person in came { say(L10n.text("%@ joined", Self.name(person))); arrived(person.id) }
             for person in went { say(L10n.text("%@ left the room", Self.name(person))) }
             if before.host != host, let now = people.first(where: { $0.id == host }) {
+                resetTracks(leaving: host == you)
                 say(host == you ? L10n.text("You're the host now") : L10n.text("%@ is the host now", Self.name(now)))
                 share()
             }
@@ -355,7 +364,10 @@ struct WatchStation {
             guard let by = play.by, by != you, let person = person(by) else { return }
             if seek { flash(L10n.text("%@ moved to %@", Self.name(person), EpisodeSkipSettings.formatTime(play.position))) }
             else if before?.playing != play.playing { flash(play.playing ? L10n.text("%@ pressed Play", Self.name(person)) : L10n.text("%@ paused", Self.name(person))) }
+        case .tracks(let tracks):
+            room?.tracks = tracks
         case .title(let title, let play):
+            resetTracks()
             // Where the last title was says nothing about this one; the room takes it back too, a moment later.
             if let before = room?.title, !title.isLive, before.name != title.name || before.tmdb != title.tmdb || before.season != title.season { room?.shared = nil }
             withAnimation(ContinuousMotion.settle) { room?.title = title }
@@ -837,6 +849,7 @@ struct WatchStation {
 
     /// The player's channel changed (`Store.playing`): another episode, another channel, or it closed.
     func playingChanged(_ channel: Channel?) {
+        resetTracks(clearHints: false)
         guard room != nil else { inPlayer = false; return }
         if let channel, isRooms(channel) || (inPlayer && continues(channel)) {
             inPlayer = true
@@ -889,6 +902,7 @@ struct WatchStation {
         guard !title.isSame(as: room.title) else { return }
         sync.reset(); ended = false
         if controls {
+            resetTracks()
             self.room?.title = title
             self.room?.play = WatchPlay(playing: true, position: 0, at: now, by: you)
             connection?.send(.title(title))
@@ -933,6 +947,9 @@ struct WatchStation {
             bufferingSince = waits ? bufferingSince ?? Date() : nil
             if let bufferingSince { if Date().timeIntervalSince(bufferingSince) > 1.5 { tell(.buffering) } } else { tell(session.paused ? .paused : .watching) }
             return
+        }
+        if session.showsPicture, session.error == nil, !session.loading, !reconnecting {
+            syncTracks(session, room)
         }
         let position = session.currentSeconds, duration = session.duration
         let showing = session.showsPicture && session.error == nil && !session.loading
@@ -1034,5 +1051,97 @@ extension WatchTitle {
         self.init(name: details?.name ?? (parsed.core.isEmpty ? video.name : parsed.core), year: details?.year ?? video.year.flatMap { Int($0.prefix(4)) }, tmdb: details?.id,
                   kind: details.map { $0.mediaType == .tv ? "tv" : "movie" }, original: details?.originalName, poster: details?.poster, backdrop: details?.backdrop,
                   season: series ? parsed.season ?? 1 : nil)
+    }
+}
+
+extension WatchTogether {
+    private func resetTracks(leaving: Bool = false, clearHints: Bool = true) {
+        audioOverride.restore()
+        subtitleOverride.restore()
+        publishedTracks = nil
+        if clearHints { room?.tracks = nil }
+        if leaving { followsAudio = false; followsSubtitles = false }
+    }
+
+    private func syncTracks(_ session: PlaybackSession, _ room: WatchRoom) {
+        guard isHost || followsSubtitles || followsAudio else { return }
+        let audio = RoomTrackList(session, audio: true)
+        let subtitles = RoomTrackList(session, audio: false)
+        if isHost {
+            let hints = WatchTracks(audio: audio?.hint, subtitles: subtitles?.hint)
+            guard hints != publishedTracks else { return }
+            publishedTracks = hints
+            connection?.send(.tracks(room.title, hints))
+        } else {
+            if followsAudio { audioOverride.apply(room.tracks?.audio, to: audio) }
+            if followsSubtitles { subtitleOverride.apply(room.tracks?.subtitles, to: subtitles) }
+        }
+    }
+}
+
+/// Only use the engine's transient selection API. The player's manual commands also save preferences.
+@MainActor private struct RoomTrackList {
+    let owner: ObjectIdentifier
+    let options: [TrackLabel.Option]
+    let selected: Int?
+    let audio: Bool
+    let pick: (Int?) -> Void
+
+    var hint: String? {
+        guard let selected else { return audio ? nil : "off" }
+        return WatchTracks.hint(options[selected])
+    }
+
+    init?(_ session: PlaybackSession, audio: Bool) {
+        self.audio = audio
+        if !audio && session.externalSubtitles.selected != nil { return nil }
+        if let mpv = session.mpv {
+            let tracks = audio ? mpv.audioTracks : mpv.subtitleTracks
+            guard !tracks.isEmpty else { return nil }
+            owner = ObjectIdentifier(mpv)
+            options = tracks.map(\.label)
+            selected = tracks.firstIndex(where: \.selected)
+            if let selected, tracks[selected].external { return nil }
+            pick = { [weak mpv] index in
+                guard let mpv else { return }
+                let current = audio ? mpv.audioTracks : mpv.subtitleTracks
+                guard current.map(\.id) == tracks.map(\.id), current.map(\.label) == tracks.map(\.label) else { return }
+                let id = index.map { tracks[$0].id }
+                if audio {
+                    if let id { mpv.selectAudio(id) }
+                } else { mpv.selectSubtitle(id) }
+            }
+        } else {
+            let media = session.mediaTracks
+            guard let group = audio ? media.audio : media.legible, !group.options.isEmpty else { return nil }
+            owner = ObjectIdentifier(group.group)
+            options = group.descriptions
+            selected = media.selected(in: group).flatMap { group.options.firstIndex(of: $0) }
+            pick = { [weak media] index in
+                guard let media, (audio ? media.audio : media.legible)?.group === group.group else { return }
+                media.select(index.map { group.options[$0] }, in: group)
+            }
+        }
+        if audio && selected == nil { return nil }
+    }
+}
+
+@MainActor private final class RoomTrackOverride {
+    private var original: RoomTrackList?
+
+    func restore() {
+        if let original { original.pick(original.selected) }
+        original = nil
+    }
+
+    func apply(_ hint: String?, to local: RoomTrackList?) {
+        guard let local else { original = nil; return }
+        if original?.owner != local.owner || original?.options != local.options { original = nil }
+        guard let hint else { restore(); return }
+        let index = WatchTracks.match(hint, in: local.options)
+        guard index != nil || (!local.audio && hint == "off") else { restore(); return }
+        guard local.selected != index else { return }
+        if original == nil { original = local }
+        local.pick(index)
     }
 }
