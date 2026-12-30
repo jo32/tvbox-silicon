@@ -284,7 +284,7 @@ private struct MangaHistoryPage: View {
             #endif
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { progress in
-                    MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
+                    MangaComicLink(comic: progress.comic, continuesReading: true, caption: MangaProgressText.short(progress), remainingChapters: progress.remainingChapters)
                         .contextMenu { MangaShelfMenu(entry: .init(comic: progress.comic, progress: progress)) }
                         #if !os(tvOS)
                         .modifier(ReadingTick(picks: picks, id: progress.id, title: progress.comic.title))
