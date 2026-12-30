@@ -5679,3 +5679,5 @@
 "Rows from Your Sources" = "내 소스의 줄";
 /* Search within one subscription (#10843) */
 "Videos from this subscription only" = "이 구독에서만 동영상 찾기";
+"Only Video Sources" = "동영상 소스만 검색";
+"Only Music Sources" = "음악 소스만 검색";

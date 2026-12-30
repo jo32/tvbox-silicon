@@ -137,6 +137,16 @@ struct DiscoverDetailView: View {
         return usesDoubanItem ? doubanItem?.cover : nil
     }
 
+    /// What following and Favorites keep: with Douban's cover when the title has none (#10806). Apart from `followItem`,
+    /// which the Douban match itself is looked up by.
+    private var followedCard: TMDBCatalog.Item {
+        let work = followItem
+        guard work.poster == nil, let cover = doubanPoster else { return work }
+        return TMDBCatalog.Item(id: work.id, mediaType: work.mediaType, name: work.name, originalName: work.originalName,
+                                year: work.year, overview: work.overview, poster: cover, backdrop: work.backdrop,
+                                rating: work.rating, genreIDs: work.genreIDs, date: work.date)
+    }
+
     /// The cover the page already has, from TMDB or the card it opened from; Douban's never replaces it.
     private var existingCover: URL? {
         details?.heroPoster ?? item.poster ?? details?.poster ?? details?.backdrop ?? item.backdrop
@@ -254,7 +264,7 @@ struct DiscoverDetailView: View {
         // Matched to Douban and still coverless: Douban's cover stands in (#10806). The match already
         // fetched the subject for its score, so this asks Douban nothing more; a cover of the title's own
         // arriving later paints over it (`paintCover`), and one already there is never replaced.
-        .task(id: doubanPoster) {
+        .task(id: [doubanPoster?.absoluteString, details.map { "\($0.id)" }]) {
             guard existingCover == nil, let doubanPoster else { return }
             await model.paintFallback(doubanPoster)
         }
@@ -288,7 +298,7 @@ struct DiscoverDetailView: View {
             let delay = UserDefaults.standard.double(forKey: "qaToggleFollow")
             guard details != nil, delay > 0 else { return }
             try? await Task.sleep(for: .seconds(delay))
-            if !Task.isCancelled { DiscoverFollowing.toggle(followItem, in: store) }
+            if !Task.isCancelled { DiscoverFollowing.toggle(followedCard, in: store) }
         }
         .task(id: details?.id) {
             // QA: -qaRecommend 1 opens Recommend once the details load.
@@ -604,8 +614,8 @@ struct DiscoverDetailView: View {
             }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
                 .accessibilityIdentifier("discover.detail.recommendButton")
         }
-        if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
-        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
+        if item.mediaType == .tv { DiscoverFollowButton(item: followedCard) }
+        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followedCard) }
     }
 
     private static var roomy: Bool {
@@ -1116,9 +1126,7 @@ struct DiscoverDetailView: View {
                                 overview: details.overview.isEmpty ? item.overview : details.overview,
                                 // The show's poster is very often season one's; when a later season is selected,
                                 // keep its own artwork on the followed card (#3271).
-                                poster: DoubanRating.poster(existing: season?.poster ?? details.poster ?? item.poster,
-                                                            match: manualDouban?.key == doubanChoiceKey ? manualDouban?.match : nil)
-                                    ?? doubanPoster,
+                                poster: season?.poster ?? details.poster ?? item.poster,
                                 backdrop: details.backdrop ?? item.backdrop,
                                 rating: details.rating ?? item.rating, genreIDs: item.genreIDs, date: details.date ?? item.date)
     }
@@ -1202,7 +1210,7 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
     /// `quiet`: the page's own retry of a failed load. The page stays as it is, Try Again included, until it succeeds.
     func load(_ item: TMDBCatalog.Item, quiet: Bool = false) async {
         if !quiet {
-            details = nil; paint = nil
+            details = nil; paint = nil; fallbackPainted = nil
             notesLoad?.cancel()
             notesLoad = Task { [notes] in await notes.load(item.key) }
             loading = true; failure = nil
@@ -2547,11 +2555,11 @@ extension DiscoverDetailView {
                         if item.mediaType == .tv {
                             let following = store.followedShows.contains(item.id)
                             tvIconButton(following ? "calendar.badge.checkmark" : "calendar.badge.plus", following ? "Unfollow Show" : "Follow Show",
-                                         "discover.detail.follow") { DiscoverFollowing.toggle(followItem, in: store) }
+                                         "discover.detail.follow") { DiscoverFollowing.toggle(followedCard, in: store) }
                         } else if item.mediaType == .movie {
                             let favorited = store.followedTitles.contains(item.id)
                             tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
-                                         "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followItem, in: store) }
+                                         "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followedCard, in: store) }
                         }
                         if AccountStore.shared.signedIn {
                             tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }

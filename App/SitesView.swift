@@ -789,9 +789,7 @@ struct SitesView: View {
                     // the others in the viewer's own order. Both sets in one menu read as "Move to Top" twice.
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
-                    #if !os(tvOS)
                     DiscoverSourceRowButton(site: site, origin: config.origin)
-                    #endif
                     HideSourceButton(site: site, origin: config.origin) { offerRemoval() }
                     SourceHistoryMenu(site: site, origin: config.origin)
                     #if !os(tvOS)
@@ -1373,9 +1371,7 @@ struct SourceSearchMatches: View {
             PinSourceButton(site: site, origin: config.origin)
             MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
-            #if !os(tvOS)
             DiscoverSourceRowButton(site: site, origin: config.origin)
-            #endif
             HideSourceButton(site: site, origin: config.origin)
             SourceHistoryMenu(site: site, origin: config.origin)
             SourceAliasButton(site: site) { naming = $0 }

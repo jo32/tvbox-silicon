@@ -5679,3 +5679,5 @@
 "Rows from Your Sources" = "自分のソースの行";
 /* Search within one subscription (#10843) */
 "Videos from this subscription only" = "この配信設定内だけで動画を探す";
+"Only Video Sources" = "動画ソースのみ";
+"Only Music Sources" = "音楽ソースのみ";

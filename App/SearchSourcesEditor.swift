@@ -198,14 +198,16 @@ struct SearchSourcesEditor: View {
                 }
                 let music = musicSites(groups)
                 if !music.isEmpty, music.count < total {
-                    Button(L10n.text("Only Video Sources")) { onlyVideo(groups) }
-                        .font(.system(size: 25, weight: .medium))
-                        .glassPill()
-                        .accessibilityIdentifier("search.sources.onlyVideo")
-                    Button(L10n.text("Only Music Sources")) { onlyMusic(groups) }
-                        .font(.system(size: 25, weight: .medium))
-                        .glassPill()
-                        .accessibilityIdentifier("search.sources.onlyMusic")
+                    HStack(spacing: 14) {
+                        Button(L10n.text("Only Video Sources")) { onlyVideo(groups) }
+                            .font(.system(size: 25, weight: .medium))
+                            .glassPill()
+                            .accessibilityIdentifier("search.sources.onlyVideo")
+                        Button(L10n.text("Only Music Sources")) { onlyMusic(groups) }
+                            .font(.system(size: 25, weight: .medium))
+                            .glassPill()
+                            .accessibilityIdentifier("search.sources.onlyMusic")
+                    }
                 }
                 if scope.isLimited {
                     Button(L10n.text("Search Every Source")) { scope.reset() }

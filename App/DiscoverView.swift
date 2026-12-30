@@ -456,10 +456,8 @@ struct DiscoverView: View {
                             // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
                             if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
                             DiscoverRows {
-                                #if !os(tvOS)
                                 // The sources the viewer added (#10953).
                                 if !waiting { DiscoverSourceRows() }
-                                #endif
                                 ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
                                     DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }
                                 }

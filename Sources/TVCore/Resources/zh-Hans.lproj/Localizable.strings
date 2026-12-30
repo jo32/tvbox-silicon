@@ -5677,3 +5677,5 @@
 "Rows from Your Sources" = "来自你的点播源";
 /* Search within one subscription (#10843) */
 "Videos from this subscription only" = "只在此订阅中找影片";
+"Only Video Sources" = "只搜影视源";
+"Only Music Sources" = "只搜音乐源";

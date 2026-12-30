@@ -4011,6 +4011,8 @@ private struct SourceGroupsView: View {
             .pageContainer()
         }
         .screenBackdrop()
+        // The page is titled Groups: no second heading.
+        .environment(\.librarySectionOwnsPage, true)
         .screenTitle(L10n.text("Groups"))
         #if !os(tvOS)
         .sourceFolderNaming($namingFolder)

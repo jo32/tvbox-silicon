@@ -1,7 +1,6 @@
 import SwiftUI
 import TVCore
 
-#if !os(tvOS)
 extension Store {
     /// The sources the viewer put on Discover (#10953), in order. One gone from the subscription or hidden leaves no row.
     func discoverSourceRows(_ config: Subscription) -> [(row: String, site: Site)] {
@@ -18,7 +17,11 @@ struct DiscoverSourceRows: View {
     var body: some View {
         if let config = store.subscription {
             ForEach(store.discoverSourceRows(config), id: \.row) { item in
+                #if os(tvOS)
+                WatchNowTVSourceRail(site: item.site, config: config)
+                #else
                 WatchNowPhoneSourceRail(site: item.site, config: config)
+                #endif
             }
         }
     }
@@ -34,13 +37,14 @@ struct DiscoverSourceRowButton: View {
         if shown || !store.hiddenSections.contains(.discover) {
             Button { store.watchNowLayout.toggleDiscover(site, origin: origin) } label: {
                 Label(L10n.text(shown ? "Remove from Discover" : "Show on Discover"),
-                      systemImage: shown ? "rectangle.stack.badge.minus" : "rectangle.stack.badge.plus")
+                      menuIcon: shown ? "rectangle.stack.badge.minus" : "safari.fill")
             }
             .accessibilityIdentifier("source.discover." + site.key)
         }
     }
 }
 
+#if !os(tvOS)
 /// Edit Layout's part for those rows: add one, move them, take them off.
 struct DiscoverSourceRowsEditor: View {
     @Environment(Store.self) private var store

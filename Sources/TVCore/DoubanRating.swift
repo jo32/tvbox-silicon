@@ -15,12 +15,6 @@ public enum DoubanRating {
         public var poster: URL? = nil
     }
 
-    /// The cover to show: the title's own, else the matched Douban subject's (#10806). A cover that is
-    /// already there is never replaced by Douban's.
-    public static func poster(existing: URL?, match: Match?) -> URL? {
-        existing ?? match?.poster
-    }
-
     public struct Score: Codable, Hashable, Sendable {
         public let value: Double
         public let count: Int

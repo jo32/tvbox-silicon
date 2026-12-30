@@ -5679,3 +5679,5 @@
 "Rows from Your Sources" = "Rows from Your Sources";
 /* Search within one subscription (#10843) */
 "Videos from this subscription only" = "Videos from this subscription only";
+"Only Video Sources" = "Only Video Sources";
+"Only Music Sources" = "Only Music Sources";

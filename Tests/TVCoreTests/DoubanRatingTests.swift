@@ -25,19 +25,6 @@ import Testing
         #expect(DoubanRating.parseScore(Data(odd.utf8)) == DoubanRating.Score(value: 8.1, count: 123))
     }
 
-    @Test func doubansCoverOnlyStandsInForAMissingOne() throws {
-        let own = URL(string: "https://example.com/own.jpg")!
-        let douban = URL(string: "https://img1.doubanio.com/view/photo/l.jpg")!
-        let match = DoubanRating.Match(id: "1", title: "x", mediaType: .tv, season: nil, score: nil, poster: douban)
-        #expect(DoubanRating.poster(existing: own, match: match) == own)
-        #expect(DoubanRating.poster(existing: nil, match: match) == douban)
-        #expect(DoubanRating.poster(existing: nil, match: nil) == nil)
-        // A match cached before the cover was read still decodes, with no cover.
-        let cached = #"{"id":"1","title":"x","mediaType":"tv"}"#
-        let decoded = try JSONDecoder().decode(DoubanRating.Match.self, from: Data(cached.utf8))
-        #expect(decoded.poster == nil && decoded.score == nil)
-    }
-
     @Test func acceptsOnlyTheMatchingWorkOrItsFirstSeason() throws {
         let json = #"""
         {"title":"法警小队 第一季","original_title":"Marshals Season 1",
