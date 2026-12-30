@@ -5518,6 +5518,7 @@
 "Show in One Row" = "한 줄로 보기";
 "Show as Cards" = "카드로 보기";
 "Watch Together" = "함께 보기";
+"A Watch Together room plays at one speed for everyone" = "함께 보기 방에서는 모두 같은 속도로 재생합니다";
 "Together" = "함께";
 "Chat" = "채팅";
 "%lld people" = "%lld명";

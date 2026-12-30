@@ -5518,6 +5518,7 @@
 "Show in One Row" = "1行で表示";
 "Show as Cards" = "カードで表示";
 "Watch Together" = "一緒に見る";
+"A Watch Together room plays at one speed for everyone" = "一緒に見るルームでは全員が同じ速度で再生します";
 "Together" = "一緒に";
 "Chat" = "チャット";
 "%lld people" = "%lld人";

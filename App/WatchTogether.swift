@@ -869,6 +869,12 @@ struct WatchStation {
     /// The room and this player belong together: faces, words and the shared clock.
     func covers(_ channel: Channel) -> Bool { room?.started == true && isRooms(channel) }
 
+    /// A speed picked in the player's menus while the room plays (#11034): a room keeps everyone at one speed and its
+    /// tick puts the pick back half a second later, so say why instead of letting it slip away without a word.
+    func speedKept() {
+        flash(L10n.text(controls ? "A Watch Together room plays at one speed for everyone" : "The host controls playback"))
+    }
+
     private func playing(_ channel: Channel) {
         guard let room else { return }
         let title: WatchTitle
