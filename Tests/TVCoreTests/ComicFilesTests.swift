@@ -161,6 +161,25 @@ struct ComicFilesTests {
         await #expect(throws: (any Error).self) { try await ComicRar.index(MemoryBytes(data: rar)) }
     }
 
+    /// A page past the limit is refused from its directory size, before it is read; the page beside it reads.
+    @Test func aPagePastTheLimitIsRefused() async throws {
+        var maker = ZipMaker()
+        maker.add("001.jpg", Self.page("big"), deflate: true)
+        maker.add("002.jpg", Self.page("small"))
+        var archive = maker.make()
+        // The first entry's unpacked size in the central directory, as a crafted archive would name it.
+        let directory = archive.withUnsafeBytes { raw in
+            (0...(raw.count - 4)).first { at in (0..<4).allSatisfy { raw[at + $0] == [0x50, 0x4B, 0x01, 0x02][$0] } }!
+        }
+        let size = 65 << 20
+        archive.replaceSubrange((directory + 24)..<(directory + 28),
+                                with: (0..<4).map { UInt8(size >> ($0 * 8) & 0xFF) })
+        let (_, volumes) = try await Self.volumes(MemoryBytes(data: archive))
+        let pages = try await ComicFiles.pages(volumes[0].volume)
+        await #expect(throws: ComicArchiveError.pageTooLarge) { try await ComicFiles.data(pages[0]) }
+        #expect(try await ComicFiles.data(pages[1]) == Self.page("small"))
+    }
+
     @Test func namesWithoutTheUTF8FlagAreReadInTheirCodePage() async throws {
         let gbk = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         var chinese = ZipMaker()

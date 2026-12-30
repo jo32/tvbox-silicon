@@ -44,9 +44,14 @@ enum ComicLibArchive {
             guard status >= CARCHIVE_WARN, let header else { throw input.failure ?? failure(archive) }
             if archive_entry_is_encrypted(header) != 0 { throw ComicArchiveError.encrypted }
             var data = Data()
-            if sink == nil { data.reserveCapacity(Int(clamping: entry.size)) }
+            if sink == nil { data.reserveCapacity(Int(clamping: min(entry.size, ComicFiles.pageLimit))) }
             try copy(archive, input) { piece in
-                if let sink { try sink.handle.write(contentsOf: piece) } else { data.append(piece) }
+                if let sink { try sink.handle.write(contentsOf: piece) }
+                // In memory it is a page: one whose directory size lied is stopped at the page limit
+                // as it arrives, not held whole and measured after. To a file it is an archive inside
+                // another, which may weigh far more than a page.
+                else if Int64(data.count + piece.count) <= ComicFiles.pageLimit { data.append(piece) }
+                else { throw ComicArchiveError.pageTooLarge }
             }
             if sink == nil, Int64(data.count) != entry.size { throw ComicArchiveError.damaged }
             return data
