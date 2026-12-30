@@ -2799,6 +2799,7 @@ private struct SiteContentView: View {
     @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
+    @State private var editsLines = false
     @State private var naming: Site?
     /// Whether this page shows videos in a single-column list so full titles fit (#4546).
     @StoredSetting("site.videos.list") private var listLayout = false
@@ -2902,7 +2903,12 @@ private struct SiteContentView: View {
                         #if os(tvOS)
                         // The source's name sits with its categories instead of in a bar pinned over the search field.
                         if folder == nil, !isBilibiliSpace {
-                            Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                            HStack(spacing: 24) {
+                                Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                // This page shows no toolbar on Apple TV.
+                                if site.mayListDriveLines { SourceLineRuleButton(site: site, origin: origin) }
+                            }
+                            .focusSection()
                         }
                         #endif
                         #if os(tvOS)
@@ -3109,6 +3115,10 @@ private struct SiteContentView: View {
                         // Its own name and note (#7202), with the subscription's name beside them.
                         Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
                             .accessibilityIdentifier("source.alias." + site.key)
+                        if site.mayListDriveLines {
+                            Button { editsLines = true } label: { Label(L10n.text("Cloud Drive Lines"), menuIcon: "arrow.up.arrow.down") }
+                                .accessibilityIdentifier("source.lines." + site.key)
+                        }
                         SourceHistoryMenu(site: site, origin: origin)
                     } label: {
                         Label(L10n.text("More"), toolbarIcon: "ellipsis")
@@ -3151,6 +3161,9 @@ private struct SiteContentView: View {
         // An UP主's space names them in its hero; a title over it only repeated it.
         #if !os(tvOS)
         .sheet(item: $naming) { SourceAliasEditor(site: $0, origin: origin) }
+        #if !os(tvOS)
+        .sheet(isPresented: $editsLines) { SourceLineRulePage(site: site, origin: origin) }
+        #endif
         #endif
         // Under the viewer's name for it, renamed here too (#7202).
         .screenTitle(isBilibiliSpace ? "" : folder?.name ?? shownSite.name, shown: showsTopTitle).task {
@@ -4504,7 +4517,7 @@ struct VideoDetailView: View {
     @State private var lineTags: [String: MediaTags] = [:]
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
-    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var appHidesFastLines = false
     /// The line the optional preference picked on this visit; a plug-in may still need its own sign-in (#1707).
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
@@ -4603,10 +4616,13 @@ struct VideoDetailView: View {
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
     /// The lines the picker offers: all of them, or only the original-quality ones with Hide Fast Lines on (#4447).
-    private var cloudOrder: [PreferredCloudLine] {
-        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
-                                          rawOrder: preferredCloudOrder)
+    /// The source's own order and Hide Fast Lines, else the app's (#7563).
+    private var lineRule: SourceLineRule {
+        store.sourceLines.resolved(for: client, order: PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                                                         rawOrder: preferredCloudOrder), hideFast: appHidesFastLines)
     }
+    private var cloudOrder: [PreferredCloudLine] { lineRule.order }
+    private var hideFastLines: Bool { lineRule.hideFast }
     private var flags: [String] { PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder) }
     private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
@@ -8244,7 +8260,7 @@ enum CloudDrive {
     /// determine that it doesn't need a sign-in. Plugin-owned accounts (Baidu / Aliyun / 115 / Xunlei) remain manual.
     static func canAutoPlayPreferred(_ preferred: PreferredCloudLine) -> Bool {
         switch preferred {
-        case .baidu, .aliyun, .pan115, .xunlei: false
+        case .baidu, .aliyun, .pan115, .xunlei, .pan123, .tianyi, .mobile, .guangya: false
         case .quark: canAutoPlay("夸克")
         case .uc: canAutoPlay("UC")
         case .automatic: true
@@ -9393,6 +9409,7 @@ struct SeasonsSheet: View {
 /// season whose details fail, or come back with no episodes, is left out and named below the list. Picking an
 /// episode closes the sheet and plays it as the page behind would, under its own season's title.
 private struct MergedSeasonsView: View {
+    @Environment(Store.self) private var store
     let seasons: [SeasonTitles.Found]
     let client: CatalogClient
     let play: (Video, Episode) -> Void
@@ -9490,9 +9507,9 @@ private struct MergedSeasonsView: View {
             for episode in detail.episodes where !flags.contains(episode.flag) { flags.append(episode.flag) }
             // Every season is a new title; its picker is a manual choice, so the preferred visible line can
             // be offered here too. Without a matching preference, leave the existing policy untouched.
-            let order = PreferredCloudLine.currentOrder()
-            let orderedFlags = PreferredCloudLine.ordered(flags, by: order)
-            let flag = PreferredCloudLine.match(flags, hideFast: PlaybackLineFilter.isHideFast(), order: order)?.flag
+            let rule = store.sourceLines.resolved(for: client, order: PreferredCloudLine.currentOrder(), hideFast: PlaybackLineFilter.isHideFast())
+            let orderedFlags = PreferredCloudLine.ordered(flags, by: rule.order)
+            let flag = PreferredCloudLine.match(flags, hideFast: rule.hideFast, order: rule.order)?.flag
                 ?? CloudDrive.preferredFlag(orderedFlags) ?? orderedFlags.first ?? ""
             // The details may answer under another id than the season was found by; history keeps the found one,
             // as a season's own page keeps the id it was opened with.

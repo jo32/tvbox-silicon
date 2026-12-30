@@ -65,6 +65,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private(set) var sourceFolders: SourceFolders
     /// The viewer's names and notes for sources (#7202), shown in the merged subscription.
     private(set) var sourceAliases: SourceAliases
+    /// Each source's own cloud drive order (#7563).
+    private(set) var sourceLines: SourceLineRules
     /// Check Sources (#3626): kept here so a check goes on while its page is closed.
     private(set) var sourceCheck: SourceCheck
     /// Check Live Sources (#5985): likewise kept here while its page is closed.
@@ -882,6 +884,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
+        sourceLines = SourceLineRules(defaults: library.playback)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
         podcasts = PodcastLibrary(store: defaults === UserDefaults.standard && !Self.isolated(defaults) ? Self.openPodcastStore() : nil)
         let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
@@ -1091,6 +1094,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
+        sourceLines = SourceLineRules(defaults: library.playback)
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
@@ -1991,6 +1995,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceOrder.moveOrigin(from: old, to: new)
         sourceFolders.moveOrigin(from: old, to: new)
         sourceAliases.moveOrigin(from: old, to: new)
+        sourceLines.moveOrigin(from: old, to: new)
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
@@ -2358,6 +2363,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         order.onChange = { sync.changed("sourceOrder"); sync.changed("sourceOrderOn") }
         folders.onChange = { sync.changed("sourceFolders") }
         aliases.onChange = { sync.changed("sourceAliases") }
+        let lines = sourceLines
+        sync.register("sourceLines", current: { lines.syncValues }, apply: { lines.adopt($0) })
+        lines.onChange = { sync.changed("sourceLines") }
         if alistServersObserver == nil {
             alistServersObserver = NotificationCenter.default.addObserver(forName: AListServers.changed, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.cloudSync?.changed("alistServers") }

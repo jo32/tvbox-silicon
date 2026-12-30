@@ -82,14 +82,14 @@ public enum PlaybackLineFilter {
 /// A viewer's optional first choice for a new video's cloud line (#1707). This recognizes only labels; it neither
 /// changes the source's addresses nor promises that a particular provider can play without signing in.
 public enum PreferredCloudLine: String, CaseIterable, Sendable {
-    case automatic, quark, baidu, aliyun, uc, xunlei, pan115
+    case automatic, quark, baidu, aliyun, uc, xunlei, pan115, pan123, tianyi, mobile, guangya
 
     public static let key = "player.preferredCloudLine"
     /// Comma-separated drive priority order (#11039); empty falls back to the single `key` choice.
     public static let orderKey = "player.preferredCloudOrder"
     public static let standard = PreferredCloudLine.automatic
     /// Concrete cloud drives that can be ordered, excluding `.automatic`.
-    public static let drives: [Self] = [.quark, .baidu, .aliyun, .uc, .xunlei, .pan115]
+    public static let drives: [Self] = [.quark, .baidu, .aliyun, .uc, .xunlei, .pan115, .pan123, .tianyi, .mobile, .guangya]
 
     public static func current(defaults: UserDefaults = .standard) -> Self {
         defaults.string(forKey: key).flatMap(Self.init(rawValue:)) ?? standard
@@ -133,6 +133,10 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
         case .uc: "UC"
         case .xunlei: L10n.text("Xunlei")
         case .pan115: L10n.text("115 Cloud")
+        case .pan123: L10n.text("123pan")
+        case .tianyi: L10n.text("Tianyi Cloud")
+        case .mobile: L10n.text("China Mobile Cloud")
+        case .guangya: L10n.text("Guangya Cloud")
         }
     }
 
@@ -159,6 +163,11 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
         if name.trimmingCharacters(in: .whitespacesAndNewlines) == "115" || contains(["115网盘", "115網盤", "115云盘", "115雲盤", "115原画", "115原畫"]) || word("pan115") {
             matches.append(.pan115)
         }
+        // The number alone may count lines or episodes: it needs a word of a drive behind it.
+        if name.range(of: "(?<![0-9])123(云|雲|网|網|盘|盤|原|极|極)", options: .regularExpression) != nil || word("pan123") { matches.append(.pan123) }
+        if contains(["天翼"]) || word("pan189") { matches.append(.tianyi) }
+        if contains(["移动云", "移動雲", "移动网盘", "移动原画", "移动极速", "139云", "和彩云"]) { matches.append(.mobile) }
+        if contains(["光鸭", "光鴨"]) || word("guangya") { matches.append(.guangya) }
         return matches.count == 1 ? matches.first : nil
     }
 

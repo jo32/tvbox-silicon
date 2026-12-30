@@ -145,7 +145,7 @@ extension WatchTitle {
             guard seen.insert(flag).inserted, let line = lines[flag] else { return nil }
             if let season, let numbered = SeasonTitles.parse(flag).season, numbered != season { return nil }
             guard let match = episode(in: line) else { return nil }
-            if let drive = PreferredCloudLine.provider(of: flag), drive != .xunlei {
+            if let drive = PreferredCloudLine.provider(of: flag), ![.xunlei, .pan123, .tianyi, .mobile, .guangya].contains(drive) {
                 if lent { return nil }
                 // Not signed in here, but the source's own plugin may be: after the lines sure to play.
                 if !signedIn(drive) { later.append(match); return nil }

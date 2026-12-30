@@ -503,7 +503,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             switch key {
             case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "dataSaver", "tagStyle",
-                 "controlsStyle", "keepControls", "controlsHideDelay": .player
+                 "controlsStyle", "menuBarStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL", "objectAudio", "headphoneSurround": .picture
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
@@ -1405,6 +1405,7 @@ struct FormSettingsView: View {
     #if os(macOS)
     /// Hold ⌘Q to Quit (#6078): off unless turned on.
     @AppStorage(MacHoldToQuit.key) private var holdsToQuit = false
+    @StoredSetting(MacMenuBarStyle.key) private var menuBarStyle = MacMenuBarStyle.off
     #endif
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
@@ -2053,6 +2054,14 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.playerWindowSize")
                 .settingsAnchor(.playerWindowSize)
+                Picker(selection: $menuBarStyle) {
+                    ForEach(MacMenuBarStyle.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "rectangle.tophalf.inset.filled", tint: .teal, title: L10n.text("Menu Bar Playback Style"),
+                        subtitle: MacMenuBarStyle.note)
+                }
+                .accessibilityIdentifier("settings.menuBarStyle")
+                .settingsAnchor(.playbackRow("menuBarStyle"))
                 // The player's buttons on Liquid Glass, or Classic with none (#3453). Liquid Glass unless chosen.
                 Picker(selection: $controlsStyle) {
                     ForEach(PlayerControlsStyle.allCases) { Text($0.title).tag($0.rawValue) }
@@ -3409,6 +3418,8 @@ private extension FormSettingsView {
             keywords: ["cloudflare", "cf", "captcha", "verify", "human", "popup", "验证", "人机验证", "弹窗", "盾"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
+        add(.playbackRow("menuBarStyle"), title: L10n.text("Menu Bar Playback Style"), section: secPlayback,
+            subtitle: MacMenuBarStyle.note, keywords: ["menu bar", "minimal", "waveform", "菜单栏", "状态栏", "极简", "声波"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
             keywords: ["skip", "intro", "outro", "跳过", "片头", "片尾"])
         add(.subtitleStyle, title: L10n.text("Subtitle Style"), section: secPlayback,
@@ -7588,22 +7599,9 @@ private struct PreferredCloudLineSheet: View {
                                           rawOrder: preferredCloudOrder)
     }
 
-    private var remaining: [PreferredCloudLine] {
-        let active = Set(order)
-        return PreferredCloudLine.drives.filter { !active.contains($0) }
-    }
-
     private func save(_ drives: [PreferredCloudLine]) {
         preferredCloudOrder = PreferredCloudLine.encodeOrder(drives)
         preferredCloudLine = (drives.first ?? .automatic).rawValue
-    }
-
-    private func move(_ index: Int, by delta: Int) {
-        var next = order
-        let target = index + delta
-        guard next.indices.contains(index), next.indices.contains(target) else { return }
-        next.swapAt(index, target)
-        save(next)
     }
 
     var body: some View {
@@ -7617,53 +7615,7 @@ private struct PreferredCloudLineSheet: View {
                 } footer: {
                     Text(L10n.text("Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos."))
                 }
-                if !order.isEmpty {
-                    Section(L10n.text("Priority Order")) {
-                        ForEach(Array(order.enumerated()), id: \.element) { index, drive in
-                            HStack(spacing: 12) {
-                                Text("\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
-                                Text(drive.title)
-                                Spacer(minLength: 8)
-                                Button { move(index, by: -1) } label: { MenuIcon.image("arrow.up") }
-                                    .buttonStyle(.borderless)
-                                    .disabled(index == 0)
-                                    .accessibilityLabel(L10n.text("Move Up"))
-                                Button { move(index, by: 1) } label: { MenuIcon.image("arrow.down") }
-                                    .buttonStyle(.borderless)
-                                    .disabled(index == order.count - 1)
-                                    .accessibilityLabel(L10n.text("Move Down"))
-                                Button(role: .destructive) {
-                                    var next = order; next.remove(at: index); save(next)
-                                } label: { MenuIcon.image("minus.circle") }
-                                    .buttonStyle(.borderless)
-                                    .accessibilityLabel(L10n.text("Remove"))
-                            }
-                        }
-                        #if !os(tvOS)
-                        .onMove { offsets, destination in
-                            var next = order
-                            next.move(fromOffsets: offsets, toOffset: destination)
-                            save(next)
-                        }
-                        #endif
-                    }
-                }
-                if !remaining.isEmpty {
-                    Section(L10n.text("Other Drives")) {
-                        ForEach(remaining, id: \.self) { drive in
-                            Button {
-                                save(order + [drive])
-                            } label: {
-                                HStack {
-                                    Text(drive.title).foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: "plus.circle").foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle())
-                            }
-                        }
-                    }
-                }
+                CloudLineOrderSections(order: order, save: save)
             }
             .navigationTitle(L10n.text("Preferred Cloud Line"))
             .toolbar {
