@@ -173,7 +173,13 @@ extension FavoriteItem {
 }
 
 @MainActor @Observable public final class Favorites {
-    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1 } }
+    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1; rebuildLookup() } }
+    /// The same items for `contains`, which runs for every card a list renders: the keys of the
+    /// non-live items, and live channels by id and by address (a room counts by its address, as
+    /// `FavoriteItem.matches`). Rebuilt whenever `items` changes, as `HiddenSources.lookup` is.
+    private var lookupKeys: Set<String> = []
+    private var liveIDs: Set<String> = []
+    private var liveURLs: Set<URL> = []
     /// Bumps whenever `items` changes, so a list worked out from them can be kept until then (`Store.visibleFavorites`).
     public private(set) var revision = 0
     public private(set) var persistenceError: String?
@@ -279,6 +285,22 @@ extension FavoriteItem {
             persist()
             if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists() }
         }
+        // `didSet` does not run for the assignments above.
+        rebuildLookup()
+    }
+
+    private func rebuildLookup() {
+        lookupKeys = []
+        liveIDs = []
+        liveURLs = []
+        for item in items {
+            if case .live(let channel) = item {
+                liveIDs.insert(channel.id)
+                liveURLs.insert(channel.url)
+            } else {
+                lookupKeys.insert(item.key)
+            }
+        }
     }
 
     /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
@@ -310,18 +332,26 @@ extension FavoriteItem {
         defaults.set(true, forKey: adopted)
         guard let data = defaults.data(forKey: "videoFavorites"),
               let shows = try? JSONDecoder().decode([VideoFavorite].self, from: data) else { return false }
-        var added = false
+        // One insertion for all of them: each would rebuild the lookup above.
+        var seen = Set<String>(), added: [FavoriteItem] = []
         for show in shows.reversed() {
             let video = FavoriteVideo(origin: show.origin, sourceKey: show.sourceKey, sourceName: show.sourceName, videoID: show.videoID, videoName: show.name, poster: show.poster, posterHeaders: show.posterHeaders ?? [:], year: show.year)
             let item = FavoriteItem.video(video)
-            guard !items.contains(where: { $0.matches(item) }) else { continue }
-            items.insert(item, at: 0)
-            added = true
+            guard !contains(item), seen.insert(item.key).inserted else { continue }
+            added.append(item)
         }
-        return added
+        guard !added.isEmpty else { return false }
+        items.insert(contentsOf: added.reversed(), at: 0)
+        return true
     }
 
-    public func contains(_ item: FavoriteItem) -> Bool { items.contains { $0.matches(item) } }
+    public func contains(_ item: FavoriteItem) -> Bool {
+        if case .live(let channel) = item {
+            return liveIDs.contains(channel.id)
+                || (LiveCatalog.isRoomAddress(channel.url) && liveURLs.contains(channel.url))
+        }
+        return lookupKeys.contains(item.key)
+    }
 
     public func toggle(_ item: FavoriteItem) {
         let removed: Bool
