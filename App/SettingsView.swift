@@ -446,7 +446,7 @@ struct SettingsView: View {
 
 #if os(macOS)
 /// The groups of the Mac Settings sidebar: short, focused pages instead of one long form.
-/// A row's group here and in `macSettingsContent` must agree: MacSettingsCategoryTests compares them.
+/// A row's group here and in `macSettingsContent` must agree.
 enum MacSettingsCategory: String, CaseIterable, Identifiable {
     case account, appearance, playback, player, subtitles, liveTV, picture, advanced, about
 
@@ -501,7 +501,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             .picture
         case .playbackRow(let key):
             switch key {
-            case "liveLastChannel", "liveOnAirBadges", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
+            case "liveLastChannel", "liveOnAirBadges", "liveHideOffAir", "liveSortLines", "liveMergePlaylists", "liveLogoAddress": .liveTV
             case "videoInfo", "infoHideAfter", "networkSpeed", "networkSpeedAlways", "dataSaver", "tagStyle",
                  "controlsStyle", "keepControls", "controlsHideDelay": .player
             case "dolbyVisionFEL", "objectAudio", "headphoneSurround": .picture
@@ -1394,6 +1394,7 @@ struct FormSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveStatusProbe.hideOffAirKey) private var hidesOffAirRooms = false
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
@@ -1785,8 +1786,10 @@ struct FormSettingsView: View {
                 CoverShapePicker()
                 FullPosterTitlesToggle()
                 WatchNowHeroTitlePicker()
-                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
-                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                Picker(selection: Binding<AppSection?>(get: { store.launchesOnLastPage ? nil : store.launchSection ?? .home },
+                                                   set: { if let section = $0 { store.launchSection = section } else { store.launchOnLastPage() } })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag(Optional($0)) }
+                    Text(L10n.text("Last Opened Page")).tag(AppSection?.none)
                 } label: {
                     FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
                 }
@@ -1821,6 +1824,7 @@ struct FormSettingsView: View {
                         FormLabel(symbol: "tv.and.mediabox.fill", tint: BilibiliMark.blue, title: L10n.text("Cast from the Bilibili App"),
                             subtitle: L10n.text("With your phone on the same network, tap the TV button in a Bilibili video and choose %@.", L10n.text("Yingxia")))
                     }
+                    .settingsSwitch()
                     .onChange(of: receivesCasts) { _, on in
                         if on { BilibiliCastController.shared.start(store) } else { BilibiliCastController.shared.stop() }
                     }
@@ -2093,6 +2097,12 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // Favorited live rooms that aren't broadcasting leave the Favorites page (#11085).
+                Toggle(isOn: $hidesOffAirRooms) {
+                    FormLabel(symbol: "eye.slash", tint: .gray, title: L10n.text("Hide Off-Air Rooms"), subtitle: L10n.text("With Hide Off-Air Rooms on, favorite live rooms that are not broadcasting leave the Favorites page. Rooms whose status is unknown stay."))
+                }
+                .settingsSwitch()
+                .settingsAnchor(.playbackRow("liveHideOffAir"))
                 // A channel's lines quickest first, in the player's list (#5516).
                 Toggle(isOn: $sortsLines) {
                     FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"), subtitle: L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens."))
@@ -3142,6 +3152,8 @@ private extension FormSettingsView {
             keywords: ["live", "line", "sort", "speed", "response", "直播", "线路", "排序", "响应", "速度"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
+        add(.playbackRow("liveHideOffAir"), title: L10n.text("Hide Off-Air Rooms"), section: secPlayback,
+            keywords: ["live", "hide", "off air", "favorites", "broadcasting", "直播", "隐藏", "未开播", "收藏"])
         add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
             keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
         add(.playbackRow("lockSide"), title: L10n.text("Lock Button"), section: secPlayback,
@@ -3236,7 +3248,7 @@ private extension FormSettingsView {
         add(.hiddenSections, title: L10n.text("Hide or Show Sections"), section: secGeneral,
             keywords: ["hide", "show", "sections", "music", "manga", "novels", "隐藏", "显示", "栏目", "小说", "音乐", "漫画"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
-            keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
+            keywords: ["launch", "start", "open on", "home", "tab", "last opened", "启动", "打开", "首页", "默认页", "上次"])
         add(.tabBarLabels, title: L10n.text("Tab Bar Labels"), section: secGeneral,
             keywords: ["tab", "labels", "标签栏", "文字"])
         add(.language, title: L10n.text("Language"), section: secGeneral,
@@ -3265,7 +3277,7 @@ private extension FormSettingsView {
                 keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "convert", "简介", "詳情", "详情", "繁简", "简体", "繁体", "轉換", "转换"])
         }
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
-            keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
+            keywords: ["launch", "start", "open on", "home", "tab", "last opened", "启动", "打开", "首页", "默认页", "上次"])
         #endif
         #if os(macOS)
         // On iPhone and iPad it is a row of Privacy.
@@ -3332,6 +3344,8 @@ private extension FormSettingsView {
             keywords: ["live", "line", "sort", "speed", "response", "直播", "线路", "排序", "响应", "速度"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
+        add(.playbackRow("liveHideOffAir"), title: L10n.text("Hide Off-Air Rooms"), section: secPlayback,
+            subtitle: L10n.text("With Hide Off-Air Rooms on, favorite live rooms that are not broadcasting leave the Favorites page. Rooms whose status is unknown stay."), keywords: ["live", "hide", "off air", "favorites", "broadcasting", "直播", "隐藏", "未开播", "收藏"])
         add(.playbackRow("liveLogoAddress"), title: L10n.text("Channel Logo Address"), section: secPlayback,
             keywords: ["live", "channel", "logo", "icon", "直播", "频道", "台标", "图标"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
@@ -3577,6 +3591,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveStatusProbe.hideOffAirKey) private var hidesOffAirRooms = false
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -3826,7 +3841,7 @@ struct PlaybackSettingsView: View {
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
-            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+            SettingsGroup(title: L10n.text("Live TV"), footer: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.") + " " + L10n.text("With Hide Off-Air Rooms on, favorite live rooms that are not broadcasting leave the Favorites page. Rooms whose status is unknown stay.")
                           + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                           + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 Toggle(isOn: $playsLastChannel) {
@@ -3842,6 +3857,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveOnAirBadges")
                 .settingsAnchor(.playbackRow("liveOnAirBadges"))
+                // Favorited live rooms that aren't broadcasting leave the Favorites page (#11085).
+                Toggle(isOn: $hidesOffAirRooms) {
+                    FormLabel(symbol: "eye.slash", tint: .gray, title: L10n.text("Hide Off-Air Rooms"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.liveHideOffAir")
+                .settingsAnchor(.playbackRow("liveHideOffAir"))
                 // A channel's lines quickest first, in the player's list (#5516).
                 Toggle(isOn: $sortsLines) {
                     FormLabel(symbol: "speedometer", tint: .blue, title: L10n.text("Sort Lines by Response Time"))
@@ -4357,8 +4379,10 @@ struct AppearanceSettingsView: View {
                 .settingsAnchor(.categoryFilterRows)
             }
             SettingsGroup {
-                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
-                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                Picker(selection: Binding<AppSection?>(get: { store.launchesOnLastPage ? nil : store.launchSection ?? .home },
+                                                   set: { if let section = $0 { store.launchSection = section } else { store.launchOnLastPage() } })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag(Optional($0)) }
+                    Text(L10n.text("Last Opened Page")).tag(AppSection?.none)
                 } label: {
                     FormLabel(symbol: "house.fill", tint: .green, title: L10n.text("Launch Page"))
                 }
@@ -4535,6 +4559,7 @@ struct AddSubscriptionSheet: View {
                     Toggle(isOn: $checksBeforeImport) {
                         FormLabel(symbol: SubscriptionImportCheck.symbol, tint: .green, title: L10n.text("Check Before Importing"))
                     }
+                    .settingsSwitch()
                     .disabled(store.importing)
                 } footer: { Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.")) }
                 Section {
@@ -5684,6 +5709,7 @@ struct TVSettingsView: View {
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveStatusProbe.hideOffAirKey) private var hidesOffAirRooms = false
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
@@ -5762,7 +5788,7 @@ struct TVSettingsView: View {
                 TVSettingsSection { TVSettingsLink(title: L10n.text("Bangumi")) { BangumiAccountView() } }
             }
             TVSettingsSection {
-                TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
+                TVSettingsLink(title: L10n.text("Launch Page"), value: store.launchesOnLastPage ? L10n.text("Last Opened Page") : store.openingSection.title) { LaunchPageSettingsView() }
                     .accessibilityIdentifier("settings.launchPage")
                 TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
                     .accessibilityIdentifier("settings.sidebar")
@@ -5850,13 +5876,15 @@ struct TVSettingsView: View {
             }
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
-                              + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                              + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.") + " " + L10n.text("With Hide Off-Air Rooms on, favorite live rooms that are not broadcasting leave the Favorites page. Rooms whose status is unknown stay.")
                               + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
                 TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
+                TVSettingsToggle(title: L10n.text("Hide Off-Air Rooms"), isOn: $hidesOffAirRooms)
+                    .accessibilityIdentifier("settings.liveHideOffAir")
                 TVSettingsToggle(title: L10n.text("Sort Lines by Response Time"), isOn: $sortsLines)
                 TVSettingsToggle(title: L10n.text("Merge Channels Across Playlists"), isOn: $mergesPlaylists)
                     .onChange(of: mergesPlaylists) { _, _ in store.refreshLiveLineIndex() }
@@ -6183,9 +6211,12 @@ struct LaunchPageSettingsView: View {
                 let shown = Festivals.shared.placing(store.sidebarLayout.shown(hiding: store.hiddenSections))
                 let choices = AppSection.launchChoices.filter(shown.contains)
                 ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
-                    TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
-                        .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
+                    let chosen = !store.launchesOnLastPage && store.openingSection == section
+                    TVSettingsAction(title: section.title, value: chosen ? "✓" : nil) { store.launchSection = section }
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
+                TVSettingsAction(title: L10n.text("Last Opened Page"), value: store.launchesOnLastPage ? "✓" : nil) { store.launchOnLastPage() }
+                    .accessibilityAddTraits(store.launchesOnLastPage ? .isSelected : [])
                 LaunchRecommendationSetting()
             }
         }

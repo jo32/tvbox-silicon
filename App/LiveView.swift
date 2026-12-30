@@ -2,8 +2,12 @@ import os
 import SwiftUI
 import TVCore
 
-private enum FavoriteChannelShortcuts {
-    static let key = "live.showsFavoriteChannels"
+/// The viewer's own channel rows on the Live TV page (#10837), each hidden on its own as the Manga
+/// page's rows are. Recent Channels shows until switched off, as it always has; Favorite Channels
+/// stays off until switched on. Hiding either keeps what it lists.
+private enum LivePageRows {
+    static let favoritesKey = "live.showsFavoriteChannels"
+    static let recentKey = "live.showsRecentChannels"
 }
 
 struct LiveView: View {
@@ -19,7 +23,8 @@ struct LiveView: View {
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     /// Play Last Channel (#3985): Live TV opens on the channel watched last.
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
-    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// Play Last Channel ran when the tab first showed; coming back from a playlist or the player doesn't run it again.
     @State private var resumedOnAppear = false
     @State private var resuming = false
@@ -41,7 +46,9 @@ struct LiveView: View {
                                                remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: past)) }) { item in
                                     query = item; remember(item); searchFocused = false
                                 }
-                                RecentLiveRow()
+                                if showsRecentChannels {
+                                    RecentLiveRow()
+                                }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 if showsFavoriteChannels, !store.visibleFavorites(.live).isEmpty {
                                     favoriteChannels
@@ -1078,6 +1085,11 @@ struct FavoritesView: View {
     }
     /// Whether the movies starred on Discover show here too (#6854). Off by default: then this page is as it was.
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
+    /// Hide Off-Air Rooms (#11085): a favorite room the platform says isn't broadcasting leaves this page, while a
+    /// room with no answer stays. Off by default, and never while selecting, when every favorite must be reachable.
+    @StoredSetting(LiveStatusProbe.hideOffAirKey) private var hidesOffAirRooms = false
+    /// The answers Hide Off-Air Rooms has for the rooms shown, by address; a room with no answer here stays.
+    @State private var liveStatuses: [String: LiveStatusProbe.Status] = [:]
     /// The movies favorited from Discover (#2782) live in their own store, not among the hearted kinds above;
     /// when the viewer asks for them they show with everything, and with Films, which is what they are (#6854). They
     /// are in no folder.
@@ -1477,21 +1489,75 @@ struct FavoritesView: View {
     }
 
     private func liveSection(_ shelf: [FavoriteItem]) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+        let items = shelf.filter { $0.kind == .live }
+        // Hide Off-Air Rooms (#11085): only a room the platform said isn't broadcasting leaves; a room not asked
+        // yet, one that gave no answer and a playlist channel stay. Never while selecting, when a hidden room
+        // could not be put in a folder or removed.
+        let hiding = hidesOffAirRooms && !selecting
+        let shown = hiding ? items.filter { item in
+            guard case .live(let channel) = item else { return true }
+            return LiveStatusProbe.shown(liveStatuses[channel.url.absoluteString], hidingOffAir: true)
+        } : items
+        // The rooms this visit may ask about: only the ones this section is showing (after the folder, the search
+        // and the kind chip), only rooms a platform can answer for, and only the first few dozen in shown order.
+        // The probe itself keeps answers five minutes and asks a few at a time, so the rest stay unknown and shown.
+        let asked = hiding ? Array(items.compactMap { item -> Channel? in
+            guard case .live(let channel) = item, LiveStatusProbe.probes(channel) else { return nil }
+            return channel
+        }.prefix(LiveStatusProbe.mostAskedPerVisit)) : []
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Live TV"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                ForEach(shelf.filter { $0.kind == .live }) { item in
-                    if case .live(let channel) = item {
-                        // The other favorite channels are the ones to switch through in the player (#1010).
-                        selectable(item, inset: 22) {
-                            ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
-                                .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
+            if shown.isEmpty {
+                // Every room shown is off the air: say so under the heading rather than leaving a bare one, so the
+                // favorites don't look lost. Turning Hide Off-Air Rooms off in Settings brings them back.
+                Text(L10n.text("No favorite live rooms are on the air."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
+                    ForEach(shown) { item in
+                        if case .live(let channel) = item {
+                            // The other favorite channels are the ones to switch through in the player (#1010).
+                            selectable(item, inset: 22) {
+                                ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
+                                    .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
+                            }
                         }
                     }
                 }
             }
         }
         .tvFocusSection()
+        .task(id: asked.map(\.url.absoluteString)) { await askLiveStatuses(asked) }
+    }
+
+    /// Asks the rooms Hide Off-Air Rooms may hide about, a moment after the section shows, as the badges do, so a
+    /// page passed through asks nothing. Answers kept from the badges or an earlier visit land at once; the rest
+    /// arrive as the probe answers, a few at a time, and a room that leaves the page stops being asked about.
+    private func askLiveStatuses(_ channels: [Channel]) async {
+        guard !channels.isEmpty else { return }
+        let probe = LiveStatusProbe.shared
+        for channel in channels {
+            if let kept = await probe.cached(channel) { keepLiveStatus(kept, for: channel) }
+        }
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        await withTaskGroup(of: (String, LiveStatusProbe.Status?).self) { group in
+            for channel in channels where liveStatuses[channel.url.absoluteString] == nil {
+                group.addTask { (channel.url.absoluteString, await probe.probe(channel)) }
+            }
+            for await (key, answer) in group where !Task.isCancelled {
+                if let answer { keepLiveStatus(answer, for: key) }
+            }
+        }
+    }
+
+    private func keepLiveStatus(_ status: LiveStatusProbe.Status, for channel: Channel) {
+        keepLiveStatus(status, for: channel.url.absoluteString)
+    }
+
+    private func keepLiveStatus(_ status: LiveStatusProbe.Status, for key: String) {
+        guard liveStatuses[key] != status else { return }
+        withAnimation(.smooth) { liveStatuses[key] = status }
     }
 
     private func filmSection(_ shelf: [FavoriteItem]) -> some View {
@@ -1960,7 +2026,8 @@ struct ChannelCard: View {
 struct LiveSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// False when the page is pushed, as from the Sources tab: a NavigationStack of its own inside a pushed page drew
     /// only a yellow warning sign, and the tab's stack then pushed blank pages until the app was quit (#3689). Pushed,
     /// it leaves Done out too, as Back takes the viewer out. No default, so every caller says which it is.
@@ -2004,7 +2071,10 @@ struct LiveSourcesEditor: View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "eye.slash", title: L10n.text("Hide or Show Live TV"),
                           subtitle: L10n.text("Ticked platforms and playlists show in Live TV and Watch Now.")) {
-            TVSettingsSection(title: L10n.text("Live TV")) {
+            TVSettingsSection(title: L10n.text("Live TV"), footer: L10n.text("Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again.")) {
+                TVSettingsToggle(title: L10n.text("Recent Channels"), isOn: $showsRecentChannels)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("live.edit.recentChannels")
                 TVSettingsToggle(title: L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
                     .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
@@ -2057,10 +2127,17 @@ struct LiveSourcesEditor: View {
             } footer: {
                 Text(L10n.text("Built-in platforms and a subscription's playlists can't be deleted, only hidden. A playlist added as its own subscription can be removed here."))
             }
-            Section(L10n.text("Live TV")) {
+            Section {
+                Toggle(L10n.text("Recent Channels"), isOn: $showsRecentChannels)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("live.edit.recentChannels")
                 Toggle(L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
                     .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
+            } header: {
+                Text(L10n.text("Live TV"))
+            } footer: {
+                Text(L10n.text("Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again."))
             }
             ForEach(sections, id: \.id) { section in
                 let hidden = section.sources.filter { !shown($0) }

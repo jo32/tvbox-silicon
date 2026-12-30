@@ -1,9 +1,10 @@
 import Foundation
 
-/// Whether a favorited live room is on the air, for the badges on the Favorites page. A room of a live platform
-/// (`<scheme>://room/<id>`) is asked through the platform's own stream lookup, the call the player starts with, but
-/// without opening the stream (`LiveCatalog.checkStream`). One probe per room, kept for five minutes, a few at a time,
-/// only while its card is on screen and only with On-Air Badges on: opening Favorites never asks every platform at once.
+/// Whether a favorited live room is on the air, for the badges on the Favorites page and for Hide Off-Air Rooms
+/// (#11085). A room of a live platform (`<scheme>://room/<id>`) is asked through the platform's own stream lookup, the
+/// call the player starts with, but without opening the stream (`LiveCatalog.checkStream`). One probe per room, kept
+/// for five minutes, a few at a time, only while its card is on screen or, with Hide Off-Air Rooms on, among the first
+/// `mostAskedPerVisit` rooms the Favorites page is showing: opening Favorites never asks every platform at once.
 /// Playlist channels are never asked: an address that answers says nothing about whether anything is on.
 public actor LiveStatusProbe {
     public enum Status: Equatable, Sendable {
@@ -13,9 +14,24 @@ public actor LiveStatusProbe {
         case offline
     }
 
-    /// On-Air Badges in Settings, on unless turned off. Off, no room is asked.
+    /// On-Air Badges in Settings, on unless turned off. Off, no badge shows; a room is still asked while Hide
+    /// Off-Air Rooms is on, since hiding needs the answer the badge would have shown.
     public static let enabledKey = "live.onAirBadges"
     public static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: enabledKey) as? Bool ?? true }
+
+    /// Hide Off-Air Rooms in Settings (#11085), off unless turned on: a favorite room the platform says isn't
+    /// broadcasting leaves the Favorites page. A room with no answer stays: unknown is not off the air.
+    public static let hideOffAirKey = "live.hideOffAirFavorites"
+    public static func hidesOffAir(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: hideOffAirKey) }
+
+    /// Whether a room stays on the Favorites page under Hide Off-Air Rooms: only a room the platform said is off
+    /// the air leaves, so a room not asked yet, one that gave no answer and a playlist channel all stay.
+    public static func shown(_ status: Status?, hidingOffAir: Bool) -> Bool { !hidingOffAir || status != .offline }
+
+    /// The most rooms one visit to the Favorites page asks about for Hide Off-Air Rooms, in the order shown; the
+    /// rest are unknown and stay. With the probe's own few-at-a-time limit and five-minute answers, a long list of
+    /// favorites never turns one visit into asking every platform at once.
+    public static let mostAskedPerVisit = 60
 
     /// The stream lookup the probe waits on, for tests: returns when the room has a stream, throws otherwise.
     public typealias Resolve = @Sendable (Channel) async throws -> Void
@@ -37,7 +53,7 @@ public actor LiveStatusProbe {
     /// `lifetime`: how long an answer is kept; `retry`: how long a room that gave no answer waits before it is asked again.
     public init(lifetime: TimeInterval = 300, retry: TimeInterval = 30, limit: Int = 3,
                 now: @escaping @Sendable () -> Date = Date.init,
-                enabled: @escaping @Sendable () -> Bool = { LiveStatusProbe.isEnabled() },
+                enabled: @escaping @Sendable () -> Bool = { LiveStatusProbe.isEnabled() || LiveStatusProbe.hidesOffAir() },
                 resolve: @escaping Resolve = { try await LiveCatalog.checkStream($0) }) {
         self.lifetime = lifetime; self.retry = retry; self.limit = max(1, limit); self.now = now
         self.enabled = enabled; self.resolve = resolve
@@ -59,8 +75,9 @@ public actor LiveStatusProbe {
         return now().timeIntervalSince(entry.at) < (entry.status == nil ? retry : lifetime) ? .some(entry.status) : nil
     }
 
-    /// The channel's status, kept or asked; nil for a channel it doesn't ask, with On-Air Badges off, when the platform
-    /// didn't say, or when the caller went away (the card scrolled off) before its turn came.
+    /// The channel's status, kept or asked; nil for a channel it doesn't ask, with On-Air Badges and Hide Off-Air
+    /// Rooms both off, when the platform didn't say, or when the caller went away (the card scrolled off) before its
+    /// turn came.
     public func probe(_ channel: Channel) async -> Status? {
         guard enabled(), Self.probes(channel) else { return nil }
         let key = channel.url.absoluteString
