@@ -5665,3 +5665,6 @@
 "Player Clock" = "播放器时钟";
 "With Controls" = "跟随控制列";
 "Audio Only" = "只听声音";
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "最近观看的源优先";
+"In each group, the sources you watched last come first, going by Playback History." = "在每个分组内，按播放历史把最近观看的源排在前面。";

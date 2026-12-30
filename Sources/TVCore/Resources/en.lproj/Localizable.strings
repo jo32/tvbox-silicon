@@ -5667,3 +5667,6 @@
 "Player Clock" = "Player Clock";
 "With Controls" = "With Controls";
 "Audio Only" = "Audio Only";
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "Recently Watched First";
+"In each group, the sources you watched last come first, going by Playback History." = "In each group, the sources you watched last come first, going by Playback History.";
