@@ -38,6 +38,22 @@ test("everyone may pause until the host keeps the controls", () => {
   for (const position of [-1, NaN, Infinity, "4"]) assert.deepEqual(act(room, "a", { type: "play", playing: true, position }, 0), []);
 });
 
+test("buffering holds one clock until the final blocker leaves or recovers, unless paused manually", () => {
+  const room = filled("a", "b", "c");
+  act(room, "a", { type: "start" }, 0);
+  const status = (id: string, status: string, time: number) => act(room, id, { type: "status", status }, COUNTDOWN + time);
+  status("b", "buffering", 2000);
+  status("c", "buffering", 3000);
+  status("b", "watching", 4000);
+  assert.equal(room.play.playing, false);
+  leave(room, "c", COUNTDOWN + 5000);
+  assert.deepEqual(room.play, { playing: true, position: 2, at: COUNTDOWN + 5000 });
+  status("b", "buffering", 6000);
+  act(room, "a", { type: "play", playing: false, position: 3 }, COUNTDOWN + 7000);
+  status("b", "paused", 8000);
+  assert.equal(room.play.playing, false);
+});
+
 test("the next episode changes once, though every player goes on by itself", () => {
   const room = filled("a", "b"), episode = (number: number) => ({ type: "title", title: { ...TITLE, kind: "tv", season: 1, episode: number } });
   act(room, "a", { type: "start" }, 0);

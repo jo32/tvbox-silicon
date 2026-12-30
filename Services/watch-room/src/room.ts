@@ -71,6 +71,7 @@ export interface Room {
   locked: boolean;
   started: boolean;
   play: Play;
+  resumeAfterBuffer?: boolean;
   shared?: Shared;
   people: Person[];
   messages: Message[];
@@ -170,6 +171,22 @@ export function drop(room: Room, id: string, now: number): Out[] {
   return [people(room)];
 }
 
+// Only a pause made here may restart the clock. Keep a dropped seat through its grace period.
+function buffer(room: Room, now: number): Out[] {
+  if (!room.started || room.title.kind === "live") return [];
+  const blocked = room.people.some((person) => person.status === "buffering");
+  const { playing, position, at } = room.play;
+  if (blocked && playing) {
+    room.resumeAfterBuffer = true;
+    room.play = { playing: false, position: position + Math.max(0, now - at) / 1000, at: Math.max(at, now) };
+  } else if (!blocked && room.resumeAfterBuffer) {
+    delete room.resumeAfterBuffer;
+    if (!present(room).length) return [];
+    room.play = { playing: true, position, at: Math.max(at, now) };
+  } else return [];
+  return [{ to: "all", message: { type: "play", play: room.play, now } }];
+}
+
 /// Nobody is at the picture any more: it waits where it is, rather than running on without them.
 export function rest(room: Room, now: number): Out[] {
   if (room.title.kind === "live" || !room.play.playing || now < room.play.at + 20_000) return [];
@@ -178,12 +195,12 @@ export function rest(room: Room, now: number): Out[] {
   return [{ to: "all", message: { type: "play", play: room.play, now } }];
 }
 
-export function leave(room: Room, id: string): Out[] {
+export function leave(room: Room, id: string, now = Date.now()): Out[] {
   const before = room.people.length;
   room.people = room.people.filter((person) => person.id !== id);
   if (room.people.length === before) return [];
   passOn(room);
-  return [people(room), ...takeBack(room)];
+  return [people(room), ...takeBack(room), ...buffer(room, now)];
 }
 
 /// Lets go of the seats kept too long.
@@ -192,7 +209,7 @@ export function prune(room: Room, now: number): Out[] {
   room.people = room.people.filter((person) => person.away === undefined || now - person.away < GRACE);
   if (room.people.length === before) return [];
   passOn(room);
-  return [people(room), ...takeBack(room)];
+  return [people(room), ...takeBack(room), ...buffer(room, now)];
 }
 
 /// The host left: whoever has been here longest is host. An empty room keeps its host, who may come back.
@@ -216,11 +233,12 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       const status = STATUSES.find((status) => status === message.status);
       if (!status || me.status === status) return [];
       me.status = status;
-      return [people(room), ...rest(room, now)];
+      return [people(room), ...buffer(room, now), ...rest(room, now)];
     }
     case "start": {
       if (!isHost) return [];
       const at = now + COUNTDOWN;
+      delete room.resumeAfterBuffer;
       room.started = true;
       room.play = { playing: true, position: position(message.position) ?? 0, at, by: id };
       return [{ to: "all", message: { type: "start", play: room.play, now } }];
@@ -231,6 +249,8 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       // Live TV is live: nobody stops it or winds it back for the others.
       if (room.title.kind === "live") return [];
       if (!controls || !room.started) return refused;
+      if (message.playing && room.people.some((person) => person.status === "buffering")) return refused;
+      delete room.resumeAfterBuffer;
       const seek = message.seek === true;
       room.play = { playing: message.playing, position: where, at: now, by: id };
       return [{ to: "all", message: { type: "play", play: room.play, now, seek } }];
@@ -245,6 +265,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       const lent = other && room.shared ? [taken()] : [];
       if (other) delete room.shared;
       room.title = title;
+      delete room.resumeAfterBuffer;
       room.play = { playing: room.started, position: 0, at: now, by: id };
       for (const person of room.people) if (person.id !== id) person.status = "finding";
       return [{ to: "all", message: { type: "title", title, play: room.play, now } }, people(room), ...lent];
@@ -287,7 +308,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       if (!isHost || typeof message.person !== "string" || message.person === id) return [];
       if (!room.people.some((person) => person.id === message.person)) return [];
       room.removed.push(message.person);
-      return leave(room, message.person);
+      return leave(room, message.person, now);
     case "time":
       return [{ to: "me", message: { type: "time", sent: message.sent, now } }];
     default:
