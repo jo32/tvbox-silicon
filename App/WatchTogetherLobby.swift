@@ -341,7 +341,7 @@ struct WatchLobby: View {
             if let error = together.playError {
                 Text(error).font(.system(size: WatchLook.small)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.55)).lineLimit(2).multilineTextAlignment(.center).transition(.opacity)
             }
-            if notHere, together.offers != nil {
+            if canBorrow {
                 big(L10n.text("Use %@'s Source", lender), symbol: "play.fill") { together.borrow() }
             } else if notHere {
                 big(together.finding == .noSources ? L10n.text("Add a Source") : title?.isLive == true ? L10n.text("Find a Channel") : L10n.text("Search Sources"), symbol: together.finding == .noSources ? "plus" : "magnifyingglass") { lookElsewhere() }
@@ -362,7 +362,7 @@ struct WatchLobby: View {
                 .focusable().focused($playFocused)
                 #endif
             }
-            if notHere, together.offers != nil {
+            if canBorrow {
                 Text(L10n.text("Only in this room. Nothing is added to your subscriptions.")).font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).transition(.opacity)
             }
             // Who the host would leave behind by starting now.
@@ -379,6 +379,9 @@ struct WatchLobby: View {
     }
     /// The title is in none of this viewer's own sources.
     private var notHere: Bool { together.finding == .missing || together.finding == .noSources }
+    private var canBorrow: Bool {
+        notHere && together.offers != nil && !(together.borrowFailed && together.playError != nil)
+    }
     private var waiting: [WatchPerson] { together.others.filter { !$0.isAway && [.choosing, .finding, .missing].contains($0.status) } }
     #if os(tvOS)
     private let bigHeight: CGFloat = 82

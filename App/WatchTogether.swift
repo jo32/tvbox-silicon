@@ -485,12 +485,14 @@ struct WatchStation {
         if let episode = room.title.episode(in: copy.line) ?? room.title.episode(in: copy.video.episodes) { copy.episode = episode }
         search?.cancel(); sources?.stop()
         self.copy = copy
+        playError = nil
         found(.ready)
     }
 
     func choose(_ candidate: SourceTitleMatch.Candidate) {
         guard let store, let title = room?.title else { return }
         search?.cancel()
+        playError = nil
         withAnimation(ContinuousMotion.settle) { finding = .looking }
         tell(.finding)
         search = Task {
@@ -517,9 +519,13 @@ struct WatchStation {
     func find() {
         guard let title = room?.title, let store else { return }
         search?.cancel()
+        playError = nil
         if title.isLive { return findStation(title) }
-        if var copy, let episode = title.episode(in: copy.line) ?? title.episode(in: copy.video.episodes), wanted == nil || wanted?.name == title.name || wanted?.tmdb == title.tmdb {
-            if !title.isSame(as: title.at(copy.episode, in: copy.video)) { copy.episode = episode; self.copy = copy }
+        if var copy, let episode = matchingEpisode(title, in: copy), wanted == nil || wanted?.name == title.name || wanted?.tmdb == title.tmdb {
+            if (!isHost && episode.flag != copy.episode.flag) || !title.isSame(as: title.at(copy.episode, in: copy.video)) {
+                copy.episode = episode
+                self.copy = copy
+            }
             return found(.ready)
         }
         copy = nil
@@ -613,10 +619,30 @@ struct WatchStation {
         }
     }
 
+    /// Only the viewer's own subscriptions may ask for their drive sign-ins. Xunlei lines
+    /// can play without an account outside CatPawOpen, as in CloudDrive.canAutoPlay.
+    private func choices(_ title: WatchTitle, in video: Video, lent: Bool = false) -> [Episode] {
+        if isHost { return title.episode(in: video.episodes).map { [$0] } ?? [] }
+        var accounts: CloudDriveAccounts?
+        return title.guestEpisodes(in: video.episodes, lent: lent) { drive in
+            if accounts == nil { accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts() }
+            guard let accounts, let provider = CloudProvider(rawValue: drive.rawValue) else { return false }
+            return provider.isSignedIn(accounts)
+        }
+    }
+
+    private func matchingEpisode(_ title: WatchTitle, in copy: WatchCopy) -> Episode? {
+        if isHost || copy.client.site.isBilibili {
+            return title.episode(in: copy.line) ?? title.episode(in: copy.video.episodes)
+        }
+        let available = choices(title, in: copy.video, lent: copy.isLent)
+        return available.first { $0.flag == copy.episode.flag } ?? available.first
+    }
+
     private func open(_ candidate: SourceTitleMatch.Candidate, _ title: WatchTitle, _ config: Subscription) async -> WatchCopy? {
         let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL)
         guard let video = try? await AgentToolKit.withTimeout(20, "Opening the title", { try await client.detail(candidate.video.id) }),
-              let episode = title.episode(in: video.episodes) else { return nil }
+              let episode = choices(title, in: video).first else { return nil }
         return WatchCopy(client: client, video: video, episode: episode)
     }
 
@@ -721,6 +747,7 @@ struct WatchStation {
         let title = room.title
         let none: Finding = finding == .noSources ? .noSources : .missing
         search?.cancel(); sources?.stop()
+        playError = nil
         borrowing = true; borrowFailed = false
         found(.looking)
         search = Task {
@@ -732,15 +759,18 @@ struct WatchStation {
                 } else if let site = config.sites.first(where: { $0.sourceKey == shared.site }), !site.isBuiltIn || site.isBilibili && shared.bilibili != nil, let id = shared.video {
                     let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
                     let video = try await AgentToolKit.withTimeout(40, "Opening the title") { try await client.detail(id) }
-                    if let episode = title.episode(in: video.episodes), !Task.isCancelled {
+                    guard !Task.isCancelled else { return }
+                    if let episode = choices(title, in: video, lent: isLent).first {
                         copy = WatchCopy(client: client, video: video, episode: episode, isLent: isLent)
                         got = true
+                    } else if title.episode(in: video.episodes) != nil {
+                        playError = L10n.text("No playable lines here. Try your own source or ask the host to switch sources.")
                     }
                 }
             } catch { Diagnostics.shared.failure("watch", "the host's source", error) }
             guard !Task.isCancelled else { return }
             borrowing = false; borrowFailed = !got
-            found(got ? .ready : none)
+            found(got || hasCopy ? .ready : none)
             // They play already, and this viewer asked to be there.
             if got, asked, self.room?.started == true, !inPlayer { watch() }
         }
@@ -801,11 +831,36 @@ struct WatchStation {
     }
 
     private func resolve() async throws -> Channel {
-        guard let store, let copy else { throw CancellationError() }
+        guard let store, let copy, let room else { throw CancellationError() }
         let client = copy.isLent ? copy.client : store.subscription.map { copy.client.applying($0) } ?? copy.client
-        let resolved = try await AgentToolKit.withTimeout(40, "Opening the title") { try await client.playback(copy.episode) }
-        let position = (room?.play.position(at: now) ?? 0) + ahead
-        return store.catalogChannel(resolved, video: copy.video, episode: copy.episode, client: client, resumePosition: position > 3 ? position : nil)
+        let candidates: [Episode]
+        if isHost || client.site.isBilibili {
+            candidates = [copy.episode]
+        } else {
+            let available = choices(room.title, in: copy.video, lent: copy.isLent)
+            candidates = available.filter { $0.flag == copy.episode.flag } + available.filter { $0.flag != copy.episode.flag }
+        }
+        // A plugin can report a missing or expired login only at playback. Share the original
+        // timeout across attempts and commit the successful line only if it still belongs here.
+        let (episode, resolved): (Episode, Channel) = try await AgentToolKit.withTimeout(40, "Opening the title") {
+            var failure: Error = TVError.unsupported(L10n.text("No playable sources were found for this video."))
+            for episode in candidates.prefix(PlaybackLineFallback.limit + 1) {
+                try Task.checkCancellation()
+                do { return (episode, try await client.playback(episode)) }
+                catch {
+                    if error is CancellationError { throw error }
+                    failure = error
+                }
+            }
+            throw failure
+        }
+        try Task.checkCancellation()
+        guard self.room?.code == room.code, self.room?.title == room.title,
+              self.copy?.client.site.key == copy.client.site.key, self.copy?.video.id == copy.video.id,
+              self.copy?.episode == copy.episode else { throw CancellationError() }
+        self.copy?.episode = episode
+        let position = (self.room?.play.position(at: now) ?? 0) + ahead
+        return store.catalogChannel(resolved, video: copy.video, episode: episode, client: client, resumePosition: position > 3 ? position : nil)
     }
 
     private func openPlayer(_ ready: Task<Channel, any Error>? = nil) async {
@@ -882,6 +937,8 @@ struct WatchStation {
                 copy = WatchCopy(client: catalog.client, video: catalog.video, episode: episode)
             }
             guard var copy, let episode = channel.historyContext?.episode(in: copy.video.episodes) else { return }
+            // A guest's fallback can label the same episode differently. It is not a room change.
+            if !isHost, episode == copy.episode, room.title.episode(in: copy.line) == episode { return }
             copy.episode = episode
             self.copy = copy
             title = room.title.at(episode, in: copy.video)
@@ -912,7 +969,7 @@ struct WatchStation {
             if inPlayer { let search = search; Task { await search?.value; if inPlayer, let station, title.isChannel(station.channel), store.playing?.id != station.channel.id { store.watch(station.channel, in: station.lineup, guide: station.guide, source: station.source, lent: station.isLent) } } }
             return
         }
-        if var copy, let playing = store.playing, isRooms(playing), let episode = title.episode(in: copy.line) ?? title.episode(in: copy.video.episodes) {
+        if var copy, let playing = store.playing, isRooms(playing), let episode = matchingEpisode(title, in: copy) {
             guard playing.historyContext?.episode(in: copy.video.episodes)?.id != episode.id else { return found(.ready) }
             copy.episode = episode
             self.copy = copy

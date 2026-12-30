@@ -104,7 +104,7 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
 
     /// Explicit drive names and established aliases; a label mentioning several drives is ambiguous. ASCII aliases
     /// need a word boundary (so “music” or “ucinema” cannot match UC). Unknown names leave the normal choice alone.
-    private static func provider(of flag: String) -> Self? {
+    static func provider(of flag: String) -> Self? {
         guard flag.utf8.count <= 512 else { return nil }
         let name = flag.folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
         func word(_ value: String) -> Bool {

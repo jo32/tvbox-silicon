@@ -5529,6 +5529,7 @@
 "Pause for a moment, please" = "ちょっと止めて";
 "I'm back" = "戻ったよ";
 "This is so good" = "すごくいい";
+"No playable lines here. Try your own source or ask the host to switch sources." = "再生できる回線がありません。自分のソースを使うか、ホストにソースの変更を頼んでください。";
 "Sign In to Watch Together" = "サインインして一緒に見る";
 "Friends see your name and picture in the room." = "ルームでは、あなたの名前とアイコンが友だちに表示されます。";
 "Join Another Room" = "別のルームに参加";

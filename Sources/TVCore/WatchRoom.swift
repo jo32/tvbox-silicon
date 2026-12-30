@@ -87,6 +87,21 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         guard !line.contains(where: { TMDBMatch.episodeNumber($0.name) != nil }) else { return nil }
         return episode >= 1 && episode <= line.count ? line[episode - 1] : nil
     }
+
+    /// Match each line separately so a missing drive never changes the episode or crosses seasons.
+    /// A borrowed subscription gets no drive grants, even when this viewer has signed in locally.
+    public func guestEpisodes(in all: [Episode], lent: Bool, signedIn: (PreferredCloudLine) -> Bool) -> [Episode] {
+        let lines = Dictionary(grouping: all, by: \.flag)
+        var seen = Set<String>()
+        return all.compactMap { item in
+            let flag = item.flag
+            guard seen.insert(flag).inserted, let line = lines[flag] else { return nil }
+            if let season, let numbered = SeasonTitles.parse(flag).season, numbered != season { return nil }
+            guard let match = episode(in: line) else { return nil }
+            if let drive = PreferredCloudLine.provider(of: flag), drive != .xunlei, lent || !signedIn(drive) { return nil }
+            return match
+        }
+    }
 }
 
 public struct WatchPerson: Codable, Hashable, Sendable, Identifiable {
