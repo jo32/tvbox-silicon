@@ -6413,7 +6413,7 @@ struct VideoDetailView: View {
                                        creator: bilibiliCreator, client: client, saved: saved,
                                        toggleSaved: { store.favorites.toggle(videoFavorite()) },
                                        download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil, together: bilibiliTogether,
-                                       showsRelated: !splitsPage) {
+                                       showsRelated: !splitsPage, player: watchChannel != nil && loadingEpisode == nil ? playerSession : nil) {
                     playbackBanner
                     if detail == nil, let error { errorCard(error) }
                 } parts: {
