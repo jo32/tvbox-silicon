@@ -134,11 +134,12 @@ struct BackupSettingsView: View {
     /// How the player looks and plays, which a backup leaves out as a matter of the device. By name: some are of one
     /// platform only. Only switches and choices belong here, never what the viewer typed, picked for a title or saved.
     private static let playerSettings: Set<String> = [
-        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureInPicture", "player.hideFastLines",
+        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureAspect.landscape",
+        "player.pictureAspect.portrait", "player.pictureAspect.byOrientation", "player.pictureInPicture", "player.hideFastLines",
         "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
         "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
         "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
-        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden",
+        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden", "player.titleArtworkAlways",
     ]
 
     /// The settings a backup carries and the player's own, less what isn't a matter of taste: the words the viewer blocked,
@@ -681,7 +682,7 @@ struct SubscriptionListImportView: View {
         let items = SubscriptionList.parse(text)
         SettingsPage(title: L10n.text("Import Subscription List"), glassCards: true) {
             SettingsGroup(footer: L10n.text("Paste addresses, one per line; a name before an address, as in name,address, names it.")) {
-                TextEditor(text: $text)
+                TextEditor(text: $text).steady()
                     .font(.system(.footnote, design: .monospaced))
                     .autocorrectionDisabled()
                     #if os(iOS)

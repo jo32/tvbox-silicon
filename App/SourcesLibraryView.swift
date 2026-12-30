@@ -586,6 +586,8 @@ struct SourcesLibraryView: View {
             case .manga: mangaSection
             case .novels: novelSection
             case .rss: rssSection
+            // A page of its own (`libraryPage`).
+            case .layouts: EmptyView()
             case .manage: manageSection(sites: store.subscription.map { store.orderedSites($0) } ?? [])
             }
         }
@@ -645,12 +647,23 @@ struct SourcesLibraryView: View {
         if hasManga { pages.append(.manga) }
         if hasNovels { pages.append(.novels) }
         if hasFeeds { pages.append(.rss) }
+        #if os(iOS)
+        pages.append(.layouts)
+        #endif
         if store.hasRefreshableSources || store.subscription != nil { pages.append(.manage) }
         return pages
     }
 
     private func openPage(_ page: SourcesPage) {
-        open { SourcesLibraryView(page: page) }
+        open { Self.libraryPage(page) }
+    }
+
+    @ViewBuilder private static func libraryPage(_ page: SourcesPage) -> some View {
+        #if os(iOS)
+        if page == .layouts { PlayerLayoutsView() } else { SourcesLibraryView(page: page) }
+        #else
+        SourcesLibraryView(page: page)
+        #endif
     }
 
     /// How many subscriptions the shelf shows before See All: the most recently used.
@@ -785,7 +798,7 @@ struct SourcesLibraryView: View {
                         .buttonStyle(OverviewPressStyle())
                         .accessibilityIdentifier("sources.row.all")
                     case .page(let page):
-                        RouteLink { SourcesLibraryView(page: page) } label: {
+                        RouteLink { Self.libraryPage(page) } label: {
                             LibraryTile(symbol: page.icon, tint: page.tint, title: kind.title, value: summary(page))
                         }
                         .buttonStyle(OverviewPressStyle())
@@ -825,6 +838,7 @@ struct SourcesLibraryView: View {
         case .manga: return count(MangaStore.shared.repositories.isEmpty ? MangaStore.shared.sources.count : MangaStore.shared.repositories.count)
         case .novels: return count(NovelStore.shared.enabledKeys.count)
         case .rss: return count(FeedStore.shared.feeds.count)
+        case .layouts: return PlayerLayoutLibrary.shared.items.first { $0.id == PlayerLayoutLibrary.shared.chosen }?.name ?? L10n.text("Standard")
         case .subscriptions, .off, .local, .manage: return nil
         }
     }
@@ -1668,14 +1682,17 @@ struct SourcesLibraryView: View {
         let removable = store.subscriptions.count + SubscriptionExtra.all(store).count
         return LibrarySection(id: "manage", title: L10n.text("Manage")) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
-                // A group of the viewer's own, named first, then chosen when adding a source or filled from its card.
-                Button { namingFolder = .new(nil) } label: {
-                    LibraryRow(symbol: "k-folder-blue", tint: .blue, title: L10n.text("New Group…"),
+                // The viewer's own groups, on a page of their own (#10954): a group's card only stands in the
+                // unfiltered, unselecting Subscriptions view, so its menu was the only way to rename or delete it and
+                // out of that view there was none. The page lists every group with the card menu's actions, and
+                // New Group, so this row always leads to them.
+                RouteLink { SourceGroupsView() } label: {
+                    LibraryRow(symbol: "k-folder-blue", tint: .blue, title: L10n.text("Groups"),
                                value: store.sourceFolders.isEmpty ? L10n.text("Your own group for sources")
                                    : L10n.text("%lld groups", store.sourceFolders.folders.count))
                 }
                 .tileButton()
-                .accessibilityIdentifier("sources.newGroup")
+                .accessibilityIdentifier("sources.groups")
                 if store.subscription != nil {
                     Button { hidingSources = true } label: {
                         LibraryRow(symbol: "k-eye-off-teal", tint: .teal, title: L10n.text("Hide or Show Sources"),
@@ -1746,7 +1763,9 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                     .accessibilityValue(mode.title)
                 }
-                if removable > 1 {
+                // Even one subscription needs a visible way out (#10900, #10908): with the row hidden at one,
+                // only the card's long-press menu and its own page could remove it, and neither was found.
+                if removable >= 1 {
                     RouteLink {
                         #if os(tvOS)
                         TVRemoveSubscriptionsPage()
@@ -1755,7 +1774,7 @@ struct SourcesLibraryView: View {
                         #endif
                     } label: {
                         LibraryRow(symbol: "k-trash-red", tint: .red, title: L10n.text("Remove Subscriptions"),
-                                   value: L10n.text("Several at once"))
+                                   value: removable > 1 ? L10n.text("Several at once") : nil)
                     }
                     .tileButton()
                     .accessibilityIdentifier("sources.removeSubscriptions")
@@ -2309,7 +2328,7 @@ struct DeferredMenuItems<Content: View>: View {
 /// A part of the library on a page of its own, pushed from the overview on iPhone, iPad and Mac. The raw values are
 /// `LibraryFilter`'s, so `store.sourcesAnchor` names a page as it named a chip, and `-qaScrollTo`'s.
 enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
-    case subscriptions, off, drives, local, accounts, live, music, manga, novels, rss, manage
+    case subscriptions, off, drives, local, accounts, live, music, manga, novels, rss, layouts, manage
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -2323,6 +2342,7 @@ enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
         case .manga: L10n.text("Manga")
         case .novels: L10n.text("Novels")
         case .rss: L10n.text("RSS")
+        case .layouts: L10n.text("Player Layouts")
         case .manage: L10n.text("Manage")
         }
     }
@@ -2339,6 +2359,7 @@ enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
         case .manga: "k-book-open-orange"
         case .novels: "k-book-green"
         case .rss: "k-rss-orange"
+        case .layouts: "k-panel-bottom-teal"
         case .manage: "k-sliders-indigo"
         }
     }
@@ -2348,7 +2369,7 @@ enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
         case .subscriptions, .rss: Color(red: 0.97, green: 0.42, blue: 0.24)
         case .off, .manage: .gray
         case .drives: Color(red: 0.24, green: 0.60, blue: 0.97)
-        case .local: Color(red: 0.16, green: 0.68, blue: 0.68)
+        case .local, .layouts: Color(red: 0.16, green: 0.68, blue: 0.68)
         case .accounts: Color(red: 0.60, green: 0.42, blue: 0.94)
         case .live: Color(red: 0.94, green: 0.31, blue: 0.33)
         case .music: Color(red: 0.95, green: 0.36, blue: 0.60)
@@ -2368,7 +2389,7 @@ private enum LibraryTileKind: Hashable, Identifiable {
 
     @MainActor static let scope = PinnedTabs.scope(kind: "library", owner: "tiles")
     /// Every tile there can be, as the overview orders them.
-    static let every: [Self] = [.all] + ([.drives, .local, .accounts, .live, .music, .manga, .novels, .rss] as [SourcesPage]).map { .page($0) }
+    static let every: [Self] = [.all] + ([.drives, .local, .accounts, .live, .music, .manga, .novels, .rss, .layouts] as [SourcesPage]).map { .page($0) }
 
     var id: String {
         switch self {
@@ -3921,6 +3942,122 @@ private struct LibraryEmptyCard: View {
     }
 }
 
+/// The viewer's own groups (#10954), reached from Manage's Groups row: every group, empty ones too, whether or not
+/// its card shows among the subscriptions. A row opens the group's sources as its card does, and its menu is the
+/// card's (`SourceFolderActions`: add sources, hide or show, rename, reorder, delete); New Group ends the list.
+/// Apple TV gets no sheet and no alert on this pushed page (#272): adding sources stays off there, as on the card,
+/// and naming a group is a field in the page instead of the naming alert.
+private struct SourceGroupsView: View {
+    @Environment(Store.self) private var store
+    #if os(tvOS)
+    /// The group being renamed in the page, or a new one being named; the name being typed.
+    @State private var editingFolderID: String?
+    @State private var creatingGroup = false
+    @State private var draftName = ""
+    #else
+    @State private var namingFolder: SourceFolderNaming?
+    @State private var addingToFolder: SourceFolder?
+    #endif
+
+    var body: some View {
+        let groups = store.sourceGroups(includeHidden: false)
+        ScrollView {
+            VStack(alignment: .leading, spacing: LibraryMetrics.sectionSpacing) {
+                LibrarySection(id: "groups", title: L10n.text("Groups"), count: store.sourceFolders.folders.count,
+                               footer: store.sourceFolders.isEmpty ? L10n.text("Your own group for sources") : nil) {
+                    VStack(alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+                        LibraryGrid(minimum: LibraryMetrics.rowMin) {
+                            ForEach(store.sourceFolders.folders) { folder in
+                                // An empty group has no group of sources yet; its row still opens, as its card does.
+                                let group = groups.first { $0.folderID == folder.id }
+                                    ?? SourceGroup(kind: .folder(folder.id), title: folder.name, sites: [])
+                                RouteLink { SitesView(only: group.id) } label: {
+                                    LibraryRow(symbol: "k-folder-blue", tint: .blue, title: folder.name,
+                                               value: L10n.text("%lld sources", store.sourceCount(in: group)))
+                                }
+                                .tileButton()
+                                .contextMenu {
+                                    #if os(tvOS)
+                                    SourceFolderActions(folder: folder) { renameGroup($0) }
+                                    #else
+                                    SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { renameGroup($0) }
+                                    #endif
+                                }
+                                .accessibilityIdentifier("sources.group." + folder.id)
+                            }
+                            Button { newGroup() } label: {
+                                LibraryRow(symbol: "k-folder-blue", tint: .blue, title: L10n.text("New Group…"),
+                                           value: L10n.text("Your own group for sources"))
+                            }
+                            .tileButton()
+                            .accessibilityIdentifier("sources.newGroup")
+                        }
+                        #if os(tvOS)
+                        if creatingGroup {
+                            nameEditor(action: L10n.text("Create")) {
+                                store.newSourceFolder(named: draftName, with: nil)
+                                creatingGroup = false
+                            }
+                        } else if let folder = editingFolderID.flatMap(store.sourceFolders.folder(id:)) {
+                            nameEditor(action: L10n.text("Rename")) {
+                                store.sourceFolders.rename(folder.id, to: draftName)
+                                editingFolderID = nil
+                            }
+                        }
+                        #endif
+                    }
+                }
+            }
+            .pageContainer()
+        }
+        .screenBackdrop()
+        // The page is titled Groups: no second heading.
+        .environment(\.librarySectionOwnsPage, true)
+        .screenTitle(L10n.text("Groups"))
+        #if !os(tvOS)
+        .sourceFolderNaming($namingFolder)
+        .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
+        #endif
+    }
+
+    private func newGroup() {
+        #if os(tvOS)
+        draftName = ""
+        editingFolderID = nil
+        creatingGroup = true
+        #else
+        namingFolder = .new(nil)
+        #endif
+    }
+
+    private func renameGroup(_ folder: SourceFolder) {
+        #if os(tvOS)
+        draftName = folder.name
+        creatingGroup = false
+        editingFolderID = folder.id
+        #else
+        namingFolder = .rename(folder)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Naming a group in the page, where the alert can't go (#272).
+    @ViewBuilder private func nameEditor(action: String, commit: @escaping () -> Void) -> some View {
+        HStack(spacing: 16) {
+            TextField(L10n.text("Name"), text: $draftName)
+                .accessibilityIdentifier("sources.group.nameField")
+            Button(action, action: commit)
+                .accessibilityIdentifier("sources.group.nameCommit")
+            Button(L10n.text("Cancel")) {
+                editingFolderID = nil
+                creatingGroup = false
+            }
+            .accessibilityIdentifier("sources.group.nameCancel")
+        }
+    }
+    #endif
+}
+
 // MARK: Add a Source
 
 #if !os(tvOS)
@@ -4000,6 +4137,12 @@ struct AddSourceSheet: View {
                 .task(id: text) { await readLinks() }
             }
             .scrollDismissesKeyboard(.interactively)
+            #if os(iOS)
+            // Tapping the blank page puts the keyboard down too (#10790): scrolling and Done already did,
+            // but the page is short enough that there is often nothing to scroll. The fields, buttons and
+            // rows keep their own taps; only a tap that lands on none of them reaches this.
+            .onTapGesture { focused = false; naming = false }
+            #endif
             .background { Backdrop() }
             .navigationTitle(L10n.text("Add a Source"))
             #if os(iOS)
@@ -4845,7 +4988,9 @@ private struct ClipboardSubscriptions: ViewModifier {
     private func check() async {
         guard !store.importing, let link = await Self.copiedLink(), let url = URL(string: link),
               // A copied Telegram link is a chat being shared; a channel is added on purpose, in Add a Source (#6652).
-              !TelegramSource.isTelegramAddress(url) else { return }
+              !TelegramSource.isTelegramAddress(url),
+              // Connect Agents' own address, in the prompt just copied for an agent (fd35ffdc7592).
+              !AgentServerAddresses.isAgentAddress(url) else { return }
         let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
         guard !tried.contains(link),
               !store.subscriptions.contains(where: { $0.address == link }),
