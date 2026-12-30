@@ -326,10 +326,14 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
     private let file: URL?
     private var saveTask: Task<Void, Never>?
+    /// Encoding and writing the whole library, off the main actor, one snapshot at a time and in the
+    /// order they were taken. Shared, so a library made again (another profile) reads what the last
+    /// one queued: `init` waits for it first.
+    private static let writer = DispatchQueue(label: "music.library.writer", qos: .utility)
     /// While it is on, nothing joins Recently Played and Continue Playing keeps its place (#3021).
     @ObservationIgnored public var incognito = Incognito.shared
 
-    private struct Saved: Codable {
+    private struct Saved: Codable, Sendable {
         var history: [MusicHistoryEntry]
         /// The songs' point. Before #10353 the one point there was, whichever kind it held.
         var resumePoint: MusicResumePoint?
@@ -337,6 +341,8 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     public init(file: URL?) {
+        // A write the last library queued lands before this one reads the file.
+        Self.writer.sync {}
         self.file = file
         if let file, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             history = saved.history
@@ -366,7 +372,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func record(_ entry: MusicHistoryEntry) {
-        guard incognito.remembers(playing: entry.track?.source?.context) else { return }
+        guard incognito.remembers(music: entry.track?.source?.context) else { return }
         history.removeAll { $0.id == entry.id }
         history.insert(entry, at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -428,7 +434,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     public func saveResumePoint(_ point: MusicResumePoint?) {
         // Clearing it follows what it would clear.
-        guard incognito.remembers(playing: (point ?? resumePoint)?.queue.tracks.first?.source?.context) else { return }
+        guard incognito.remembers(music: (point ?? resumePoint)?.queue.tracks.first?.source?.context) else { return }
         // Each kind keeps its own point (#10353): a song stopping never overwrites where a book stopped.
         if let point, Self.isListening(point) {
             guard point != listeningResumePoint else { return }
@@ -442,24 +448,41 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     /// Writes after a short pause, so frequent position updates save once.
     private func scheduleSave() {
-        guard let file, saveTask == nil else { return }
+        guard file != nil, saveTask == nil else { return }
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self else { return }
             self.saveTask = nil
-            self.saveNow(to: file)
+            self.enqueueSave()
         }
     }
 
-    /// For leaving the app, when a delayed write might not happen.
+    /// For leaving the app, when a delayed write might not happen: the latest state is queued and
+    /// waited for, so it is on disk when this returns.
     public func flush() {
         saveTask?.cancel(); saveTask = nil
-        if let file { saveNow(to: file) }
+        enqueueSave()
+        Self.writer.sync {}
     }
 
-    private func saveNow(to file: URL) {
-        guard let data = try? JSONEncoder().encode(Saved(history: history, resumePoint: musicResumePoint, listeningResumePoint: listeningResumePoint)) else { return }
-        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+    /// `flush` without blocking the caller, for a background transition that can await it.
+    public func flushPersistence() async {
+        saveTask?.cancel(); saveTask = nil
+        enqueueSave()
+        await withCheckedContinuation { continuation in
+            Self.writer.async { continuation.resume() }
+        }
+    }
+
+    /// A snapshot taken here, encoded and written on `writer`: the whole library's JSON used to be
+    /// encoded on the main actor, a second after every song change and position save.
+    private func enqueueSave() {
+        guard let file else { return }
+        let saved = Saved(history: history, resumePoint: musicResumePoint, listeningResumePoint: listeningResumePoint)
+        Self.writer.async {
+            guard let data = try? JSONEncoder().encode(saved) else { return }
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
     }
 }
