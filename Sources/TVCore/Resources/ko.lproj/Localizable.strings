@@ -5654,3 +5654,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "템플릿은 표준 레이아웃을 스크립트로 작성한 것입니다. 수정한 파일을 웹에 올리고 그 주소를 여기에 추가하세요.";
 "The layout wasn't added. %@" = "레이아웃을 추가하지 못했습니다. %@";
 "Button" = "버튼";
+
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "미리 버퍼링 저장 공간 한도";
+"Default (%@)" = "기본(%@)";
