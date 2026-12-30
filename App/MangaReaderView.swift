@@ -599,7 +599,7 @@ struct MangaPageTint: ViewModifier {
 private enum MangaReaderSheet: Identifiable {
     case chapters
     #if !os(tvOS)
-    case adjustments
+    case adjustments, upscaling
     #endif
     var id: Self { self }
 }
@@ -694,7 +694,7 @@ struct MangaReaderView: View {
                     .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
-            MangaReaderChrome(model: model, visible: chrome, showsChapters: chaptersBinding, adjustingPage: adjustmentsBinding, close: close)
+            MangaReaderChrome(model: model, visible: chrome, showsChapters: chaptersBinding, adjustingPage: adjustmentsBinding, adjustingUpscaling: upscalingBinding, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
         .modifier(MangaColoringPrompts(coloring: model.coloring))
@@ -736,6 +736,7 @@ struct MangaReaderView: View {
             switch sheet {
             #if !os(tvOS)
             case .adjustments: MangaPageAdjustments().preferredColorScheme(.dark)
+            case .upscaling: MangaPageUpscalingPanel().preferredColorScheme(.dark)
             #endif
             case .chapters: MangaChapterPicker(model: model) { index in self.sheet = nil; Task { await model.open(index) } }
             }
@@ -805,7 +806,7 @@ struct MangaReaderView: View {
 
     private var hideTimer: Bool {
         #if !os(tvOS)
-        sheet == .adjustments
+        sheet == .adjustments || sheet == .upscaling
         #else
         false
         #endif
@@ -817,6 +818,14 @@ struct MangaReaderView: View {
     private var adjustmentsBinding: Binding<Bool> {
         #if !os(tvOS)
         Binding(get: { sheet == .adjustments }, set: { sheet = $0 ? .adjustments : nil })
+        #else
+        .constant(false)
+        #endif
+    }
+
+    private var upscalingBinding: Binding<Bool> {
+        #if !os(tvOS)
+        Binding(get: { sheet == .upscaling }, set: { sheet = $0 ? .upscaling : nil })
         #else
         .constant(false)
         #endif
@@ -2052,6 +2061,7 @@ private struct MangaReaderChrome: View {
     let visible: Bool
     @Binding var showsChapters: Bool
     @Binding var adjustingPage: Bool
+    @Binding var adjustingUpscaling: Bool
     let close: () -> Void
     @State private var store = MangaStore.shared
     /// How the comic was read before Panel by Panel.
@@ -2189,12 +2199,7 @@ private struct MangaReaderChrome: View {
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
                 if !model.single { Section { MangaBookmarkToggle(model: model) } }
-                Menu {
-                    if MangaPageUpscaling.available { MangaPageUpscalingPicker().pickerStyle(.inline) }
-                    else { MangaMosaicSmoothingToggle() }
-                } label: {
-                    Label(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles")
-                }
+                Button(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles") { adjustingUpscaling = true }
                 Menu { MangaColoringEnginePicker(coloring: model.coloring).pickerStyle(.inline) } label: { Label(L10n.text("AI Coloring"), menuIcon: "paintpalette") }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
             // never found the switch (#3844). The menu holds the page layout switches too, and rectangle.split.2x1 and

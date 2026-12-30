@@ -134,6 +134,26 @@ extension WatchTitle {
             ?? ["name", kind ?? "", name, String(year ?? 0), String(season ?? 0)]
         return parts.joined(separator: "\u{1F}")
     }
+
+    /// Match each line separately so a missing drive never changes the episode or crosses seasons.
+    /// A borrowed subscription gets no drive grants, even when this viewer has signed in locally.
+    public func guestEpisodes(in all: [Episode], lent: Bool, signedIn: (PreferredCloudLine) -> Bool) -> [Episode] {
+        let lines = Dictionary(grouping: all, by: \.flag)
+        var seen = Set<String>(), later: [Episode] = []
+        let first: [Episode] = all.compactMap { item in
+            let flag = item.flag
+            guard seen.insert(flag).inserted, let line = lines[flag] else { return nil }
+            if let season, let numbered = SeasonTitles.parse(flag).season, numbered != season { return nil }
+            guard let match = episode(in: line) else { return nil }
+            if let drive = PreferredCloudLine.provider(of: flag), drive != .xunlei {
+                if lent { return nil }
+                // Not signed in here, but the source's own plugin may be: after the lines sure to play.
+                if !signedIn(drive) { later.append(match); return nil }
+            }
+            return match
+        }
+        return first + later
+    }
 }
 
 public struct WatchPerson: Codable, Hashable, Sendable, Identifiable {
@@ -336,7 +356,7 @@ public enum WatchRoomService {
     }
 
     public enum Failure: LocalizedError, Equatable {
-        case signedOut, full, removed, gone, tooMany, unavailable
+        case signedOut, full, removed, gone, tooMany, unavailable, replaced
         public var errorDescription: String? {
             switch self {
             case .signedOut: L10n.text("You've been signed out. Sign in again.")
@@ -344,6 +364,7 @@ public enum WatchRoomService {
             case .removed: L10n.text("The host removed you from this room.")
             case .gone: L10n.text("This room has closed. Ask for a new link, or start a room of your own.")
             case .tooMany: L10n.text("Too many tries. Wait a minute and try again.")
+            case .replaced: L10n.text("This seat is open in another window.")
             case .unavailable: L10n.text("Couldn't reach the room. Check your connection and try again.")
             }
         }
@@ -518,7 +539,7 @@ public enum WatchEntry: Sendable, Equatable {
         case 4003: return (talked, .removed)
         case 4004: return (talked, .gone)
         // The same account came in again from this device.
-        case 4000: return (talked, .unavailable)
+        case 4000: return (talked, .replaced)
         default: return (talked, talked ? nil : WatchRoomService.Failure(status: (socket.response as? HTTPURLResponse)?.statusCode))
         }
     }

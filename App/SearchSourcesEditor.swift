@@ -71,6 +71,23 @@ struct SearchSourcesEditor: View {
         guard let origin else { return }
         scope.only(driveSites(groups), origin: origin)
     }
+    /// The listening sources among them (#10336): marked music in Use As, or named like one — the same reading
+    /// that keeps them out of a title page's search (#2293). The rest are the video sources for this choice.
+    private func musicSites(_ groups: [SourceGroup]) -> [Site] {
+        guard let origin else { return [] }
+        return unique(groups).filter { AudioSources.isCandidate($0, origin: origin) }
+    }
+    /// Search just the video sources, or just the listening ones, without unticking the other kind by hand:
+    /// with many sources, a film search asked every music source too (#10336).
+    private func onlyVideo(_ groups: [SourceGroup]) {
+        guard let origin else { return }
+        let music = Set(musicSites(groups).map(\.id))
+        scope.only(unique(groups).filter { !music.contains($0.id) }, origin: origin)
+    }
+    private func onlyMusic(_ groups: [SourceGroup]) {
+        guard let origin else { return }
+        scope.only(musicSites(groups), origin: origin)
+    }
 
     private func title(_ mode: SearchSources.Mode) -> String {
         L10n.text(mode == .except ? "Leave Out Unticked" : "Only Ticked")
@@ -178,6 +195,19 @@ struct SearchSourcesEditor: View {
                         .font(.system(size: 25, weight: .medium))
                         .glassPill()
                         .accessibilityIdentifier("search.sources.onlyDrives")
+                }
+                let music = musicSites(groups)
+                if !music.isEmpty, music.count < total {
+                    HStack(spacing: 14) {
+                        Button(L10n.text("Only Video Sources")) { onlyVideo(groups) }
+                            .font(.system(size: 25, weight: .medium))
+                            .glassPill()
+                            .accessibilityIdentifier("search.sources.onlyVideo")
+                        Button(L10n.text("Only Music Sources")) { onlyMusic(groups) }
+                            .font(.system(size: 25, weight: .medium))
+                            .glassPill()
+                            .accessibilityIdentifier("search.sources.onlyMusic")
+                    }
                 }
                 if scope.isLimited {
                     Button(L10n.text("Search Every Source")) { scope.reset() }
@@ -456,6 +486,13 @@ struct SearchSourcesEditor: View {
                 if !driveSites(groups).isEmpty {
                     Button { onlyDrives(groups) } label: { Label(L10n.text("Only My Drives"), menuIcon: "internaldrive") }
                         .accessibilityIdentifier("search.sources.onlyDrives")
+                }
+                let music = musicSites(groups)
+                if !music.isEmpty, music.count < all.count {
+                    Button { onlyVideo(groups) } label: { Label(L10n.text("Only Video Sources"), menuIcon: "film") }
+                        .accessibilityIdentifier("search.sources.onlyVideo")
+                    Button { onlyMusic(groups) } label: { Label(L10n.text("Only Music Sources"), menuIcon: "music.note") }
+                        .accessibilityIdentifier("search.sources.onlyMusic")
                 }
             } label: {
                 HStack(spacing: 4) {

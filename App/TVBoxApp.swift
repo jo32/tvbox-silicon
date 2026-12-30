@@ -49,6 +49,7 @@ import TVCore
         StaleWindowFrames.remove()
         #endif
         #if os(iOS)
+        PadAppOnMac.keepSearchFromCrashing()
         _ = MusicRemoteControl.shared
         // A widget's music button can start the app in the background: its intent needs the store before any scene.
         WidgetBridge.connect(Store.shared)
@@ -895,6 +896,23 @@ struct MacPlaybackMenu: View {
         guard task != .invalid, id == nil || id == task else { return }
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid
+    }
+}
+#endif
+
+#if os(iOS)
+/// The iPad app running on a Mac.
+enum PadAppOnMac {
+    /// Opening a search field closed the app before macOS 27.3 (#10653, #10672). To lay the field out, UIKit takes the
+    /// screen's bounds: from the screen itself in an app with several windows, but in an app with one window from the
+    /// screen's focused window, which raises "Accessing the focus system through UIScreen is no longer supported".
+    /// Said to have several windows, the app gets the first answer; what it offers still follows its Info.plist.
+    static func keepSearchFromCrashing() {
+        guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+        if #available(iOS 27.3, *) { return }
+        guard let getter = class_getInstanceMethod(UIApplication.self, #selector(getter: UIApplication.supportsMultipleScenes)) else { return }
+        let several: @convention(block) (UIApplication) -> Bool = { _ in true }
+        method_setImplementation(getter, imp_implementationWithBlock(several))
     }
 }
 #endif

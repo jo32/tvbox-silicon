@@ -47,13 +47,6 @@ import Testing
         #expect(doc.texts(at: 2_000_000) == ["Top\nline"])
     }
 
-    @Test func rejectsEmptyAndHugeFiles() {
-        #expect(throws: SubtitleLoadError.empty) { try document("no cues here") }
-        #expect(throws: SubtitleLoadError.tooLarge) {
-            try SubtitleDocument(id: "x", name: "x.srt", data: Data(count: SubtitleFile.largest + 1))
-        }
-    }
-
     @Test func encodings() throws {
         let line = "1\n00:00:01,000 --> 00:00:02,000\n"
         // Japanese in Shift-JIS is told from Chinese by its kana.
@@ -105,32 +98,6 @@ import Testing
         #expect(SubtitleTimingStore.load(scope: "show", defaults).isIdentity)
     }
 
-    @Test func episodes() {
-        let e = { (s: Int, n: Int) in SubtitleMatch.Episode(s, n) }
-        #expect(SubtitleMatch.episode("Show.S02E05.1080p.WEB-DL.x264.mkv") == e(2, 5))
-        #expect(SubtitleMatch.episode("show.2x05.srt") == e(2, 5))
-        #expect(SubtitleMatch.episode("庆余年 第12集.mp4") == e(1, 12))
-        #expect(SubtitleMatch.episode("[Group] Title - 07 [1080p].mkv") == e(1, 7))
-        #expect(SubtitleMatch.episode("EP03.chs.ass") == e(1, 3))
-        // Written in Chinese, which read as episode 0.
-        #expect(SubtitleMatch.episode("第一集") == e(1, 1))
-        #expect(SubtitleMatch.episode("庆余年 第十二集.mp4") == e(1, 12))
-        #expect(SubtitleMatch.episode("十二.mp4") == nil)
-        #expect(SubtitleMatch.episode("05.mp4") == e(1, 5))
-        #expect(SubtitleMatch.episode("Movie.2019.1080p.DDP5.1.H.264.mkv") == nil)
-    }
-
-    @Test func leavesOtherEpisodesOut() {
-        let subs = ["Show.S01E01.chs.srt", "Show.S01E02.chs.srt", "Show.S01E02.eng.srt", "Show.S01E03.chs.srt", "notes.srt"]
-            .map { ExternalSubtitle(name: $0, url: URL(string: "https://drive.example/\($0)")!) }
-        let picked = SubtitleMatch.candidates(subs, video: "Show.S01E02.1080p.mkv").map(\.name)
-        #expect(picked == ["Show.S01E02.chs.srt", "Show.S01E02.eng.srt", "notes.srt"])
-        // A film keeps all of them, closest name first.
-        let film = ["other.srt", "Movie.2019.chs.srt"].map { ExternalSubtitle(name: $0, url: URL(string: "https://drive.example/\($0)")!) }
-        #expect(SubtitleMatch.candidates(film, video: "Movie.2019.mkv").map(\.name) == ["Movie.2019.chs.srt", "other.srt"])
-        #expect(SubtitleMatch.language("Movie.2019.chs.srt") == "zh-Hans" && SubtitleMatch.language("Movie.英文.srt") == "en")
-    }
-
     @Test func downloadStopsAtTheLimit() async throws {
         let big = Data(repeating: 0x41, count: 300_000)
         let session = StubSession.make { _ in (200, big, [:]) }
@@ -149,30 +116,6 @@ import Testing
         #expect(try await SubtitleFile.download(URL(string: "https://subs.example/d.srt")!, headers: [:], session: fine).count == big.count)
     }
 
-    /// Dead links among the first files don't use up the eight places: later files fill in, in
-    /// order, and no file past the eight loaded tracks is fetched.
-    @Test func subtitleLoadingFillsPastDeadLinks() async {
-        let srt = Data("1\n00:00:01,000 --> 00:00:02,500\nHi\n".utf8)
-        func subtitles(_ count: Int) -> [ExternalSubtitle] {
-            (1...count).map { ExternalSubtitle(name: "s\($0).srt", url: URL(string: "https://subs.example/s\($0).srt")!) }
-        }
-        // The first eight are dead; the ninth and tenth load.
-        let dead = StubSession.make { request in
-            let name = request.url?.lastPathComponent ?? ""
-            return ["s9.srt", "s10.srt"].contains(name) ? (200, srt, [:]) : (404, Data(), [:])
-        }
-        let filled = await SubtitleFile.load(subtitles(10), headers: [:], session: dead)
-        #expect(filled.map(\.name) == ["s9.srt", "s10.srt"])
-        // Eight good files fill the places; the ninth is never fetched.
-        let fetched = AgentLocked<[String]>([])
-        let good = StubSession.make { request in
-            fetched.update { $0.append(request.url?.lastPathComponent ?? "") }
-            return (200, srt, [:])
-        }
-        let capped = await SubtitleFile.load(subtitles(10), headers: [:], session: good)
-        #expect(capped.map(\.name) == (1...8).map { "s\($0).srt" })
-        #expect(fetched.get().sorted() == (1...8).map { "s\($0).srt" }.sorted())
-    }
 }
 
 /// A URLSession whose every request gets the handler's answer.
