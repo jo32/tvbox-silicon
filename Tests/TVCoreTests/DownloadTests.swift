@@ -238,6 +238,34 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.neighbor(of: URL(string: "tvbox-download://e16")!, offset: -1)?.id == "e15")
 }
 
+@MainActor @Test func downloadedDuplicateEpisodesAreSteppedOverNotPlayedAgain() throws {
+    // #10864: the same episode saved from two lines blocked the next episode.
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let saved = [("e1a", 1, "lineA"), ("e1b", 1, "lineB"), ("e2a", 2, "lineA"), ("e2b", 2, "lineB"), ("e3b", 3, "lineB")]
+    let items = saved.map { id, number, flag in
+        let episode = Episode(id: "\(number)-\(flag)", name: "第 \(number) 集", address: "https://example.com/\(id).mp4", flag: flag)
+        return DownloadItem(id: id, title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: Date(), status: .completed, media: "media.mp4")
+    }
+    for item in items {
+        try FileManager.default.createDirectory(at: root.appending(path: item.id), withIntermediateDirectories: true)
+        try Data("mp4".utf8).write(to: root.appending(path: item.id).appending(path: "media.mp4"))
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "downloads.json"))
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    func neighbor(_ id: String, _ offset: Int) -> String? { library.neighbor(of: URL(string: "tvbox-download://\(id)")!, offset: offset)?.id }
+    #expect(neighbor("e1a", 1) == "e2a" && neighbor("e1b", 1) == "e2b")
+    #expect(neighbor("e2a", -1) == "e1a" && neighbor("e3b", -1) == "e2b")
+    #expect(neighbor("e1a", -1) == nil && neighbor("e3b", 1) == nil)
+    let ordered = DownloadItem.inEpisodeOrder(items)
+    let finished = DownloadWatchProgress(position: 100, duration: 100, updatedAt: Date())
+    #expect(DownloadItem.continuation(in: ordered) { $0.id == "e1a" ? finished : nil }?.id == "e2a")
+    #expect(DownloadItem.continuation(in: ordered) { $0.id == "e2b" ? finished : nil }?.id == "e3b")
+}
+
 @MainActor @Test func cachedEpisodeProgressSurvivesRelaunchAndSelectiveRemoval() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
