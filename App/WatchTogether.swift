@@ -88,9 +88,8 @@ struct WatchStation {
     private(set) var ahead = 0.0
     /// Said in the player for a moment: "Alex paused".
     private(set) var notice: String?
-    /// Whether this viewer's rooms may use their source while they host. Kept for the next room.
-    private(set) var sharesSource = UserDefaults.standard.object(forKey: WatchTogether.sharesKey) as? Bool ?? true
-    private static let sharesKey = "watchTogether.sharesSource"
+    var pendingLoan: WatchPerson?
+    var sharesSource: Bool { room?.grants?.isEmpty == false }
     /// The host's source is being opened.
     private(set) var borrowing = false
     private(set) var borrowFailed = false
@@ -112,9 +111,7 @@ struct WatchStation {
     @ObservationIgnored private var from = 0.0
     /// Whose source this viewer said yes to, in this room: another title there needs no second answer.
     @ObservationIgnored private var lender: String?
-    @ObservationIgnored private var loan: (address: String, config: Subscription, isLent: Bool)?
     /// What the room was last told, or told that it can't have.
-    @ObservationIgnored private var saidShared = false
     @ObservationIgnored private var saidUnshareable = false
     private enum Entry { case new, code(String, pass: String?) }
 
@@ -243,9 +240,11 @@ struct WatchStation {
     private func fail(_ failure: WatchRoomService.Failure) {
         connection?.leave(); connection = nil
         room = nil
-        if usesLent {
+        pendingLoan = nil; lender = nil
+        if usesLent || borrowing {
+            borrowing = false
             search?.cancel(); starting?.cancel()
-            copy = nil; station = nil; loan = nil; lender = nil
+            copy = nil; station = nil; lender = nil
             if inPlayer { store?.playing = nil }
         }
         stage = failure == .signedOut ? .signIn : .failed(failure)
@@ -281,10 +280,10 @@ struct WatchStation {
         sources?.stop(); sources = nil
         WatchSharePlay.shared.end(everyone: isHost)
         if closing { hide() }
-        stage = .none; room = nil; you = ""; copy = nil; station = nil; from = 0; wanted = nil; entry = nil; countdown = nil; reconnecting = false
+        pendingLoan = nil; stage = .none; room = nil; you = ""; copy = nil; station = nil; from = 0; wanted = nil; entry = nil; countdown = nil; reconnecting = false
         lines = []; fresh = []; waves = []; arrivals = []; muted = []; unread = 0; chatOpen = false; playError = nil; notice = nil
         finding = .looking; status = .choosing; ahead = 0; sync = WatchSync(); ended = false
-        lender = nil; loan = nil; borrowing = false; borrowFailed = false; saidShared = false; saidUnshareable = false
+        lender = nil; borrowing = false; borrowFailed = false; saidUnshareable = false
         // What was lent goes with the room.
         if givesBack { store?.playing = nil }
     }
@@ -324,6 +323,11 @@ struct WatchStation {
             self.you = you
             let titleChanged = room?.title.isSame(as: fresh.title) == false
             withAnimation(ContinuousMotion.settle) { room = fresh; stage = .room }
+            pendingLoan = nil
+            if (usesLent || borrowing || lender != nil), fresh.shared?.lends != true || lender != fresh.shared?.by {
+                heard(nil, off: true)
+                room?.shared = fresh.shared
+            }
             // Back after a gap: what was said meanwhile, without what is here already.
             let known = Set(lines.map(\.id))
             lines += fresh.messages.map(Line.message).filter { !known.contains($0.id) }
@@ -337,6 +341,8 @@ struct WatchStation {
                 room?.people = people
                 room?.host = host
             }
+            room?.grants?.removeAll { id in !people.contains { $0.id == id } }
+            if before.host != host { room?.grants = nil; pendingLoan = nil }
             for person in came { say(L10n.text("%@ joined", Self.name(person))); arrived(person.id) }
             for person in went { say(L10n.text("%@ left the room", Self.name(person))) }
             if before.host != host, let now = people.first(where: { $0.id == host }) {
@@ -365,7 +371,9 @@ struct WatchStation {
             if play.by != you { status = .finding }
             if let by = play.by, by != you, let person = person(by) { flash(L10n.text("%@ chose %@", Self.name(person), Self.episodeText(title) ?? title.name)) }
             follow(title)
-        case .shared(let shared, let off): heard(shared, off: off)
+        case .shared(let shared, let off, let grants):
+            room?.grants = grants
+            heard(shared, off: off)
         case .chat(let message): received(message)
         case .react(let by, let reaction): if !muted.contains(by) { wave(by, reaction) }
         case .lock(let locked):
@@ -643,29 +651,23 @@ struct WatchStation {
     /// Where this viewer's copy is, for the others. Nil for what can't be lent: a drive or a file of their own, a source
     /// of the app's, an address at home, or one lent to them.
     var lendable: WatchShared? {
-        guard let store else { return nil }
-        func entry(_ fits: (Subscription) -> Bool) -> String? {
-            store.subscriptions.first { entry in entry.enabled && store.documents[entry.address].map(fits) == true }?.address
-        }
-        if title?.isLive == true {
-            guard let station, !station.isLent else { return nil }
-            let id = station.source?.id ?? station.channel.sourceID
-            guard let source = station.source ?? store.liveSources.first(where: { $0.id == id }), !source.isBuiltIn,
-                  let address = entry({ $0.lives.contains { $0.url == source.url } }) else { return nil }
-            return WatchShared(address: address, list: source.url.absoluteString)
-        }
-        if let copy, !copy.isLent, copy.client.site.isBilibili {
-            return WatchShared(bilibili: copy.video.id, lender: sharesSource ? entry { $0.sites.contains(where: \.isBilibili) } : nil)
-        }
-        guard let copy, !copy.isLent, !copy.client.site.isBuiltIn, let address = entry({ $0.origin == copy.client.origin }) else { return nil }
-        return WatchShared(address: address, site: copy.client.site.sourceKey, video: copy.video.id)
+        guard title?.isLive == false, let copy, !copy.isLent,
+              WatchShared.permits(line: copy.episode.flag) else { return nil }
+        return WatchShared.catalog(copy.client.site, video: copy.video.id)
     }
 
     /// The host's app says where the title is, once it has it and whenever that changes.
     private func share() {
         // Which Bilibili video it is is told either way: it lends nothing.
         guard isHost, let room, hasCopy, !usesLent, sharesSource || copy?.client.site.isBilibili == true else { return }
+        if !sharesSource {
+            if let id = copy?.video.id, let page = WatchShared(bilibili: id, lender: nil), !page.isSame(as: room.shared) {
+                connection?.send(.share(page))
+            }
+            return
+        }
         guard let mine = lendable else {
+            stopLending()
             // A platform's own room is everyone's already.
             if !saidUnshareable, room.shared == nil, room.title.room == nil {
                 saidUnshareable = true
@@ -674,14 +676,23 @@ struct WatchStation {
             return
         }
         guard !mine.isSame(as: room.shared) else { return }
+        guard mine.address == room.shared?.address, mine.list == room.shared?.list else {
+            stopLending()
+            return
+        }
         connection?.send(.share(mine))
-        if !saidShared, mine.lends { saidShared = true; say(L10n.text("Friends in this room can use your source while you're here.")) }
     }
-    func setSharesSource(_ on: Bool) {
-        sharesSource = on
-        UserDefaults.standard.set(on, forKey: Self.sharesKey)
-        if on || copy?.client.site.isBilibili == true { saidShared = false; saidUnshareable = false; share() }
-        else if room?.shared != nil { connection?.send(.share(nil)) }
+
+    func stopLending() { connection?.send(.share(nil)) }
+
+    func grant(_ person: WatchPerson, allow: Bool) {
+        guard isHost, room?.canGrant == true, self.person(person.id)?.joined == person.joined else { return }
+        if allow {
+            guard let source = lendable, source.lends else { return }
+            connection?.send(.grant(person.id, source))
+        } else {
+            connection?.send(.grant(person.id, nil))
+        }
     }
 
     private func heard(_ shared: WatchShared?, off: Bool) {
@@ -700,7 +711,7 @@ struct WatchStation {
         }
         // Told only where it is now: what was lent is taken back all the same.
         guard off || shared != nil else { return }
-        lender = nil; loan = nil
+        lender = nil
         guard usesLent || borrowing else { return }
         search?.cancel(); starting?.cancel()
         borrowing = false; countdown = nil; copy = nil; station = nil
@@ -716,7 +727,7 @@ struct WatchStation {
 
     /// The host's source, for this room. `asked`: the viewer pressed the button.
     func borrow(asked: Bool = true) {
-        guard let room, let shared = room.shared, shared.lends, let by = shared.by, by != you, let store else { return }
+        guard let room, let shared = room.shared, shared.lends, let by = shared.by, by != you else { return }
         lender = by
         let title = room.title
         let none: Finding = finding == .noSources ? .noSources : .missing
@@ -726,18 +737,15 @@ struct WatchStation {
         search = Task {
             var got = false
             do {
-                let (config, isLent) = try await loan(shared, store)
-                if title.isLive {
-                    if let station = await openStation(title, shared, config, isLent), !Task.isCancelled { self.station = station; got = true }
-                } else if let site = config.sites.first(where: { $0.sourceKey == shared.site }), !site.isBuiltIn || site.isBilibili && shared.bilibili != nil, let id = shared.video {
-                    let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+                if let client = shared.catalogClient(http: Self.unkept), let id = shared.video {
+                    let isLent = true
                     let video = try await AgentToolKit.withTimeout(40, "Opening the title") { try await client.detail(id) }
-                    if let episode = title.episode(in: video.episodes), !Task.isCancelled {
+                    if let episode = title.episode(in: video.episodes), WatchShared.permits(line: episode.flag), !Task.isCancelled {
                         copy = WatchCopy(client: client, video: video, episode: episode, isLent: isLent)
                         got = true
                     }
                 }
-            } catch { Diagnostics.shared.failure("watch", "the host's source", error) }
+            } catch { /* A source error may include its private address. */ }
             guard !Task.isCancelled else { return }
             borrowing = false; borrowFailed = !got
             found(got ? .ready : none)
@@ -746,33 +754,7 @@ struct WatchStation {
         }
     }
 
-    /// Leaves no copy of what was lent in the cache on disk.
     private static let unkept = HTTPClient(session: URLSession(configuration: .ephemeral))
-    /// Read into memory for this room; the viewer's own copy when they have the subscription themselves.
-    private func loan(_ shared: WatchShared, _ store: Store) async throws -> (Subscription, isLent: Bool) {
-        if let loan, loan.address == shared.address { return (loan.config, loan.isLent) }
-        let mine = store.subscriptions.filter(\.enabled)
-        if mine.contains(where: { $0.address == shared.address }), let own = store.documents[shared.address] { return (own, false) }
-        guard let url = WatchShared.url(shared.address) else { throw TVError.invalidURL }
-        guard case .subscription(let config) = try await AgentToolKit.withTimeout(40, "Opening the subscription", { try await Self.unkept.subscriptionImport(url, radio: false) }) else { throw TVError.invalidURL }
-        try Task.checkCancellation()
-        let isLent = !mine.contains { store.documents[$0.address]?.origin == config.origin }
-        if isLent { LentSubscriptions.shared.add(config.origin) }
-        loan = (shared.address, config, isLent)
-        return (config, isLent)
-    }
-
-    private func openStation(_ title: WatchTitle, _ shared: WatchShared, _ config: Subscription, _ isLent: Bool) async -> WatchStation? {
-        let lists = config.lives.filter { !$0.isBuiltIn }
-        // The one the host watches first.
-        for source in lists.filter({ $0.url.absoluteString == shared.list }) + lists.filter({ $0.url.absoluteString != shared.list }) {
-            guard !Task.isCancelled else { return nil }
-            guard let channels = try? await AgentToolKit.withTimeout(40, "Opening the playlist", { try await Self.unkept.playlist(source).channels }),
-                  let channel = channels.first(where: title.isChannel) else { continue }
-            return WatchStation(channel: channel, lineup: LiveLineup(title: source.name, channels: channels), source: isLent ? nil : source, isLent: isLent)
-        }
-        return nil
-    }
 
     // MARK: Playing
 

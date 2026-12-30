@@ -237,6 +237,12 @@ struct WatchPersonMenu: View {
         let muted = together.muted.contains(person.id)
         Button(muted ? L10n.text("Show Messages") : L10n.text("Hide Messages"), menuIcon: muted ? "eye" : "eye.slash") { together.mute(person, !muted) }
         if together.isHost {
+            if together.room?.grants?.contains(person.id) == true {
+                Button(L10n.text("Revoke Source Access"), menuIcon: "lock.fill") { together.grant(person, allow: false) }
+            } else {
+                Button(L10n.text("Lend My Source…"), menuIcon: "square.and.arrow.up") { together.pendingLoan = person }
+                    .disabled(together.lendable?.lends != true || together.room?.canGrant != true)
+            }
             Button(L10n.text("Make Host"), menuIcon: "crown") { together.makeHost(person) }
             Button(L10n.text("Remove from Room"), menuIcon: "person.badge.minus", role: .destructive) { together.remove(person) }
         }
@@ -537,5 +543,19 @@ struct WatchComposer: View {
         #endif
         .animation(WatchLook.pop, value: ready)
         .onAppear { if focuses { writing = true } }
+    }
+}
+
+extension View {
+    @MainActor func watchLoanPrompt() -> some View {
+        let together = WatchTogether.shared
+        return alert(L10n.text("Lend to %@?", together.pendingLoan.map { WatchTogether.name($0) } ?? ""),
+                     isPresented: Binding(get: { together.pendingLoan != nil }, set: { if !$0 { together.pendingLoan = nil } }),
+                     presenting: together.pendingLoan) { person in
+            Button(L10n.text("Lend Source")) { together.grant(person, allow: true) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("The room service and this viewer receive the public catalog API, its type and the video number. They can browse other titles. Your subscription, drive credentials and playback links stay private. Transport is encrypted, without end-to-end encryption. Never lend private or token-based sources. Revoking stops borrowing in the app. Copied links still work."))
+        }
     }
 }

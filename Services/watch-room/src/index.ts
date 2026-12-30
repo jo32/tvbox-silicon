@@ -227,7 +227,8 @@ export class WatchRoom {
   }
 
   private tell(outs: Out[], sender?: WebSocket): void {
-    for (const { to, message } of outs) {
+    for (const { to, message, recipient } of outs) {
+      if (recipient !== undefined) { for (const socket of this.state.getWebSockets(recipient)) send(socket, message); continue; }
       if (to === "me") { if (sender) send(sender, message); continue; }
       const data = JSON.stringify(message);
       for (const socket of this.state.getWebSockets()) if (to === "all" || socket !== sender) send(socket, data);

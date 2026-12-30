@@ -71,6 +71,7 @@ export interface Room {
   locked: boolean;
   started: boolean;
   play: Play;
+  grants?: string[];
   shared?: Shared;
   people: Person[];
   messages: Message[];
@@ -80,7 +81,7 @@ export interface Room {
 }
 
 /// What the room sends: to everyone, to everyone but the sender, or only back.
-export interface Out { to: "all" | "others" | "me"; message: Record<string, unknown> }
+export interface Out { recipient?: string; to: "all" | "others" | "me"; message: Record<string, unknown> }
 
 export function text(value: unknown, limit: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -115,23 +116,45 @@ const address = (value: unknown): string | undefined => {
   try {
     const url = new URL(value);
     // A name and password in it is someone's sign-in.
-    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? value : undefined;
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !/[?#|]/.test(decodeURIComponent(value)) ? value : undefined;
   } catch { return undefined; }
 };
-const key = (value: unknown, limit: number): string | undefined => (typeof value === "string" && value.length > 0 && value.length <= limit ? value : undefined);
-
 export function readShared(value: unknown, by: string): Shared | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
+  if (typeof value !== "object" || value === null) return;
   const given = value as Record<string, unknown>, from = address(given.address);
-  if (!from) return undefined;
-  return JSON.parse(JSON.stringify({ address: from, site: key(given.site, 200), video: key(given.video, 800), list: address(given.list), by })) as Shared;
+  const { site, video } = given;
+  if (!from || given.list !== undefined || typeof video !== "string") return;
+  if (site === "builtin.bilibili") {
+    if (/^BV[0-9A-Za-z]{8,12}$/.test(video) && from === "https://www.bilibili.com/video/" + video ||
+        /^season_[0-9]{1,12}$/.test(video) && from === "https://www.bilibili.com/bangumi/play/ss" + video.slice(7))
+      return { address: from, site, video, by };
+    return;
+  }
+  if ((site !== "cms-1" && site !== "cms-4") || !/^[0-9]{1,18}$/.test(video) ||
+      !/^https:\/\/[a-zA-Z0-9.-]+\/(?:index[.]php\/)?api[.]php\/provide\/vod\/?$/.test(from)) return;
+  return { address: from, site, video, by };
 }
 /// Whoever lent it is gone, or it was for another title. `off`: its owner took it back, so nobody goes on with it.
 const taken = (off = false): Out => ({ to: "all", message: { type: "shared", off } });
+// A public Bilibili page identifies the work even for viewers using their own account.
+function visible(room: Room, id: string): Shared | undefined {
+  const s = readShared(room.shared, room.host);
+  if (s && room.shared?.by === room.host && (id === room.host || room.grants?.includes(id) || s.site === "builtin.bilibili")) return s;
+}
+
+function distribute(room: Room): Out[] {
+  return room.people.map(({ id }) => ({
+    to: "all", recipient: id, message: { type: "shared", shared: visible(room, id), off: true,
+      grants: id === room.host ? room.grants ?? [] : undefined }
+  }));
+}
+
 function takeBack(room: Room): Out[] {
-  if (!room.shared || room.people.some((person) => person.id === room.shared!.by)) return [];
+  room.grants = room.grants?.filter(id => room.people.some(p => p.id === id));
+  if (!room.people.some(p => p.id === room.host) || room.shared && room.shared.by !== room.host) room.grants = [];
+  if (!room.shared || room.shared.by === room.host && room.people.some(p => p.id === room.host)) return [];
   delete room.shared;
-  return [taken()];
+  return [taken(true)];
 }
 
 export function create(code: string, pass: string, title: Title, host: string, now: number): Room {
@@ -144,7 +167,7 @@ const people = (room: Room): Out => ({ to: "all", message: { type: "people", peo
 /// Everything someone needs who just came in.
 export function snapshot(room: Room, id: string, now: number): Record<string, unknown> {
   const { removed: _, next: __, ...shown } = room;
-  return { type: "hello", you: id, now, room: shown };
+  return { type: "hello", you: id, now, room: { ...shown, canGrant: true, shared: visible(room, id), grants: id === room.host ? room.grants ?? [] : undefined } };
 }
 
 /// Takes a seat, or takes back the one still kept. Nothing when the room is full or the host removed them.
@@ -242,24 +265,42 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       if (same(title, room.title)) return [];
       // Where the host has one title says nothing about another. A playlist has every channel.
       const other = title.kind !== "live" && !same({ ...title, episode: undefined, episodeName: undefined }, { ...room.title, episode: undefined, episodeName: undefined });
-      const lent = other && room.shared ? [taken()] : [];
-      if (other) delete room.shared;
+      const lent = other && room.shared ? [taken(true)] : [];
+      if (other) { delete room.shared; room.grants = []; }
       room.title = title;
       room.play = { playing: room.started, position: 0, at: now, by: id };
       for (const person of room.people) if (person.id !== id) person.status = "finding";
       return [{ to: "all", message: { type: "title", title, play: room.play, now } }, people(room), ...lent];
     }
+    case "grant": {
+      const target = room.people.find(p => p.id === message.person);
+      if (!isHost || !target || target.id === id || me.away !== undefined) return [];
+      const grants = new Set(room.grants);
+      if (message.shared == null) {
+        grants.delete(target.id);
+        if (!grants.size) delete room.shared;
+      } else {
+        const shared = readShared(message.shared, id);
+        if (!shared || target.away !== undefined) return [];
+        if (room.shared?.address !== shared.address || room.shared?.list !== shared.list) grants.clear();
+        room.shared = shared;
+        grants.add(target.id);
+      }
+      room.grants = [...grants];
+      return distribute(room);
+    }
     case "share": {
       if (!isHost) return [];
       if (message.shared === undefined || message.shared === null) {
         if (!room.shared) return [];
-        delete room.shared;
+        delete room.shared; room.grants = [];
         return [taken(true)];
       }
       const shared = readShared(message.shared, id);
       if (!shared) return [];
+      if (room.shared?.address !== shared.address || room.shared?.list !== shared.list) room.grants = [];
       room.shared = shared;
-      return [{ to: "all", message: { type: "shared", shared } }];
+      return distribute(room);
     }
     case "chat": {
       const words = text(message.text, TEXT_LIMIT);
@@ -280,8 +321,12 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
       if (!isHost || !next) return [];
+      if (next.id === id) return [];
+      room.grants = [];
+      const revoked = room.shared ? [taken(true)] : [];
+      delete room.shared;
       room.host = next.id;
-      return [people(room)];
+      return [people(room), ...revoked];
     }
     case "remove":
       if (!isHost || typeof message.person !== "string" || message.person === id) return [];

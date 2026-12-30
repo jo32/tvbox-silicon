@@ -5652,3 +5652,15 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+
+"Stop All Lending" = "收回全部借源";
+
+"Revoke Source Access" = "收回借源";
+
+"Lend My Source…" = "借出我的源…";
+
+"Lend to %@?" = "借源给 %@？";
+
+"Lend Source" = "确认借出";
+
+"The room service and this viewer receive the public catalog API, its type and the video number. They can browse other titles. Your subscription, drive credentials and playback links stay private. Transport is encrypted, without end-to-end encryption. Never lend private or token-based sources. Revoking stops borrowing in the app. Copied links still work." = "房间服务和该成员会收到公开目录接口、类型和视频编号，可浏览其他影片。不会发送订阅、网盘凭据或播放链接。传输加密，未使用端到端加密。请勿借出私人或带密钥的源。收回可停止应用内借用，已复制的链接仍可使用。";

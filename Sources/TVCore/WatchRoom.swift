@@ -103,6 +103,7 @@ public struct WatchPerson: Codable, Hashable, Sendable, Identifiable {
     public var status: Status
     /// Their connection is gone, and their seat kept for a moment.
     public var away: Double?
+    public var joined: Double?
     public var isAway: Bool { away != nil }
 
     public init(id: String, name: String, avatar: URL? = nil, status: Status = .choosing, away: Double? = nil) {
@@ -150,6 +151,8 @@ public struct WatchRoom: Codable, Equatable, Sendable {
     public var people: [WatchPerson]
     public var messages: [WatchMessage]
     /// The host's subscription, for whoever doesn't have the title.
+    public var canGrant: Bool?
+    public var grants: [String]?
     public var shared: WatchShared?
 
     public init(code: String, pass: String = "", title: WatchTitle, host: String, locked: Bool = false, started: Bool = false,
@@ -201,13 +204,13 @@ public enum WatchEvent: Equatable, Sendable {
     case react(by: String, WatchReaction)
     case lock(Bool)
     /// `off`: its owner took it back, so nobody goes on with it.
-    case shared(WatchShared?, off: Bool)
+    case shared(WatchShared?, off: Bool, grants: [String]?)
 
     private struct Wire: Decodable {
         let type: String
         var you: String?, room: WatchRoom?, people: [WatchPerson]?, host: String?, play: WatchPlay?, seek: Bool?, title: WatchTitle?
         var message: WatchMessage?, by: String?, reaction: String?, locked: Bool?, sent: Double?, now: Double?
-        var shared: WatchShared?, off: Bool?
+        var shared: WatchShared?, off: Bool?, grants: [String]?
     }
     /// The server's own clock, when the message carries it.
     static func read(_ text: String) -> (event: WatchEvent?, sent: Double?, now: Double?)? {
@@ -221,7 +224,7 @@ public enum WatchEvent: Equatable, Sendable {
         case "chat": wire.message.map { .chat($0) }
         case "react": wire.by.flatMap { by in wire.reaction.flatMap(WatchReaction.init).map { .react(by: by, $0) } }
         case "lock": wire.locked.map { .lock($0) }
-        case "shared": .shared(wire.shared, off: wire.off ?? false)
+        case "shared": .shared(wire.shared, off: wire.off ?? false, grants: wire.grants)
         default: nil
         }
         return (event, wire.type == "time" ? wire.sent : nil, wire.now)
@@ -232,6 +235,7 @@ public enum WatchCommand: Sendable {
     case status(WatchPerson.Status), start(position: Double), play(playing: Bool, position: Double, seek: Bool), title(WatchTitle)
     case chat(String), react(WatchReaction), lock(Bool), host(String), remove(String), leave, time(Double)
     /// Nil takes it back.
+    case grant(String, WatchShared?)
     case share(WatchShared?)
 
     private struct Wire: Encodable {
@@ -251,6 +255,7 @@ public enum WatchCommand: Sendable {
         case .host(let person): Wire(type: "host", person: person)
         case .remove(let person): Wire(type: "remove", person: person)
         case .leave: Wire(type: "leave")
+        case .grant(let person, let shared): Wire(type: "grant", person: person, shared: shared)
         case .share(let shared): Wire(type: "share", shared: shared)
         case .time(let sent): Wire(type: "time", sent: sent)
         }

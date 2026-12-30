@@ -4,10 +4,10 @@ import Testing
 
 struct WatchRoomTests {
     @Test func aSubscriptionIsLentOnlyFromAPublicAddress() throws {
-        for address in ["https://source.example/sub.json?key=1", "http://203.0.114.9:8080/a", "https://source.example/iptv.m3u%7CUser-Agent=okhttp", "http://[2606:4700::1]/a"] {
+        for address in ["https://source.example/sub.json", "http://203.0.114.9:8080/a", "http://[2606:4700::1]/a"] {
             #expect(WatchShared(address: address) != nil, "\(address)")
         }
-        for address in ["", "file:///tmp/a.json", "https://files.yingxia.invalid/a.json", "http://192.168.1.4/a", "http://10.0.0.2/a", "http://172.20.0.2/a", "http://127.0.0.1/a", "http://127.1/a",
+        for address in ["https://source.example/sub.json?key=1", "https://source.example/iptv.m3u%7CUser-Agent=okhttp", "", "file:///tmp/a.json", "https://files.yingxia.invalid/a.json", "http://192.168.1.4/a", "http://10.0.0.2/a", "http://172.20.0.2/a", "http://127.0.0.1/a", "http://127.1/a",
                         "http://2130706433/a", "http://0x7f.1/a", "http://100.100.1.1/a", "http://nas/a", "http://nas.local/a", "http://[::1]/a", "http://[fd00::1]/a", "http://[::ffff:192.168.1.4]/a",
                         "https://me:secret@source.example/a", "https://source.example/a%7CCookie=x"] {
             #expect(WatchShared(address: address) == nil, "\(address)")
@@ -16,12 +16,19 @@ struct WatchRoomTests {
     }
 
     @Test func whatTheHostLendsIsRead() throws {
+        let origin = try #require(URL(string: "https://private.example/drive-secret/sub.json"))
+        let config = try Subscription.parse(Data(#"{"sites":[{"key":"drive-secret","name":"private","type":1,"api":"https://source.example/api.php/provide/vod/","ext":{"cookie":"drive-secret"}}]}"#.utf8), origin: origin)
+        let site = try #require(config.sites.first)
+        let catalog = try #require(WatchShared.catalog(site, video: "42"))
+        #expect(!WatchCommand.grant("guest", catalog).text.contains("drive-secret"))
+        #expect(WatchShared.catalog(site, video: "drive-secret") == nil)
+
         let lent = try #require(WatchShared(address: "https://source.example/sub.json", site: "a", video: "42"))
         #expect(WatchCommand.share(lent).text.contains("source.example") && WatchCommand.share(nil).text == #"{"type":"share"}"#)
         let told = WatchEvent.read(#"{"type":"shared","shared":{"address":"https://source.example/sub.json","site":"a","video":"42","by":"x"}}"#)
-        guard case .shared(let shared?, off: false) = told?.event else { Issue.record("not read"); return }
+        guard case .shared(let shared?, off: false, grants: _) = told?.event else { Issue.record("not read"); return }
         #expect(shared.isSame(as: lent) && shared.by == "x")
-        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true))
+        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true, grants: nil))
     }
 
     @Test func aLentSourceGetsNothingAndIsNotRemembered() async throws {

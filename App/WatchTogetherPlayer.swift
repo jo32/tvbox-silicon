@@ -19,6 +19,7 @@ struct WatchTogetherPlayer: View {
             if together.covers(channel) { content.transition(.opacity) }
         }
         .animation(ContinuousMotion.settle, value: together.covers(channel))
+        .watchLoanPrompt()
         .task(id: scenePhase == .active) {
             while !Task.isCancelled {
                 if together.covers(channel) { together.tick(session, active: isActive) }
@@ -230,7 +231,17 @@ extension WatchTogether {
             UIAction(title: "\(reaction.emoji)  \(WatchReactions.name(reaction))") { _ in together.react(reaction) }
         })
         let words = UIMenu(options: .displayInline, children: quickWords.map { words in UIAction(title: words) { _ in together.send(words) } })
-        return UIMenu(title: L10n.text("Watch Together"), image: PlayerIcon.uiImage(watchTogetherSymbol), children: [reactions, words])
+        let access = UIDeferredMenuElement.uncached { complete in
+            guard together.isHost, let room = together.room, room.canGrant == true else { return complete([]) }
+            complete(room.people.filter { $0.id != together.you }.map { person in
+                let granted = room.grants?.contains(person.id) == true
+                let action = granted ? L10n.text("Revoke Source Access") : L10n.text("Lend My Source…")
+                return UIAction(title: action + " · " + name(person), attributes: granted || together.lendable?.lends == true ? [] : .disabled) { _ in
+                    if granted { together.grant(person, allow: false) } else { together.pendingLoan = person }
+                }
+            })
+        }
+        return UIMenu(title: L10n.text("Watch Together"), image: PlayerIcon.uiImage(watchTogetherSymbol), children: [reactions, words, access])
     }
     private static var quickWords: [String] {
         [L10n.text("Haha!"), L10n.text("Did you see that?"), L10n.text("Pause for a moment, please"), L10n.text("I'm back"), L10n.text("This is so good")]

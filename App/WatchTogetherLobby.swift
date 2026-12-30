@@ -68,6 +68,7 @@ struct WatchLobby: View {
             #endif
         }
         #endif
+        .watchLoanPrompt()
         .alert(L10n.text("Join Another Room"), isPresented: $asksCode) {
             TextField(L10n.text("Room Code"), text: $typed)
                 #if !os(macOS)
@@ -187,7 +188,7 @@ struct WatchLobby: View {
     @ViewBuilder private var menu: some View {
         if together.isHost {
             Toggle(L10n.text("Only Host Controls Playback"), menuIcon: "lock.fill", isOn: Binding(get: { together.room?.locked ?? false }, set: { together.setLocked($0) }))
-            Toggle(L10n.text("Share My Source with the Room"), menuIcon: "square.and.arrow.up", isOn: Binding(get: { together.sharesSource }, set: { together.setSharesSource($0) }))
+            Button(L10n.text("Stop All Lending"), menuIcon: "lock.fill") { together.stopLending() }.disabled(!together.sharesSource)
         }
         Button(L10n.text("Join Another Room\u{2026}"), menuIcon: "arrow.right") { typed = ""; asksCode = true }
         Button(L10n.text("Leave Room"), menuIcon: "rectangle.portrait.and.arrow.right", role: .destructive) { together.leave() }
@@ -267,7 +268,7 @@ struct WatchLobby: View {
         }
     }
 
-    /// Who lends the room their source. They may have left since: what they lent plays on.
+    /// Who lends the room their source. Only the current host can lend.
     private var lender: String { together.offers.map { WatchTogether.name($0) } ?? L10n.text("Host") }
 
     private func capsule(_ text: String, symbol: String) -> some View {

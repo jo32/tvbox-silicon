@@ -5,7 +5,35 @@ import Foundation
 // subscriptions, so nothing lists, saves, backs up or syncs it.
 
 public struct WatchShared: Codable, Hashable, Sendable {
-    /// The subscription's address, as its owner added it.
+    public static func permits(line: String) -> Bool { PreferredCloudLine.provider(of: line) == nil }
+
+    /// Construct a fresh, minimal public catalog descriptor. Never serialize a subscription,
+    /// a plugin's extension, a drive link, request headers, a source key or an episode URL.
+    public static func catalog(_ site: Site, video: String) -> WatchShared? {
+        guard site.native, !site.isBuiltIn, !site.isCatPawOpen else { return nil }
+        let descriptor = WatchShared(address: site.api, site: "cms-\(site.type)", video: video)
+        return descriptor?.catalogType == nil ? nil : descriptor
+    }
+
+    private var catalogType: Int? {
+        guard list == nil, let video, video.wholeMatch(of: /[0-9]{1,18}/) != nil,
+              let url = Self.url(address), url.scheme == "https", url.port == nil,
+              address.wholeMatch(of: #/https://[a-zA-Z0-9.-]+/(?:index[.]php/)?api[.]php/provide/vod/?/#) != nil else { return nil }
+        switch site {
+        case "cms-1": return 1
+        case "cms-4": return 4
+        default: return nil
+        }
+    }
+
+    public func catalogClient(http: HTTPClient) -> CatalogClient? {
+        guard let type = catalogType, let origin = Self.url(address), let site else { return nil }
+        LentSubscriptions.shared.add(origin)
+        return CatalogClient(site: Site(key: site, name: origin.host() ?? site, type: type, api: address, raw: [:]),
+                             origin: origin, http: http)
+    }
+
+    /// Public catalog endpoint or public Bilibili page.
     public var address: String
     /// The source's key and the title's ID there.
     public var site: String?
@@ -17,6 +45,9 @@ public struct WatchShared: Codable, Hashable, Sendable {
 
     /// Nil when the subscription can't be lent: a file on the device, an address at home, or one with a sign-in in it.
     public init?(address: String, site: String? = nil, video: String? = nil, list: String? = nil) {
+        for key in [site, video].compactMap({ $0 }) {
+            guard key.wholeMatch(of: /[a-zA-Z0-9_.-]+/) != nil else { return nil }
+        }
         guard Self.url(address) != nil, address.count <= 1500, (site?.count ?? 0) <= 200, (video?.count ?? 0) <= 800 else { return nil }
         if let list { guard Self.url(list) != nil, list.count <= 1500 else { return nil } }
         self.address = address; self.site = site; self.video = video; self.list = list
@@ -50,7 +81,7 @@ public struct WatchShared: Codable, Hashable, Sendable {
     public static func url(_ address: String) -> URL? {
         guard let url = try? WebAddress.resolve(address), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
               url.user == nil, url.password == nil, let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
-        guard !Subscription.headerSuffix(url).headers.keys.contains("Cookie") else { return nil }
+        guard let plain = address.removingPercentEncoding, !plain.contains(where: { "?#|".contains($0) }) else { return nil }
         #if DEBUG
         // The simulators' own server.
         if host == "127.0.0.1", UserDefaults.standard.string(forKey: "qaWatchRooms") != nil { return url }
