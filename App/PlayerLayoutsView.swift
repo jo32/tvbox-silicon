@@ -226,7 +226,7 @@ private struct CodeField: UIViewRepresentable {
     @Binding var text: String
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = UITextView.steady()
         view.delegate = context.coordinator
         view.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 13, weight: .regular))
         view.adjustsFontForContentSizeCategory = true

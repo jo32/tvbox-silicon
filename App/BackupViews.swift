@@ -682,7 +682,7 @@ struct SubscriptionListImportView: View {
         let items = SubscriptionList.parse(text)
         SettingsPage(title: L10n.text("Import Subscription List"), glassCards: true) {
             SettingsGroup(footer: L10n.text("Paste addresses, one per line; a name before an address, as in name,address, names it.")) {
-                TextEditor(text: $text)
+                TextEditor(text: $text).steady()
                     .font(.system(.footnote, design: .monospaced))
                     .autocorrectionDisabled()
                     #if os(iOS)

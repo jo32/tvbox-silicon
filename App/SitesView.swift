@@ -7736,6 +7736,28 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
             // Pushed from a search field still active (after Search was pressed), the bar the page hides stayed, and
             // its Back showed over the page's own.
             if navigationController?.isNavigationBarHidden == false { navigationController?.setNavigationBarHidden(true, animated: animated) }
+            NotificationCenter.default.addObserver(self, selector: #selector(keepBarHidden), name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
+        /// Back in the app from Picture in Picture, iOS 18 showed the bar this page hides: its Back sat over the picture and
+        /// pushed the danmaku and the controls down (#11118). The bar changes the page's safe area, which tells of it.
+        override func viewSafeAreaInsetsDidChange() {
+            super.viewSafeAreaInsetsDidChange()
+            keepBarHidden()
+        }
+
+        private var hidAgain = Date.distantPast
+        @objc private func keepBarHidden() {
+            // After the update that showed it, and only for the page on top: the bar of a page going over this one is that page's.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, viewIfLoaded?.window != nil, let stack = navigationController, !stack.isNavigationBarHidden,
+                      stack.transitionCoordinator == nil, let top = stack.topViewController,
+                      sequence(first: self as UIViewController, next: \.parent).contains(where: { $0 === top }),
+                      Date().timeIntervalSince(hidAgain) > 0.5 else { return }
+                hidAgain = Date()
+                Diagnostics.shared.record(.info, "player", "watch page's navigation bar was shown; hidden again")
+                stack.setNavigationBarHidden(true, animated: false)
+            }
         }
 
         override func viewDidAppear(_ animated: Bool) {
@@ -7764,6 +7786,7 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
             revealBarBesidePage()
             if let edgeSwipe { edgeSwipe.view?.removeGestureRecognizer(edgeSwipe); self.edgeSwipe = nil }
             // The swipe already under way goes on; other pages get the system's own rules back.
