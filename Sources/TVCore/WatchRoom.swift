@@ -2,7 +2,7 @@ import Foundation
 
 // Watch Together (App/WatchTogether*.swift, Services/watch-room): what a room is, as its server sends it, and the
 // connection to it. A title is only what it is called: everyone plays it from their own sources, or from the one the host
-// lends the room (`WatchShared`).
+// lends the people they say yes to (`WatchShared`).
 
 /// The title a room watches, by what it is called.
 public struct WatchTitle: Codable, Hashable, Sendable {
@@ -172,6 +172,10 @@ public struct WatchRoom: Codable, Equatable, Sendable {
     public var messages: [WatchMessage]
     /// The host's subscription, for whoever doesn't have the title.
     public var shared: WatchShared?
+    /// The room lets the host choose who gets it. An older server gives it to everyone, so nothing is lent there.
+    public var canGrant: Bool?
+    /// Who the host lends to; only the host is told.
+    public var grants: [String]?
 
     public init(code: String, pass: String = "", title: WatchTitle, host: String, locked: Bool = false, started: Bool = false,
                 play: WatchPlay = WatchPlay(playing: false, position: 0, at: 0), people: [WatchPerson], messages: [WatchMessage] = [], shared: WatchShared? = nil) {
@@ -252,14 +256,14 @@ public enum WatchEvent: Equatable, Sendable {
     case tracks(WatchTracks)
     case lock(Bool)
     /// `off`: its owner took it back, so nobody goes on with it.
-    case shared(WatchShared?, off: Bool)
+    case shared(WatchShared?, off: Bool, grants: [String]?)
 
     private struct Wire: Decodable {
         let type: String
         var you: String?, room: WatchRoom?, people: [WatchPerson]?, host: String?, play: WatchPlay?, seek: Bool?, title: WatchTitle?
         var tracks: WatchTracks?
         var message: WatchMessage?, by: String?, reaction: String?, locked: Bool?, sent: Double?, now: Double?
-        var shared: WatchShared?, off: Bool?
+        var shared: WatchShared?, off: Bool?, grants: [String]?
     }
     /// The server's own clock, when the message carries it.
     static func read(_ text: String) -> (event: WatchEvent?, sent: Double?, now: Double?)? {
@@ -274,7 +278,7 @@ public enum WatchEvent: Equatable, Sendable {
         case "react": wire.by.flatMap { by in wire.reaction.flatMap(WatchReaction.init).map { .react(by: by, $0) } }
         case "tracks": wire.tracks.map { .tracks($0) }
         case "lock": wire.locked.map { .lock($0) }
-        case "shared": .shared(wire.shared, off: wire.off ?? false)
+        case "shared": .shared(wire.shared, off: wire.off ?? false, grants: wire.grants)
         default: nil
         }
         return (event, wire.type == "time" ? wire.sent : nil, wire.now)
@@ -285,14 +289,16 @@ public enum WatchCommand: Sendable {
     case status(WatchPerson.Status), start(position: Double), play(playing: Bool, position: Double, seek: Bool), title(WatchTitle)
     case chat(String), react(WatchReaction), lock(Bool), host(String), remove(String), leave, time(Double)
     case tracks(WatchTitle, WatchTracks)
-    /// Nil takes it back.
+    /// Nil takes it back. Only the people the host said yes to get the subscription in it.
     case share(WatchShared?)
+    /// Yes to one person; nil takes it back from them.
+    case grant(String, WatchShared?)
 
     private struct Wire: Encodable {
         let type: String
         var tracks: WatchTracks?
         var status: String?, position: Double?, playing: Bool?, seek: Bool?, title: WatchTitle?, text: String?, reaction: String?
-        var locked: Bool?, person: String?, sent: Double?, shared: WatchShared?
+        var locked: Bool?, person: String?, sent: Double?, shared: WatchShared?, granted: Bool?
     }
     var text: String {
         let wire: Wire = switch self {
@@ -307,7 +313,8 @@ public enum WatchCommand: Sendable {
         case .host(let person): Wire(type: "host", person: person)
         case .remove(let person): Wire(type: "remove", person: person)
         case .leave: Wire(type: "leave")
-        case .share(let shared): Wire(type: "share", shared: shared)
+        case .share(let shared): Wire(type: "share", shared: shared, granted: shared == nil ? nil : true)
+        case .grant(let person, let shared): Wire(type: "grant", person: person, shared: shared)
         case .time(let sent): Wire(type: "time", sent: sent)
         }
         return (try? JSONEncoder().encode(wire)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"

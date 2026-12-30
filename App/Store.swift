@@ -326,7 +326,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// When a source's lines have all failed, the same episode is looked for on the other sources and
     /// played from the first that answers (#10757), instead of stopping at the failure screen for the
-    /// viewer to change source by hand. On unless turned off in the player's menu.
+    /// viewer to change source by hand. Off until turned on in the player's menu: it searches every source.
     var autoSwitchSource: Bool {
         didSet { if persistsChanges { defaults.set(autoSwitchSource, forKey: "autoSwitchSourceOnFailure") } }
     }
@@ -880,7 +880,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
-        autoSwitchSource = library.defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
+        autoSwitchSource = library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
@@ -1066,7 +1066,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
-        autoSwitchSource = library.defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
+        autoSwitchSource = library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
         precacheCapMegabytes = StreamPrecache.capMegabytes(library.defaults)
@@ -2657,7 +2657,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode, parts: parts))
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
-                autoSwitchSource = defaults.object(forKey: "autoSwitchSourceOnFailure") == nil || defaults.bool(forKey: "autoSwitchSourceOnFailure")
+                autoSwitchSource = defaults.bool(forKey: "autoSwitchSourceOnFailure")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)
                 precacheCapMegabytes = StreamPrecache.capMegabytes(defaults)
@@ -3565,7 +3565,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `sourceSwitchError`; a cancelled or superseded switch is false too and says nothing.
     @discardableResult
     private func attemptSourceSwitch(to candidate: SourceTitleMatch.Candidate, from channel: Channel,
-                                     position: Double?, wasDead: Bool) async -> Bool {
+                                     position: Double?, wasDead: Bool, automatic: Bool = false) async -> Bool {
         guard playing == channel, let config = subscription, let context = channel.historyContext,
               let catalog = catalog(for: channel) else { return false }
         switchingSource = candidate.id; sourceSwitchError = nil
@@ -3581,13 +3581,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
                 throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
             }
+            if automatic, !CloudDrive.canAutoPlay(episode.flag) { throw TVError.unsupported(L10n.text("No other source could play this episode.")) }
             let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
             guard !Task.isCancelled, playing == channel else { return false }
             // Where it is now, not where it was when the source was tapped: resolving the other
             // source can take twenty seconds, and the video played on meanwhile — resuming at the
             // tapped position replayed those seconds. The tapped position is only a fallback.
             let fresh = PlaybackSession.current?.currentSeconds
-            let resumeAt = fresh.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? position
+            // A copy that failed says zero.
+            let resumeAt = fresh.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? position
             // Where it was: the same episode goes on from there; a film or episode that only matched by its place starts over.
             let sameNumber = current.flatMap { TMDBMatch.episodeNumber($0.name) } != nil || playingEpisodes.count <= 1
             PlaybackSession.current?.saveHistory()
@@ -3648,7 +3650,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// the next source within the same budget; a copy that won't even resolve is passed over at once.
     private func runAutoSourceSwitch(from channel: Channel, scope: String, position: Double?,
                                      session: PlaybackSession?) async {
-        defer { autoSourceTask = nil }
+        // A cancelled one was let go of already; the reference may be the next one's.
+        defer { if !Task.isCancelled { autoSourceTask = nil } }
         guard let context = channel.historyContext else { return }
         let sources = PlayerSources()
         autoSourceSearch = sources
@@ -3671,7 +3674,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                                    candidates: eligible.map { (id: $0.id, site: $0.site.key) }),
                       let candidate = eligible.first(where: { $0.id == id }) else { break }
                 session?.beginLineSwitch(to: candidate.site.name)
-                if await attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: true) {
+                // The favorite stays where it is: nobody has seen this copy play yet.
+                if await attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: false, automatic: true) {
                     return
                 }
                 continue

@@ -2,8 +2,8 @@
 // by itself; index.ts keeps it in a Durable Object.
 //
 // A title is only what it is called: every device plays it from its own viewer's sources. For those who don't have it, the
-// host's app may lend the room its subscription (`Shared`). Only the people seated in the room are told, and it goes with
-// the host or the room.
+// host's app may lend its subscription (`Shared`) to the people the host says yes to, one by one (`grants`). It goes with the
+// host or the room.
 
 export const SEATS = 10;
 /// How many of the last messages someone who joins late sees.
@@ -74,6 +74,8 @@ export interface Room {
   started: boolean;
   play: Play;
   shared?: Shared;
+  /// Who the host lends to. Missing for an app from before it asked: that one lends to everyone in the room.
+  grants?: string[];
   people: Person[];
   messages: Message[];
   next: number;
@@ -82,7 +84,7 @@ export interface Room {
 }
 
 /// What the room sends: to everyone, to everyone but the sender, or only back.
-export interface Out { to: "all" | "others" | "me"; message: Record<string, unknown> }
+export interface Out { to: "all" | "others" | "me"; message: Record<string, unknown>; /** Only this person, on all their devices. */ only?: string }
 
 export function text(value: unknown, limit: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -131,9 +133,36 @@ export function readShared(value: unknown, by: string): Shared | undefined {
 /// Whoever lent it is gone, or it was for another title. `off`: its owner took it back, so nobody goes on with it.
 const taken = (off = false): Out => ({ to: "all", message: { type: "shared", off } });
 function takeBack(room: Room): Out[] {
-  if (!room.shared || room.people.some((person) => person.id === room.shared!.by)) return [];
+  if (room.grants) room.grants = room.grants.filter((id) => room.people.some((person) => person.id === id));
+  if (!room.shared) return [];
+  const gone = !room.people.some((person) => person.id === room.shared!.by);
+  // Whoever lent it can only take it back as the host.
+  if (!gone && !(room.grants && room.shared.by !== room.host)) return [];
   delete room.shared;
-  return [taken()];
+  if (room.grants) room.grants = [];
+  return [taken(!gone)];
+}
+
+/// Which Bilibili title it is, without the subscription: that is everyone's.
+function page(shared: Shared): Shared | undefined {
+  const video = shared.site === "builtin.bilibili" ? shared.video ?? "" : "";
+  const at = /^BV[0-9A-Za-z]{8,12}$/.test(video) ? "video/" + video : /^season_[0-9]{1,12}$/.test(video) ? "bangumi/play/ss" + video.slice(7) : undefined;
+  return at ? { address: "https://www.bilibili.com/" + at, site: shared.site, video, by: shared.by } : undefined;
+}
+/// What someone may know of it: all of it once the host said yes to them.
+function visible(room: Room, id: string): Shared | undefined {
+  const { shared, grants } = room;
+  return !shared || !grants || id === shared.by || grants.includes(id) ? shared : page(shared);
+}
+/// Tells each person what changed for them, and the host who has it now.
+function retell(room: Room, change: () => void): Out[] {
+  const before = new Map(room.people.map(({ id }) => [id, JSON.stringify(visible(room, id))]));
+  change();
+  return room.people.flatMap(({ id }): Out[] => {
+    const shared = visible(room, id);
+    if (id !== room.host && before.get(id) === JSON.stringify(shared)) return [];
+    return [{ to: "all", only: id, message: { type: "shared", shared, off: !shared, grants: id === room.host ? room.grants : undefined } }];
+  });
 }
 
 export function create(code: string, pass: string, title: Title, host: string, now: number): Room {
@@ -146,7 +175,7 @@ const people = (room: Room): Out => ({ to: "all", message: { type: "people", peo
 /// Everything someone needs who just came in.
 export function snapshot(room: Room, id: string, now: number): Record<string, unknown> {
   const { removed: _, next: __, ...shown } = room;
-  return { type: "hello", you: id, now, room: shown };
+  return { type: "hello", you: id, now, room: { ...shown, canGrant: true, shared: visible(room, id), grants: id === room.host ? room.grants : undefined } };
 }
 
 /// Takes a seat, or takes back the one still kept. Nothing when the room is full or the host removed them.
@@ -162,7 +191,7 @@ export function join(room: Room, who: { id: string; name: string; avatar?: strin
     room.people.push({ ...who, status: "choosing", joined: now });
   }
   if (room.needsHost) passOn(room);
-  return [people(room), ...outs.filter((out) => out.message.type !== "people")];
+  return [people(room), ...outs.filter((out) => out.message.type !== "people"), ...takeBack(room)];
 }
 
 /// The connection dropped: the seat is kept for a moment, so a tunnel or another network is not a goodbye.
@@ -204,7 +233,7 @@ function passOn(room: Room): void {
   const next = present(room)[0];
   // Alone and only dropped (sending the link from another app): the host may come back.
   if (!next) { if (room.people.length) room.needsHost = true; return; }
-  if (room.host !== next.id) delete room.tracks;
+  if (room.host !== next.id) { delete room.tracks; if (room.grants) room.grants = []; }
   room.host = next.id;
   delete room.needsHost;
 }
@@ -260,14 +289,29 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "share": {
       if (!isHost) return [];
       if (message.shared === undefined || message.shared === null) {
-        if (!room.shared) return [];
+        if (!room.shared && !room.grants?.length) return [];
         delete room.shared;
+        if (room.grants) room.grants = [];
         return [taken(true)];
       }
       const shared = readShared(message.shared, id);
       if (!shared) return [];
-      room.shared = shared;
+      // `granted`: only for the people the host said yes to.
+      if (message.granted === true) return retell(room, () => { room.shared = shared; room.grants ??= []; });
+      room.shared = shared; delete room.grants;
       return [{ to: "all", message: { type: "shared", shared } }];
+    }
+    case "grant": {
+      if (!isHost || message.person === id || !room.people.some((person) => person.id === message.person)) return [];
+      const person = message.person as string, shared = message.shared == null ? undefined : readShared(message.shared, id);
+      if (message.shared != null && !shared) return [];
+      return retell(room, () => {
+        // Yes to one subscription is not yes to another.
+        const others = shared && room.shared && !page(room.shared) && room.shared.address !== shared.address ? [] : (room.grants ?? []).filter((other) => other !== person);
+        room.grants = shared ? [...others, person] : others;
+        if (shared) room.shared = shared;
+        else if (!others.length && room.shared) { const known = page(room.shared); if (known) room.shared = known; else delete room.shared; }
+      });
     }
     case "tracks": {
       const title = readTitle(message.title);
@@ -299,9 +343,9 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
       if (!isHost || !next || next.away !== undefined) return [];
-      if (next.id !== id) delete room.tracks;
+      if (next.id !== id) { delete room.tracks; if (room.grants) room.grants = []; }
       room.host = next.id;
-      return [people(room)];
+      return [people(room), ...takeBack(room)];
     }
     case "remove":
       if (!isHost || typeof message.person !== "string" || message.person === id) return [];

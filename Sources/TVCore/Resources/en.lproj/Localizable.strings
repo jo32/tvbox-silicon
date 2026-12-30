@@ -4328,8 +4328,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld feeds could not be refreshed; their saved articles stay.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@” could not be refreshed; its saved articles stay.";
 "Music Sources" = "Music Sources";
-"Tap the plus beside another source to add it to the Music page's capsule row, up to %lld." = "Tap the plus beside another source to add it to the Music page's capsule row, up to %lld.";
-"Add to Music Page Capsule Row" = "Add to Music Page Capsule Row";
 "%lld servers" = "%lld servers";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music sources, music extensions and music servers are on the Sources page, with your other sources.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources.";
@@ -5647,8 +5645,6 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "Imported %lld subscriptions.";
-"Share My Source with the Room" = "Share My Source with the Room";
-"Friends in this room can use your source while you're here." = "Friends in this room can use your source while you're here.";
 "Your source can't be shared here. Friends need the title in their own sources." = "Your source can't be shared here. Friends need the title in their own sources.";
 "%@ stopped sharing their source" = "%@ stopped sharing their source";
 "Opening %@'s source…" = "Opening %@'s source…";
@@ -5733,8 +5729,22 @@
 "Arrange Stations" = "Arrange Stations";
 "Arrange Favorites" = "Arrange Favorites";
 "Drag stations to reorder them. New favorites go at the end." = "Drag stations to reorder them. New favorites go at the end.";
-"Show Store" = "Show Store";
-"The store entry at the top of Settings, for T-shirts and Pro." = "The store entry at the top of Settings, for T-shirts and Pro.";
-"The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "The template is the standard layout as a script. Change it, put the file on a web address and add that address here.";
-"The layout wasn't added. %@" = "The layout wasn't added. %@";
-"Button" = "Button";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "Hide Store";
+"Takes the store entry out of Settings." = "Takes the store entry out of Settings.";
+"Follow Host Subtitles" = "Follow Host Subtitles";
+"Follow Host Audio" = "Follow Host Audio";
+"Show Its Lists" = "Show Its Lists";
+"Open Source Page" = "Open Source Page";
+"Remove from This Row" = "Remove from This Row";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "Tap the plus beside another source to keep it in the row on the Music page, up to %lld.";
+"Keep on the Music Page" = "Keep on the Music Page";
+"Lend My Source…" = "Lend My Source…";
+"Stop Lending My Source" = "Stop Lending My Source";
+"Lend your source to %@?" = "Lend your source to %@?";
+"Lend" = "Lend";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room.";
+"%@ can use your source while you're here." = "%@ can use your source while you're here.";
+"Your source changed, so it isn't lent any more." = "Your source changed, so it isn't lent any more.";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ doesn't have this title. Choose their picture to lend your source.";

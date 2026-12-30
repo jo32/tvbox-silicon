@@ -488,7 +488,7 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         case .watchNow, .followAlerts, .appIcon, .colorTheme,
              .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
-             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit, .showStore:
+             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit, .hideStore:
             .appearance
         case .playback, .playURL, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
              .startSpeed, .skipIntroOutro:
@@ -1382,7 +1382,7 @@ struct FormSettingsView: View {
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    @StoredSetting(StoreEntry.key) private var showsStore = true
+    @StoredSetting(StoreEntry.key) private var hidesStore = false
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
@@ -1689,7 +1689,7 @@ struct FormSettingsView: View {
                 AccountSettingsRow().settingsAnchor(.account)
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
-                if showsStore {
+                if !hidesStore {
                     SettingsLinkRow(symbol: "bag.fill", tint: .orange, title: L10n.text("Store"), subtitle: L10n.text("T-shirts and Pro")) { StoreView() }
                         .settingsAnchor(.store)
                 }
@@ -1783,13 +1783,13 @@ struct FormSettingsView: View {
                     value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
                 .accessibilityIdentifier("settings.mediaBadges")
                 .settingsAnchor(.mediaBadges)
-                Toggle(isOn: $showsStore) {
-                    FormLabel(symbol: "bag.fill", tint: .orange, title: L10n.text("Show Store"),
-                              subtitle: L10n.text("The store entry at the top of Settings, for T-shirts and Pro."))
+                Toggle(isOn: $hidesStore) {
+                    FormLabel(symbol: "bag.fill", tint: .orange, title: L10n.text("Hide Store"),
+                              subtitle: L10n.text("Takes the store entry out of Settings."))
                 }
                 .settingsSwitch()
-                .accessibilityIdentifier("settings.showStore")
-                .settingsAnchor(.showStore)
+                .accessibilityIdentifier("settings.hideStore")
+                .settingsAnchor(.hideStore)
                 CoverShapePicker()
                 FullPosterTitlesToggle()
                 WatchNowHeroTitlePicker()
@@ -2398,7 +2398,7 @@ struct FormSettingsView: View {
             // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
             if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
         }
-        if showsStore {
+        if !hidesStore {
             Section {
                 StoreBanner()
                     .buttonStyle(SettingsCardButtonStyle())
@@ -2542,8 +2542,8 @@ struct FormSettingsView: View {
 enum SettingsSearchTarget: Hashable, Sendable {
     case account
     case store
-    /// Show Store, on the Appearance page (#10968); the switch that hides the store entry above.
-    case showStore
+    /// Hide Store, on the Appearance page (#10968); the switch that hides the store entry above.
+    case hideStore
     case appLock
     case feedback
     case telegram
@@ -2692,7 +2692,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar, .showStore: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar, .hideStore: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         case .aiModels, .enhanceSongs: return .localCache
@@ -2719,7 +2719,7 @@ extension SettingsSearchTarget {
 enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
-            .account, .store, .showStore, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
+            .account, .store, .hideStore, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .bangumi, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
@@ -2965,10 +2965,12 @@ private extension FormSettingsView {
 
         add(.account, title: L10n.text("Sign In"), section: secAccounts, subtitle: L10n.text("Feedback points and Pro codes"),
             keywords: ["account", "pro", "points", "login", "账号", "登录", "积分", "会员"])
-        add(.store, title: L10n.text("Store"), section: secGeneral, subtitle: L10n.text("T-shirts and Pro"),
-            keywords: ["store", "shop", "buy", "t-shirt", "tshirt", "merch", "pro", "商店", "购买", "T恤", "周边"])
-        add(.showStore, title: L10n.text("Show Store"), section: secGeneral,
-            subtitle: L10n.text("The store entry at the top of Settings, for T-shirts and Pro."),
+        if !StoreEntry.isHidden() {
+            add(.store, title: L10n.text("Store"), section: secGeneral, subtitle: L10n.text("T-shirts and Pro"),
+                keywords: ["store", "shop", "buy", "t-shirt", "tshirt", "merch", "pro", "商店", "购买", "T恤", "周边"])
+        }
+        add(.hideStore, title: L10n.text("Hide Store"), section: secGeneral,
+            subtitle: L10n.text("Takes the store entry out of Settings."),
             keywords: ["store", "shop", "hide", "show", "商店", "隐藏", "显示"])
         add(.feedback, title: L10n.text("Send Feedback"), section: secGeneral, subtitle: L10n.text("Report a problem or share an idea"),
             keywords: ["feedback", "bug", "issue", "report", "反馈", "建议"])
@@ -4324,7 +4326,7 @@ struct PlaybackSettingsView: View {
 #if os(iOS)
 struct AppearanceSettingsView: View {
     @Environment(Store.self) private var store
-    @StoredSetting(StoreEntry.key) private var showsStore = true
+    @StoredSetting(StoreEntry.key) private var hidesStore = false
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
@@ -4363,13 +4365,13 @@ struct AppearanceSettingsView: View {
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
                     .accessibilityIdentifier("settings.ratingSources")
                     .settingsAnchor(.ratingSources)
-                Toggle(isOn: $showsStore) {
-                    FormLabel(symbol: "bag.fill", tint: .orange, title: L10n.text("Show Store"),
-                              subtitle: L10n.text("The store entry at the top of Settings, for T-shirts and Pro."))
+                Toggle(isOn: $hidesStore) {
+                    FormLabel(symbol: "bag.fill", tint: .orange, title: L10n.text("Hide Store"),
+                              subtitle: L10n.text("Takes the store entry out of Settings."))
                 }
                 .settingsSwitch()
-                .accessibilityIdentifier("settings.showStore")
-                .settingsAnchor(.showStore)
+                .accessibilityIdentifier("settings.hideStore")
+                .settingsAnchor(.hideStore)
             }
             // Choosing a language shows at once (#9171): the page is rebuilt in it, as the rest of the app is.
             SettingsGroup(footer: L10n.resolvedLanguage() == L10n.launchedLanguage ? nil : L10n.text("Some system buttons change the next time Yingxia opens.")) {
@@ -5779,7 +5781,7 @@ struct TVSettingsView: View {
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    @StoredSetting(StoreEntry.key) private var showsStore = true
+    @StoredSetting(StoreEntry.key) private var hidesStore = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -5807,7 +5809,7 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Watch Together"), value: L10n.text("Room Code")) { TVJoinRoom() }
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
-                if showsStore {
+                if !hidesStore {
                     TVSettingsLink(title: L10n.text("Store"), value: L10n.text("T-shirts and Pro")) { StoreView() }
                 }
             }
@@ -5853,8 +5855,8 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }
-                TVSettingsToggle(title: L10n.text("Show Store"), isOn: $showsStore)
-                    .accessibilityIdentifier("settings.showStore")
+                TVSettingsToggle(title: L10n.text("Hide Store"), isOn: $hidesStore)
+                    .accessibilityIdentifier("settings.hideStore")
             }
             // Back on the remote (#1907, #2456): staying in the app, and not stopping a video by accident.
             TVSettingsSection(footer: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave.") + " " + L10n.text("While a video plays, the first Back says a second one stops it.")) {

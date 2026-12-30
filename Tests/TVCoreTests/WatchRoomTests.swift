@@ -38,9 +38,9 @@ struct WatchRoomTests {
         let lent = try #require(WatchShared(address: "https://source.example/sub.json", site: "a", video: "42"))
         #expect(WatchCommand.share(lent).text.contains("source.example") && WatchCommand.share(nil).text == #"{"type":"share"}"#)
         let told = WatchEvent.read(#"{"type":"shared","shared":{"address":"https://source.example/sub.json","site":"a","video":"42","by":"x"}}"#)
-        guard case .shared(let shared?, off: false) = told?.event else { Issue.record("not read"); return }
+        guard case .shared(let shared?, off: false, grants: nil) = told?.event else { Issue.record("not read"); return }
         #expect(shared.isSame(as: lent) && shared.by == "x")
-        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true))
+        #expect(WatchEvent.read(#"{"type":"shared","off":true}"#)?.event == .shared(nil, off: true, grants: nil))
     }
 
     @Test func aLentSourceGetsNothingAndIsNotRemembered() async throws {

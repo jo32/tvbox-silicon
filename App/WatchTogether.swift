@@ -93,9 +93,9 @@ struct WatchStation {
     private(set) var ahead = 0.0
     /// Said in the player for a moment: "Alex paused".
     private(set) var notice: String?
-    /// Whether this viewer's rooms may use their source while they host. Kept for the next room.
-    private(set) var sharesSource = UserDefaults.standard.object(forKey: WatchTogether.sharesKey) as? Bool ?? true
-    private static let sharesKey = "watchTogether.sharesSource"
+    /// Who the host is about to lend their source to, asked in the lobby or in the player.
+    struct LoanQuestion { let person: WatchPerson; let inPlayer: Bool }
+    var asksToLend: LoanQuestion?
     /// The host's source is being opened.
     private(set) var borrowing = false
     private(set) var borrowFailed = false
@@ -119,8 +119,10 @@ struct WatchStation {
     @ObservationIgnored private var lender: String?
     @ObservationIgnored private var loan: (address: String, config: Subscription, isLent: Bool)?
     /// What the room was last told, or told that it can't have.
-    @ObservationIgnored private var saidShared = false
     @ObservationIgnored private var saidUnshareable = false
+    @ObservationIgnored private var saidMissing: Set<String> = []
+    /// The subscription the host said yes to: another one needs its own.
+    @ObservationIgnored private var agreed: String?
     private enum Entry { case new, code(String, pass: String?) }
 
     // MARK: Who
@@ -291,7 +293,7 @@ struct WatchStation {
         stage = .none; room = nil; you = ""; copy = nil; station = nil; from = 0; wanted = nil; entry = nil; countdown = nil; reconnecting = false
         lines = []; fresh = []; waves = []; arrivals = []; muted = []; unread = 0; chatOpen = false; playError = nil; notice = nil
         finding = .looking; status = .choosing; ahead = 0; sync = WatchSync(); ended = false
-        lender = nil; loan = nil; borrowing = false; borrowFailed = false; saidShared = false; saidUnshareable = false
+        lender = nil; loan = nil; borrowing = false; borrowFailed = false; saidUnshareable = false; saidMissing = []; agreed = nil; asksToLend = nil
         // What was lent goes with the room.
         if givesBack { store?.playing = nil }
     }
@@ -344,6 +346,8 @@ struct WatchStation {
             let known = Set(lines.map(\.id))
             lines += fresh.messages.map(Line.message).filter { !known.contains($0.id) }
             sync.roomChanged(at: now)
+            asksToLend = nil
+            if agreed == nil, isHost, lends, let shared = fresh.shared, shared.lends { agreed = shared.address }
             if first { find(); return }
             if lostLoan { heard(nil, off: true); room?.shared = fresh.shared }
             if titleChanged {
@@ -376,6 +380,9 @@ struct WatchStation {
                 room?.people = people
                 room?.host = host
             }
+            room?.grants?.removeAll { id in !people.contains { $0.id == id } }
+            if host != you { room?.grants = nil; agreed = nil; asksToLend = nil }
+            else if let asked = asksToLend, !people.contains(where: { $0.id == asked.person.id }) { asksToLend = nil }
             for person in came { say(L10n.text("%@ joined", Self.name(person))); arrived(person.id) }
             for person in went { say(L10n.text("%@ left the room", Self.name(person))) }
             if before.host != host, let now = people.first(where: { $0.id == host }) {
@@ -383,6 +390,7 @@ struct WatchStation {
                 say(host == you ? L10n.text("You're the host now") : L10n.text("%@ is the host now", Self.name(now)))
                 share()
             }
+            for person in people where person.status == .missing { sayMissing(person) }
         case .start(let play):
             room?.started = true
             room?.play = play
@@ -408,7 +416,9 @@ struct WatchStation {
             if play.by != you { status = .finding }
             if let by = play.by, by != you, let person = person(by) { flash(L10n.text("%@ chose %@", Self.name(person), Self.episodeText(title) ?? title.name)) }
             follow(title)
-        case .shared(let shared, let off): heard(shared, off: off)
+        case .shared(let shared, let off, let grants):
+            if let grants { room?.grants = grants }
+            heard(shared, off: off)
         case .chat(let message): received(message)
         case .react(let by, let reaction): if !muted.contains(by) { wave(by, reaction) }
         case .lock(let locked):
@@ -727,33 +737,64 @@ struct WatchStation {
             return WatchShared(address: address, list: source.url.absoluteString)
         }
         if let copy, !copy.isLent, copy.client.site.isBilibili {
-            return WatchShared(bilibili: copy.video.id, lender: sharesSource ? entry { $0.sites.contains(where: \.isBilibili) } : nil)
+            return WatchShared(bilibili: copy.video.id, lender: entry { $0.sites.contains(where: \.isBilibili) })
         }
         guard let copy, !copy.isLent, !copy.client.site.isBuiltIn, let address = entry({ $0.origin == copy.client.origin }) else { return nil }
         return WatchShared(address: address, site: copy.client.site.sourceKey, video: copy.video.id)
     }
 
-    /// The host's app says where the title is, once it has it and whenever that changes.
-    private func share() {
-        // Which Bilibili video it is is told either way: it lends nothing.
-        guard isHost, let room, hasCopy, !usesLent, sharesSource || copy?.client.site.isBilibili == true else { return }
-        guard let mine = lendable else {
-            // A platform's own room is everyone's already.
-            if !saidUnshareable, room.shared == nil, room.title.room == nil {
-                saidUnshareable = true
-                say(L10n.text("Your source can't be shared here. Friends need the title in their own sources."))
-            }
-            return
-        }
-        guard !mine.isSame(as: room.shared) else { return }
-        connection?.send(.share(mine))
-        if !saidShared, mine.lends { saidShared = true; say(L10n.text("Friends in this room can use your source while you're here.")) }
+    /// Someone has the host's source.
+    var lends: Bool { room?.grants?.isEmpty == false }
+    func lends(to person: WatchPerson) -> Bool { room?.grants?.contains(person.id) == true }
+    /// The host can say yes to someone: the room asks who, and this source can be lent.
+    var canLend: Bool { isHost && room?.canGrant == true && lendable?.lends == true }
+
+    /// Yes to one person, after what it can cost was said.
+    func lend(to person: WatchPerson) {
+        guard canLend, let mine = lendable, self.person(person.id) != nil else { return }
+        agreed = mine.address
+        connection?.send(.grant(person.id, mine))
+        say(L10n.text("%@ can use your source while you're here.", Self.name(person)))
     }
-    func setSharesSource(_ on: Bool) {
-        sharesSource = on
-        UserDefaults.standard.set(on, forKey: Self.sharesKey)
-        if on || copy?.client.site.isBilibili == true { saidShared = false; saidUnshareable = false; share() }
-        else if room?.shared != nil { connection?.send(.share(nil)) }
+    func takeBack(from person: WatchPerson) {
+        guard isHost else { return }
+        connection?.send(.grant(person.id, nil))
+    }
+    func stopLending() {
+        guard isHost, lends else { return }
+        agreed = nil
+        connection?.send(.share(nil))
+        room?.grants = []; room?.shared = nil
+        share()
+    }
+
+    /// The host's app says where the title is, once it has it and whenever that changes: to the people it lends to, and
+    /// to everyone which Bilibili title it is, which lends nothing.
+    private func share() {
+        guard isHost, let room, hasCopy, !usesLent else { return }
+        if lends {
+            if let mine = lendable, mine.lends, mine.address == agreed {
+                if !mine.isSame(as: room.shared) { connection?.send(.share(mine)) }
+                return
+            }
+            say(L10n.text("Your source changed, so it isn't lent any more."))
+            return stopLending()
+        }
+        if title?.isLive != true, let copy, !copy.isLent, copy.client.site.isBilibili, let page = WatchShared(bilibili: copy.video.id, lender: nil), !page.isSame(as: room.shared) {
+            connection?.send(.share(page))
+        }
+    }
+
+    /// The host hears once that someone doesn't have the title, and what can be done.
+    private func sayMissing(_ person: WatchPerson) {
+        guard isHost, person.id != you, room?.canGrant == true, hasCopy, !lends(to: person), !saidMissing.contains(person.id) else { return }
+        if canLend {
+            saidMissing.insert(person.id)
+            say(L10n.text("%@ doesn't have this title. Choose their picture to lend your source.", Self.name(person)))
+        } else if !saidUnshareable, room?.title.room == nil {
+            saidUnshareable = true
+            say(L10n.text("Your source can't be shared here. Friends need the title in their own sources."))
+        }
     }
 
     private func heard(_ shared: WatchShared?, off: Bool) {

@@ -68,6 +68,7 @@ struct WatchLobby: View {
             #endif
         }
         #endif
+        .asksToLend(inPlayer: false)
         .alert(L10n.text("Join Another Room"), isPresented: $asksCode) {
             TextField(L10n.text("Room Code"), text: $typed)
                 #if !os(macOS)
@@ -195,7 +196,7 @@ struct WatchLobby: View {
         WatchTrackMenu()
         if together.isHost {
             Toggle(L10n.text("Only Host Controls Playback"), menuIcon: "lock.fill", isOn: Binding(get: { together.room?.locked ?? false }, set: { together.setLocked($0) }))
-            Toggle(L10n.text("Share My Source with the Room"), menuIcon: "square.and.arrow.up", isOn: Binding(get: { together.sharesSource }, set: { together.setSharesSource($0) }))
+            if together.lends { Button(L10n.text("Stop Lending My Source"), menuIcon: "minus.circle") { together.stopLending() } }
         }
         Button(L10n.text("Join Another Room\u{2026}"), menuIcon: "arrow.right") { typed = ""; asksCode = true }
         Button(L10n.text("Leave Room"), menuIcon: "rectangle.portrait.and.arrow.right", role: .destructive) { together.leave() }

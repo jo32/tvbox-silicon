@@ -718,10 +718,10 @@ private struct MusicHome: View {
             .onAppear { MusicCoverFlight.shared.showsHome = true }
             .onDisappear { MusicCoverFlight.shared.showsHome = false }
             .padding(.top, 4).padding(.bottom, 14)
-        }
+        #endif
         if !browse.sections.isEmpty {
             #if os(tvOS)
-                MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
+            MusicBrowseShelves(sections: browse.sections).padding(.bottom, 28)
             #else
             MusicBrowseShelves(sections: browse.sections, hides: true).padding(.bottom, 28)
             #endif
