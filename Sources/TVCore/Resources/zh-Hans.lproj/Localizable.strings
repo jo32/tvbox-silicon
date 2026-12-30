@@ -5652,3 +5652,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "隐藏未开播直播间";
+"All favorite live rooms are off air." = "收藏的直播间均未开播。";

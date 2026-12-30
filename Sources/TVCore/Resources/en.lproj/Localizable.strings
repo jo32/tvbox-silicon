@@ -5654,3 +5654,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "The template is the standard layout as a script. Change it, put the file on a web address and add that address here.";
 "The layout wasn't added. %@" = "The layout wasn't added. %@";
 "Button" = "Button";
+
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "Hide Off-Air Rooms";
+"All favorite live rooms are off air." = "All favorite live rooms are off air.";
