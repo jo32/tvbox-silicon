@@ -103,6 +103,7 @@ struct PlayerPanel: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(TitleArtwork.alwaysKey) private var alwaysShowsTitleArtwork = false
     @StoredSetting(PlaybackTags.cornerKey) private var tagsCorner = ""
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
@@ -583,6 +584,8 @@ struct PlayerPanel: View {
                         ForEach(PlaybackTags.Corner.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: { Label(L10n.text("Video Tags Corner"), menuIcon: "arrow.up.left.and.arrow.down.right") }
                         .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
+                    Toggle(isOn: $alwaysShowsTitleArtwork) { Label(L10n.text("Always Show Title Artwork"), menuIcon: "pin") }
+                        .settingsSwitch()
                 }
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()

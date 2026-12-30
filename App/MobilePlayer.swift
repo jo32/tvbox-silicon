@@ -285,6 +285,7 @@ struct MobilePlayerView: View {
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
+    @StoredSetting(TitleArtwork.alwaysKey) private var alwaysShowsTitleArtwork = false
     @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
     @StoredSetting(PlaybackTags.cornerKey) private var tagsCornerChoice = ""
     private var tagsCorner: PlaybackTags.Corner {
@@ -483,6 +484,7 @@ struct MobilePlayerView: View {
             boostLabel
             statusCorner
             tagsCornerView
+            titleArtworkCornerView
             skippedLabel
             swipeLabel
             levelLabel
@@ -1656,6 +1658,24 @@ struct MobilePlayerView: View {
                 .transition(.opacity)
         }
     }
+
+    /// With Always Show Title Artwork on, the title's logo stays at the bottom left while the controls are
+    /// hidden (#11037), as the tags can in their corner. While the controls show, their row over the seek bar
+    /// has it, so there are never two. Sideways it sits low, just over the mini progress bar at the screen's
+    /// foot, as the tags do (#9546); upright, the screen's round corner would cut it.
+    @ViewBuilder private var titleArtworkCornerView: some View {
+        if TitleArtwork.showsOnBarePicture(always: alwaysShowsTitleArtwork, controls: chromeVisible && !locked)
+            && !inline && !pip.active && playingOn == nil && session.error == nil {
+            PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+                .padding(.horizontal, 20)
+                .padding(.bottom, phoneSideways ? 8 : 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .playerBleed(phoneSideways, edges: .bottom)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
     /// The time and battery (`statusCorner`) are kept in the same top corner: the tags sit under them.
     private var tagsUnderStatus: Bool {
         showsStatus && (alwaysShowsStatus || hourlyShowsStatus) && statusOnTopLeft == tagsCorner.isLeft

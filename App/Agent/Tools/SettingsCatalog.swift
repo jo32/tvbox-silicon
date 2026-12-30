@@ -468,6 +468,8 @@ import TVCore
         #endif
         #if os(iOS)
         list.append(flag("show_video_tags", PlaybackTags.key, "Show Video Tags", page: playback, standard: true, anchor: "playback"))
+        list.append(flag("always_show_title_artwork", TitleArtwork.alwaysKey, "Always Show Title Artwork", page: playback, standard: false, anchor: "playback",
+                         keywords: ["title", "artwork", "logo", "always", "艺术剧名", "剧名", "始终显示"]))
         list.append(flag("picture_in_picture", PictureInPicturePreference.key, "Picture in Picture", page: controls, standard: true,
                          anchor: "playback", keywords: ["pip", "画中画"]))
         #if os(iOS)
