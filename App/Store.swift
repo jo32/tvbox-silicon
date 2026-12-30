@@ -614,16 +614,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleHistory` and `visibleFavorites` as the last read left them, with what they were worked out from: the pages
     /// read them many times while drawing one frame, and each read walked every history entry against every source.
     /// Not observed, like the rows above: a write here would draw every reader again.
-    @ObservationIgnored private var visibleHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
-    @ObservationIgnored private var unmergedHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
-    @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
+    @ObservationIgnored private var visibleHistoryCache: (stamp: HistoryStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var unmergedHistoryCache: (stamp: HistoryStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var visibleFavoritesCache: (stamp: FavoritesStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
     @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>, named: [String: Int])?
-    /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
-    /// to either's inputs rebuilds both: cheap next to what they cost to work out.
-    private struct VisibleStamp: Equatable {
-        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
+    /// What a cached `visibleHistory` was worked out from: only its own inputs. It shared one stamp with
+    /// `visibleFavorites`, so a favorite changing rebuilt the history list and — the costly direction — the
+    /// position a player saves every few seconds (`PlaybackHistory.record`) rebuilt the favorites list,
+    /// walking every favorite against every source, all through a film.
+    private struct HistoryStamp: Equatable {
+        let history: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
+    }
+    /// What a cached `visibleFavorites` was worked out from: the favorites and the subscription that says
+    /// which of their sources are here. Nothing of the history's.
+    private struct FavoritesStamp: Equatable {
+        let favorites: Int, subscription: Int
     }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
@@ -653,7 +660,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Playback history whose source is not hidden.
     var visibleHistory: [PlaybackHistoryEntry] {
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let stamp = HistoryStamp(history: playbackHistory.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                  subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
@@ -665,7 +672,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleHistory` with every show still under each source it was watched on, for looking at one source (#10816).
     var unmergedHistory: [PlaybackHistoryEntry] {
         guard mergesHistorySources else { return visibleHistory }
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let stamp = HistoryStamp(history: playbackHistory.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                  subscription: subscriptionRevision, mergesSources: false)
         if let cached = unmergedHistoryCache, cached.stamp == stamp { return cached.entries }
@@ -713,9 +720,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
     /// source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
-                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
+        let stamp = FavoritesStamp(favorites: favorites.revision, subscription: subscriptionRevision)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard let subscription else { return favorites.items }
@@ -3056,7 +3061,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return groups
     }
 
-    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: VisibleStamp, groups: [SourceGroup])?
+    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: HistoryStamp, groups: [SourceGroup])?
 
     /// The groups the Sources page lists: with Recently Watched First on (#10932), each group's latest watched sources
     /// lead. Only that page: the source Watch Now opens on and the order of searches stay as they are.
@@ -3064,7 +3069,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let groups = sourceGroups(includeHidden: false)
         guard sourceOrder.recentFirst, !sourceOrder.enabled, let config = subscription else { return groups }
         let stamp = currentSiteListStamp()
-        let history = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let history = HistoryStamp(history: playbackHistory.revision,
                                    hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                    subscription: subscriptionRevision, mergesSources: false)
         if let cached = recentGroupsCache, cached.stamp == stamp, cached.history == history { return cached.groups }
