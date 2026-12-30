@@ -5654,3 +5654,8 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "The template is the standard layout as a script. Change it, put the file on a web address and add that address here.";
 "The layout wasn't added. %@" = "The layout wasn't added. %@";
 "Button" = "Button";
+
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "Show on Discover";
+"Remove from Discover" = "Remove from Discover";
+"Rows from Your Sources" = "Rows from Your Sources";

@@ -5652,3 +5652,8 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "在“发现”中显示";
+"Remove from Discover" = "从“发现”中移除";
+"Rows from Your Sources" = "来自你的点播源";

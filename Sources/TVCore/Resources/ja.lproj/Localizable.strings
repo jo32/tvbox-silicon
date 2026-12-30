@@ -5654,3 +5654,8 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "テンプレートは標準のレイアウトをスクリプトにしたものです。変更してWeb上に置き、そのアドレスをここに追加してください。";
 "The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
 "Button" = "ボタン";
+
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "「見つける」に表示";
+"Remove from Discover" = "「見つける」から外す";
+"Rows from Your Sources" = "自分のソースの行";
