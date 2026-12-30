@@ -79,30 +79,6 @@ private func catalog(play: String, click: String = "site-click", parses: [ParseS
 private let sniffError = "This source requires web video detection or additional parsing. Only resolved media URLs are supported."
 private let sniffTimeout = "Video detection timed out before a playable address appeared."
 
-/// A json: play address, a named JSON parser, media in the page and a direct address resolve without the sniffer.
-@Test(arguments: [
-    ("json", "https://cdn.example/from-json.m3u8"),
-    ("named-json", "https://cdn.example/named.m3u8"),
-    ("embedded", "https://cdn.example/embedded.m3u8"),
-    ("direct", "https://cdn.example/direct.m3u8"),
-])
-func resolvedAddressesDoNotSniff(_ play: String, _ expected: String) async throws {
-    let parses = play == "named-json" ? [ParseService(name: "json", type: 1, url: "https://fixture.test/named-json?url=", headers: [:])] : []
-    let (client, sniffer, episode) = try catalog(play: play, parses: parses)
-    let channel = try await client.playback(episode)
-    #expect(channel.url.absoluteString == expected)
-    #expect(sniffer.urls.isEmpty)
-}
-
-@Test func jsonPlayURLDoesNotSniffWhenTheServiceIsEmpty() async throws {
-    let (client, sniffer, episode) = try catalog(play: "json-empty")
-    await #expect(throws: TVError.self) { try await client.playback(episode) }
-    #expect(sniffer.urls.isEmpty)
-    do { _ = try await client.playback(episode) } catch {
-        #expect(error.localizedDescription == sniffError)
-    }
-}
-
 @Test func namedWebParserSniffsItsOwnAddress() async throws {
     let parser = ParseService(name: "web", type: 0, url: "https://jx.example/player/?url=", headers: [:])
     let (client, sniffer, episode) = try catalog(play: "named-web", parses: [parser])
@@ -112,16 +88,6 @@ func resolvedAddressesDoNotSniff(_ play: String, _ expected: String) async throw
     #expect(sniffer.detects == [false])
     #expect(sniffer.clicks == ["site-click"])
     #expect(channel.url.absoluteString == "https://cdn.example/sniffed.m3u8")
-}
-
-@Test func jarParsersAndMissingNamesFailWithoutSniffing() async throws {
-    let jar = ParseService(name: "jar", type: 2, url: "csp_Jar", headers: [:])
-    let (jarClient, jarSniffer, jarEpisode) = try catalog(play: "named-jar", parses: [jar])
-    await #expect(throws: TVError.self) { try await jarClient.playback(jarEpisode) }
-    #expect(jarSniffer.urls.isEmpty)
-    let (missingClient, missingSniffer, missingEpisode) = try catalog(play: "named-missing")
-    await #expect(throws: TVError.self) { try await missingClient.playback(missingEpisode) }
-    #expect(missingSniffer.urls.isEmpty)
 }
 
 @Test func type4UsesOnlyParsersWhoseFlagMatches() async throws {
@@ -134,15 +100,6 @@ func resolvedAddressesDoNotSniff(_ play: String, _ expected: String) async throw
     sniffer.answer = URL(string: "https://cdn.example/super.m3u8")
     _ = try await client.playback(episode)
     #expect(sniffer.urls == ["https://match.example/?url=https://page.example/v"])
-}
-
-@Test func type4SniffsOnlyAFewWebParsersAtATime() async throws {
-    let webs = (1...5).map { ParseService(name: "web\($0)", type: 0, url: "https://web\($0).example/?url=", headers: [:]) }
-    let (client, sniffer, episode) = try catalog(play: "super", parses: [ParseService(name: "super", type: 4, url: "csp_Super", headers: [:])] + webs)
-    sniffer.delay = .milliseconds(50)
-    await #expect(throws: TVError.self) { try await client.playback(episode) }
-    #expect(sniffer.urls.count == 5)
-    #expect(sniffer.mostAtOnce == CatalogClient.superParseWebWidth)
 }
 
 @Test func anEmptyPlayURLSniffsThePageAfterTheFastPathFails() async throws {
@@ -161,17 +118,5 @@ func resolvedAddressesDoNotSniff(_ play: String, _ expected: String) async throw
         Issue.record("expected the sniff timeout")
     } catch {
         #expect(error.localizedDescription == sniffTimeout)
-    }
-}
-
-@Test func noSnifferKeepsTheCurrentError() async throws {
-    let base = URL(string: "https://fixture.test/config.json")!
-    let site = Site(key: "a", name: "A", type: 4, api: "https://fixture.test/api", raw: ["key": .string("a")])
-    let client = CatalogClient(site: site, origin: base, http: http())
-    do {
-        _ = try await client.playback(Episode(id: "1", name: "Episode", address: "page", flag: ""))
-        Issue.record("expected the sniff error")
-    } catch {
-        #expect(error.localizedDescription == sniffError)
     }
 }

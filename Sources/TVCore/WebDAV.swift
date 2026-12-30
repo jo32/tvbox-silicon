@@ -8,11 +8,7 @@ public actor WebDAV {
     private let session: URLSession
 
     init(session: URLSession? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20)
     }
 
     /// The WebDAV share at `url`, or nil when nothing there answers PROPFIND. The share is the

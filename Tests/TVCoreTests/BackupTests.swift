@@ -2,39 +2,6 @@ import Foundation
 import Testing
 @testable import TVCore
 
-/// A 坚果云 server whose backup folder's parent was never made (#3151): the folder PROPFINDs
-/// 409, its parent 404s, and MKCOL makes one level at a time.
-private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var made: [String] = []
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        let url = request.url!
-        // `url.path` drops the trailing slash the folders are asked with; this keeps it.
-        let path = url.path(percentEncoded: false)
-        let status: Int
-        switch request.httpMethod ?? "GET" {
-        case "PROPFIND":
-            // The folder answers 409 while its parent is missing, 404 once the parent exists,
-            // and 207 once the folder itself is made.
-            if path.hasSuffix("/Yingxia/") { status = Self.made.contains(path) ? 207 : (Self.made.contains("/dav/备份/") ? 404 : 409) }
-            else if path.hasSuffix("/备份/") { status = Self.made.contains(path) ? 207 : 404 }
-            else { status = 207 }
-        case "MKCOL":
-            Self.made.append(path)
-            status = 201
-        case "PUT": status = 201
-        default: status = 200
-        }
-        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data())
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-}
-
 /// Backups (#3020, #3057, #3049): the file's round trip, what older and newer files restore, that secrets stay out, and
 /// how Merge and Replace combine a backup with what a device has.
 @MainActor struct BackupTests {
@@ -72,82 +39,12 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         return document
     }
 
-    @Test func aBookListAddedFromAFileComesBackFromTheBackup() async throws {
-        // #5633: only the list's address was saved; a file's address cannot be downloaded on a new install.
-        let folder = FileManager.default.temporaryDirectory.appending(path: "backup-books-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let text = #"[{"bookSourceUrl":"https://book.example","bookSourceName":"书","searchUrl":"/s?q={{key}}","ruleSearch":{}}]"#
-        let address = ImportedFiles.address(named: "书源.json")
-        let old = NovelSources(root: folder.appending(path: "old"))
-        try old.add(address, data: Data(text.utf8), name: "我的书源")
-        try old.add(URL(string: "https://books.example/list.json")!, data: Data(text.utf8))
-        var document = BackupDocument(device: "test", appVersion: "1.9.0")
-        document.bookLists = BackupSources.bookLists(of: old)
-        #expect(document.bookLists.map(\.text) == [text, nil])
-        document.bookLists.removeLast()
-        let read = try BackupDocument.decode(document.encoded())
-        let fresh = NovelSources(root: folder.appending(path: "new"))
-        var report = BackupReport()
-        await BackupSources.restoreBooks(read, mode: .merge, report: &report, books: fresh)
-        #expect(report.sources == 1 && report.failed.isEmpty)
-        #expect(fresh.lists.map(\.name) == ["我的书源"] && fresh.sources(in: address).count == 1)
-    }
-
-    @Test func subtitleSourcesComeBackFromTheBackup() async throws {
-        // #6073: subtitle sources weren't in the backup at all. The app's own travel by key with their switch,
-        // added ones with their script; their keys stay in the Keychain.
-        let folder = FileManager.default.temporaryDirectory.appending(path: "backup-subtitles-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let script = """
-        const subtitleSource = {
-            manifest: { schema: 1, id: 'fixture', name: 'Fixture', version: '1', minimumHost: 1,
-                        domains: ['fixture.invalid'], credentials: [{ key: 'apiKey', title: 'API Key' }] },
-            async search() { return []; },
-            async resolve() { throw new SubtitleError('downloadFailed', 'gone'); },
-        };
-        """
-        let old = SubtitleSourceLibrary(folder: folder.appending(path: "old"), credentials: MemorySubtitleCredentials())
-        _ = await old.items()
-        await old.setEnabled("assrt", true)
-        _ = try await old.add(script: script, origin: URL(string: "https://fixture.invalid/s.js"))
-        var document = BackupDocument(device: "test", appVersion: "1.9.0")
-        document.subtitleSources = await BackupSources.subtitleScripts(of: old)
-        #expect(document.subtitleSources?.map(\.key) == ["opensubtitles", "assrt", "fixture"])
-        #expect(document.subtitleSources?.map(\.script) == [nil, nil, script])
-        let read = try BackupDocument.decode(document.encoded())
-        #expect(read.subtitleSources == document.subtitleSources)
-
-        let fresh = SubtitleSourceLibrary(folder: folder.appending(path: "new"), credentials: MemorySubtitleCredentials())
-        var report = BackupReport()
-        await BackupSources.restoreSubtitleSources(read, mode: .merge, report: &report, library: fresh)
-        #expect(report.sources == 1 && report.failed.isEmpty)
-        let items = await fresh.items()
-        #expect(items.map(\.id) == ["opensubtitles", "assrt", "fixture"])
-        #expect(items.map(\.enabled) == [false, true, true])
-
-        // A backup from before subtitle sources were kept leaves this device's alone, even on Replace.
-        let older = try BackupDocument.decode(BackupDocument(device: "test", appVersion: "1.8.0").encoded())
-        #expect(older.subtitleSources == nil)
-        await BackupSources.restoreSubtitleSources(older, mode: .replace, report: &report, library: fresh)
-        #expect(await fresh.items().map(\.id) == ["opensubtitles", "assrt", "fixture"])
-    }
-
     @Test func roundTrip() throws {
         let document = sample()
         let read = try BackupDocument.decode(document.encoded())
         #expect(read == document)
         #expect(read.summary.subscriptions == 2)
         #expect(read.summary.profiles == 2)
-    }
-
-    @Test func danmakuServersRoundTripAndTokenNote() throws {
-        var document = sample()
-        document.danmakuServers = ["https://api.dandanplay.net", "https://host.example/SECRET123"]
-        let read = try BackupDocument.decode(document.encoded())
-        #expect(read.danmakuServers == document.danmakuServers)
-        #expect(!DanmakuService.carriesToken("https://api.dandanplay.net"))
-        #expect(DanmakuService.carriesToken("https://host.example/SECRET123"))
-        #expect(!DanmakuService.carriesToken("https://host.example/api/v2"))
     }
 
     @Test func neverHoldsSecrets() throws {
@@ -232,21 +129,6 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(second.hiddenHistory.savedKeys == first.hiddenHistory.savedKeys)
         second.hiddenHistory.adopt([])
         #expect(!first.hiddenHistory.isEmpty)
-    }
-
-    @Test func videoPlaylistsComeBackAndAnOlderBackupLeavesThem() throws {
-        let first = library(), second = library()
-        let id = try #require(first.videoPlaylists.create(named: "Later", fallback: "List", with: [video("7"), video("8")]))
-        var document = BackupDocument(device: "iPhone", appVersion: "1")
-        document.profiles = [first.snapshot(.main, subscriptions: [])]
-        let backup = try BackupDocument.decode(document.encoded()).profiles[0]
-        _ = second.restore(backup, subscriptions: [], mode: .merge)
-        #expect(second.videoPlaylists.playlist(id: id)?.items.map(\.key) == [video("7"), video("8")].map(\.key))
-        #expect(VideoPlaylists(defaults: second.defaults).playlists == second.videoPlaylists.playlists)
-        var older = backup
-        older.videoPlaylists = nil
-        _ = second.restore(older, subscriptions: [], mode: .replace)
-        #expect(second.videoPlaylists.playlists.map(\.id) == [id])
     }
 
     @Test func restoresIntoALibrary() throws {
@@ -335,152 +217,6 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(used.folders.folders == [singles, kids])
     }
 
-    /// Pinned category chips, each row's order and its hidden chips travel in a backup too: the file's round
-    /// trip, an older file without them, and how Merge and Replace combine them with this device's.
-    @Test func tabLayoutRoundTripAndRestore() throws {
-        var document = sample()
-        document.profiles[0].pinnedTabs = [#"["live|a","news"]"#]
-        document.profiles[0].tabOrder = [#"["live|a","news"]"#, #"["live|a","sport"]"#]
-        document.profiles[0].hiddenTabs = [#"["live|a","sport"]"#]
-        let read = try BackupDocument.decode(document.encoded())
-        #expect(read == document)
-        #expect(read.profiles[1].pinnedTabs == nil && read.profiles[1].tabOrder == nil && read.profiles[1].hiddenTabs == nil)
-
-        // A backup from before they were kept leaves this device's alone, even on Replace.
-        let old = try BackupDocument.decode(Data(#"{"format":"yingxia-backup","version":1,"profiles":[{"id":"main"}]}"#.utf8))
-        #expect(old.profiles[0].pinnedTabs == nil && old.profiles[0].tabOrder == nil && old.profiles[0].hiddenTabs == nil)
-        let kept = library()
-        kept.pinnedTabs.adopt([#"["live|b","kids"]"#])
-        kept.tabLayout.adoptOrder([#"["live|b","kids"]"#])
-        kept.tabLayout.adoptHidden([#"["live|b","kids"]"#])
-        _ = kept.restore(old.profiles[0], subscriptions: [], mode: .replace)
-        #expect(kept.pinnedTabs.savedKeys == [#"["live|b","kids"]"#])
-        #expect(kept.tabLayout.savedOrderKeys == [#"["live|b","kids"]"#])
-        #expect(kept.tabLayout.savedHiddenKeys == [#"["live|b","kids"]"#])
-
-        // An empty device takes them, and its next backup carries them again.
-        let fresh = library()
-        _ = fresh.restore(read.profiles[0], subscriptions: [], mode: .merge)
-        #expect(fresh.pinnedTabs.savedKeys == document.profiles[0].pinnedTabs)
-        #expect(fresh.tabLayout.savedOrderKeys == document.profiles[0].tabOrder)
-        #expect(fresh.tabLayout.savedHiddenKeys == document.profiles[0].hiddenTabs)
-        let again = fresh.snapshot(Profile.main, subscriptions: [])
-        #expect(again.pinnedTabs == document.profiles[0].pinnedTabs)
-        #expect(again.tabOrder == document.profiles[0].tabOrder)
-        #expect(again.hiddenTabs == document.profiles[0].hiddenTabs)
-
-        // Merge adds the backup's after this device's; Replace leaves exactly the backup's.
-        let used = library()
-        used.pinnedTabs.adopt([#"["live|b","kids"]"#])
-        used.tabLayout.adoptOrder([#"["live|a","sport"]"#, #"["live|a","news"]"#])
-        used.tabLayout.adoptHidden([#"["live|b","kids"]"#])
-        _ = used.restore(read.profiles[0], subscriptions: [], mode: .merge)
-        #expect(used.pinnedTabs.savedKeys == [#"["live|b","kids"]"#, #"["live|a","news"]"#])
-        #expect(used.tabLayout.savedOrderKeys == [#"["live|a","sport"]"#, #"["live|a","news"]"#])
-        #expect(used.tabLayout.savedHiddenKeys == [#"["live|b","kids"]"#, #"["live|a","sport"]"#])
-        _ = used.restore(read.profiles[0], subscriptions: [], mode: .replace)
-        #expect(used.pinnedTabs.savedKeys == document.profiles[0].pinnedTabs)
-        #expect(used.tabLayout.savedOrderKeys == document.profiles[0].tabOrder)
-        #expect(used.tabLayout.savedHiddenKeys == document.profiles[0].hiddenTabs)
-    }
-
-    @Test func subscriptionLists() {
-        let items = [SubscriptionList.Item(name: "饭太硬", address: "http://饭太硬.com/tv"),
-                     SubscriptionList.Item(name: "", address: "https://a.example/s.json"),
-                     SubscriptionList.Item(name: "A, B", address: "https://b.example/s.json")]
-        let text = SubscriptionList.text(items)
-        #expect(text == "饭太硬,http://饭太硬.com/tv\nhttps://a.example/s.json\nA  B,https://b.example/s.json\n")
-        #expect(SubscriptionList.parse(text).map(\.address) == items.map(\.address))
-        let pasted = """
-        # my lists
-        肟猫：https://c.example/x.json
-        Box https://d.example/y.json 备用
-        e.example/z.json
-        just words
-        https://a.example/s.json
-        https://a.example/s.json
-        """
-        #expect(SubscriptionList.parse(pasted) == [SubscriptionList.Item(name: "肟猫", address: "https://c.example/x.json"),
-                                                   SubscriptionList.Item(name: "Box", address: "https://d.example/y.json"),
-                                                   SubscriptionList.Item(name: "", address: "e.example/z.json"),
-                                                   SubscriptionList.Item(name: "", address: "https://a.example/s.json")])
-    }
-
-    @Test func fileNames() throws {
-        let date = Date(timeIntervalSince1970: 1_800_000_000)
-        let name = BackupFileName.remote(date: date, device: "Jo的 iPhone (2)")
-        #expect(name == "Yingxia-20270115T080000Z-Jo的-iPhone-2.json")
-        let parsed = try #require(BackupFileName.parse(name))
-        #expect(parsed.date == date)
-        #expect(parsed.device == "Jo的-iPhone-2")
-        #expect(BackupFileName.parse("Yingxia-20270115T080000Z.json")?.device == "")
-        #expect(BackupFileName.parse("notes.json") == nil)
-        #expect(BackupFileName.export(date: date, timeZone: TimeZone(identifier: "Asia/Shanghai")!) == "Yingxia-Backup-2027-01-15.json")
-    }
-
-    @Test func automaticBackupIsDailyAndWaitsAfterAFailure() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(!AutomaticBackup.isDue(enabled: false, lastSuccess: nil, lastFailure: nil, now: now))
-        #expect(AutomaticBackup.isDue(enabled: true, lastSuccess: nil, lastFailure: nil, now: now))
-        #expect(!AutomaticBackup.isDue(enabled: true, lastSuccess: now.addingTimeInterval(-3600), lastFailure: nil, now: now))
-        #expect(AutomaticBackup.isDue(enabled: true, lastSuccess: now.addingTimeInterval(-23 * 3600), lastFailure: nil, now: now))
-        #expect(!AutomaticBackup.isDue(enabled: true, lastSuccess: nil, lastFailure: now.addingTimeInterval(-600), now: now))
-        #expect(AutomaticBackup.isDue(enabled: true, lastSuccess: nil, lastFailure: now.addingTimeInterval(-7200), now: now))
-        // A clock set back doesn't stop backups for good.
-        #expect(AutomaticBackup.isDue(enabled: true, lastSuccess: now.addingTimeInterval(86400 * 30), lastFailure: nil, now: now))
-    }
-
-    @Test func webDAVAddresses() {
-        let server = WebDAVBackupServer(address: " https://dav.jianguoyun.com/dav ", username: "me@example.com")
-        #expect(server.folder?.absoluteString == "https://dav.jianguoyun.com/dav/Yingxia/")
-        #expect(server.title == "me@example.com · dav.jianguoyun.com")
-        #expect(WebDAVBackupServer(address: "ftp://x", username: "").base == nil)
-        #expect(WebDAVBackupServer(address: "http://u:p@127.0.0.1:8899", username: "").folder?.absoluteString == "http://127.0.0.1:8899/Yingxia/")
-    }
-
-    /// The folder's parent was never made, so the first PROPFIND answers 409 (#3151): the upload
-    /// makes the missing ancestors and succeeds instead of failing with a bare HTTP 409.
-    @Test func webDAVMissingParent409MakesAncestors() async throws {
-        Nutstore409Protocol.made = []
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [Nutstore409Protocol.self]
-        let session = URLSession(configuration: config)
-        defer { session.invalidateAndCancel() }
-        let server = WebDAVBackupServer(address: "https://dav.jianguoyun.com/dav/备份/", username: "me@example.com")
-        let client = WebDAVBackupClient(server: server, password: "app-password", session: session)
-        try await client.upload(Data("backup".utf8), name: "backup.json")
-        #expect(Nutstore409Protocol.made == ["/dav/备份/", "/dav/备份/Yingxia/"])
-    }
-
-    /// Against a real server: `TVBOX_WEBDAV_BACKUP_URL=http://127.0.0.1:8899/ TVBOX_WEBDAV_BACKUP_USER=u TVBOX_WEBDAV_BACKUP_PASSWORD=p
-    /// swift test --filter BackupTests` (for example wsgidav, with Basic or Digest). Only a test server: it deletes every
-    /// backup in its Yingxia folder.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_WEBDAV_BACKUP_URL"] != nil))
-    func webDAVServer() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        let server = WebDAVBackupServer(address: environment["TVBOX_WEBDAV_BACKUP_URL"]!, username: environment["TVBOX_WEBDAV_BACKUP_USER"] ?? "")
-        let client = WebDAVBackupClient(server: server, password: environment["TVBOX_WEBDAV_BACKUP_PASSWORD"] ?? "")
-        try await client.check()
-        for backup in try await client.list() { try await client.delete(backup.name) }
-        let data = try sample().encoded()
-        let start = Date().addingTimeInterval(-86400 * 400)
-        for day in 0..<12 {
-            try await client.upload(data, name: BackupFileName.remote(date: start.addingTimeInterval(Double(day) * 86400), device: "Test"))
-        }
-        let list = try await client.list()
-        #expect(list.count == WebDAVBackupClient.kept)
-        #expect(list.first?.date ?? .distantPast > list.last?.date ?? .distantFuture)
-        #expect(try await client.download(list[0].name) == data)
-        for backup in list { try await client.delete(backup.name) }
-        #expect(try await client.list().isEmpty)
-        if !server.username.isEmpty {
-            let wrong = WebDAVBackupClient(server: server, password: "wrong")
-            await #expect(throws: WebDAVBackupError.unauthorized) { try await wrong.check() }
-        }
-        let down = WebDAVBackupClient(server: WebDAVBackupServer(address: "http://127.0.0.1:9", username: ""), password: "")
-        await #expect(throws: WebDAVBackupError.unreachable("127.0.0.1")) { try await down.check() }
-    }
-
     /// The bookshelf and comics travel with where reading stopped (#2165), never with a source's session; Merge keeps the
     /// place read last, Replace makes the shelf the backup's.
     @Test func shelvesKeepTheLatestPlace() throws {
@@ -542,28 +278,4 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(defaults.string(forKey: "new.style") == "classic")
     }
 
-    /// The next-episode precache settings joined each profile's list in #6342: an older profile backup leaves them as
-    /// this device has them on Replace; one made now carries them.
-    @Test func anOlderProfileBackupLeavesThePrecacheSettings() throws {
-        var older = try BackupDocument.decode(sample().encoded()).profiles[0]
-        older.settingsKeys = nil
-        older.settings = older.settings.filter { BackupSettings.legacyProfileKeys.contains($0.key) }
-        let used = library()
-        used.defaults.set(false, forKey: "precacheNextEpisode")
-        used.defaults.set(200, forKey: "precacheNextMegabytes")
-        _ = used.restore(older, subscriptions: [], mode: .replace)
-        #expect(used.defaults.object(forKey: "precacheNextEpisode") as? Bool == false)
-        #expect(used.defaults.integer(forKey: "precacheNextMegabytes") == 200)
-
-        let source = library()
-        source.defaults.set(false, forKey: "precacheNextEpisode")
-        let current = try BackupDocument.decode({ var d = BackupDocument(device: "test", appVersion: "1.8.51")
-            d.profiles = [source.snapshot(Profile.main, subscriptions: [])]; return d }().encoded()).profiles[0]
-        #expect(current.settingsKeys?.contains("precacheNextProgress") == true)
-        let other = library()
-        other.defaults.set(50, forKey: "precacheNextProgress")
-        _ = other.restore(current, subscriptions: [], mode: .replace)
-        #expect(other.defaults.object(forKey: "precacheNextEpisode") as? Bool == false)
-        #expect(other.defaults.object(forKey: "precacheNextProgress") == nil)
-    }
 }

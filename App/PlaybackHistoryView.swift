@@ -7,6 +7,8 @@ struct PlaybackHistoryView: View {
     @State private var query = ""
     /// All, only videos, or only music (#6933).
     @State private var kind = HistoryKind.all
+    /// The one source the page is narrowed to (#10816); nil shows them all.
+    @State private var pickedSource: String?
     @State private var managing = false
     @State private var selected = Set<String>()
     #if !os(tvOS)
@@ -26,7 +28,12 @@ struct PlaybackHistoryView: View {
     /// Clear Recent History's span start: other sources' lines merged into a cleared line stay when watched before it.
     @State private var deletionSince: Date?
     private var history: PlaybackHistory { store.playbackHistory }
-    private var visibleEntries: [PlaybackHistoryEntry] { store.visibleHistory }
+    private var visibleEntries: [PlaybackHistoryEntry] {
+        guard let pickedSource else { return store.visibleHistory }
+        return HistorySourcePick.filter(store.unmergedHistory, source: pickedSource)
+    }
+    /// Whether `visibleEntries` holds every source's lines merged, so removing one takes the folded ones too.
+    private var removesFolded: Bool { pickedSource == nil }
     private var hasEligibleHistory: Bool {
         history.entries.contains { !store.hiddenSources.contains($0.context) }
     }
@@ -65,6 +72,8 @@ struct PlaybackHistoryView: View {
         .onChange(of: visibleEntries.isEmpty) { _, empty in if empty { managing = false; selected.removeAll() } }
         // Once only music or only videos is left, the chips go and everything shows again (#6933).
         .onChange(of: showsKindFilter) { _, shown in if !shown { kind = .all } }
+        // The source's last line went, or its history was hidden: everything shows again.
+        .onChange(of: pickedSource != nil && visibleEntries.isEmpty) { _, gone in if gone { pickedSource = nil } }
         #if DEBUG
         // `-qaManageHistory 1` opens the page already managing, with the first two titles selected.
         .onAppear {
@@ -79,7 +88,7 @@ struct PlaybackHistoryView: View {
     }
 
     private func deleteChosen() {
-        withAnimation(ContinuousMotion.rows) { store.removeHistory(deletionIDs, since: deletionSince) }; selected.subtract(deletionIDs); deletionIDs.removeAll()
+        withAnimation(ContinuousMotion.rows) { store.removeHistory(deletionIDs, since: deletionSince, folded: removesFolded) }; selected.subtract(deletionIDs); deletionIDs.removeAll()
         deletionSince = nil
     }
 
@@ -98,17 +107,28 @@ struct PlaybackHistoryView: View {
                 if let error = history.persistenceError {
                     StatusNotice(text: L10n.text("Unable to save playback history: %@", error))
                 }
+                #if !os(tvOS)
+                if pickedSource != nil, let first = visibleEntries.first {
+                    // A tap shows every source again.
+                    Chip(title: HistorySourcePick.sources([first])[0].name, selected: true, symbol: "xmark") {
+                        selected.removeAll(); pickedSource = nil
+                    }
+                    .accessibilityHint(L10n.text("Removes this filter"))
+                    .accessibilityIdentifier("history.source.picked")
+                }
+                #endif
                 if showsKindFilter { kindFilter }
                 header
                 LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing) {
                     ForEach(entries) { entry in
                         HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
+                                    removesFolded: removesFolded,
                                     action: managing ? { tap(entry) } : nil)
                         #if os(iOS)
                         .background {
                             if managing {
                                 GeometryReader { geometry in
-                                    Color.clear.preference(key: HistorySelectionFrames.self,
+                                    Color.clear.preference(key: SelectionFrames.self,
                                         value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
                                 }
                             }
@@ -117,8 +137,8 @@ struct PlaybackHistoryView: View {
                     }
                 }
                 #if os(iOS)
-                .onPreferenceChange(HistorySelectionFrames.self) { selectionFrames = $0 }
-                .modifier(HistorySelectionGesture(active: managing, space: Self.selectionSpace, fallback: selectionSwipe, changed: { selectionMoved(from: $0, to: $1) }) {
+                .onPreferenceChange(SelectionFrames.self) { selectionFrames = $0 }
+                .modifier(SwipeSelectionGesture(active: managing, space: Self.selectionSpace, fallback: selectionSwipe, changed: { selectionMoved(from: $0, to: $1) }) {
                     swipe = nil; ignoredSwipe = false
                 })
                 // Around the gesture too, which reads its places in it.
@@ -229,14 +249,14 @@ struct PlaybackHistoryView: View {
                 Button(L10n.text("Done")) { managing = false; selected.removeAll() }.accessibilityIdentifier("history.manage")
             }
         } else {
-            if !Self.sourcesInMore { ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu() } }
+            if !Self.sourcesInMore { ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu(picked: $pickedSource) } }
             ToolbarItem(placement: .primaryAction) {
                 Button(L10n.text("Manage history"), systemImage: "checklist") { managing = true }.accessibilityIdentifier("history.manage")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if Self.sourcesInMore {
-                        HistorySourceFilterMenu()
+                        HistorySourceFilterMenu(picked: $pickedSource)
                         Divider()
                     }
                     posterSizeMenu
@@ -351,7 +371,7 @@ struct PlaybackHistoryView: View {
 }
 
 #if os(iOS)
-private struct HistorySelectionFrames: PreferenceKey {
+struct SelectionFrames: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { _, latest in latest }
@@ -413,10 +433,10 @@ enum HistoryFormat {
 /// A watched title as a poster card, with progress along the poster's foot. Continue Watching shows
 /// the episode; the History page (`details`) adds the source and where playback resumes.
 #if os(iOS)
-/// The swipe that selects history titles. From iOS 18 a SwiftUI drag anywhere in a scroll view's content holds the scroll
+/// The swipe that selects titles, on the History page and the bookshelf (#10742). From iOS 18 a SwiftUI drag anywhere in a scroll view's content holds the scroll
 /// back even when it means to leave it alone, so the page being managed could not be scrolled at all (#10254). There a
 /// UIKit pan takes sideways drags only: an up or down one never begins it, and scrolls. iOS 17 keeps the SwiftUI drag.
-private struct HistorySelectionGesture<Fallback: Gesture>: ViewModifier {
+struct SwipeSelectionGesture<Fallback: Gesture>: ViewModifier {
     let active: Bool
     let space: String
     let fallback: Fallback
@@ -515,6 +535,7 @@ struct HistoryCard: View {
     /// Whether the card is selected while managing history; nil outside managing.
     var selection: Bool? = nil
     var details = false
+    var removesFolded = true
     var posterAspectRatio: CGFloat = 2.0 / 3.0
     var cardWidth: CGFloat = HistoryMetrics.card
     /// Replaces resuming, for managing.
@@ -549,6 +570,17 @@ struct HistoryCard: View {
         true
         #endif
     }
+    /// Touch has no hover either, so the ⓘ that opens the title's page instead of resuming stays
+    /// available there (#11002); only a pointer reveals it on Mac, and the remote uses the menu.
+    private var detailsRevealed: Bool {
+        #if os(macOS)
+        hovering
+        #elseif os(tvOS)
+        false
+        #else
+        true
+        #endif
+    }
     var body: some View {
         // The heart is a sibling of the poster button, so a click does not resume or change the selection.
         ZStack(alignment: .topLeading) {
@@ -564,10 +596,11 @@ struct HistoryCard: View {
         .contextMenu { menu }
         #endif
         .overlay(alignment: .topTrailing) {
-            if selection == nil, hovering {
+            if selection == nil, hovering || detailsRevealed {
                 HStack(spacing: 6) {
-                    if let details = detailsRoute { detailsButton(details) }
-                    historyRemove
+                    if detailsRevealed, let details = detailsRoute { detailsButton(details) }
+                    // Removing stays pointer-only, so a stray touch cannot delete the entry.
+                    if hovering { historyRemove }
                 }
                     .padding(8)
                     .transition(.opacity)
@@ -619,12 +652,13 @@ struct HistoryCard: View {
     private var historyRemove: some View {
         ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
             guard drag?.active != true else { return }
-            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) }
+            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) }
         }
         .allowsHitTesting(drag?.active != true)
     }
 
-    /// Opens the title's page, with its episodes, instead of resuming it. A pointer shows it; the context menu has it too.
+    /// Opens the title's page, with its episodes, instead of resuming it. Touch keeps it shown; a pointer
+    /// reveals it on Mac, and the context menu has it too.
     private func detailsButton(_ route: Route) -> some View {
         ArtworkBadgeButton(symbol: "info", label: L10n.text("Show Details")) {
             guard drag?.active != true else { return }
@@ -788,7 +822,7 @@ struct HistoryCard: View {
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) } }
+        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) } }
     }
 }
 
@@ -907,6 +941,10 @@ struct HistoryProgressBadge: View {
 /// altogether (`HiddenSources`) are not listed here: they are shown again on the Sources page.
 struct HistorySourceFilterMenu: View {
     @Environment(Store.self) private var store
+    #if !os(tvOS)
+    /// The source the page is narrowed to (#10816).
+    @Binding var picked: String?
+    #endif
     private var history: PlaybackHistory { store.playbackHistory }
 
     private struct Source: Identifiable {
@@ -932,6 +970,18 @@ struct HistorySourceFilterMenu: View {
     var body: some View {
         if !sources.isEmpty {
             Menu {
+                #if !os(tvOS)
+                let choices = HistorySourcePick.sources(store.unmergedHistory)
+                if choices.count > 1 {
+                    Picker(L10n.text("From Source"), menuIcon: "line.3.horizontal.decrease", selection: $picked) {
+                        Text(L10n.text("All Sources")).tag(String?.none)
+                        ForEach(choices) { Text($0.name).tag(Optional($0.id)) }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("history.pickSource")
+                    Divider()
+                }
+                #endif
                 // One line for a show watched on several sources (#5069, #6972); off lists each source's line.
                 if sources.count > 1 {
                     Toggle(L10n.text("Merge the Same Title from Other Sources"), menuIcon: "square.stack",

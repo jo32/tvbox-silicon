@@ -328,7 +328,11 @@ import TVCore
     init(name: String, address: URL, empty: Feed, defaults: UserDefaults) {
         self.name = name; self.address = address; self.defaults = defaults
         feed = defaults.data(forKey: "\(name).feed").flatMap { try? JSONDecoder().decode(Feed.self, from: $0) } ?? empty
-        lastChecked = defaults.object(forKey: "\(name).lastChecked") as? Date
+        // A new build asks right away.
+        if defaults.string(forKey: "\(name).build") == Self.build { lastChecked = defaults.object(forKey: "\(name).lastChecked") as? Date }
+    }
+    private static var build: String {
+        ["CFBundleShortVersionString", "CFBundleVersion"].map { Bundle.main.infoDictionary?[$0] as? String ?? "" }.joined(separator: "-")
     }
 
     func check(force: Bool = false) async {
@@ -337,13 +341,15 @@ import TVCore
         checking = true
         defer { checking = false }
         do {
-            // The validator only counts with the saved copy it names.
-            let known = defaults.data(forKey: "\(name).feed") == nil ? nil
+            // The validator only counts with the saved copy it names, and only for the build that saved it: an older one
+            // left out what it didn't know, and "unchanged" kept Year in Review away after an update (#10987).
+            let known = defaults.data(forKey: "\(name).feed") == nil || defaults.string(forKey: "\(name).build") != Self.build ? nil
                 : defaults.data(forKey: "\(name).validator").flatMap { try? JSONDecoder().decode(MessageFeed.Validator.self, from: $0) }
             if case .changed(let fetched, let validator) = try await FeedFile<Feed>.fetch(address, ifChangedFrom: known, session: .shared) {
                 feed = fetched
                 defaults.set(try? JSONEncoder().encode(fetched), forKey: "\(name).feed")
                 defaults.set(try? JSONEncoder().encode(validator), forKey: "\(name).validator")
+                defaults.set(Self.build, forKey: "\(name).build")
             }
             lastChecked = Date()
             defaults.set(lastChecked, forKey: "\(name).lastChecked")

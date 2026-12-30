@@ -17,11 +17,14 @@ import TVCore
 
             AppTool("script_read", .read, """
                 Reads lines of one of the viewer's scripts, numbered (`  12| code`). Long files come in parts: \
-                when `truncated` is true, read on from `last_line + 1`.
+                when `truncated` is true, read on from `last_line + 1`, or from `next_column` on `last_line` when \
+                that is given. A line named in `long_lines` is shown only in part (its full length is given): read \
+                the rest with `start_column` before writing the script back, or the missing part is lost.
                 """, Schema.object([
                     "name": Schema.string("The script's file name from scripts_list."),
                     "start_line": Schema.integer("First line (default 1).", minimum: 1),
                     "end_line": Schema.integer("Last line (default: as many as fit, up to 200 lines).", minimum: 1),
+                    "start_column": Schema.integer("First character column of start_line (default 1); pass next_column to read the rest of a long line.", minimum: 1),
                 ], required: ["name"])) { args in try read(args) },
 
             AppTool("script_write", .destructive, """
@@ -92,9 +95,13 @@ import TVCore
     private static func read(_ args: AgentArguments) throws -> JSONValue {
         let name = try args.requiredString("name")
         let text = try text(try file(name))
-        let excerpt = try AgentScriptText.excerpt(text, from: try args.int("start_line"), to: try args.int("end_line"))
+        let excerpt = try AgentScriptText.excerpt(text, from: try args.int("start_line"), to: try args.int("end_line"),
+                                                  column: try args.int("start_column"))
         return .obj(["name": .str(name), "first_line": .num(excerpt.first), "last_line": .num(excerpt.last),
-                     "total_lines": .num(excerpt.total), "truncated": .bool(excerpt.truncated), "text": .str(excerpt.text)])
+                     "total_lines": .num(excerpt.total), "truncated": .bool(excerpt.truncated),
+                     "long_lines": excerpt.longLines.isEmpty ? nil
+                         : JSONValue.list(excerpt.longLines.map { .obj(["line": .num($0.line), "length": .num($0.length)]) }),
+                     "next_column": excerpt.nextColumn.map { .num($0) }, "text": .str(excerpt.text)])
     }
 
     // MARK: Write

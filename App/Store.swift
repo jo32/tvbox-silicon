@@ -3849,6 +3849,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoSourceTask?.cancel(); autoSourceTask = nil
         autoSourceSearch?.stop(); autoSourceSearch = nil
     }
+    #endif
 
     /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
     /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
@@ -3865,6 +3866,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
         cancelAutoSourceSwitch()
     }
+
+    #if os(tvOS)
+    private func cancelAutoSourceSwitch() {}
+    #endif
 
     func cancelEpisodeSelection() {
         episodeRequest = UUID()

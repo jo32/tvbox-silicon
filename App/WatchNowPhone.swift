@@ -52,10 +52,15 @@ struct WatchNowPhonePage: View {
                         if showHero {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
                         }
+                        // A holiday's greeting and picks lead the rows while it lasts.
+                        FestivalShelf()
+                        let jump = { (id: String) in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
+                        // In the viewer's order, with the sources they added (#3808).
+                        let rows = store.watchNowRows(config, shown: sections), laidOut = Self.laidOut(rows)
+                        ForEach(rows.prefix(laidOut)) { row($0, jump: jump) }
                         LazyVStack(alignment: .leading, spacing: 30) {
-                            // A holiday's greeting and picks lead the rows while it lasts.
-                            FestivalShelf()
-                            rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
+                            ForEach(rows.dropFirst(laidOut)) { row($0, jump: jump) }
+                            WatchNowEditButton().padding(.top, 24)
                         }
                     }
                     .padding(.top, showHero ? 0 : 8)
@@ -147,16 +152,22 @@ struct WatchNowPhonePage: View {
         store.removeHistory(Set(store.visibleHistory.map(\.id)))
     }
 
-    @ViewBuilder private func rows(jump: @escaping (String) -> Void) -> some View {
-        // In the viewer's order, with the sources they added (#3808).
-        ForEach(store.watchNowRows(config, shown: sections)) { row in
-            switch row {
-            case .section(let section): sectionRow(section, jump: jump)
-            case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
-            case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config)
-            }
+    /// How many of the first rows are laid out at once: through the recommendations, and all before the first source the
+    /// viewer added, whose rows wait until they are seen to ask their source. The recommendations grow to several times
+    /// their height as the source answers: in a lazy stack, scrolled past by then, they left the page with a wrong height,
+    /// springing back before it reached them (#11017).
+    private static func laidOut(_ rows: [WatchNowRow]) -> Int {
+        let added = rows.firstIndex { if case .section = $0 { false } else { true } } ?? rows.count
+        let picks = rows.firstIndex { if case .section(.recommendations) = $0 { true } else { false } }
+        return max(added, picks.map { $0 + 1 } ?? 0)
+    }
+
+    @ViewBuilder private func row(_ row: WatchNowRow, jump: @escaping (String) -> Void) -> some View {
+        switch row {
+        case .section(let section): sectionRow(section, jump: jump)
+        case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
+        case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config)
         }
-        WatchNowEditButton().padding(.top, 24)
     }
 
     /// A row's long press: the other lists of the page, in their order (#2967).
@@ -209,6 +220,32 @@ struct WatchNowPhonePage: View {
             if !store.homeFavorites.isEmpty {
                 WatchNowPhoneShelf(title: store.homeFavoritesTitle, action: { openSection(.favorites) }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
+        case .mangaRecent:
+            let comics = MangaStore.shared.history
+            if !comics.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.mangaRecent.title, action: { openSection(.manga) }) {
+                    ForEach(Array(comics.prefix(20))) { progress in
+                        RouteLink { MangaDetailView(comic: progress.comic) } label: {
+                            WatchNowPhoneCover(title: progress.comic.title, detail: MangaProgressText.short(progress), poster: nil, comic: progress.comic)
+                        }
+                        .tmdbCardButton()
+                    }
+                }
+                .contextMenu { jumpMenu(in: section, jump: jump) }
+            }
+        case .novelRecent:
+            let novels = NovelLibrary.recentlyRead(NovelStore.shared.shelf)
+            if !novels.isEmpty {
+                WatchNowPhoneShelf(title: HomeSection.novelRecent.title, action: { openSection(.novels) }) {
+                    ForEach(Array(novels.prefix(20))) { entry in
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                            WatchNowPhoneCover(title: entry.book.name, detail: NovelProgressText.short(entry), poster: nil, book: entry.book)
+                        }
+                        .tmdbCardButton()
+                    }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }
