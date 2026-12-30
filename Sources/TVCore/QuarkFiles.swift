@@ -22,12 +22,7 @@ actor QuarkFiles {
     init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil, tv: QuarkTV? = nil) {
         self.service = service
         self.tv = tv ?? QuarkTV.shared(service == .quark ? .quark : .uc)
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.account = account ?? {
             let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
             return service == .quark ? accounts.quarkCookie : accounts.ucCookie

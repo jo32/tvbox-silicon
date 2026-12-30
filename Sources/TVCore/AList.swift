@@ -211,11 +211,7 @@ public actor AList {
     private var passwords: [String: [String: String]] = [:]
 
     init(session: URLSession? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20)
     }
 
     /// The AList server at `url`, or nil when nothing there answers like one. The API may be served
