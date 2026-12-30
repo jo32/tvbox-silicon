@@ -367,10 +367,13 @@ struct PlayerEpisodesSheet: View {
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
         let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
                                                            rawOrder: preferredCloudOrder)
-        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
+        let scope = SourcePreferenceScope(catalog.client)
+        let hideFast = scope.flatMap { store.cloudSync?.hideFast(for: $0) } ?? hideFastLines
+        let visible = PlaybackLineFilter.visible(allFlags, hideFast: hideFast)
+        let source = scope.flatMap { store.cloudSync?.driveOrder(for: $0) }
+        let flags = source?.ordered(visible) ?? PreferredCloudLine.ordered(visible, by: cloudOrder)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
-                                                    cloudOrder: cloudOrder) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(flags, current: selectedFlag ?? current?.flag, hideFast: false) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).

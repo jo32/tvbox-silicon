@@ -200,8 +200,8 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
 
 /// The configured 网盘排序 summary in a CatPawOpen /website panel (#7563).
 /// Only known provider IDs can cross devices, never arbitrary page text.
-public struct SourceDriveOrder: Sendable {
-    private enum Drive: String {
+public struct SourceDriveOrder: Equatable, Sendable {
+    private enum Drive: String, CaseIterable {
         case baidu = "百度", uc = "UC", quark = "夸克", pan115 = "115", pan123 = "123"
         case tianyi = "天翼", mobile = "移动云盘", guangya = "光鸭", xunlei = "迅雷", direct = "Direct", aliyun = "阿里云"
 
@@ -224,7 +224,10 @@ public struct SourceDriveOrder: Sendable {
     }
 
     private let drives: [Drive]
-    init?(_ summary: String) {
+    public static var providers: [String] { Drive.allCases.map(\.rawValue) }
+    public var names: [String] { drives.map(\.rawValue) }
+
+    public init?(_ summary: String) {
         guard summary.utf8.count <= 256 else { return nil }
         let names = summary.components(separatedBy: ">").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let parsed = names.compactMap(Drive.init(rawValue:))

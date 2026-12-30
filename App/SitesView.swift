@@ -2,6 +2,53 @@ import CoreImage
 import SwiftUI
 import TVCore
 
+#if os(iOS) || os(macOS)
+import WebKit
+
+/// Import is explicit: opening a device's old panel must not undo a newer choice from another device.
+struct ImportDriveOrder: View {
+    let webView: WKWebView
+    let page: URL?
+    let save: (SourceDriveOrder) -> Void
+    @State private var result: String?
+
+    var body: some View {
+        Button(L10n.text("Import")) { Task { await readSummary() } }
+            .alert(L10n.text("Preferred Cloud Line"), isPresented: Binding(
+                get: { result != nil }, set: { if !$0 { result = nil } }
+            )) { Button(L10n.text("Done")) {} } message: { Text(result ?? "") }
+    }
+
+    private func readSummary() async {
+        guard let page, let url = webView.url,
+              page.scheme == "http", ["127.0.0.1", "localhost"].contains(page.host() ?? ""),
+              url.scheme == page.scheme, url.host() == page.host(), url.port == page.port,
+              ["/website", "/website/"].contains(url.path()) else { result = L10n.text("No Results"); return }
+        let script = #"""
+        (() => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+            while (walker.nextNode()) {
+                if (walker.currentNode.data.trim() !== '网盘排序') continue
+                let card = walker.currentNode.parentElement
+                for (let i = 0; card && i < 5 && card !== document.body; i++, card = card.parentElement) {
+                    const text = card.innerText?.trim() || ''
+                    if (text.length > 256) break
+                    if (!text.includes('已配置')) continue
+                    const match = text.replace('已配置', '').match(/^网盘排序\s*(.+>.+)$/s)
+                    if (match) return match[1]
+                }
+            }
+            return null
+        })()
+        """#
+        guard let summary = try? await webView.evaluateJavaScript(script, in: nil, in: .defaultClient) as? String,
+              let order = SourceDriveOrder(summary) else { result = L10n.text("No Results"); return }
+        save(order)
+        result = order.names.joined(separator: " › ")
+    }
+}
+#endif
+
 struct SitesView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -3080,6 +3127,9 @@ private struct SiteContentView: View {
                 Group {
                     PinSourceButton(site: site, origin: origin)
                     HideSourceButton(site: site, origin: origin)
+                    if let scope = SourcePreferenceScope(client), let sync = store.cloudSync, sync.isEnabled, !sync.isSuspended {
+                        SourcePlaybackSettings(sync: sync, scope: scope, name: site.name)
+                    }
                     #if !os(tvOS)
                     Menu {
                         if offersList {
@@ -4399,7 +4449,7 @@ struct VideoDetailView: View {
     @State private var lineTags: [String: MediaTags] = [:]
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
-    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var globalHideFastLines = false
     /// The line the optional preference picked on this visit; a plug-in may still need its own sign-in (#1707).
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
@@ -4502,14 +4552,18 @@ struct VideoDetailView: View {
         PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
                                           rawOrder: preferredCloudOrder)
     }
+    private var sourceScope: SourcePreferenceScope? { SourcePreferenceScope(client) }
+    private var hideFastLines: Bool {
+        sourceScope.flatMap { store.cloudSync?.hideFast(for: $0) } ?? globalHideFastLines
+    }
     private var sourceFlags: [String]? {
-        #if os(tvOS)
-        if client.site.isCatPawOpen {
-            return store.cloudSync?.driveOrder(origin: client.origin)?
-                .ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines))
+        sourceScope.flatMap { store.cloudSync?.driveOrder(for: $0) }?
+            .ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines))
+    }
+    @ViewBuilder private var sourceSettings: some View {
+        if let scope = sourceScope, let sync = store.cloudSync, sync.isEnabled, !sync.isSuspended {
+            SourcePlaybackSettings(sync: sync, scope: scope, name: client.site.name)
         }
-        #endif
-        return nil
     }
     private var flags: [String] {
         sourceFlags ?? PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
@@ -5109,6 +5163,7 @@ struct VideoDetailView: View {
             Button { showsConfigCenter = true } label: { Label(L10n.text("Open Config Center"), systemImage: "gearshape") }
                 .prominentButton()
                 .accessibilityIdentifier("detail.configCenter")
+            sourceSettings
         } else {
             Text(L10n.text("No playable sources were found for this video.")).foregroundStyle(.secondary)
         }
@@ -5116,6 +5171,7 @@ struct VideoDetailView: View {
         if let page = ConfigCenter.page(of: detail, site: client.site) {
             if client.site.isCatPawOpen && ["/website", "/website/"].contains(page.path()) {
                 PhonePanelButton(client: client, videoID: video.id)
+                sourceSettings
             } else {
                 driveFallback
             }
@@ -5137,14 +5193,12 @@ struct VideoDetailView: View {
     }
     #endif
     #if os(iOS) || os(macOS)
-    private var configCenterSheet: some View {
-        #if os(iOS)
-        ConfigCenterView(onDriveOrder: client.site.isCatPawOpen ? { summary in
-            store.cloudSync?.saveDriveOrder(summary, origin: client.origin)
-        } : nil) { await configCenterAddress() }
-        #else
-        ConfigCenterView { await configCenterAddress() }
-        #endif
+    @ViewBuilder private var configCenterSheet: some View {
+        if client.site.isCatPawOpen, let scope = sourceScope, let sync = store.cloudSync, sync.isEnabled, !sync.isSuspended {
+            ConfigCenterView(onDriveOrder: { sync.setDriveOrder($0, for: scope) }) { await configCenterAddress() }
+        } else {
+            ConfigCenterView { await configCenterAddress() }
+        }
     }
 
     /// The config center's address now. Asking the bundle again gives its current port, which changes when iOS took
@@ -9313,6 +9367,7 @@ struct SeasonsSheet: View {
 /// season whose details fail, or come back with no episodes, is left out and named below the list. Picking an
 /// episode closes the sheet and plays it as the page behind would, under its own season's title.
 private struct MergedSeasonsView: View {
+    @Environment(Store.self) private var store
     let seasons: [SeasonTitles.Found]
     let client: CatalogClient
     let play: (Video, Episode) -> Void
@@ -9411,8 +9466,13 @@ private struct MergedSeasonsView: View {
             // Every season is a new title; its picker is a manual choice, so the preferred visible line can
             // be offered here too. Without a matching preference, leave the existing policy untouched.
             let order = PreferredCloudLine.currentOrder()
-            let orderedFlags = PreferredCloudLine.ordered(flags, by: order)
-            let flag = PreferredCloudLine.match(flags, hideFast: PlaybackLineFilter.isHideFast(), order: order)?.flag
+            let scope = SourcePreferenceScope(client)
+            let hideFast = scope.flatMap { store.cloudSync?.hideFast(for: $0) } ?? PlaybackLineFilter.isHideFast()
+            let visible = PlaybackLineFilter.visible(flags, hideFast: hideFast)
+            let source = scope.flatMap { store.cloudSync?.driveOrder(for: $0) }
+            let orderedFlags = PreferredCloudLine.ordered(visible, by: order)
+            let flag = source?.ordered(visible)?.first
+                ?? PreferredCloudLine.match(visible, hideFast: false, order: order)?.flag
                 ?? CloudDrive.preferredFlag(orderedFlags) ?? orderedFlags.first ?? ""
             // The details may answer under another id than the season was found by; history keeps the found one,
             // as a season's own page keeps the id it was opened with.
@@ -9460,3 +9520,61 @@ extension View {
     }
 }
 #endif
+
+/// Edit a subscription's playback overrides without giving the plugin access to iCloud.
+private struct SourcePlaybackSettings: View {
+    let sync: CloudSync
+    let scope: SourcePreferenceScope
+    let name: String
+    @State private var presented = false
+
+    private var providers: [String] {
+        let saved = sync.driveOrder(for: scope)?.names ?? []
+        return saved + SourceDriveOrder.providers.filter { !saved.contains($0) }
+    }
+
+    var body: some View {
+        Button { presented = true } label: {
+            Label(L10n.text("Video Source Settings"), systemImage: "slider.horizontal.3")
+        }
+        .sheet(isPresented: $presented) {
+            NavigationStack {
+                List {
+                    Button(L10n.text("Done")) { presented = false }
+                    Section(L10n.text("Hide Fast Lines")) {
+                        ForEach([nil, true, false] as [Bool?], id: \.self) { choice in
+                            Button {
+                                sync.setHideFast(choice, for: scope)
+                            } label: {
+                                HStack {
+                                    Text(choice.map { L10n.text($0 ? "On" : "Off") } ?? L10n.text("Automatic"))
+                                    if sync.hideFast(for: scope) == choice { Image(systemName: "checkmark") }
+                                }
+                            }
+                        }
+                    }
+                    Section(L10n.text("Preferred Cloud Line") + " · " + L10n.text("Move to Top")) {
+                        Button(L10n.text("Reset")) { sync.setDriveOrder(nil, for: scope) }
+                            .disabled(sync.driveOrder(for: scope) == nil)
+                        ForEach(providers, id: \.self) { provider in
+                            Button {
+                                let names = [provider] + providers.filter { $0 != provider }
+                                sync.setDriveOrder(SourceDriveOrder(names.joined(separator: ">")), for: scope)
+                            } label: {
+                                HStack {
+                                    Text(provider)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.to.line")
+                                }
+                            }
+                        }
+                    }
+                }
+                .navigationTitle(name)
+            }
+            #if os(macOS)
+            .frame(minWidth: 420, minHeight: 520)
+            #endif
+        }
+    }
+}

@@ -482,6 +482,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// was off are restored from iCloud instead of deleting the cloud copy. Turned off: nothing more is sent.
     public func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledKey)
+        status.sourceRevision += 1
         if enabled {
             for channel in channels.values { channel.rejoin() }
             start()
@@ -491,6 +492,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     }
 
     func receive(reason: Int?, keys: [String]?) {
+        if keys == nil || keys?.contains(where: { $0.hasPrefix("source.v1.") }) == true ||
+            reason == NSUbiquitousKeyValueStoreAccountChange || reason == NSUbiquitousKeyValueStoreInitialSyncChange {
+            status.sourceRevision += 1
+        }
         switch reason {
         case NSUbiquitousKeyValueStoreAccountChange:
             // Another iCloud account: its copy is the one to show, and nothing here counts as its past.
@@ -538,32 +543,59 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     public internal(set) var unavailable = false
     /// iCloud said the app's 1 MB is full.
     public internal(set) var full = false
+    fileprivate var sourceRevision = 0
     nonisolated init() {}
 }
 
+/// Source-owned settings can contain credentials. Only expose typed, bounded fields the app
+/// understands. The panel and all spiders in one CatPawOpen bundle share a profile. Other
+/// plugins use the original site key so a name collision in a merged subscription is harmless.
+public struct SourcePreferenceScope: Hashable, Sendable {
+    fileprivate let id: String
+
+    public init?(_ client: CatalogClient) {
+        guard let origin = SourceSync.fetchable(client.origin) else { return nil }
+        let site = client.site
+        let plugin = site.isCatPawOpen ? "catpaw:" + site.api : "site:\(site.type):" + site.sourceKey
+        id = PluginChecksum.sha256(Data((origin.absoluteString + "\n" + plugin).utf8))
+    }
+}
+
+/// Independent iCloud KVS keys let devices edit different fields offline without replacing
+/// each other's settings. KVS resolves simultaneous writes to the same field. Read directly
+/// from its account-scoped local copy so an empty account never inherits another user's data.
 extension CloudSync {
-    // One small KVS value per subscription. Read the account's copy directly so an empty
-    // account cannot inherit a previous viewer's local order. Only the phone writes.
-    private func driveOrderKey(_ origin: URL) -> String? {
-        guard isEnabled, !isSuspended, SourceSync.fetchable(origin) != nil else { return nil }
-        return "catpaw.order." + PluginChecksum.sha256(Data(origin.absoluteString.utf8))
+    private enum SourceField: String { case driveOrder, hideFast }
+
+    private func sourceKey(_ field: SourceField, _ scope: SourcePreferenceScope) -> String? {
+        _ = status.sourceRevision
+        guard isEnabled, !isSuspended else { return nil }
+        return "source.v1." + scope.id + "." + field.rawValue
     }
 
-    public func saveDriveOrder(_ summary: String, origin: URL) {
-        guard let key = driveOrderKey(origin) else { return }
-        // An explicit 未配置 badge clears an earlier choice. A missing or changed panel does nothing.
-        if summary.isEmpty {
-            cloud.set(nil, forKey: key)
-            return
-        }
-        guard let order = SourceDriveOrder(summary),
-              cloud.data(forKey: key) != order.encoded else { return }
-        cloud.set(order.encoded, forKey: key)
+    private func write(_ value: Data?, field: SourceField, scope: SourcePreferenceScope) {
+        guard let key = sourceKey(field, scope), cloud.data(forKey: key) != value else { return }
+        cloud.set(value, forKey: key)
+        status.sourceRevision += 1
     }
 
-    public func driveOrder(origin: URL) -> SourceDriveOrder? {
-        guard let key = driveOrderKey(origin), let data = cloud.data(forKey: key), data.count <= 256,
+    public func setDriveOrder(_ order: SourceDriveOrder?, for scope: SourcePreferenceScope) {
+        write(order?.encoded, field: .driveOrder, scope: scope)
+    }
+
+    public func driveOrder(for scope: SourcePreferenceScope) -> SourceDriveOrder? {
+        guard let key = sourceKey(.driveOrder, scope), let data = cloud.data(forKey: key), data.count <= 256,
               let summary = String(data: data, encoding: .utf8) else { return nil }
         return SourceDriveOrder(summary)
+    }
+
+    public func setHideFast(_ value: Bool?, for scope: SourcePreferenceScope) {
+        write(value.map { Data([$0 ? 1 : 0]) }, field: .hideFast, scope: scope)
+    }
+
+    public func hideFast(for scope: SourcePreferenceScope) -> Bool? {
+        guard let key = sourceKey(.hideFast, scope), let data = cloud.data(forKey: key),
+              data.count == 1, let byte = data.first, byte <= 1 else { return nil }
+        return byte == 1
     }
 }

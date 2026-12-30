@@ -7,7 +7,14 @@ import WebKit
 /// so it stays available even when it only answers on loopback. `address` asks the source for it again in case the
 /// bundle chose a new port.
 struct ConfigCenterView: View {
+    let onDriveOrder: ((SourceDriveOrder) -> Void)?
     let address: () async -> URL?
+
+    init(onDriveOrder: ((SourceDriveOrder) -> Void)? = nil, address: @escaping () async -> URL?) {
+        self.onDriveOrder = onDriveOrder
+        self.address = address
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -42,6 +49,11 @@ struct ConfigCenterView: View {
             .navigationTitle(L10n.text("Config Center"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+                if let onDriveOrder {
+                    ToolbarItem(placement: .automatic) {
+                        ImportDriveOrder(webView: webView, page: page, save: onDriveOrder)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button { Task { await open(reload: true) } } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel(L10n.text("Refresh"))

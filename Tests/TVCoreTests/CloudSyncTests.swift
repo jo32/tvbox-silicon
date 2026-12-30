@@ -265,28 +265,42 @@ import Testing
     #expect(phone.sync.status.full && phone.sync.room(for: "files") == nil)
 }
 
-@Test @MainActor func catPawOrderStaysWithSubscriptionAndCloudAccount() throws {
-    let cloud = MemoryCloud(), phone = Device(cloud)
-    let origin = URL(string: "https://example.org/sub?token=private")!
-    let flags = ["夸克4K", "未知", "UC1", "百度2", "百度1", "123云盘"]
-    #expect(phone.sync.driveOrder(origin: origin) == nil)
-    phone.sync.saveDriveOrder("百度 > UC > 夸克 > 115 > 123 > 天翼 > 移动云盘 > 光鸭 > 迅雷 > Direct", origin: origin)
-    phone.sync.saveDriveOrder("夸克 > Cookie=private", origin: origin)
-    #expect(cloud.values.count == 1)
-    #expect(!cloud.values.keys.contains { $0.contains("private") })
-    for _ in 0..<2 {
-        let tv = Device(cloud)
-        let order = try #require(tv.sync.driveOrder(origin: origin))
-        let shown = try #require(order.ordered(flags))
-        #expect(shown == ["百度2", "百度1", "UC1", "夸克4K", "123云盘", "未知"])
-        #expect(PlaybackLineFilter.preferredFlag(shown, current: nil, hideFast: false) == "百度2")
-        #expect(PlaybackLineFilter.preferredFlag(shown, current: "UC1", hideFast: false) == "UC1")
-        #expect(order.ordered(["线路1"]) == nil)
-        #expect(tv.sync.driveOrder(origin: URL(string: "https://example.org/other")!) == nil)
-        tv.sync.isSuspended = true
-        #expect(tv.sync.driveOrder(origin: origin) == nil)
+@Test @MainActor func sourcePreferencesRoundTripWithoutMixingProfilesOrSecrets() throws {
+    let cloud = MemoryCloud(), phone = Device(cloud), tv = Device(cloud)
+    func scope(_ path: String, plugin: String = "bundle.js", key: String = "panel") throws -> SourcePreferenceScope {
+        let site = Site(key: key, name: "Test", type: 3, api: plugin,
+                        raw: ["catPawOpen": .string("/spider/" + key), "cookie": .string("private")])
+        return try #require(SourcePreferenceScope(CatalogClient(site: site, origin: URL(string: "https://example.org/\(path)?token=private")!)))
     }
-    #expect(Device(MemoryCloud()).sync.driveOrder(origin: origin) == nil)
-    phone.sync.saveDriveOrder("", origin: origin)
-    #expect(Device(cloud).sync.driveOrder(origin: origin) == nil)
+    let panel = try scope("one"), video = try scope("one", key: "wogg")
+    let flags = ["夸克4K", "未知", "UC1", "百度极速", "百度原画", "123云盘"]
+    #expect(tv.sync.driveOrder(for: video) == nil)
+    let order = try #require(SourceDriveOrder("百度 > UC > 夸克 > 115 > 123 > 天翼 > 移动云盘 > 光鸭 > 迅雷 > Direct"))
+    #expect(SourceDriveOrder("夸克 > Cookie=private") == nil)
+    phone.sync.setDriveOrder(order, for: panel)
+    tv.sync.setHideFast(true, for: video)
+    #expect(phone.sync.hideFast(for: panel) == true)
+    #expect(cloud.values.count == 2)
+    #expect(!cloud.values.keys.contains { $0.contains("private") })
+    #expect(Set(cloud.values.values) == [order.encoded, Data([1])])
+    let restart = Device(cloud)
+    let received = try #require(restart.sync.driveOrder(for: video))
+    let shown = try #require(received.ordered(PlaybackLineFilter.visible(flags, hideFast: restart.sync.hideFast(for: video) ?? false)))
+    #expect(shown == ["百度原画", "UC1", "夸克4K", "123云盘", "未知"])
+    #expect(PlaybackLineFilter.preferredFlag(shown, current: nil, hideFast: false) == "百度原画")
+    #expect(PlaybackLineFilter.preferredFlag(shown, current: "UC1", hideFast: false) == "UC1")
+    #expect(received.ordered(["线路1"]) == nil)
+    let other = try scope("two"), different = try scope("one", plugin: "other.js")
+    #expect(tv.sync.driveOrder(for: other) == nil)
+    #expect(tv.sync.driveOrder(for: different) == nil)
+    #expect(Device(MemoryCloud()).sync.driveOrder(for: video) == nil)
+    tv.sync.isSuspended = true
+    tv.sync.setDriveOrder(nil, for: video)
+    #expect(tv.sync.driveOrder(for: video) == nil)
+    #expect(phone.sync.driveOrder(for: panel) == order)
+    restart.sync.setDriveOrder(SourceDriveOrder("UC > 百度"), for: video)
+    #expect(phone.sync.driveOrder(for: panel)?.names == ["UC", "百度"])
+    restart.sync.setDriveOrder(nil, for: video)
+    #expect(phone.sync.driveOrder(for: panel) == nil)
+    #expect(phone.sync.hideFast(for: panel) == true)
 }

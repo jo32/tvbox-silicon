@@ -150,8 +150,10 @@ struct TVPlayerEpisodesPanel: View {
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
         let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
                                                            rawOrder: preferredCloudOrder)
-        let visible = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
-        let source = catalog.client.site.isCatPawOpen ? store.cloudSync?.driveOrder(origin: catalog.client.origin) : nil
+        let scope = SourcePreferenceScope(catalog.client)
+        let hideFast = scope.flatMap { store.cloudSync?.hideFast(for: $0) } ?? hideFastLines
+        let visible = PlaybackLineFilter.visible(allFlags, hideFast: hideFast)
+        let source = scope.flatMap { store.cloudSync?.driveOrder(for: $0) }
         let flags = source?.ordered(visible) ?? PreferredCloudLine.ordered(visible, by: cloudOrder)
         let current = playing.historyContext?.episode(in: episodes)
         let flag = PlaybackLineFilter.preferredFlag(flags, current: selectedFlag ?? current?.flag, hideFast: false) ?? ""
