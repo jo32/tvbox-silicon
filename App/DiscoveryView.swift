@@ -208,12 +208,14 @@ private struct SearchViewOptionsMenu: View, Equatable {
     let sortsByQuality: Bool
     let merged: Bool
     let bestCopyOnly: Bool
+    let keepsSearching: Bool
     let setShowsList: (Bool) -> Void
     let setBySource: (Bool) -> Void
     let setSourcesOnLeft: (Bool) -> Void
     let setExactTitles: (Bool) -> Void
     let setSortsByQuality: (Bool) -> Void
     let setBestCopyOnly: (Bool) -> Void
+    let setKeepsSearching: (Bool) -> Void
     let openSearchSources: () -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -224,7 +226,8 @@ private struct SearchViewOptionsMenu: View, Equatable {
         lhs.exactTitles == rhs.exactTitles &&
         lhs.sortsByQuality == rhs.sortsByQuality &&
         lhs.merged == rhs.merged &&
-        lhs.bestCopyOnly == rhs.bestCopyOnly
+        lhs.bestCopyOnly == rhs.bestCopyOnly &&
+        lhs.keepsSearching == rhs.keepsSearching
     }
 
     var body: some View {
@@ -246,12 +249,14 @@ private struct SearchViewOptionsMenu: View, Equatable {
                     sortsByQuality: sortsByQuality,
                     merged: merged,
                     bestCopyOnly: bestCopyOnly,
+                    keepsSearching: keepsSearching,
                     setShowsList: setShowsList,
                     setBySource: setBySource,
                     setSourcesOnLeft: setSourcesOnLeft,
                     setExactTitles: setExactTitles,
                     setSortsByQuality: setSortsByQuality,
                     setBestCopyOnly: setBestCopyOnly,
+                    setKeepsSearching: setKeepsSearching,
                     openSearchSources: openSearchSources,
                     title: viewTitle
                 )
@@ -299,6 +304,11 @@ private struct SearchViewOptionsMenu: View, Equatable {
                 .pickerStyle(.inline)
                 .accessibilityIdentifier("search.copies")
             }
+            Picker(selection: Binding(get: { keepsSearching }, set: setKeepsSearching)) {
+                Label(L10n.text("Pause When Leaving"), menuIcon: "pause.circle").tag(false)
+                Label(L10n.text("Keep Searching in the Background"), menuIcon: "magnifyingglass").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
             Divider()
             Button { openSearchSources() } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
                 .accessibilityIdentifier("search.sources.open")
@@ -335,12 +345,14 @@ private struct ViewOptionsMenuButton: UIViewRepresentable {
     let sortsByQuality: Bool
     let merged: Bool
     let bestCopyOnly: Bool
+    let keepsSearching: Bool
     let setShowsList: (Bool) -> Void
     let setBySource: (Bool) -> Void
     let setSourcesOnLeft: (Bool) -> Void
     let setExactTitles: (Bool) -> Void
     let setSortsByQuality: (Bool) -> Void
     let setBestCopyOnly: (Bool) -> Void
+    let setKeepsSearching: (Bool) -> Void
     let openSearchSources: () -> Void
     let title: String
 
@@ -367,12 +379,14 @@ private struct ViewOptionsMenuButton: UIViewRepresentable {
         c.sortsByQuality = sortsByQuality
         c.merged = merged
         c.bestCopyOnly = bestCopyOnly
+        c.keepsSearching = keepsSearching
         c.setShowsList = setShowsList
         c.setBySource = setBySource
         c.setSourcesOnLeft = setSourcesOnLeft
         c.setExactTitles = setExactTitles
         c.setSortsByQuality = setSortsByQuality
         c.setBestCopyOnly = setBestCopyOnly
+        c.setKeepsSearching = setKeepsSearching
         c.openSearchSources = openSearchSources
         button.accessibilityLabel = title
     }
@@ -386,12 +400,14 @@ private struct ViewOptionsMenuButton: UIViewRepresentable {
         var sortsByQuality = false
         var merged = false
         var bestCopyOnly = false
+        var keepsSearching = false
         var setShowsList: (Bool) -> Void = { _ in }
         var setBySource: (Bool) -> Void = { _ in }
         var setSourcesOnLeft: (Bool) -> Void = { _ in }
         var setExactTitles: (Bool) -> Void = { _ in }
         var setSortsByQuality: (Bool) -> Void = { _ in }
         var setBestCopyOnly: (Bool) -> Void = { _ in }
+        var setKeepsSearching: (Bool) -> Void = { _ in }
         var openSearchSources: () -> Void = {}
 
         func items() -> [UIMenuElement] {
@@ -439,6 +455,10 @@ private struct ViewOptionsMenuButton: UIViewRepresentable {
             }
             let widthMenu = UIMenu(title: L10n.text("Simultaneous Searches"), image: MenuIcon.uiImage("square.stack.3d.down.right"),
                                    children: widthLanes + [UIMenu(options: .displayInline, children: [restoreWidths])])
+            sections.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: L10n.text("Pause When Leaving"), image: MenuIcon.uiImage("pause.circle"), state: keepsSearching ? .off : .on) { [setKeepsSearching] _ in setKeepsSearching(false) },
+                UIAction(title: L10n.text("Keep Searching in the Background"), image: MenuIcon.uiImage("magnifyingglass"), state: keepsSearching ? .on : .off) { [setKeepsSearching] _ in setKeepsSearching(true) }
+            ]))
             sections.append(UIMenu(options: .displayInline, children: [
                 UIAction(title: L10n.text("Sources to Search"), image: MenuIcon.uiImage("checklist")) { [openSearchSources] _ in openSearchSources() },
                 widthMenu
@@ -523,6 +543,9 @@ struct GlobalSearchView: View {
     /// Revealing those others is for that keyword only (`othersShownFor`): it must not turn this off, or the
     /// next search is fuzzy again although the viewer left exact on (#7032).
     @AppStorage(SearchModel.exactKey) private var exactTitles = false
+    /// Keep Searching in the Background (#11009): off, leaving this page pauses the search as before;
+    /// on, it keeps asking sources while the viewer is elsewhere in the app.
+    @AppStorage(SearchModel.keepsSearchingKey) private var keepsSearching = false
     #if os(tvOS)
     /// The source chip the remote is on (`chipItems`).
     @FocusState private var focusedChip: String?
@@ -877,7 +900,7 @@ struct GlobalSearchView: View {
             // sources and draining the battery (#9088). Coming back to this page resumes it; a
             // video playing over it keeps it suspended until playback ends.
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background { model.suspend() }
+                if phase == .background { model.suspend(appBackground: true) }
                 else if phase == .active, pageVisible, !coveredByPlayer,
                         let config = store.subscription {
                     model.resumeSuspended(config: config)
@@ -1609,12 +1632,14 @@ struct GlobalSearchView: View {
             sortsByQuality: sortsByQuality,
             merged: merged,
             bestCopyOnly: bestCopyOnly,
+            keepsSearching: keepsSearching,
             setShowsList: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } },
             setBySource: showBySource,
             setSourcesOnLeft: { sourcesOnLeft = $0 },
             setExactTitles: { exactTitles = $0 },
             setSortsByQuality: { sortsByQuality = $0 },
             setBestCopyOnly: { bestCopyOnly = $0 },
+            setKeepsSearching: { keepsSearching = $0 },
             openSearchSources: { editingSearchSources = true }
         )
         .equatable()

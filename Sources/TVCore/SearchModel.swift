@@ -57,6 +57,12 @@ import Observation
     /// Exact titles only: results whose title is exactly the keyword (`SearchTitleGroups.isExact`), for sources
     /// that answer a search with loosely related titles. Off (fuzzy) is every result, as before.
     public static let exactKey = "searchExactTitles"
+    /// Keep Searching in the Background (#11009): leaving the search page (a result's detail, another tab)
+    /// does not pause the search, so a slow one finishes while the viewer does something else in the app.
+    /// Off by default: leaving still pauses, so its plugin calls stop competing with what is on screen.
+    /// Leaving the app itself still pauses either way (`suspend(appBackground:)`), as in #9088.
+    public static let keepsSearchingKey = "searchKeepsSearching"
+    public static var keepsSearching: Bool { UserDefaults.standard.bool(forKey: keepsSearchingKey) }
     /// When the current run began and how many sources were already done, for a time estimate.
     public private(set) var runStart: (date: Date, completed: Int)?
     /// How long the search had run when the viewer left it, and what was done when it began: its clock goes on from there
@@ -306,8 +312,16 @@ import Observation
     /// Pauses a running search while the viewer is on another page (a result's detail, another
     /// section), so its plugin calls stop competing with what they are looking at. Sources that
     /// already answered keep their results; the rest run again on `resumeSuspended`.
-    public func suspend() {
+    /// With Keep Searching in the Background on (#11009) leaving the page does not pause it: the
+    /// results keep arriving unseen, and coming back shows them (and `resumeSuspended` has nothing
+    /// to resume). `appBackground` is the app itself leaving the screen, which still pauses either
+    /// way, so plugin calls do not keep asking sources behind picture in picture or audio (#9088).
+    public func suspend(appBackground: Bool = false) {
         resultsVisible = false
+        if !appBackground, Self.keepsSearching {
+            trace("suspend-kept-searching")
+            return
+        }
         let unfinished = busy || suspended
         let wasStopped = stopped
         if busy {

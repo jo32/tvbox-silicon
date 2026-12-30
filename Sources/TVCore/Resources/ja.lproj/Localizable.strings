@@ -3331,6 +3331,8 @@
 "Short Dramas" = "ショートドラマ";
 "By Type" = "種類別";
 "Exact Titles" = "完全一致";
+"Keep Searching in the Background" = "バックグラウンドで検索を続ける";
+"Pause When Leaving" = "離れたら一時停止";
 "Fuzzy Match" = "あいまい一致";
 "No Exact Matches" = "完全一致なし";
 "No result is titled exactly “%@”. Aliases and titles in another language are hidden while exact titles are on." = "タイトルが「%@」と完全に一致する結果はありません。完全一致がオンの間、別名や他言語のタイトルは隠れます。";
