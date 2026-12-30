@@ -67,43 +67,89 @@ struct SectionSwitch<Value: Hashable & RawRepresentable, More: View>: View where
     }
 }
 
-/// Horizontal swipe between top-bar sections on iPhone and iPad (#10805).
-struct SectionSwipe<Value: Hashable>: ViewModifier {
-    let items: [Value]
-    @Binding var chosen: Value
-    var enabled = true
-
-    func body(content: Content) -> some View {
+extension View {
+    /// A sideways swipe goes to the page's next or previous part on iPhone and iPad (#10805).
+    @ViewBuilder func sectionSwipe<Value: Hashable>(items: [Value], chosen: Binding<Value>, enabled: Bool = true) -> some View {
         #if os(iOS)
-        content.simultaneousGesture(
-            DragGesture(minimumDistance: 28).onEnded { value in
-                guard enabled,
-                      let target = Self.next(from: chosen, in: items, width: value.translation.width, height: value.translation.height)
-                else { return }
-                withAnimation(ContinuousMotion.highlight) { chosen = target }
-            },
-            including: enabled && items.count > 1 ? .all : .subviews
-        )
+        background {
+            SectionPan { step in
+                guard enabled, let index = items.firstIndex(of: chosen.wrappedValue), items.indices.contains(index + step) else { return nil }
+                return { withAnimation(ContinuousMotion.highlight) { chosen.wrappedValue = items[index + step] } }
+            }
+        }
         #else
-        content
+        self
         #endif
     }
-
-    static func next(from current: Value, in items: [Value], width: CGFloat, height: CGFloat) -> Value? {
-        guard items.count > 1,
-              abs(width) >= 60,
-              abs(width) > abs(height) * 1.5,
-              let index = items.firstIndex(of: current) else { return nil }
-        let step = width < 0 ? 1 : -1
-        let nextIndex = index + step
-        guard items.indices.contains(nextIndex) else { return nil }
-        return items[nextIndex]
-    }
 }
 
-extension View {
-    /// Lets iPhone and iPad viewers swipe horizontally between top-bar sections (#10805).
-    func sectionSwipe<Value: Hashable>(items: [Value], chosen: Binding<Value>, enabled: Bool = true) -> some View {
-        modifier(SectionSwipe(items: items, chosen: chosen, enabled: enabled))
+#if os(iOS)
+/// A UIKit pan, as the Sources page's (`GroupSwipe`): once it begins, the card under the finger isn't opened. It begins
+/// only for a clearly sideways swipe with a part that way, so past the first one iOS 26's swipe back still works, and
+/// never on what moves sideways itself: a shelf, the cover flow, a row of spines, a slider.
+private struct SectionPan: UIViewRepresentable {
+    /// The change a step makes (+1 the next part, -1 the previous); nil when there is none that way.
+    let change: (Int) -> (() -> Void)?
+
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ anchor: Anchor, context: Context) { anchor.change = change }
+    static func dismantleUIView(_ anchor: Anchor, coordinator: ()) { anchor.detach() }
+
+    final class Anchor: UIView {
+        var change: (Int) -> (() -> Void)? = { _ in nil }
+        private weak var pan: UIPanGestureRecognizer?
+        private lazy var rules = Rules(anchor: self)
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            // The pages are beside this view, not in it: the first view holding both takes the pan.
+            guard window != nil, var holder = superview else { return }
+            while let above = holder.superview, holder.subviews.count < 2 { holder = above }
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = rules
+            holder.addGestureRecognizer(pan)
+            self.pan = pan
+        }
+        func detach() {
+            if let pan { pan.view?.removeGestureRecognizer(pan) }
+            pan = nil
+        }
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+
+        @objc private func swiped(_ pan: UIPanGestureRecognizer) {
+            guard pan.state == .ended, let window else { return }
+            let moved = pan.translation(in: window), speed = pan.velocity(in: window).x
+            guard abs(moved.x) > 2 * abs(moved.y), abs(moved.x) > 80 || (abs(moved.x) > 50 && abs(speed) > 600) else { return }
+            change(moved.x < 0 ? 1 : -1)?()
+        }
+    }
+
+    final class Rules: NSObject, UIGestureRecognizerDelegate {
+        private weak var anchor: Anchor?
+        init(anchor: Anchor) { self.anchor = anchor }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let anchor, let window = anchor.window, let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let speed = pan.velocity(in: window)
+            return abs(speed.x) > 2 * abs(speed.y) && anchor.bounds.contains(pan.location(in: anchor))
+                && pan.location(in: window).x > 32 && anchor.change(speed.x < 0 ? 1 : -1) != nil
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let current = view, current !== recognizer.view {
+                if current is UISlider { return false }
+                if let scroll = current as? UIScrollView {
+                    if scroll.contentSize.width > scroll.bounds.width + 1 { return false }
+                } else if current.gestureRecognizers?.contains(where: { type(of: $0) == UIPanGestureRecognizer.self }) == true {
+                    return false
+                }
+                view = current.superview
+            }
+            return true
+        }
     }
 }
+#endif

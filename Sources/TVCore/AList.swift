@@ -96,17 +96,21 @@ public enum AListServers {
         #endif
     }
 
-    /// The saved servers, or an empty list when nothing is saved. Throws when a saved copy
-    /// exists but cannot be read: that is not an empty list, and writing back from one
-    /// would drop every saved server (and its password).
+    /// The saved servers, to change and save back. Throws when the Keychain can't be read: that is not an empty list,
+    /// and writing back from one would drop every saved server (and its password). A copy that reads but is damaged is
+    /// set aside and starts empty, or no server could be added or removed again.
     public static func loadOrThrow() throws -> [AListServer] {
         guard let data = try vault.read() else { return [] }
-        return try JSONDecoder().decode([AListServer].self, from: data)
+        do { return try JSONDecoder().decode([AListServer].self, from: data) } catch {
+            Diagnostics.shared.record(.error, "files", "saved servers damaged, set aside: \(error)")
+            vault.setAside(data)
+            return []
+        }
     }
 
     /// For readers only; anything that writes the list back uses `loadOrThrow`.
     public static func load() -> [AListServer] {
-        do { return try loadOrThrow() } catch {
+        do { return try vault.read().map { try JSONDecoder().decode([AListServer].self, from: $0) } ?? [] } catch {
             Diagnostics.shared.record(.warning, "files", "servers not read: \(error)")
             return []
         }

@@ -145,7 +145,7 @@ extension WebSignIn {
             _ = await account.refresh()
             try account.save()
         case .cookie(let cookie):
-            var accounts = try CloudDriveAccounts.load()
+            var accounts = try CloudDriveAccounts.loadForChange()
             switch self {
             case .quark:
                 accounts.quarkCookie = cookie

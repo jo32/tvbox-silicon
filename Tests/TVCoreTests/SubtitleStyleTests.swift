@@ -42,7 +42,7 @@ struct SubtitleStyleTests {
 
     @Test func assOverrideAndDimPresets() {
         var style = SubtitleStyle()
-        #expect(style.mpvProperties.first { $0.name == "sub-ass-override" }?.value == "yes")
+        #expect(style.mpvProperties.first { $0.name == "sub-ass-override" }?.value == "scale")
         style.overridesASS = true
         style.color = .softWhite
         #expect(style.mpvProperties.first { $0.name == "sub-ass-override" }?.value == "force")

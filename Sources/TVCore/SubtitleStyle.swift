@@ -371,7 +371,7 @@ extension SubtitleStyle {
         // mpv's 100 is its own place, a margin above the foot; below that, the foot of the lines.
         let foot = style.y + (1 - style.y) * style.size / 100 * 1.25
         properties.append(("sub-pos", followsSourcePosition ? "100" : number(min(max(foot * 100, 0), 100))))
-        properties.append(("sub-ass-override", overridesASS ? "force" : "yes"))
+        properties.append(("sub-ass-override", overridesASS ? "force" : "scale"))
         return properties
     }
 }

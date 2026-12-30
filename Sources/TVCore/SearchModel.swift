@@ -552,8 +552,8 @@ import Observation
             let ordered = Self.cutOffLast(sound + failing, self.cutOff)
             guard self.generation == token else { self.trace("run-abandoned", "before-asking"); return }
             self.waitingSources = ordered
-            await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http, prechecked: true,
-                                      limits: self.limits, onStart: { site in
+            await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http,
+                                      limits: self.limits, prechecked: true, onStart: { site in
                 await self.started(site, token: token)
             }) { result in
                 await self.receive(result, token: token)

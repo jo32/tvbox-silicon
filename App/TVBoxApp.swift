@@ -87,7 +87,7 @@ import TVCore
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
                 #if os(macOS)
                 // History is written in the background; quitting waits for the last position to reach the disk.
-                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination { store.playbackHistory } }
+                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination({ store.playbackHistory }, favorites: { store.favorites }) }
                 // The main window comes back the size and place it was left at (#1060).
                 .background { MacWindowFrameAutosave() }
                 #endif

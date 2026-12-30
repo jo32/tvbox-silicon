@@ -2087,7 +2087,7 @@ extension CloudProvider {
     /// empty and saving that would forget every other drive too, and a failed save left the
     /// sign-in in place while the page closed as if it were gone.
     @MainActor static func signOut(_ provider: CloudProvider) throws {
-        var accounts = try CloudDriveAccounts.load()
+        var accounts = try CloudDriveAccounts.loadForChange()
         provider.clear(&accounts)
         try accounts.save()
         EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)

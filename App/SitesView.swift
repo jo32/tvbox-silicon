@@ -2747,7 +2747,7 @@ private struct SiteVideoListRow: View {
             Color.clear.aspectRatio(shape, contentMode: .fit)
                 .overlay {
                     PosterImage(url: video.poster, headers: video.posterHeaders, symbol: "film",
-                                shape: coverShapeChoice.letterboxShape(for: shape).map(CGFloat.init))
+                                shape: coverShapeChoice.letterboxShape(for: shape).map { CGFloat($0) })
                 }
                 .frame(width: thumbWidth)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -5128,7 +5128,7 @@ struct VideoDetailView: View {
             if delay > 0, kept == nil { try await Task.sleep(for: .seconds(delay)) }
             #endif
             let value: Video
-            let stored = kept == nil && (client.site.type == 3 || client.site.type == 4) ? client.storedDetail(video.id) : nil
+            let stored = kept == nil && (client.site.type == 3 || client.site.type == 4) ? await client.storedDetail(video.id) : nil
             if let shown = kept ?? stored { value = shown } else { value = try await client.detail(video.id) }
             try Task.checkCancellation()
             await workOutEpisodeInfo(value.episodes)

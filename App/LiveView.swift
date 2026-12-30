@@ -951,13 +951,15 @@ private struct TVChannelGuide: View {
 private struct TVGuideLogo: View {
     let channel: Channel
     let size: CGFloat
+    private var letter: some View {
+        Text(String(channel.name.prefix(1))).font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(Color.white)
+    }
     var body: some View {
         ZStack {
-            Text(String(channel.name.prefix(1))).font(.system(size: size * 0.55, weight: .bold))
-                .foregroundStyle(Color.white)
             if let url = channel.logo {
-                LogoImage(url: url, pixels: 256) { Color.clear }
-                    .padding(5).background(TVStyle.raised)
+                LogoImage(url: url, pixels: 256) { letter }.padding(5)
+            } else {
+                letter
             }
         }.frame(width: size, height: size)
             .background(TVStyle.raised, in: RoundedRectangle(cornerRadius: 8))

@@ -1937,8 +1937,8 @@ private actor PosterLoader {
 
     /// How many covers decode (or are trimmed and fitted) at once. Each holds its file and a bitmap of
     /// up to `standardPixels` a side while it does — more for a Now Playing cover — so an unbounded grid
-    /// of them is a memory spike; five keeps a page of cards filling without one.
-    private var decodeSlots = 5
+    /// of them is a memory spike; three keeps a page of cards filling without one.
+    private var decodeSlots = 3
     private var decodeWaiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
 
     private func acquireDecodeSlot() async throws {
@@ -2403,7 +2403,7 @@ struct PosterCard: View {
                         }
                     } else {
                         PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect,
-                                    shape: coverShapeChoice.letterboxShape(for: shape).map(CGFloat.init))
+                                    shape: coverShapeChoice.letterboxShape(for: shape).map { CGFloat($0) })
                     }
                 }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))

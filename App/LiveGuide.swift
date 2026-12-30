@@ -69,7 +69,7 @@ import TVCore
             // the playlist didn't list — the player's lineup — still asks the guide directly.
             if let entry = prepared[channel.id] { return entry }
             return guide?.schedule(for: channel)
-        case .perChannel: perChannel[channel.name]
+        case .perChannel: return perChannel[channel.name]
         }
     }
 
@@ -94,7 +94,9 @@ import TVCore
             do {
                 let loaded = try await ProgramGuides.shared.guide(url, for: channels, context: context)
                 guard !Task.isCancelled else { return }
-                let prepared = loaded.prepared(for: channels)
+                // A pattern per channel: thousands of them held the page up.
+                let prepared = await Task.detached(priority: .userInitiated) { loaded.prepared(for: channels) }.value
+                guard !Task.isCancelled else { return }
                 // A guide that loads but names none of the channels (or only past days) looks like no guide at all.
                 if prepared.values.contains(where: { $0?.isEmpty == false }) {
                     guide = loaded; self.prepared = prepared; problem = nil

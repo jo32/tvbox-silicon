@@ -727,7 +727,7 @@ extension FavoriteItem {
         persistGeneration &+= 1
         let generation = persistGeneration
         Self.writer.async { [weak self] in
-            let error: String?
+            let problem: String?
             do {
                 Storage.save(try JSONEncoder().encode(document), defaults, Self.storageKey, compressed: compresses)
                 if let ownDocument {
@@ -735,13 +735,13 @@ extension FavoriteItem {
                 } else {
                     Storage.remove(defaults, Self.ownKey)
                 }
-                error = nil
+                problem = nil
             } catch {
-                error = error.localizedDescription
+                problem = error.localizedDescription
             }
             Task { @MainActor [weak self] in
                 guard let self, self.persistGeneration == generation else { return }
-                self.persistenceError = error
+                self.persistenceError = problem
             }
         }
     }

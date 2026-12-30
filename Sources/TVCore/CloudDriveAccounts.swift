@@ -95,12 +95,21 @@ public struct CloudDriveAccounts: Codable, Sendable {
         guard let data = try vault.read() else { return Self() }
         return try JSONDecoder().decode(Self.self, from: data)
     }
-    /// Changes one field of the saved accounts and saves them back. Throws when the saved
-    /// copy cannot be read (nothing saved reads as empty), so a caller changing one drive
-    /// never overwrites the others' sign-ins with an empty account. `mutate` returning
-    /// false saves nothing.
+    /// The accounts, to change and save back. Throws when the Keychain can't be read, so a caller changing one drive
+    /// never overwrites the others' sign-ins with an empty account. A copy that reads but is damaged is set aside and
+    /// starts empty: throwing for it too would leave no way to sign in to, or out of, any drive again.
+    public static func loadForChange() throws -> Self {
+        guard let data = try vault.read() else { return Self() }
+        do { return try JSONDecoder().decode(Self.self, from: data) } catch {
+            Diagnostics.shared.record(.error, "cloud.signin", "saved accounts damaged, set aside: \(error)")
+            vault.setAside(data)
+            return Self()
+        }
+    }
+    /// Changes one field of the saved accounts and saves them back (`loadForChange`). `mutate` returning false saves
+    /// nothing.
     public static func update(_ mutate: (inout Self) -> Bool) throws {
-        var accounts = try load()
+        var accounts = try loadForChange()
         guard mutate(&accounts) else { return }
         try accounts.save()
     }

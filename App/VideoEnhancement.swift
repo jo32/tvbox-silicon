@@ -325,6 +325,12 @@ private final class EnhancementObserverBag {
     /// the TV's display matching, an upscaler model finishing its download — is checked slowly,
     /// and only while a switch is on: with every switch off there is nothing to start, so no
     /// timer runs at all (the settings notification above wakes this when one is turned on).
+    /// Until the item's clock exists and the picture is in a window, the check stays quick, or enhancement would start
+    /// up to two seconds late with every video.
+    private var starting: Bool {
+        (item != nil && layer.controlTimebase == nil) || (player?.currentItem != nil && surface?.window == nil)
+    }
+
     private func schedulePoll() {
         let defaults = UserDefaults.standard
         let wanted = defaults.bool(forKey: VideoEnhancement.upscaleKey)
@@ -335,7 +341,7 @@ private final class EnhancementObserverBag {
         // (No strong reference across the sleep, or the session would never be released.)
         pollTask = Task { [weak self] in
             while !Task.isCancelled, self != nil {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: self?.starting == true ? .milliseconds(250) : .seconds(2))
                 if Task.isCancelled { return }
                 self?.refresh()
             }
@@ -369,8 +375,8 @@ private final class EnhancementObserverBag {
     }
 
     private func refresh() {
-        schedulePoll()
         guard let engine, let player else { return }
+        defer { schedulePoll() }
         if inspectedItem !== player.currentItem {
             inspectingHDR?.cancel()
             inspectedItem = player.currentItem
@@ -408,6 +414,8 @@ private final class EnhancementObserverBag {
             if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
             jumpObserver = nil
             item = current; output = nil
+            // Asked again at the quick pace: the last wait may have a while to go.
+            pollTask?.cancel(); pollTask = nil
             layer.controlTimebase = nil
             engine.setTimebaseReady(false)
             if let current {

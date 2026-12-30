@@ -246,7 +246,7 @@ import TVCore
         let next = chapters[chapter + 1]
         guard ComicDownloadLibrary.shared.item(comic, chapter: next.id) == nil else { return }
         traceChapter("precache-queued", "chapter=\(chapter + 1)")
-        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters)
+        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters, automatic: true)
         #endif
     }
 

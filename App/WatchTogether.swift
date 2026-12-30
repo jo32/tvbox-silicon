@@ -297,7 +297,6 @@ struct WatchStation {
         if closing { hide() }
         stage = .none; room = nil; you = ""; copy = nil; station = nil; from = 0; wanted = nil; entry = nil; countdown = nil; reconnecting = false
         lines = []; fresh = []; waves = []; arrivals = []; muted = []; unread = 0; chatOpen = false; playError = nil; notice = nil
-              // This room lets go of its offset; the next title brings its own back.
         finding = .looking; status = .choosing; ahead = 0; sync = WatchSync(); ended = false
         lender = nil; loan = nil; borrowing = false; borrowFailed = false; saidUnshareable = false; saidMissing = []; agreed = nil; asksToLend = nil
         // What was lent goes with the room.
@@ -348,7 +347,7 @@ struct WatchStation {
             resetTracks(leaving: room?.host != fresh.host && fresh.host == you)
             let titleChanged = room?.title.isSame(as: fresh.title) == false
             withAnimation(ContinuousMotion.settle) { room = fresh; stage = .room }
-                      restoreAhead(for: fresh.title)
+            restoreAhead(for: fresh.title)
             // Back after a gap: what was said meanwhile, without what is here already.
             let known = Set(lines.map(\.id))
             lines += fresh.messages.map(Line.message).filter { !known.contains($0.id) }

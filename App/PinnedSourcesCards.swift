@@ -45,17 +45,10 @@ struct PinnedSourcesCards<Heading: View>: View {
             heading()
             #else
             heading().overlay(alignment: discoverHeading ? .topTrailing : .trailing) {
-                HStack(spacing: 8) {
-                    #if os(iOS)
-                    if sizeClass == .compact, pinned.count > 1, !(folds && collapsed) {
-                        twoColumnsToggle
-                    }
-                    #endif
-                    if folds { fold }
+                if folds {
+                    // Centred on the words: half the difference between the button and their line.
+                    fold.padding(.trailing, gutter + (discoverHeading ? 22 : 0)).offset(y: discoverHeading ? (DiscoverLayout.heading * 1.2 - 26) / 2 : 0)
                 }
-                // Centred on the words: half the difference between the button and their line.
-                .padding(.trailing, gutter + (discoverHeading ? 22 : 0))
-                .offset(y: discoverHeading ? (DiscoverLayout.heading * 1.2 - 26) / 2 : 0)
             }
             #endif
             if folds, collapsed {
@@ -116,7 +109,7 @@ struct PinnedSourcesCards<Heading: View>: View {
                 #endif
                 #if os(iOS)
                 if sizeClass == .compact, pinned.count > 1 {
-                    Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross)
+                    Toggle(L10n.text("Two Columns"), menuIcon: "square.grid.2x2", isOn: $twoAcross.animation(ContinuousMotion.settle))
                 }
                 #endif
                 PinSourceButton(site: site, origin: config.origin)
@@ -136,22 +129,6 @@ struct PinnedSourcesCards<Heading: View>: View {
         Task { focus = site.key }
     }
     #else
-    #if os(iOS)
-    private var twoColumnsToggle: some View {
-        Button { withAnimation(ContinuousMotion.settle) { twoAcross.toggle() } } label: {
-            Image(systemName: twoAcross ? "rectangle.grid.1x2" : "square.grid.2x2")
-                .font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)
-                .frame(width: 26, height: 26).background(.quaternary, in: Circle())
-                .padding(9).contentShape(Rectangle()).padding(-9)
-        }
-        .buttonStyle(.plain)
-        .help(L10n.text("Two Columns"))
-        .accessibilityLabel(L10n.text("Two Columns"))
-        .accessibilityAddTraits(twoAcross ? .isSelected : [])
-        .accessibilityIdentifier("home.pinnedSources.twoColumns")
-    }
-    #endif
-
     private var fold: some View {
         Button { withAnimation(ContinuousMotion.settle) { collapsed.toggle() } } label: {
             Image(systemName: "chevron.up").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary)

@@ -455,7 +455,7 @@ struct MusicNowPlayingScreen: View {
             }
             if let video, let track = music.track {
                 Button { store.playMusicVideo(video, for: track) } label: {
-                    Text("MV").font(.system(size: compact ? 12 : 13, weight: .bold))
+                    MenuIcon.toolbarImage("music.note.tv")
                         .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
                 }
                 .buttonStyle(.plain)

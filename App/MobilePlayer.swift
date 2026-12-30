@@ -2186,7 +2186,7 @@ struct MobilePlayerView: View {
         elements.append(UIMenu(options: .displayInline, children: [
             UIAction(title: L10n.text("Show Danmaku"), image: MenuIcon.uiImage("text.bubble"), identifier: .init("player.showDanmaku"),
                      state: showsDanmaku ? .on : .off) { _ in showsDanmaku.toggle() },
-            UIAction(title: DanmakuArea.full.title, image: MenuIcon.uiImage("rectangle.inset.filled"),
+            UIAction(title: DanmakuArea.full.title, image: MenuIcon.uiImage("rectangle.fill"),
                      identifier: .init("player.danmakuArea.full"),
                      state: showsDanmaku && danmakuArea == .full ? .on : .off) { _ in
                 danmakuArea = .full
@@ -2213,7 +2213,7 @@ struct MobilePlayerView: View {
             danmakuArea = .full
             showsDanmaku = true
         } label: {
-            Label(DanmakuArea.full.title, menuIcon: showsDanmaku && danmakuArea == .full ? "checkmark" : "rectangle.inset.filled")
+            Label(DanmakuArea.full.title, menuIcon: showsDanmaku && danmakuArea == .full ? "checkmark" : "rectangle.fill")
         }
         .accessibilityIdentifier("player.danmakuArea.full")
         Button {
