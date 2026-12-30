@@ -1902,6 +1902,8 @@ private actor PosterLoader {
     /// The longest side to decode a cover at so it just fills `frame` (pixels) as `scaledToFill` draws it, at most
     /// `pixels`; `pixels` without a frame. The Mac's compositor shrinks a picture with a plain bilinear filter, so a
     /// 720-pixel poster drawn four times smaller on a 1x display came out jagged; ImageIO's thumbnail shrinks it cleanly.
+    /// On iOS and tvOS the frame is a size tier (`PosterImage.tieredFill`), so a small card also stops holding — and
+    /// decoding — a 720-pixel bitmap it draws at half that.
     nonisolated static func side(_ source: CGImageSource, pixels: Int, frame: CGSize?) -> Int {
         guard let frame, frame.width > 0, frame.height > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -2043,7 +2045,13 @@ struct PosterImage: View {
     @State private var networkRound = 0
     #if os(macOS)
     @Environment(\.coverPicture) private var coverPicture
+    #endif
     @Environment(\.displayScale) private var displayScale
+    #if !os(macOS)
+    /// The size this cover was laid out at, told once layout is done (`onGeometryChange`, as `TVCoverImage` measures
+    /// itself): a `GeometryReader` around every card asked a lazy grid for its layout again and stopped the app on
+    /// Apple TV (#10460, #10913), so the frame is measured after the fact and the decode waits for it (below).
+    @State private var measured: CGSize?
     #endif
     private var resource: PosterResource? {
         _ = networkRound
@@ -2063,6 +2071,9 @@ struct PosterImage: View {
     private func shown(_ request: Request) -> PosterBitmap? {
         bitmap ?? kept.bitmap(for: request)
             ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) }
+            // The same cover decoded without a frame (preloaded, or shown larger before): drawn while the tiered
+            // decode for this frame is still on its way, instead of dropping back to the placeholder.
+            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, trim: request.trim) }
             ?? kept.resized(for: request)
     }
     /// The frame in pixels, for a cover decoded to fill it.
@@ -2072,7 +2083,7 @@ struct PosterImage: View {
     }
     /// The loading task's identity: the request, and how often it was asked for again after failing.
     private struct Attempt: Hashable { let request: Request, retries: Int }
-    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool, measured: Bool }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
         private var request: Request?
@@ -2097,12 +2108,33 @@ struct PosterImage: View {
             cover(Request(resource: resource, pixels: pixels, shape: shape,
                           fill: proxy.size.width >= 1 && proxy.size.height >= 1
                             ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil,
-                          trim: trimsBorders))
+                          trim: trimsBorders, measured: true))
         }
         #else
-        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil, trim: trimsBorders))
+        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: tieredFill(measured),
+                      trim: trimsBorders, measured: measured != nil))
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
         #endif
     }
+
+    #if !os(macOS)
+    /// The frame to decode for, on iOS and tvOS: the drawn size at `displayScale`, grown to the next size tier, so
+    /// cards of near enough the same size share one decode and one cache entry instead of each exact size keeping
+    /// its own (the Mac rounds to 16 pixels and accepts the entries, its windows being resized by hand). The frame
+    /// keeps its shape, so `PosterLoader.side` still decodes enough to fill it whichever way the cover is cropped.
+    /// Nil — decode at `pixels`, as before — when the frame already needs that much, or the caller asked for less
+    /// than the smallest tier: a full-width backdrop and a Now Playing cover are unchanged, a grid card at
+    /// 110x165 pt on a 3x phone decodes 512 instead of 720, and a 44x66 pt row thumbnail 256.
+    private func tieredFill(_ size: CGSize?) -> Fill? {
+        guard let size, size.width >= 1, size.height >= 1 else { return nil }
+        let needed = max(size.width, size.height) * displayScale
+        guard let tier = [192, 256, 384, 512, 720, 960].first(where: { needed <= CGFloat($0) }), tier < pixels
+        else { return nil }
+        let scale = CGFloat(tier) / needed
+        let side = { (points: CGFloat) in max(16, Int((points * displayScale * scale / 16).rounded(.up)) * 16) }
+        return Fill(width: side(size.width), height: side(size.height))
+    }
+    #endif
 
     private var standIn: DrawnCover? { atOnce || failed || url == nil ? drawn : nil }
 
@@ -2127,6 +2159,15 @@ struct PosterImage: View {
             if bitmap != nil { bitmap = nil }
             if failed { failed = false }
             guard let resource else { return }
+            #if !os(macOS)
+            // The frame isn't measured yet: decoding now would decode at `pixels` and again at the tier a moment
+            // later. Layout tells the size at once and cancels this task for the tiered one; the wait is only a
+            // guard for a cover that is never laid out at a size, which then loads as it always did.
+            if !request.measured {
+                try? await Task.sleep(for: .milliseconds(500))
+                if Task.isCancelled { return }
+            }
+            #endif
             // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
             // only a reference to keep, as the loader may let it go.
             if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) {
@@ -2138,14 +2179,13 @@ struct PosterImage: View {
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }
-            #if os(macOS)
-            // A window being resized: the cover for the frame's last size stays up, and the new size is decoded once
-            // the frame stops changing (each new size cancels this task), not for every step of the drag.
+            // A window being resized, a phone turned, a split view dragged: the cover for the frame's last size
+            // stays up, and the new size is decoded once the frame stops changing (each new size cancels this
+            // task), not for every step of the drag.
             if kept.resized(for: request) != nil {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
             }
-            #endif
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
             // screen before its source was ready. Ask again after a moment, once, instead of leaving the
             // placeholder until the viewer scrolls away and back (#1432).
