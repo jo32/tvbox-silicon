@@ -475,6 +475,8 @@ struct BilibiliCommentsView: View {
     @State private var replies: [Int: (list: [BilibiliAPI.Comment], page: Int, more: Bool)] = [:]
     /// The page's few comments: the first one written shows there, and a deleted one leaves.
     private let hot: Binding<[BilibiliAPI.Comment]>?
+    /// The player above the comments, which times written in them jump in (#10938).
+    private let player: PlaybackSession?
     @State private var writer: BilibiliCommentWriter
     @State private var showsSignIn = false
     @State private var deleting: BilibiliAPI.Comment?
@@ -484,7 +486,8 @@ struct BilibiliCommentsView: View {
     @FocusState private var writing: Bool
     #endif
 
-    init(aid: Int, total: Int, cover: URL? = nil, coverHeaders: [String: String] = [:], hot: Binding<[BilibiliAPI.Comment]>? = nil) {
+    init(aid: Int, total: Int, cover: URL? = nil, coverHeaders: [String: String] = [:], hot: Binding<[BilibiliAPI.Comment]>? = nil, player: PlaybackSession? = nil) {
+        self.player = player
         self.aid = aid; self.total = total; self.cover = cover; self.coverHeaders = coverHeaders; self.hot = hot
         _writer = State(initialValue: BilibiliCommentWriter(aid: aid))
     }
@@ -869,12 +872,12 @@ struct BilibiliCommentsView: View {
     @ViewBuilder private func row(_ comment: BilibiliAPI.Comment) -> some View {
         let loaded = replies[comment.id]
         VStack(alignment: .leading, spacing: 10) {
-            BilibiliCommentRow(comment: comment, reply: { reply(comment, in: comment) }, delete: deletion(comment))
+            BilibiliCommentRow(comment: comment, reply: { reply(comment, in: comment) }, delete: deletion(comment), player: player)
             let shown = thread(comment)
             if !shown.isEmpty || hasMore(comment) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(shown) { answer in
-                        BilibiliCommentRow(comment: answer, small: true, reply: { reply(answer, in: comment) }, delete: deletion(answer))
+                        BilibiliCommentRow(comment: answer, small: true, reply: { reply(answer, in: comment) }, delete: deletion(answer), player: player)
                     }
                     if hasMore(comment) {
                         Button(loaded == nil ? L10n.text("%@ replies", BilibiliAPI.count(comment.replyCount)) : L10n.text("More Replies")) {
@@ -906,6 +909,7 @@ private struct BilibiliCommentRow: View {
     var small = false
     let reply: () -> Void
     var delete: (() -> Void)?
+    var player: PlaybackSession? = nil
     var body: some View {
         #if os(iOS)
         phone
@@ -927,11 +931,45 @@ private struct BilibiliCommentRow: View {
                     Text(comment.name).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                     Text(comment.date, format: .dateTime.year().month().day()).font(.caption).foregroundStyle(.tertiary)
                 }
-                Text(comment.text).font(small ? .subheadline : .body).fixedSize(horizontal: false, vertical: true).selectable()
+                words.font(small ? .subheadline : .body).fixedSize(horizontal: false, vertical: true)
                 BilibiliCommentActions(comment: comment, reply: reply, delete: delete)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// The comment's text, with the times in it as links that jump there in the video (#10938).
+    @ViewBuilder private var words: some View {
+        if let player, player.error == nil, !player.isLive, player.hasTimeline, player.duration > 0,
+           let linked = Self.linked(comment.text, duration: player.duration) {
+            // Not selectable: selection on iOS takes the taps meant for the links.
+            Text(linked)
+                .tint(BilibiliMark.blue)
+                .environment(\.openURL, OpenURLAction { url in
+                    guard url.scheme == "yingxia-seek", let seconds = Double(url.lastPathComponent) else { return .systemAction }
+                    player.jump(to: min(seconds, max(0, player.duration - 1)))
+                    if player.paused { player.togglePlayback() }
+                    return .handled
+                })
+        } else {
+            Text(comment.text).selectable()
+        }
+    }
+
+    private static func linked(_ text: String, duration: Double) -> AttributedString? {
+        let stamps = CommentTimestamps.find(in: text, duration: duration)
+        guard !stamps.isEmpty else { return nil }
+        var result = AttributedString()
+        var start = text.startIndex
+        for stamp in stamps {
+            result.append(AttributedString(String(text[start..<stamp.range.lowerBound])))
+            var link = AttributedString(String(text[stamp.range]))
+            link.link = URL(string: "yingxia-seek://at/\(stamp.seconds)")
+            result.append(link)
+            start = stamp.range.upperBound
+        }
+        result.append(AttributedString(String(text[start...])))
+        return result
     }
     #endif
 
@@ -1349,8 +1387,12 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: (() -> Void)?
+    /// Nil until there is something to play.
+    let together: (() -> Void)?
     /// Off where they have a column of their own, on an iPad in landscape (`BilibiliRelatedList`).
     var showsRelated = true
+    /// The player above the page, for the times written in comments (#10938).
+    var player: PlaybackSession? = nil
     /// The page's notices: a playback that failed, details that didn't load.
     @ViewBuilder let status: Status
     @ViewBuilder let parts: Parts
@@ -1413,7 +1455,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         // Over the page at half height, so the video keeps playing in view above them; up to full height to read on.
         .sheet(isPresented: $showsComments) {
             if let state = actions.state {
-                BilibiliCommentsView(aid: state.aid, total: state.replies, hot: $hotComments)
+                BilibiliCommentsView(aid: state.aid, total: state.replies, hot: $hotComments, player: player)
                     .presentationDetents([.medium, .large])
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             }
@@ -1461,7 +1503,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
 
     private func caption(_ count: Int?, _ title: String) -> String { count.map { $0 > 0 ? BilibiliAPI.count($0) : title } ?? title }
 
-    /// Like, Coin and Favorite with their counts, Download, and More for the rest: one row of plates across the page.
+    /// Like, Coin and Favorite with their counts, Watch Together, and More for the rest: one row of plates across the page.
     private var plates: some View {
         let state = actions.state
         return HStack(alignment: .top, spacing: 0) {
@@ -1483,11 +1525,10 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
             }
             .accessibilityLabel(L10n.text("Favorite")).accessibilityIdentifier("bilibili.favorite")
             .frame(maxWidth: .infinity)
-            if let download {
-                Button(action: download) { WatchPlateLabel(symbol: "arrow.down.circle", caption: L10n.text("Cache")) }
-                    .accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("detail.download")
-                    .frame(maxWidth: .infinity)
-            }
+            Button { together?() } label: { WatchPlateLabel(symbol: "person.2", caption: L10n.text("Together")) }
+                .disabled(together == nil)
+                .accessibilityLabel(L10n.text("Watch Together")).accessibilityIdentifier("detail.watchTogether")
+                .frame(maxWidth: .infinity)
             // A sheet of choices rather than a menu: iOS draws a menu's own glass around its label, a second, larger plate.
             Button { showsMore = true } label: {
                 WatchPlateLabel(symbol: saved ? "heart" : "ellipsis", caption: saved ? L10n.text("Saved") : L10n.text("More"), on: saved)
@@ -1498,6 +1539,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
         .buttonStyle(.plain)
         .disabled(state == nil)
         .confirmationDialog(title, isPresented: $showsMore, titleVisibility: .hidden) {
+            if let download { Button(L10n.text("Cache"), action: download) }
             // The video's bilibili.com page through the system's share sheet (#3944): a ShareLink can't be a dialog's button.
             if BilibiliAPI.pageURL(bvid: bvid) != nil { Button(L10n.text("Share")) { sharing = true } }
             Button(L10n.text("Watch Later")) { Task { await actions.watchLater() } }
@@ -1632,6 +1674,8 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: () -> Void
+    /// Nil until there is something to play.
+    let together: (() -> Void)?
     /// More than one part: the parts show.
     let hasParts: Bool
     @Binding var pastHero: Bool
@@ -1743,7 +1787,7 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
 
     private func caption(_ count: Int?, _ title: String) -> String { count.map { $0 > 0 ? BilibiliAPI.count($0) : title } ?? title }
 
-    /// Play, then Like, Coin and Favorite with their counts, Download, and More for the rest, as one row of plates.
+    /// Play, then Like, Coin and Favorite with their counts, Watch Together, and More for the rest, as one row of plates.
     private var videoActions: some View {
         let state = actions.state
         return VStack(alignment: .leading, spacing: 18) {
@@ -1764,9 +1808,12 @@ struct BilibiliMacVideoPage<Play: View, Parts: View, Status: View>: View {
                 }
                 MacPlate(symbol: "star", caption: caption(state?.favorites, L10n.text("Favorite")), on: state?.favorited == true,
                          tint: BilibiliMark.pink, id: "bilibili.favorite") { Task { await actions.favorite() } }
-                MacPlate(symbol: "arrow.down.circle", caption: L10n.text("Cache"), id: "detail.download", action: download)
+                MacPlate(symbol: "person.2", caption: L10n.text("Together"), id: "detail.watchTogether") { together?() }
+                    .disabled(together == nil).help(L10n.text("Watch Together"))
+                // Five, as wide as Play: a sixth ran into the creator beside them.
                 MacPlateMenu(symbol: saved ? "heart" : "ellipsis", caption: saved ? L10n.text("Saved") : L10n.text("More"), on: saved,
                              title: L10n.text("More"), id: "bilibili.more") {
+                    Button(action: download) { Label(L10n.text("Cache"), systemImage: "arrow.down.circle") }
                     if let url = BilibiliAPI.pageURL(bvid: bvid) {
                         ShareLink(item: url, subject: Text(title), preview: SharePreview(title)) {
                             Label(L10n.text("Share"), systemImage: "square.and.arrow.up")
@@ -1947,6 +1994,8 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: () -> Void
+    /// Nil until there is something to play.
+    let together: (() -> Void)?
     /// More than one part: the parts row shows.
     let hasParts: Bool
     @ViewBuilder let play: Play
@@ -1965,7 +2014,7 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
     @State private var showsSignIn = false
     /// What has focus in the hero: while anything there has it, the hero is scrolled fully into view.
     @FocusState private var heroFocus: HeroItem?
-    private enum HeroItem: Hashable { case play, like, coin, favorite, more, creator, live, follow, summary }
+    private enum HeroItem: Hashable { case play, like, coin, favorite, together, more, creator, live, follow, summary }
 
     var body: some View {
         // Coming back up from the rows, the remote's scroll stops once the focused button shows, which left the title
@@ -2084,6 +2133,8 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
                     Task { await actions.favorite() }
                 }
                 .disabled(state == nil)
+                plate("person.2", on: false, count: nil, title: L10n.text("Watch Together"), shown: L10n.text("Together"), id: "detail.watchTogether", focus: .together) { together?() }
+                    .disabled(together == nil)
                 plateMenu("ellipsis", on: false, caption: L10n.text("More"), title: L10n.text("More"), id: "bilibili.more", focus: .more) {
                     Button { Task { await actions.watchLater() } } label: { Label(L10n.text("Watch Later"), systemImage: "clock") }
                     Button { Task { await actions.triple() } } label: { Label(L10n.text("Like, Coin and Favorite"), systemImage: "sparkles") }
@@ -2107,14 +2158,14 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func plate(_ symbol: String, on: Bool, count: Int?, title: String, id: String, focus: HeroItem,
+    private func plate(_ symbol: String, on: Bool, count: Int?, title: String, shown: String? = nil, id: String, focus: HeroItem,
                        action: @escaping () -> Void) -> some View {
         VStack(spacing: 12) {
             Button(action: action) { glyph(symbol, on: on) }
                 .buttonStyle(DiscoverTVActionStyle(height: 76, font: 30, corner: 24))
                 .focused($heroFocus, equals: focus)
                 .accessibilityLabel(title).accessibilityIdentifier(id)
-            plateCaption(caption(count, title))
+            plateCaption(caption(count, shown ?? title))
         }
     }
 

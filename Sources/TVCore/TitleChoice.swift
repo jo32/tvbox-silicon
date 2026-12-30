@@ -23,6 +23,33 @@ public enum TitleChoice {
         load(defaults)[title]?.source
     }
 
+    /// The source a remembered match came from (a match id is its key, then its title there): the calendar asks
+    /// for the source last chosen (#5853), even when it now lists the show under another copy.
+    public static func sourceKey(of remembered: String) -> String {
+        String(remembered.prefix { $0 != "\u{1F}" })
+    }
+
+    /// Whether `id` is the remembered match, or another copy from the same source.
+    public static func isRemembered(_ id: String, remembered: String?) -> Bool {
+        guard let remembered, !sourceKey(of: remembered).isEmpty else { return false }
+        return id == remembered || sourceKey(of: id) == sourceKey(of: remembered)
+    }
+
+    /// The match to open on: the remembered one, else the same source's best copy, else the search's best.
+    public static func preferred(remembered: String?, among ids: [String]) -> String? {
+        ids.first { $0 == remembered } ?? ids.first { isRemembered($0, remembered: remembered) } ?? ids.first
+    }
+
+    /// Whether the page holds its automatic pick for the remembered source: asked, not yet answered, search
+    /// still running, grace not run out. A decisive match arriving first used to settle the page and overwrite
+    /// the memory (#5853); an answered, finished or expired wait never holds the page up.
+    public static func waitsForRemembered(remembered: String?, among ids: [String], finished: Bool,
+                                          graceExpired: Bool, rememberedAnswered: Bool) -> Bool {
+        guard let remembered, !sourceKey(of: remembered).isEmpty,
+              !finished, !graceExpired, !rememberedAnswered else { return false }
+        return !ids.contains { isRemembered($0, remembered: remembered) }
+    }
+
     /// A number below one is a special, not a season, and names nothing to open.
     public static func remember(season: Int, for title: String, defaults: UserDefaults = .standard, now: Date = Date(),
                                 incognito: Incognito = .shared) {

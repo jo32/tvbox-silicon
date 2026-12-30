@@ -2156,7 +2156,7 @@ extension View {
 
     static func begin() {
         guard task == nil, submitted.map({ Date().timeIntervalSince($0) > 10 }) ?? true,
-              UIApplication.shared.applicationState == .active, let name = current() else { return }
+              UIApplication.shared.applicationState == .active, requested, let name = current() else { return }
         let identifier = "\(Bundle.main.bundleIdentifier ?? "com.tvbox.yingxia").downloads.\(UUID().uuidString)"
         // Each request has its own identifier, registered just before it is submitted (allowed for this kind of task).
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
@@ -2228,6 +2228,15 @@ extension View {
         follower?.cancel(); follower = nil
         task?.setTaskCompleted(success: success)
         task = nil
+    }
+
+    /// Something a person asked for is running or waiting, not only a comic's next chapter cached while reading.
+    private static var requested: Bool {
+        let comics = ComicDownloadLibrary.shared
+        return DownloadLibrary.shared.items.contains { $0.status == .queued || $0.isActive }
+            || MusicDownloadLibrary.shared.items.contains { $0.status == .queued || $0.isActive }
+            || comics.items.contains { ($0.status == .queued || $0.isActive) && !comics.automatic.contains($0.id) }
+            || !NovelStore.shared.cachingWork.isEmpty
     }
 
     /// The download running now (else the next one waiting), as the progress names it.

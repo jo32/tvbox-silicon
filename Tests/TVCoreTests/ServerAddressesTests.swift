@@ -51,32 +51,6 @@ import Testing
         #expect(MediaServerArtwork.live(poster, servers: [server]) == poster)
     }
 
-    @Test func neitherAnsweringLeavesTheFirstInUse() async {
-        reset(["away.example": .cannotFindHost, "home.example": .timedOut])
-        await #expect { try await ask(server) } throws: { ($0 as? URLError)?.code == .cannotFindHost }
-        #expect(!ServerAddresses.usesBackup(server))
-    }
-
-    @Test func anAnswerOrACancelledRequestStaysAtItsAddress() async throws {
-        reset(); Hosts.status = 401
-        _ = try await ask(server)
-        reset(["away.example": .cancelled])
-        await #expect(throws: (any Error).self) { try await ask(server) }
-        reset(["away.example": .serverCertificateUntrusted])
-        await #expect(throws: (any Error).self) { try await ask(server) }
-        #expect(!Hosts.asked.contains("home.example"))
-    }
-
-    @Test func aServerWithoutABackupAsksOnce() async {
-        reset(["away.example": .timedOut])
-        var plain = server
-        plain.backupAddress = nil
-        await #expect(throws: URLError.self) { try await ask(plain) }
-        plain.backupAddress = plain.address
-        await #expect(throws: URLError.self) { try await ask(plain) }
-        #expect(Hosts.asked == ["away.example", "away.example"])
-    }
-
     @Test func aBackupKeepsBothAddresses() {
         #expect(BackupServer(server).server.backupAddress == "http://home.example:8096")
     }

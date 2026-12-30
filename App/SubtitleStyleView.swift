@@ -365,9 +365,11 @@ private struct FormSubtitleStylePage: View {
                                   standard: 1, identifier: "subtitles.style.opacity", adjusting: $adjusting,
                                   format: { $0.formatted(.percent.precision(.fractionLength(0))) })
             Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
+                .settingsSwitch()
                 .accessibilityIdentifier("subtitles.style.pgsAspect")
             if slot == .secondary {
                 Toggle(L10n.text("Follow Primary Subtitles"), isOn: $style.followsPrimary)
+                    .settingsSwitch()
                     .accessibilityIdentifier("subtitles.style.followsPrimary")
             }
             if slot == .primary {
@@ -382,6 +384,7 @@ private struct FormSubtitleStylePage: View {
     private var hdrSection: some View {
         SettingsCardSection {
             Toggle(L10n.text("HDR Subtitles"), isOn: $style.hdrEnabled)
+                .settingsSwitch()
                 .accessibilityIdentifier("subtitles.style.hdr")
             SubtitleAdjustmentRow(title: L10n.text("HDR Subtitle Brightness"), value: $style.hdrBrightness,
                                   range: SubtitleStyle.hdrBrightnesses, step: 0.25, standard: 2,
@@ -398,7 +401,11 @@ private struct FormSubtitleStylePage: View {
     private var textSection: some View {
         SettingsCardSection {
             Toggle(L10n.text("Use Custom Style"), isOn: $style.usesCustomStyle)
+                .settingsSwitch()
                 .accessibilityIdentifier("subtitles.style.custom")
+            Toggle(L10n.text("Override ASS Style"), isOn: $style.overridesASS)
+                .settingsSwitch()
+                .accessibilityIdentifier("subtitles.style.overrideASS")
             Group {
                 Picker(L10n.text("Font"), selection: $style.font) {
                     ForEach(SubtitleFonts.choices, id: \.self) { family in Text(SubtitleFonts.title(family)).tag(family) }
@@ -593,6 +600,7 @@ private struct TVSubtitleStylePage: View {
                             TVSubtitleValuePage(title: L10n.text("Opacity"), value: $style.opacity, range: 0...1,
                                                 step: 0.05, standard: 1, format: { $0.formatted(.percent.precision(.fractionLength(0))) })
                         }
+                        TVSettingsToggle(title: L10n.text("Override ASS Style"), isOn: $style.overridesASS)
                         TVSettingsToggle(title: L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                         TVSettingsLink(title: L10n.text("Font"), value: SubtitleFonts.title(style.font)) { TVSubtitleFontPage(style: $style) }
                         TVSettingsToggle(title: L10n.text("Bold"), isOn: $style.bold)

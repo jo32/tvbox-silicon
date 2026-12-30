@@ -111,8 +111,22 @@ public enum SourceTitleMatch {
     /// before a kind not said before the other kind (#4770), then a matching year before none given before another
     /// year, then the sources in the viewer's Watch Now order (`sourceOrder`, by source key; unlisted ones last),
     /// then each source's own order. Nothing is dropped: the other kind's copies stay, under Change Source.
-    public static func ranked(_ candidates: [Candidate], sourceOrder: [String: Int]) -> [Candidate] {
-        candidates.sorted { lhs, rhs in
+    /// With `followsOwnOrder` (`sourceOrder` is the viewer's own, from Arrange Sources) a source that leaves out the
+    /// kind or the year keeps its place among the others (#10777): many sources give neither, so putting those that
+    /// do first undid the order the viewer arranged. Copies of another kind or year still come after, and inside one
+    /// source the better fit comes first as before.
+    public static func ranked(_ candidates: [Candidate], sourceOrder: [String: Int], followsOwnOrder: Bool = false) -> [Candidate] {
+        if followsOwnOrder {
+            func key(_ c: Candidate) -> (Int, Int, Int, Int, Int) {
+                (c.laterSeason ?? 0, (c.kind == .other ? 2 : 0) + (c.year == .other ? 1 : 0), sourceOrder[c.site.key] ?? .max,
+                 c.kind.rawValue * 3 + c.year.rawValue, c.position)
+            }
+            return candidates.sorted { lhs, rhs in
+                let left = key(lhs), right = key(rhs)
+                return left == right ? lhs.site.key < rhs.site.key : left < right
+            }
+        }
+        return candidates.sorted { lhs, rhs in
             let left = (lhs.laterSeason ?? 0, lhs.kind.rawValue, lhs.year.rawValue, sourceOrder[lhs.site.key] ?? .max, lhs.position)
             let right = (rhs.laterSeason ?? 0, rhs.kind.rawValue, rhs.year.rawValue, sourceOrder[rhs.site.key] ?? .max, rhs.position)
             return left == right ? lhs.site.key < rhs.site.key : left < right

@@ -7,6 +7,8 @@ public struct AgentServerAddresses: Equatable, Sendable {
     public init(local: [String] = []) { self.local = local }
 
     public static func url(_ host: String, port: UInt16 = AgentServer.port) -> String { "http://\(host):\(port)/mcp" }
+    /// An address agents find an app at (the Wi-Fi's, the tunnel's, the relay's), as in a prompt just copied: never a source.
+    public static func isAgentAddress(_ url: URL) -> Bool { url.path().hasSuffix("/mcp") }
 
     public static func current() -> AgentServerAddresses {
         var list: UnsafeMutablePointer<ifaddrs>?

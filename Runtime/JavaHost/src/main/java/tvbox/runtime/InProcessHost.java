@@ -50,7 +50,10 @@ public final class InProcessHost {
 
     private static void close(Runtime runtime) throws Exception {
         try { runtime.host().getClass().getMethod("close").invoke(runtime.host()); }
-        finally { runtime.loader().close(); }
+        finally {
+            SharedHttp.release(runtime.loader());
+            runtime.loader().close();
+        }
     }
 
     private static boolean streaming(Runtime runtime) throws Exception {
@@ -490,7 +493,20 @@ public final class InProcessHost {
                     return found;
                 }
             }
+            /**
+             * As URLClassLoader does, but in the host's own protection domain. A domain of this loader would be
+             * captured by every TLS connection and thread the plugin starts, and keep the closed runtime loaded.
+             */
+            @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
+                URL address = findResource(name.replace('.', '/') + ".class");
+                if (address == null) throw new ClassNotFoundException(name);
+                byte[] bytes;
+                try (var input = address.openStream()) { bytes = input.readAllBytes(); }
+                catch (java.io.IOException unreadable) { throw new ClassNotFoundException(name, unreadable); }
+                return defineClass(name, bytes, 0, bytes.length, InProcessHost.class.getProtectionDomain());
+            }
         };
+        SharedHttp.install();
         ClassLoader previous = Thread.currentThread().getContextClassLoader();
         try {
             Thread.currentThread().setContextClassLoader(loader);
@@ -503,6 +519,7 @@ public final class InProcessHost {
             try { loader.loadClass("tvbox.runtime.CloudDriveBridge").getMethod("closeCurrent").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
             try { loader.loadClass("tvbox.runtime.CloudDriveBridge").getMethod("closeStandardPort").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
             try { loader.loadClass("tvbox.runtime.AndroidNativeRuntime").getMethod("close").invoke(null); } catch (Throwable cleanup) { failure.addSuppressed(cleanup); }
+            SharedHttp.release(loader);
             loader.close(); throw failure;
         }
         finally { Thread.currentThread().setContextClassLoader(previous); }

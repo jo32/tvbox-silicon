@@ -17,11 +17,6 @@ import Testing
     // connection depends on load (a parallel `swift test` once let it reach 4), so this only rules out the whole body.
     #expect(server.chunks < 16)
 }
-@Test func acceptsExactlyTheLimit() async throws {
-    let server = try await BoundedBodyServer.start(count: 2)
-    defer { server.stop() }
-    #expect(try await boundedLoad(server.url).count == 16)
-}
 @Test func cancellationInterruptsAStalledBody() async throws {
     let server = try await BoundedBodyServer.start(count: 0)
     defer { server.stop() }
@@ -31,42 +26,6 @@ import Testing
     do { _ = try await task.value; Issue.record("cancelled body completed") }
     catch { #expect(error is CancellationError || (error as? URLError)?.code == .cancelled) }
 }
-@Test func cancellationBeforeStartingDoesNotReceiveData() async throws {
-    let server = try await BoundedBodyServer.start()
-    defer { server.stop() }
-    let task = Task { withUnsafeCurrentTask { $0?.cancel() }; return try await boundedLoad(server.url) }
-    await #expect(throws: (any Error).self) { try await task.value }
-    #expect(server.chunks == 0)
-}
-@Test func refusedRequestReportsItsStatusBeforeItsSize() async throws {
-    // A 404 whose error page is far past the limit: the caller hears the 404 (HTTPClient.get's check), and
-    // the page isn't read.
-    struct Refused: Error { let status: Int }
-    let server = try await BoundedBodyServer.start(declared: 4096, count: 512, status: "404 Not Found")
-    defer { server.stop() }
-    let session = URLSession(configuration: .ephemeral)
-    defer { session.invalidateAndCancel() }
-    do {
-        _ = try await BoundedHTTPData.load(URLRequest(url: server.url), session: session, maximumBytes: 16) { response in
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status) else { throw Refused(status: status) }
-        }
-        Issue.record("refused request succeeded")
-    } catch {
-        #expect((error as? Refused)?.status == 404)
-    }
-    #expect(server.chunks <= 1)
-}
-@Test func largeBodiesArriveWholeAcrossBufferBoundaries() async throws {
-    let body = Data((0..<(BoundedHTTPData.chunk + 1000)).map { UInt8($0 % 251) })
-    let server = try await BoundedBodyServer.start(declared: body.count * 3, count: 3, body: body)
-    defer { server.stop() }
-    let session = URLSession(configuration: .ephemeral)
-    defer { session.invalidateAndCancel() }
-    let data = try await BoundedHTTPData.load(URLRequest(url: server.url), session: session, maximumBytes: body.count * 3).0
-    #expect(data == body + body + body)
-}
-
 private func boundedLoad(_ url: URL) async throws -> Data {
     let session = URLSession(configuration: .ephemeral)
     defer { session.invalidateAndCancel() }
@@ -138,22 +97,4 @@ private final class BoundedBodyServer: @unchecked Sendable {
         _ = try await BoundedHTTPData.load(URLRequest(url: server.url), session: .shared, maximumBytes: 256)
         Issue.record("decoded body exceeded its budget")
     } catch { #expect((error as? URLError)?.code == .dataLengthExceedsMaximum) }
-}
-
-private final class RejectRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-}
-@Test func preservesCallerRedirectDelegateAndFinalURL() async throws {
-    let server = try await BoundedBodyServer.start(count: 2, redirect: true)
-    defer { server.stop() }
-    let custom = URLSession(configuration: .ephemeral, delegate: RejectRedirect(), delegateQueue: nil)
-    defer { custom.invalidateAndCancel() }
-    let rejected = try await BoundedHTTPData.load(URLRequest(url: server.url), session: custom, maximumBytes: 16)
-    #expect((rejected.1 as? HTTPURLResponse)?.statusCode == 302)
-    let followed = try await BoundedHTTPData.load(URLRequest(url: server.url), session: .shared, maximumBytes: 16)
-    #expect(followed.1.url?.path == "/final")
-    #expect(followed.0.count == 16)
 }

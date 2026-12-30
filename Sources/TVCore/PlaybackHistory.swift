@@ -145,6 +145,8 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
     public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
         if let match = episode(in: episodes) { return match }
+        // A Bilibili video of one part is that video whatever its uploader calls it now (#11073).
+        if sourceKey == Bilibili.siteKey, episodes.count == 1 { return episodes.first }
         // A source renames its episode files outright ("[1.5GB]1-4K.mp4" becomes "E01.mp3", #8588): the saved
         // name is gone from its own line, but the episode number is still there, and only once. A number two
         // episodes of the line share identifies neither, so that stays a miss, as does a number only another

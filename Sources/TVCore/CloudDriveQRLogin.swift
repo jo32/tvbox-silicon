@@ -140,10 +140,8 @@ public struct CloudDriveQRLogin: Sendable {
     // MARK: Baidu Netdisk
 
     private static func startBaidu() async throws -> CloudDriveQRLogin {
-        let configuration = URLSessionConfiguration.ephemeral
         // The status request is held open until something happens, for up to about 30 seconds.
-        configuration.timeoutIntervalForRequest = 45
-        let session = URLSession(configuration: configuration)
+        let session = URLSession.ephemeral(requestTimeout: 45)
         let gid = UUID().uuidString.uppercased(), time = milliseconds()
         var components = URLComponents(string: "https://passport.baidu.com/v2/api/getqrcode")!
         components.queryItems = [("lp", "pc"), ("qrloginfrom", "pc"), ("gid", gid), ("callback", "tangram_guid_\(time)"), ("apiver", "v3"),
