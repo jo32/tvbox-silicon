@@ -775,13 +775,20 @@ import TVCore
         Self.shelfWriter.async { storage.save(snapshot, as: "pinned-sources.json") }
     }
 
+    /// The shelf snapshot is encoded and written on `shelfWriter`, never waited for here: the
+    /// non-deferred path used to `sync` on it, so every bookmark, removal and reading place held the
+    /// main actor for a whole-shelf encode and write. Order is the queue's: a profile opened after
+    /// this reads its shelf on the same queue (`open`), behind this write. `deferred` no longer
+    /// changes anything and stays only so callers say which saves may lag; `flushShelf` is the wait.
     private func writeShelf(deferred: Bool = false) {
         let snapshot = shelf, storage = storage
-        if deferred {
-            Self.shelfWriter.async { storage.save(shelf: snapshot) }
-        } else {
-            Self.shelfWriter.sync { storage.save(shelf: snapshot) }
-        }
+        Self.shelfWriter.async { storage.save(shelf: snapshot) }
+    }
+
+    /// For leaving the app: everything queued on `shelfWriter` — the shelf, the found and pinned
+    /// sources — is on disk when this returns.
+    func flushShelf() {
+        Self.shelfWriter.sync {}
     }
 
     // MARK: Profiles (#7599)

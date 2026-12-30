@@ -277,6 +277,11 @@ import TVCore
                         Task { await store.playbackHistory.flushPersistence() }
                         #endif
                         Task { _ = await Diagnostics.shared.snapshot(); ErrorReports.shared.save() }
+                        // The lists saved off the main actor (favorites, the music library, the
+                        // bookshelf) are on disk before the app is suspended.
+                        MusicLibrary.shared.flush()
+                        store.favorites.waitForPendingWrites()
+                        NovelStore.shared.flushShelf()
                         store.cloudSync?.flushPending()
                         BackupCenter.shared.backUpIfDue(store)
                     }
