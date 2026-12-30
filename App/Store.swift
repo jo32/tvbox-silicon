@@ -2408,7 +2408,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         WatchNowHeroTitle.key: .string, BaiduQuality.key: .string,
         // The Music page's Edit Layout (#9128)
         MusicHomeSection.orderKey: .string, MusicHomeSection.hiddenKey: .string, MusicBrowse.hiddenShelvesKey: .string,
-        MusicBrowse.shelfOrderKey: .string, MusicBrowse.shelfStyleKey: .string, MusicEnhancer.key: .bool,
+        MusicBrowse.shelfOrderKey: .string, MusicLibraryOrder.key: .string, MusicBrowse.shelfStyleKey: .string, MusicEnhancer.key: .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.doubanMoviesShown": .bool, "discover.doubanSeriesShown": .bool, "discover.doubanVarietyShown": .bool,
@@ -2474,7 +2474,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
             // The Music page's Edit Layout (#9128), outside the catalog too. Names it doesn't know are left out as it is read.
             if key == MusicHomeSection.orderKey || key == MusicHomeSection.hiddenKey || key == MusicBrowse.hiddenShelvesKey
-                || key == MusicBrowse.shelfOrderKey {
+                || key == MusicBrowse.shelfOrderKey || key == MusicLibraryOrder.key {
                 if case .string = value { accepted[key] = value } else { refused.insert(key) }
                 continue
             }
