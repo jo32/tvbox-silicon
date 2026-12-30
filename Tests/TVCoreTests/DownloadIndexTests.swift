@@ -121,3 +121,48 @@ private func rows<Item: Decodable>(_ root: URL, _ list: String, as type: Item.Ty
     #expect(ComicDownloadIndex(root: empty).pages(comic: "x", chapter: nil) == nil)
     #expect(!FileManager.default.fileExists(atPath: empty.path))
 }
+
+@MainActor @Test func aDamagedJSONListIsSetAsideAndNotOverwrittenByAnEmptyOne() throws {
+    let root = temporaryRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    // A finished download's folder is there; only its list entry is unreadable.
+    _ = try episode(1, root: root)
+    try Data("not json".utf8).write(to: root.appending(path: "downloads.json"))
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    #expect(library.items.isEmpty)
+    // The damaged bytes are kept beside where the list lived, under a .corrupt- name.
+    let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+    let aside = try #require(names.first { $0.hasPrefix("downloads.json.corrupt-") })
+    #expect(try Data(contentsOf: root.appending(path: aside)) == Data("not json".utf8))
+    // Saving the empty list writes nothing back, and the folder is not swept as an orphan.
+    library.pauseAll()
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "downloads.json").path))
+    #expect(FileManager.default.fileExists(atPath: root.appending(path: "e1/media.mp4").path))
+    // The next launch still holds off: the set-aside copy is the only record of the list.
+    let again = DownloadLibrary(root: root, defaults: defaults)
+    again.pauseAll()
+    #expect(!FileManager.default.fileExists(atPath: root.appending(path: "downloads.json").path))
+    #expect(FileManager.default.fileExists(atPath: root.appending(path: "e1/media.mp4").path))
+}
+
+@MainActor @Test func unreadableRowsAreKeptAsideAndAnEmptySaveDoesNotDeleteThem() throws {
+    let root = temporaryRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let database = try #require(DownloadIndex.open(root: root))
+    try database.write { db in
+        try db.execute("INSERT INTO items(list, id, ord, item) VALUES (?, ?, ?, ?)",
+                       [.text("downloads"), .text("e1"), .init(0), .blob(Data("not json".utf8))])
+        try UserDatabase.importOnce("downloads", db) {}
+    }
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    #expect(library.items.isEmpty)
+    let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+    #expect(names.contains { $0.hasPrefix("downloads-rows.corrupt-") })
+    // An empty save must not write the list whole over the unreadable row.
+    library.pauseAll()
+    let count = try database.read { try $0.scalar("SELECT count(*) FROM items WHERE list = ?", [.text("downloads")]) }
+    #expect(count == 1)
+}
