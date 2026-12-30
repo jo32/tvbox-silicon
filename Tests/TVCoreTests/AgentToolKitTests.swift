@@ -74,4 +74,3 @@ import Testing
     #expect(mixed.last == 1 && mixed.truncated && mixed.longLines.isEmpty)
     #expect(throws: AgentToolError.self) { try AgentScriptText.excerpt(long, from: 1, to: 1, column: 2_002) }
 }
-
