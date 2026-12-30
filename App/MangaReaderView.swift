@@ -1094,7 +1094,7 @@ struct MangaVerticalReader: View {
             // UIKit zooms the whole column, so the spot between the fingers stays under them (see MangaZoomView).
             MangaPinchZoom(controller: zoomer) {
                 column(proxy.size, top: top)
-                    .onTapGesture(count: 2, coordinateSpace: .local) { zoomer.toggle(at: $0) }
+                    .onTapGesture(count: 2, coordinateSpace: .global) { zoomer.toggle(atWindow: $0) }
                     .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                     .environment(\.colorScheme, .dark)
             }
@@ -1918,12 +1918,8 @@ private extension CGSize {
 /// Lets SwiftUI taps reach the vertical reader's zoom.
 @MainActor final class MangaZoomController {
     fileprivate weak var view: MangaZoomView?
-    /// Double tap: zooms in around `point` (in the column's own, unzoomed space), or back out.
-    func toggle(at point: CGPoint) {
-        guard let view else { return }
-        view.toggleZoom(at: view.content.convert(point, to: view))
-    }
-    /// The same for a point in the window: a row scrolled sideways reports its own points where they are in the content.
+    /// Double tap, for a point in the window: a column or row scrolled along reports its own points
+    /// where they are in the content, offset by how far it has scrolled (#4886).
     func toggle(atWindow point: CGPoint) {
         guard let view else { return }
         view.toggleZoom(at: view.convert(point, from: nil))
