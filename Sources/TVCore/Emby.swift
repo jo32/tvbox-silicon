@@ -734,7 +734,10 @@ final class MediaServerRedirect: NSObject, URLSessionTaskDelegate, Sendable {
         Self.request(request, from: task.originalRequest)
     }
     static func request(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
-        guard original?.url?.host()?.lowercased() != request.url?.host()?.lowercased() else { return request }
+        // Another host, or the same host stepped down from HTTPS to plain HTTP: the account's token never goes
+        // to a new place, and never in the clear after it went encrypted (as WebDAV's own redirect has it).
+        let downgraded = original?.url?.scheme?.lowercased() == "https" && request.url?.scheme?.lowercased() != "https"
+        guard downgraded || original?.url?.host()?.lowercased() != request.url?.host()?.lowercased() else { return request }
         var request = request
         for name in ["X-Emby-Token", "X-Emby-Authorization", "Authorization"] { request.setValue(nil, forHTTPHeaderField: name) }
         return request
