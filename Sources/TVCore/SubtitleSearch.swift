@@ -61,8 +61,17 @@ public actor SubtitleSearch {
     public let policy: SubtitleSearchPolicy
     private let files: SubtitleResourceCache
     private var cache: [String: (date: Date, candidates: [SubtitleCandidate])] = [:]
+    /// Cache keys, least recently used first, for trimming to `cacheLimit`.
+    private var cacheOrder: [String] = []
+    /// Entries kept per source and account: a handful of titles from every enabled source, each entry at
+    /// most `policy.perSourceLimit` candidates.
+    private static let cacheLimit = 64
     /// Content digests of files downloaded, by candidate id: two results that are the same file are one.
     private var digests: [String: String] = [:]
+    /// Digest ids, least recently noted first, for trimming to `digestLimit`.
+    private var digestOrder: [String] = []
+    /// Digests are two short strings; forgetting the oldest only lets the same file show twice again.
+    private static let digestLimit = 256
 
     public init(policy: SubtitleSearchPolicy = SubtitleSearchPolicy(), files: SubtitleResourceCache = .shared) {
         self.policy = policy; self.files = files
@@ -99,10 +108,12 @@ public actor SubtitleSearch {
             }
             let key = cacheKey(source, hint)
             if let hit = cache[key], now.timeIntervalSince(hit.date) < policy.cacheLifetime {
+                touchCache(key)
                 found[source.id] = hit.candidates
                 progress.statuses[source.id] = .found(hit.candidates.count)
             } else {
                 cache[key] = nil
+                cacheOrder.removeAll { $0 == key }
                 waiting.append(source)
                 progress.statuses[source.id] = .searching
             }
@@ -142,11 +153,11 @@ public actor SubtitleSearch {
                 case .success(let list):
                     let own = Array(rank([source.id: list], sources: [source], hint: hint).prefix(limits.perSourceLimit))
                     found[source.id] = own
-                    cache[cacheKey(source, hint)] = (Date(), own)
+                    storeCache(cacheKey(source, hint), own)
                     progress.statuses[source.id] = .found(own.count)
                 case .failure(.noResults):
                     found[source.id] = []
-                    cache[cacheKey(source, hint)] = (Date(), [])
+                    storeCache(cacheKey(source, hint), [])
                     progress.statuses[source.id] = .found(0)
                 case .failure(let error):
                     progress.statuses[source.id] = .failed(error)
@@ -169,7 +180,7 @@ public actor SubtitleSearch {
     public func download(_ candidate: SubtitleCandidate, from source: SubtitleSearchSource) async throws -> SubtitleDocument {
         let key = source.partition + "/" + Self.digest(Data(candidate.id.utf8))
         if let cached = await files.data(for: key) {
-            digests[candidate.id] = cached.digest
+            noteDigest(cached.digest, for: candidate.id)
             return try Self.document(candidate, name: cached.name, data: cached.data, format: cached.format)
         }
         let seconds = policy.download
@@ -190,7 +201,7 @@ public actor SubtitleSearch {
         do { document = try Self.document(candidate, name: name, data: data, format: format) }
         catch { throw SubtitleProviderError.downloadFailed(error.localizedDescription) }
         let digest = await files.store(data, key: key, name: name, format: format)
-        digests[candidate.id] = digest
+        noteDigest(digest, for: candidate.id)
         return document
     }
 
@@ -225,8 +236,41 @@ public actor SubtitleSearch {
 
     /// Forgets the results of a source (its key changed, or the viewer asked to search again).
     public func forget(_ provider: String? = nil) {
-        guard let provider else { cache = [:]; return }
+        guard let provider else { cache = [:]; cacheOrder = []; return }
         cache = cache.filter { !$0.key.hasPrefix(provider + "|") }
+        cacheOrder = cacheOrder.filter { cache[$0] != nil }
+    }
+
+    /// Keeps `candidates` under `key`, dropping entries past `policy.cacheLifetime` and then the least
+    /// recently used past `cacheLimit`. A hit only moves its key in `cacheOrder`; the stored date never
+    /// moves, so an entry still stops answering `cacheLifetime` after it was stored.
+    private func storeCache(_ key: String, _ candidates: [SubtitleCandidate]) {
+        let now = Date()
+        for other in cache.filter({ $0.key != key && now.timeIntervalSince($0.value.date) >= policy.cacheLifetime }).keys {
+            cache[other] = nil
+            cacheOrder.removeAll { $0 == other }
+        }
+        cache[key] = (now, candidates)
+        touchCache(key)
+        while cache.count > Self.cacheLimit, let oldest = cacheOrder.first {
+            cacheOrder.removeFirst()
+            cache[oldest] = nil
+        }
+    }
+
+    private func touchCache(_ key: String) {
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
+    }
+
+    private func noteDigest(_ digest: String, for id: String) {
+        digests[id] = digest
+        digestOrder.removeAll { $0 == id }
+        digestOrder.append(id)
+        while digests.count > Self.digestLimit, let oldest = digestOrder.first {
+            digestOrder.removeFirst()
+            digests[oldest] = nil
+        }
     }
 
     private func cacheKey(_ source: SubtitleSearchSource, _ hint: SubtitleHint) -> String {
