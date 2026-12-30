@@ -2,8 +2,12 @@ import os
 import SwiftUI
 import TVCore
 
-private enum FavoriteChannelShortcuts {
-    static let key = "live.showsFavoriteChannels"
+/// The viewer's own channel rows on the Live TV page (#10837), each hidden on its own as the Manga
+/// page's rows are. Recent Channels shows until switched off, as it always has; Favorite Channels
+/// stays off until switched on. Hiding either keeps what it lists.
+private enum LivePageRows {
+    static let favoritesKey = "live.showsFavoriteChannels"
+    static let recentKey = "live.showsRecentChannels"
 }
 
 struct LiveView: View {
@@ -19,7 +23,8 @@ struct LiveView: View {
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     /// Play Last Channel (#3985): Live TV opens on the channel watched last.
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
-    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// Play Last Channel ran when the tab first showed; coming back from a playlist or the player doesn't run it again.
     @State private var resumedOnAppear = false
     @State private var resuming = false
@@ -41,7 +46,9 @@ struct LiveView: View {
                                                remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: past)) }) { item in
                                     query = item; remember(item); searchFocused = false
                                 }
-                                RecentLiveRow()
+                                if showsRecentChannels {
+                                    RecentLiveRow()
+                                }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 if showsFavoriteChannels, !store.visibleFavorites(.live).isEmpty {
                                     favoriteChannels
@@ -113,7 +120,7 @@ struct LiveView: View {
             #if os(iOS)
             // Opens the playlists page Sources has, with its Add already up: no scrolling to its end (#10556).
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { LiveSourcesEditor(presented: false, adds: true) } label: { Image(systemName: "plus") }
+                RouteLink { LiveSourcesEditor(presented: false, adds: true) } label: { Label(L10n.text("Add Live Playlist"), systemImage: "plus") }
                     .accessibilityLabel(L10n.text("Add Live Playlist"))
                     .accessibilityIdentifier("live.addPlaylist")
             }
@@ -1004,6 +1011,10 @@ struct FavoritesView: View {
     @State private var confirmsRemoval = false
     @State private var playlistNaming: VideoPlaylistNaming?
     #endif
+    @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
+    @StoredSetting(LiveStatusProbe.hidesOfflineKey) private var hidesOfflineLive = false
+    /// Live room statuses probed while Hide Off-Air Rooms is on (#11085).
+    @State private var liveStatuses: [URL: LiveStatusProbe.Status] = [:]
     /// The chosen folder while it exists.
     private var folder: FavoriteFolder? {
         guard filterKind.hasPrefix(Self.folderPrefix) else { return nil }
@@ -1201,6 +1212,10 @@ struct FavoritesView: View {
                 Label(L10n.text("Medium"), menuIcon: "square.grid.3x3").tag(FavoritePosterSize.medium)
             }
             .pickerStyle(.inline)
+            if canHideOfflineLive {
+                Toggle(L10n.text("Hide Off-Air Rooms"), menuIcon: "eye.slash", isOn: $hidesOfflineLive)
+                    .accessibilityIdentifier("favorites.hideOfflineLive")
+            }
             Divider()
             Button(L10n.text("New Folder…"), menuIcon: "folder.badge.plus") { naming = .new([]) }
                 .accessibilityIdentifier("favorites.newFolder")
@@ -1221,7 +1236,15 @@ struct FavoritesView: View {
     }
 
     /// The favorites the page shows now, which Select All picks.
-    private var shownFavorites: [FavoriteItem] { shelf().filter { filter == nil || $0.kind == filter } }
+    private var shownFavorites: [FavoriteItem] {
+        shelf().filter { item in
+            guard filter == nil || item.kind == filter else { return false }
+            if case .live(let channel) = item {
+                return LiveStatusProbe.showsInFavorites(channel, status: liveStatuses[channel.url], hidingOffline: hidingOfflineLive)
+            }
+            return true
+        }
+    }
 
     private func finishSelecting() { withAnimation(.smooth(duration: 0.25)) { selected = nil } }
 
@@ -1353,7 +1376,14 @@ struct FavoritesView: View {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         #if os(tvOS)
-                        Menu { sortPicker } label: {
+                        Menu {
+                            sortPicker
+                            if canHideOfflineLive {
+                                Divider()
+                                Toggle(L10n.text("Hide Off-Air Rooms"), menuIcon: "eye.slash", isOn: $hidesOfflineLive)
+                                    .accessibilityIdentifier("favorites.hideOfflineLive")
+                            }
+                        } label: {
                             Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down").lineLimit(1).fixedSize()
                         }
                         .controlButton()
@@ -1476,22 +1506,78 @@ struct FavoritesView: View {
         #endif
     }
 
+    private var hasProbeableLive: Bool {
+        store.visibleFavorites.contains {
+            if case .live(let channel) = $0 { return LiveStatusProbe.probes(channel) }
+            return false
+        }
+    }
+    private var canHideOfflineLive: Bool { showsOnAirBadges && hasProbeableLive }
+    private var hidingOfflineLive: Bool { showsOnAirBadges && hidesOfflineLive }
+
+    private func visibleLive(in shelf: [FavoriteItem]) -> [FavoriteItem] {
+        shelf.filter { item in
+            guard case .live(let channel) = item else { return false }
+            return LiveStatusProbe.showsInFavorites(channel, status: liveStatuses[channel.url], hidingOffline: hidingOfflineLive)
+        }
+    }
+
     private func liveSection(_ shelf: [FavoriteItem]) -> some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+        let all = shelf.compactMap { item -> Channel? in
+            if case .live(let channel) = item { return channel }
+            return nil
+        }
+        let shown = visibleLive(in: shelf)
+        let probeKey = hidingOfflineLive ? all.filter(LiveStatusProbe.probes).map(\.url.absoluteString).joined(separator: "\n") : ""
+        return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Live TV"))
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                ForEach(shelf.filter { $0.kind == .live }) { item in
-                    if case .live(let channel) = item {
-                        // The other favorite channels are the ones to switch through in the player (#1010).
-                        selectable(item, inset: 22) {
-                            ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
-                                .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
+            if shown.isEmpty, hidingOfflineLive {
+                HStack(spacing: 12) {
+                    Text(L10n.text("All favorite live rooms are off air."))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Button(L10n.text("Show All")) { hidesOfflineLive = false }
+                        .font(.subheadline)
+                }
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
+                    ForEach(shown) { item in
+                        if case .live(let channel) = item {
+                            // The other favorite channels are the ones to switch through in the player (#1010).
+                            selectable(item, inset: 22) {
+                                ChannelCard(channel: channel, showsStatus: true) { store.watchFavorite($0) }
+                                    .favoriteMenu(item, name: channel.name, hasMenu: Self.hasOwnMenu)
+                            }
                         }
                     }
                 }
             }
         }
         .tvFocusSection()
+        .task(id: probeKey) {
+            guard hidingOfflineLive else { return }
+            let rooms = all.filter(LiveStatusProbe.probes)
+            guard !rooms.isEmpty else { return }
+            for room in rooms {
+                if let cached = await LiveStatusProbe.shared.cached(room) {
+                    liveStatuses[room.url] = cached
+                }
+            }
+            await withTaskGroup(of: (URL, LiveStatusProbe.Status?).self) { group in
+                for room in rooms {
+                    group.addTask { (room.url, await LiveStatusProbe.shared.probe(room)) }
+                }
+                for await (url, status) in group {
+                    // A check cut short says nothing: the rooms keep what was known.
+                    guard !Task.isCancelled else { return }
+                    if let status {
+                        liveStatuses[url] = status
+                    } else {
+                        liveStatuses.removeValue(forKey: url)
+                    }
+                }
+            }
+        }
     }
 
     private func filmSection(_ shelf: [FavoriteItem]) -> some View {
@@ -1960,7 +2046,8 @@ struct ChannelCard: View {
 struct LiveSourcesEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @StoredSetting(FavoriteChannelShortcuts.key) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
+    @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// False when the page is pushed, as from the Sources tab: a NavigationStack of its own inside a pushed page drew
     /// only a yellow warning sign, and the tab's stack then pushed blank pages until the app was quit (#3689). Pushed,
     /// it leaves Done out too, as Back takes the viewer out. No default, so every caller says which it is.
@@ -2004,7 +2091,10 @@ struct LiveSourcesEditor: View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "eye.slash", title: L10n.text("Hide or Show Live TV"),
                           subtitle: L10n.text("Ticked platforms and playlists show in Live TV and Watch Now.")) {
-            TVSettingsSection(title: L10n.text("Live TV")) {
+            TVSettingsSection(title: L10n.text("Live TV"), footer: L10n.text("Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again.")) {
+                TVSettingsToggle(title: L10n.text("Recent Channels"), isOn: $showsRecentChannels)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("live.edit.recentChannels")
                 TVSettingsToggle(title: L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
                     .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
@@ -2057,10 +2147,17 @@ struct LiveSourcesEditor: View {
             } footer: {
                 Text(L10n.text("Built-in platforms and a subscription's playlists can't be deleted, only hidden. A playlist added as its own subscription can be removed here."))
             }
-            Section(L10n.text("Live TV")) {
+            Section {
+                Toggle(L10n.text("Recent Channels"), isOn: $showsRecentChannels)
+                    .settingsSwitch()
+                    .accessibilityIdentifier("live.edit.recentChannels")
                 Toggle(L10n.text("Favorite Channels"), isOn: $showsFavoriteChannels)
                     .settingsSwitch()
                     .accessibilityIdentifier("live.edit.favoriteChannels")
+            } header: {
+                Text(L10n.text("Live TV"))
+            } footer: {
+                Text(L10n.text("Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again."))
             }
             ForEach(sections, id: \.id) { section in
                 let hidden = section.sources.filter { !shown($0) }

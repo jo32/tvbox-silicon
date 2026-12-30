@@ -7,8 +7,17 @@ import Network
 /// page that asks for it, and a few wrong codes stop the server. Nothing is added until the viewer confirms it on the
 /// screen. Plain HTML forms, no scripts: any phone browser works.
 public enum LANDrop {
-    /// What the page sends: the address to add, and optionally a name and a program guide.
+    /// A local file or an address with an optional name and program guide.
     public struct Submission: Sendable, Equatable {
+        public struct Upload: Sendable, Equatable {
+            public let filename: String
+            public let data: Data
+        }
+        public private(set) var upload: Upload?
+        init(upload: Upload) {
+            self.init(address: "")
+            self.upload = upload
+        }
         public var address: String
         public var name: String
         public var guide: String
@@ -40,9 +49,9 @@ public enum LANDrop {
     /// A backup sent to `/<code>/backup` may be this large; no other path takes more than `bodyLimit`, so a wrong code
     /// never gets a large body read.
     public static let backupLimit = 32 * 1024 * 1024
-    /// A songs file sent to `/<code>` may be this large; a workbook of ten thousand songs compresses to a few hundred
-    /// kilobytes, so this is generous without inviting abuse.
-    public static let songsFileLimit = 16 * 1024 * 1024
+    /// Maximum multipart request size for subscription and songs files.
+    public static let fileLimit = 16 * 1024 * 1024
+    public static let songsFileLimit = fileLimit
     static let headerLimit = 16 * 1024
     /// One field's text is cut here.
     static let fieldLimit = 8 * 1024
@@ -277,7 +286,20 @@ public enum LANDrop {
         if purpose == .backup { return respondBackup(to: request, parts: parts, code: code, status: status, language: language) }
         if purpose == .songsFile { return respondSongsFile(to: request, parts: parts, code: code, status: status, language: language) }
         switch (parts.count, request.method) {
+        case (2, "POST") where parts[1] == "file":
+            guard status != .waiting else { return (.redirect("/\(code)/status"), nil) }
+            guard let part = multipart(request.body, contentType: request.headers["content-type"] ?? ""),
+                  part.field == "file", !part.data.isEmpty, part.filename.utf8.count <= 255,
+                  !part.filename.contains("/"), !part.filename.contains("\\"),
+                  part.filename.rangeOfCharacter(from: .controlCharacters) == nil,
+                  let filename = ImportedFiles.storedName(for: part.filename) else {
+                let error = L10n.text("Choose a file first.", language: language)
+                return (.html(400, Page.form(code: code, error: error, fields: [:], language: language)), nil)
+            }
+            let upload = Submission.Upload(filename: filename, data: part.data)
+            return (.redirect("/\(code)/status"), .submitted(Submission(upload: upload)))
         case (1, "POST"):
+            guard status != .waiting else { return (.redirect("/\(code)/status"), nil) }
             let type = request.headers["content-type"]?.lowercased() ?? ""
             guard type.hasPrefix("application/x-www-form-urlencoded") else { return (.plain(415), nil) }
             let fields = form(request.body)
@@ -381,8 +403,11 @@ public enum LANDrop {
             let value = { (name: String) in escape(String((fields[name] ?? "").prefix(fieldLimit))) }
             let address = "autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" inputmode=\"url\""
             return document(language: l, refresh: false, """
-            <p>\(escape(L10n.text("Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.", language: l)))</p>
+            <p>\(escape(L10n.text("Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen.", language: l)))</p>
             \(error.map { "<p class=\"error\">\(escape($0))</p>" } ?? "")
+            <form method="post" action="/\(code)/file" enctype="multipart/form-data">
+            <label>\(escape(L10n.text("File", language: l)))<input type="file" name="file" required></label>
+            <button type="submit">\(escape(L10n.text("Send", language: l)))</button></form>
             <form method="post" action="/\(code)" autocomplete="off">
             <label>\(escape(L10n.text("Subscription or live playlist URL", language: l)))<textarea name="address" rows="3" required \(address)>\(value("address"))</textarea></label>
             <label>\(escape(L10n.text("Name (optional)", language: l)))<input name="name" value="\(value("name"))"></label>
@@ -564,9 +589,10 @@ public final class LANDropServer: @unchecked Sendable {
     /// The bytes of one request so far, appended in place: copying a growing backup on every read would take seconds.
     private final class Buffer: @unchecked Sendable { var data = Data() }
 
-    /// The largest body a path may send: only a backup's upload is larger than a form.
+    /// The largest body a path may send: only matching upload paths allow larger bodies.
     private func limit(_ path: Substring) -> Int {
         if purpose == .backup && path == "/\(code)/backup" { return LANDrop.backupLimit }
+        if purpose == .subscription && path == "/\(code)/file" { return LANDrop.fileLimit }
         if purpose == .songsFile && path == "/\(code)" { return LANDrop.songsFileLimit }
         return LANDrop.bodyLimit
     }
@@ -591,7 +617,7 @@ public final class LANDropServer: @unchecked Sendable {
         switch event {
         case .submitted(let submission):
             status = .waiting
-            Diagnostics.shared.record(.info, "lan-drop", "received an address bytes=\(submission.address.utf8.count)")
+            Diagnostics.shared.record(.info, "lan-drop", "received submission bytes=\(request.body.count)")
             onSubmit(submission)
         case .backup(let document, let sealed):
             status = .waiting

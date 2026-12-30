@@ -495,7 +495,8 @@ struct MusicDownloadsLink: View {
     }
 }
 
-/// Download, or Remove Download once every song is saved or on its way, for songs' menus.
+/// Download, or Remove Download once every song is saved or on its way, for songs' menus. One failed
+/// song also shows why it stopped, with Retry (#11042, #11047).
 struct MusicDownloadMenuItems: View {
     let tracks: [MusicTrack]
 
@@ -507,6 +508,19 @@ struct MusicDownloadMenuItems: View {
             // Cloud Files streams from its drive (#7896).
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
+            // A failed song's row shows only the exclamation mark (#11042, #11047), and this menu
+            // offered nothing but Cancel Caching: say why it stopped and offer Retry here, as the
+            // Cached Songs page's pending row already does, so neither needs that page first.
+            if tracks.count == 1, let failed = saved.first, failed.status == .failed {
+                Button {} label: {
+                    Label(failed.failureReason.map { L10n.text("Caching failed: %@", $0) } ?? L10n.text("Caching failed"),
+                          menuIcon: "info.circle")
+                }
+                .disabled(true)
+                .accessibilityIdentifier("music.downloadFailure")
+                Button { library.retry(failed.id) } label: { Label(L10n.text("Retry"), menuIcon: "arrow.clockwise") }
+                    .accessibilityIdentifier("music.downloadRetry")
+            }
             Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
                 Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
