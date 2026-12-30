@@ -137,16 +137,25 @@ enum DownloadIndex {
         /// A JSON file that can't be decoded is set aside whole and the load throws, so the import is not marked
         /// done and the library falls back to its JSON files instead of taking an empty list as the truth.
         func load(_ db: Database.Connection, importing file: URL) throws -> [Item] {
-            try UserDatabase.importOnce(name, db) {
-                guard let data = try? Data(contentsOf: file) else { return }
+            try load(db, importing: {
+                guard let data = try? Data(contentsOf: file) else { return [] }
                 guard let items = try? JSONDecoder().decode([Item].self, from: data) else {
                     DamagedFile.setAside(file)
                     Diagnostics.shared.record(.warning, "downloads", "\(name) list can't be decoded; set aside")
                     throw CocoaError(.fileReadCorruptFile)
                 }
+                return items
+            }, aside: file.deletingLastPathComponent())
+        }
+
+        /// The same, copying what `legacy` kept before (a store whose old copy is not a JSON file: `Favorites`'
+        /// defaults keys). `legacy` throwing leaves the copy unnoted, so it is tried again at the next launch.
+        /// Rows that can't be read are kept aside in the folder `aside`.
+        func load(_ db: Database.Connection, importing legacy: () throws -> [Item], aside: URL) throws -> [Item] {
+            try UserDatabase.importOnce(name, db) {
                 var seen = Set<String>()
                 let encoder = JSONEncoder()
-                for (ord, item) in items.enumerated() where seen.insert(id(item)).inserted {
+                for (ord, item) in try legacy().enumerated() where seen.insert(id(item)).inserted {
                     try db.execute("INSERT OR REPLACE INTO items(list, id, ord, item) VALUES (?, ?, ?, ?)",
                                    [.text(name), .text(id(item)), .init(ord), .blob(try encoder.encode(item))])
                 }
@@ -164,9 +173,9 @@ enum DownloadIndex {
             // Rows it couldn't read: kept aside once, written whole at the next save, so they don't linger.
             let all = try db.scalar("SELECT count(*) FROM items WHERE list = ?", [.text(name)]) ?? 0
             unreadableRows = max(0, all - written.count)
-            if !unreadable.isEmpty, !DamagedFile.exists(beside: file, stem: "\(name)-rows") {
+            if !unreadable.isEmpty, !DamagedFile.exists(beside: aside.appending(path: name), stem: "\(name)-rows") {
                 let kept = (try? JSONSerialization.data(withJSONObject: unreadable.map { $0.base64EncodedString() })) ?? Data()
-                DamagedFile.preserve(kept, as: "\(name)-rows", in: file.deletingLastPathComponent())
+                DamagedFile.preserve(kept, as: "\(name)-rows", in: aside)
                 Diagnostics.shared.record(.warning, "downloads", "\(name) has \(unreadable.count) unreadable rows; kept aside")
             }
             lock.withLock { stale = all != written.count }
