@@ -5728,3 +5728,8 @@
 "Arrange Stations" = "調整電台順序";
 "Arrange Favorites" = "調整收藏順序";
 "Drag stations to reorder them. New favorites go at the end." = "拖曳電台即可調整順序。新收藏的電台會排在最後。";
+
+/* #10919 */
+"Remember Last" = "記住上次狀態";
+"Top Tab Bar" = "頂部標籤列";
+"iPad Navigation Style" = "iPad 導覽列位置";

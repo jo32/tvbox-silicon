@@ -5730,3 +5730,8 @@
 "Arrange Stations" = "Arrange Stations";
 "Arrange Favorites" = "Arrange Favorites";
 "Drag stations to reorder them. New favorites go at the end." = "Drag stations to reorder them. New favorites go at the end.";
+
+/* #10919 */
+"Remember Last" = "Remember Last";
+"Top Tab Bar" = "Top Tab Bar";
+"iPad Navigation Style" = "iPad Navigation Style";
