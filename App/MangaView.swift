@@ -199,6 +199,11 @@ struct MangaView: View {
         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker() }
         Section {
             Button(L10n.text("Search Library"), menuIcon: "magnifyingglass") { openLibrarySearch(.all) }
+            // The shelf's own multi-select, as the bookshelf's Select Books and the history's Select
+            // already offer (#10742): tick several comics and take them off together.
+            Button(L10n.text("Select Comics"), menuIcon: "checklist") { openRoute?(Route { AnyView(MangaShelfSelectView()) }) }
+                .disabled(store.favorites.isEmpty && store.history.isEmpty && store.bookmarks.isEmpty)
+                .accessibilityIdentifier("manga.shelf.select")
             // Ask every favorite's source now, past the six-hour wait.
             Button(L10n.text("Check for Updates…"), menuIcon: "arrow.clockwise") { store.checkUpdates(force: true) }
                 .disabled(store.checkingUpdates || store.favorites.isEmpty)
@@ -1735,6 +1740,11 @@ private struct MangaSourcePicker: View {
                 }
             }
         }
+        // Half height first, as the video source picker opens: switching source was a small window
+        // before it became this list (#10511), and a full-screen sheet is more than picking a name
+        // needs (#10808). Pull up for the whole list.
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 #endif
