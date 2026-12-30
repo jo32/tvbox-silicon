@@ -116,7 +116,7 @@ import TVCore
     }
 
     /// Opens `chapter` alone, at `page` (negative counts from the end).
-    func open(_ chapter: Int, page: Int = 0) async {
+    func open(_ chapter: Int, page: Int = 0, part: MangaPiece.Part = .whole) async {
         failure = nil
         failedOpen = nil
         generation += 1
@@ -135,7 +135,7 @@ import TVCore
             guard mine == generation else { traceChapter("open-superseded", "chapter=\(chapter)"); return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
-            position = Position(chapter: chapter, page: start)
+            position = Position(chapter: chapter, page: start, part: page < 0 ? .whole : part)
             targetFromEnd = page < 0
             target = position
             traceChapter("open-landed", "chapter=\(chapter) start=\(start)")
@@ -154,7 +154,7 @@ import TVCore
     /// Opens again the chapter that failed to open.
     func retryOpen() async {
         let at = failedOpen ?? (position.chapter, position.page)
-        await open(at.chapter, page: at.page)
+        await open(at.chapter, page: at.page, part: at.chapter == position.chapter && at.page == position.page ? position.part : .whole)
     }
 
     /// Back to the chapter on screen after a chapter failed to open.
@@ -781,7 +781,7 @@ struct MangaReaderView: View {
             case .chapters: MangaChapterPicker(model: model) { index in self.sheet = nil; Task { await model.open(index) } }
             }
         }
-        .task { await model.open(start.chapter, page: start.page); opened = true }
+        .task { await model.open(start.chapter, page: start.page, part: model.position.part); opened = true }
         // The bars hide two seconds in, and again two seconds after Page Adjustments closes: while it is
         // open the timer does not run, so closing it restarts the count instead of leaving the bars up.
         .task(id: "\(opened)-\(hideTimer)") {
@@ -1729,7 +1729,7 @@ struct MangaPagedReader: View {
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
                 // Back from the next chapter, a split last page opens on its second half.
-                spot = Spot(chapter: target.chapter, piece: model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page))
+                spot = Spot(chapter: target.chapter, piece: model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page, target.part))
                 model.targetFromEnd = false
                 model.target = nil
             }
