@@ -291,9 +291,15 @@ struct WatchStation {
 
     func show() {
         guard !showsLobby else { return }
-        // What plays now makes way: the lobby can't open over a player that then goes with it.
-        if store?.playing != nil, !inPlayer { store?.playing = nil }
         showsLobby = true
+        #if os(macOS)
+        // The room's film has its own window here and plays on.
+        if store?.playing != nil, !inPlayer { store?.playing = nil }
+        #else
+        // What plays now makes way, the room's own title too: a watch page's video would move into the full-screen player
+        // while the lobby is up, and that player took the lobby with it when it went (#11026, #11092).
+        if store?.playing != nil { store?.playing = nil }
+        #endif
         store?.watchLobbyPresented = true
         #if !os(macOS)
         if let store { WatchLobbyPresenter.shared.present(store) }
@@ -921,7 +927,9 @@ struct WatchStation {
     /// The player's channel changed (`Store.playing`): another episode, another channel, or it closed.
     func playingChanged(_ channel: Channel?) {
         guard room != nil else { inPlayer = false; return }
-        if let channel, isRooms(channel) || (inPlayer && continues(channel)) {
+        // Before the room starts, its title on a watch page is only that page's video: leaving the page isn't leaving the
+        // room's player, which opened the lobby over a page still closing (#11094).
+        if let channel, (inPlayer || room?.started == true) && isRooms(channel) || (inPlayer && continues(channel)) {
             inPlayer = true
             playing(channel)
         } else if inPlayer {
@@ -1078,9 +1086,13 @@ struct WatchStation {
     }
 
     #if DEBUG
+    @ObservationIgnored private var launchedForQA = false
     /// `-qaWatchOpen "<name>|<movie or tv or live>|<backdrop>"` opens a room for that title (live: a platform's room in place of the backdrop); `-qaWatchJoin <code>` joins one;
     /// `-qaWatchStart <seconds>` presses Play that long after the copy is found. With `-qaWatchRooms` and `-qaWatchName`.
     func launchForQA(_ store: Store) async {
+        // The page behind the lobby appears again when it closes, and its task runs again with it.
+        guard !launchedForQA else { return }
+        launchedForQA = true
         let flags = UserDefaults.standard
         if let code = flags.string(forKey: "qaWatchJoin") { join(code, store: store) }
         else if let text = flags.string(forKey: "qaWatchOpen") {
