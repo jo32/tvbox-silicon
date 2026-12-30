@@ -328,7 +328,7 @@ struct PlayerPanel: View {
 
     private var sourceOffered: Bool {
         PlayerSourcesSheet.offered(for: channel, in: store) || session.lines.count > 1 || PlayerQualityItems.offered(channel, session)
-            || (session.playsDriveCopy && DriveTVSignIn.offered(for: channel) != nil)
+            || (session.playsDriveCopy && DriveTVSignIn.offered(for: channel) != nil) || VideoEnhancement.offered
     }
 
     private var lineValue: String? {
@@ -395,6 +395,19 @@ struct PlayerPanel: View {
                 Section {
                     Button { perform(.sources) } label: { Label(L10n.text("Change Source"), menuIcon: "arrow.triangle.branch") }
                         .accessibilityIdentifier("player.changeSource")
+                }
+            }
+            // Sharper Picture, SDR to HDR and Smooth Motion sit with the source and quality they enhance (#11018).
+            if VideoEnhancement.offered {
+                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
+                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
+                if VideoEnhancement.canSmooth {
+                    Section {
+                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
+                            .settingsSwitch()
+                    } footer: {
+                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
+                    }
                 }
             }
             // A live channel's lines (#6593).
@@ -492,19 +505,6 @@ struct PlayerPanel: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("player.panel.slide")
-            }
-            // iPhone and iPad on OS 26: Sharper Picture, SDR to HDR and Smooth Motion.
-            if VideoEnhancement.offered {
-                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
-                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
-                if VideoEnhancement.canSmooth {
-                    Section {
-                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
-                            .settingsSwitch()
-                    } footer: {
-                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
-                    }
-                }
             }
             sizePickers
         }
