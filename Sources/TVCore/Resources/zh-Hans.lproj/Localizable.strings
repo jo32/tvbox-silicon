@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "在直播频道旁点爱心，收藏会保存在这台设备上。";
 "Films" = "影片";
 "Saved Episodes" = "剧集";
+"Source Unavailable" = "来源不可用";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "这些收藏的来源已关闭或已删除。点按任意一条，按片名在当前源中重新搜索。";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "可以在直播、影片详情、某一集、历史记录、歌曲和网盘文件上点心形收藏。";
 "Unable to save favorites: %@" = "收藏保存失败：%@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "在影视详情页或直播频道旁点爱心，收藏会保存在这台设备上。";

@@ -747,6 +747,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// Favorites `visibleFavorites` hides because their source is off or gone (#10240, #10031): kept, not
+    /// deleted, so the Favorites page can still show them under Source Unavailable and search the current
+    /// sources by title. Empty before a subscription loads, when nothing is hidden either.
+    var unavailableFavorites: [FavoriteItem] {
+        let visible = Set(visibleFavorites.map(\.key))
+        return favorites.items.filter { !visible.contains($0.key) }
+    }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825), and favorite
     /// channels in Live TV's Favorite Channels, so neither shows here (#10541).
     /// Of the folder chosen for the row, when one is (#8396).

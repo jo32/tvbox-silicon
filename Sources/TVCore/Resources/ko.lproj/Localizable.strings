@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "라이브 채널 옆의 하트를 탭하여 이 기기에 저장하세요.";
 "Films" = "작품";
 "Saved Episodes" = "저장한 회차";
+"Source Unavailable" = "소스를 사용할 수 없음";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "이 즐겨찾기의 소스가 꺼져 있거나 삭제되었습니다. 항목을 탭하면 현재 소스에서 제목으로 검색합니다.";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "하트를 눌러 라이브 채널, 비디오, 회차, 노래 또는 클라우드 파일을 저장하세요.";
 "Unable to save favorites: %@" = "즐겨찾기를 저장할 수 없음: %@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "작품 페이지나 라이브 채널 옆의 하트를 탭하여 이 기기에 저장하세요.";

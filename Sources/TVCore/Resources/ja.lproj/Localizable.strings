@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "ライブチャンネルの横にあるハートを押すと、このデバイスに保存できます。";
 "Films" = "作品";
 "Saved Episodes" = "エピソード";
+"Source Unavailable" = "配信元を利用できません";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "これらのお気に入りの配信元はオフか削除されています。タップすると現在の配信元からタイトルで検索します。";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "ライブ、作品の詳細、エピソード、再生履歴、曲、クラウドのファイルでハートを押せます。";
 "Unable to save favorites: %@" = "お気に入りを保存できません：%@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "作品の詳細ページやライブチャンネルの横にあるハートを押すと、このデバイスに保存できます。";

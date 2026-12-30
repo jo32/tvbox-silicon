@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "Tap the heart next to a live channel to save it on this device.";
 "Films" = "Films";
 "Saved Episodes" = "Saved Episodes";
+"Source Unavailable" = "Source Unavailable";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "These favorites' source is off or gone. Tap one to search the current sources by title.";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "Save a live channel, a video, an episode, a song, or a cloud file with the heart.";
 "Unable to save favorites: %@" = "Unable to save favorites: %@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "Tap the heart on a show's page or next to a live channel to save it on this device.";

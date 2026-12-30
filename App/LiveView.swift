@@ -1051,7 +1051,8 @@ struct FavoritesView: View {
     /// Nothing to show: no favorites, no Discover movies asked for, no video playlist, and neither
     /// shelf has anything on it.
     private var isEmpty: Bool {
-        store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty)
+        store.visibleFavorites.isEmpty && store.unavailableFavorites.isEmpty
+            && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty)
             && store.videoPlaylists.playlists.isEmpty && !hasManga && !hasNovels
     }
     /// The comic favorites the page shows: with everything, or alone under their chip; in no folder
@@ -1088,6 +1089,15 @@ struct FavoritesView: View {
         }
         items = Favorites.matching(items, query)
         return Favorites.arranged(items, sort: sort, pins: store.favorites.pins, watched: sort == .watched ? lastWatched : [:])
+    }
+    /// Favorites whose source is off or gone (#10240, #10031), found by the page's search like the shelf:
+    /// shown under Source Unavailable instead of vanishing with their source. Not in a folder or a
+    /// playlist, not while selecting, and only with everything or their own kind's chip.
+    private var unavailable: [FavoriteItem] {
+        guard !selecting, folder == nil, playlist == nil, !mangaOnly, !novelsOnly,
+              filter == nil || filter == .video || filter == .episode else { return [] }
+        let items = store.unavailableFavorites.filter { filter == nil || $0.kind == filter }
+        return Favorites.matching(items, query)
     }
     /// When each title was last played, by its place in Continue Watching.
     private var lastWatched: [String: Date] {
@@ -1131,6 +1141,7 @@ struct FavoritesView: View {
                           action: AppSection.live.title, actionSymbol: AppSection.live.icon, perform: { store.section = .live })
             } else {
                 let shelf = shelf()
+                let unavailable = unavailable
                 let movies = movies
                 let manga = mangaFavorites
                 let books = shelfBooks
@@ -1145,7 +1156,7 @@ struct FavoritesView: View {
                             // A playlist shows only its own entries, in their order, favorites or not.
                             VideoPlaylistSection(playlist: playlist, rename: renamePlaylist(playlist)) { filterKind = "" }
                         } else {
-                            if (shelf.isEmpty || mangaOnly || novelsOnly) && movies.isEmpty && manga.isEmpty && books.isEmpty {
+                            if (shelf.isEmpty || mangaOnly || novelsOnly) && unavailable.isEmpty && movies.isEmpty && manga.isEmpty && books.isEmpty {
                                 if !query.isEmpty {
                                     EmptyResults.search(query)
                                 } else if folder != nil {
@@ -1163,6 +1174,7 @@ struct FavoritesView: View {
                                 if shows(.cloud, in: shelf) { cloudSection(shelf) }
                                 if !manga.isEmpty { mangaSection(manga) }
                                 if !books.isEmpty { novelSection(books) }
+                                if !unavailable.isEmpty { unavailableSection(unavailable) }
                             }
                             .id(filterKind)
                             .transition(ContinuousMotion.panelTransition)
@@ -1688,6 +1700,30 @@ struct FavoritesView: View {
                     NovelShelfBookLink(entry: entry, reading: $reading)
                 }
             }
+        }
+        .tvFocusSection()
+    }
+
+    /// Favorites whose source is off or gone (#10240, #10031): the same cards as Films and Saved
+    /// Episodes, so a tap searches the current sources by title (`searchMissingFavoriteSource`, as on
+    /// Watch Now) and the card's menu still offers Search Sources and Unlike. Nothing is deleted or
+    /// re-saved here: turning the source back on returns the title to its own section.
+    private func unavailableSection(_ items: [FavoriteItem]) -> some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            SectionHeader(title: L10n.text("Source Unavailable"))
+            Text(L10n.text("These favorites' source is off or gone. Tap one to search the current sources by title."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            LazyVGrid(columns: posterColumns, spacing: Layout.gridRowSpacing) {
+                ForEach(items) { item in
+                    if case .video(let video) = item {
+                        FavoriteFilmCard(video: video)
+                    } else if case .episode(let episode) = item {
+                        FavoriteEpisodeCard(episode: episode)
+                    }
+                }
+            }
+            .levelsPosterTitles()
         }
         .tvFocusSection()
     }
