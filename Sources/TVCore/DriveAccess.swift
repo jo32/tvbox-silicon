@@ -307,6 +307,8 @@ public actor DriveAccess {
     /// cookies for the hosts to send (`SourceCookies.payloadKey`).
     public func begin(config: URL) -> DriveCall {
         let address = config.absoluteString
+        // A friend's, for one room: nothing of the viewer's goes to it, not even the values meant for every subscription.
+        if LentSubscriptions.shared.contains(config) { return DriveCall(config: address, values: [:]) }
         var values: [String: String] = [:]
         if let allowed = stored()[address]?.allowed, !allowed.isEmpty {
             let accounts = loadAccounts(), member = allowed.contains(.yingxia) ? loadMember() : nil
@@ -358,6 +360,7 @@ public actor DriveAccess {
     /// Ends a call: keeps the sign-ins the source renewed for drives it may read, and, when `asking`, asks the viewer
     /// about drives it read without an answer. True when the viewer allowed one: the call should run again.
     public func finish(_ call: DriveCall, source: String, asking: Bool = true) async -> Bool {
+        if LentSubscriptions.shared.contains(URL(string: call.config)) { return false }
         let (requested, updates) = call.report
         if requested.isEmpty && updates.isEmpty { return false }
         let grant = stored()[call.config]
@@ -464,7 +467,7 @@ public actor DriveAccess {
 
     /// The TV sign-ins the subscription at `config` may use.
     func allowedTV(config: URL) -> Set<DriveKind> {
-        (stored()[config.absoluteString]?.allowed ?? []).intersection([.ucTV, .quarkTV])
+        LentSubscriptions.shared.contains(config) ? [] : (stored()[config.absoluteString]?.allowed ?? []).intersection([.ucTV, .quarkTV])
     }
 
     private func store(_ all: [String: DriveGrant]) {

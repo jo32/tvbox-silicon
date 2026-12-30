@@ -91,6 +91,8 @@ final class MPVPlayback {
     @ObservationIgnored var onLayersFailure: (() -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
+    /// When the last sync sample was logged (`sampleSync`).
+    @ObservationIgnored private var syncSampled = Date.distantPast
     @ObservationIgnored private let opened = Date()
     @ObservationIgnored private var ended = false
     @ObservationIgnored private var seekStarted: Date?
@@ -203,8 +205,30 @@ final class MPVPlayback {
                     }
                 }
                 if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
+                self.sampleSync()
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
+        }
+    }
+
+    /// A sync sample a minute while playing (#10387, #10619): both reports drift apart over time and
+    /// recover on reopening, and the log held nothing between load and stop to say whether the engine's
+    /// own audio/video offset moved, frames were dropped to catch up, or neither. mpv reports that
+    /// offset (`avsync`, and how much it has corrected in total); AetherEngine exposes neither, so its
+    /// line carries position against the log's own timestamps. Logging only; nothing is corrected.
+    private func sampleSync() {
+        guard started, !paused, Date().timeIntervalSince(syncSampled) >= 60 else { return }
+        syncSampled = Date()
+        func seconds(_ value: Double?) -> String { value.map { String(format: "%.3f", $0) } ?? "-" }
+        if let player {
+            Diagnostics.shared.record(.info, "player", "sync sample engine=mpv at=\(Int(position))s "
+                + "avsync=\(seconds(player.double("avsync"))) total-avsync-change=\(seconds(player.double("total-avsync-change"))) "
+                + "dropped=\(player.int("frame-drop-count") ?? -1) decoder-dropped=\(player.int("decoder-frame-drop-count") ?? -1) "
+                + "delayed=\(player.int("vo-delayed-frame-count") ?? -1) mistimed=\(player.int("mistimed-frame-count") ?? -1) "
+                + "speed=\(speed) buffering=\(buffering)")
+        } else if aether != nil {
+            Diagnostics.shared.record(.info, "player", "sync sample engine=aether at=\(Int(position))s "
+                + "speed=\(speed) buffering=\(buffering)")
         }
     }
 
@@ -533,6 +557,7 @@ final class MPVPlayback {
                         return
                     }
                 }
+                self.sampleSync()
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
             }
         }

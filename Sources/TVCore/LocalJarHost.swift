@@ -119,7 +119,7 @@ public actor LocalJarHost {
                     var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
                     // JAR sources and CatPaw bundles keep taking the saved sign-ins from the file, as they always have.
                     // Python and JavaScript sources get only those their subscription may read (`DriveAccess`).
-                    let sharesAccounts = runtime == .jar || catPawOpen != nil
+                    let sharesAccounts = (runtime == .jar || catPawOpen != nil) && !LentSubscriptions.shared.contains(configurationOrigin)
                     if sharesAccounts { input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path }
                     // The starting call's sign-ins, for a spider that reads them in init().
                     else { input["drives"] = DriveAccess.call?.values ?? [:] }

@@ -98,9 +98,19 @@ actor GuangyaFiles {
         let length: Int
         if upstream.status == 206, let total = Self.total(upstream.header("Content-Range")) {
             length = total
-        } else if upstream.status == 200, upstream.length > 0 {
+        } else if upstream.status == 200, upstream.length > 1 {
             length = Int(upstream.length)
             if streaming { spool = try RelaySpool(upstream) }
+        } else if upstream.status == 200, upstream.length == 1 {
+            // Most of the drive's servers send the byte asked for but call it 200, as if it were the file: every video opened
+            // as one byte long (#10751). The headers of an answer to the whole file have its length.
+            if let total = Self.total(upstream.header("Content-Range")), total > 1 { length = total } else {
+                request.setValue(nil, forHTTPHeaderField: "Range")
+                let whole = try await RelayUpstream.open(request, configuration: session.configuration, trusts: { _ in false })
+                defer { whole.close() }
+                guard whole.status == 200, whole.length > 0 else { throw TVError.http(whole.status) }
+                length = Int(whole.length)
+            }
         } else { throw TVError.http(upstream.status) }
         return (CloudStreams.Source(url: url, headers: headers, length: length, name: name), spool)
     }
