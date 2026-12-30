@@ -55,7 +55,7 @@ struct PlayerLayoutsView: View {
             Section {
                 SettingsActionRow(symbol: "pencil", tint: .gray, title: L10n.text("Paste or Write")) { editing = PlayerLayoutDraft(id: nil, text: "") }
                     .accessibilityIdentifier("playerLayouts.write")
-                SettingsActionRow(symbol: "square.stack", tint: .indigo, title: L10n.text("New Project")) { project = LayoutProject.example.map { LayoutProjectDraft(id: nil, project: $0) } }
+                SettingsActionRow(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("New Project")) { project = LayoutProject.example.map { LayoutProjectDraft(id: nil, project: $0) } }
                     .accessibilityIdentifier("playerLayouts.project")
                 SettingsActionRow(symbol: "folder", tint: .blue, title: L10n.text("Choose File…")) { choosing = true }
                     .accessibilityIdentifier("playerLayouts.file")

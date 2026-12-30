@@ -65,7 +65,7 @@ private struct LayoutPageScreen: View {
             // Whatever the script draws, there is a way back to the app's own page.
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.uturn.backward") }
+                    Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }
                 } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 .accessibilityIdentifier("layout.more")
             }
