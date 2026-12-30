@@ -135,6 +135,9 @@ struct RootView: View {
     @AppStorage(TabLongPressActions.key) private var storedTabActions = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
+    /// iPad: remember the last placement or always start in the sidebar or top tab bar (#10919).
+    @AppStorage(IPadSidebarPlacement.key) private var sidebarPlacementRaw = IPadSidebarPlacement.standard.rawValue
+    @State private var appliedLaunchPlacement = false
     /// iPad: what the viewer changed in the top bar with iPadOS's own customization (`IPadTopBar`, #4116).
     @AppStorage(IPadTopBar.storageKey) private var storedTopBar = ""
     /// The window's width, for how many tabs the iPad's top bar has room for.
@@ -338,10 +341,21 @@ struct RootView: View {
             detailPath = sectionPaths.restore(paths, showing: store.section)
         }
         #endif
-        .onChange(of: store.section) { _, section in
+        .onChange(of: store.section) { previous, section in
             // Leaving Global Search for another tab ends the search instead of pausing it to carry on later (#10614):
-            // what came in stays, and Continue search asks the rest if the viewer wants it.
-            if section != .search { store.searchModel.leave() }
+            // what came in stays, and Continue search asks the rest if the viewer wants it. But a search with no tab
+            // of its own is hosted as it opens: in More (`openInMore` makes the section `.more`), or over the page
+            // it came from (`opensOverPage`). That bounce is the search arriving, not the viewer leaving it, and
+            // ending it there left the page it had just opened on "Search paused" with no results and only
+            // Continue search to start it again — `leave()` clears `suspended`, so the page's own
+            // `resumeSuspended` on appearing did nothing. Leaving the tab that hosts it still ends it below.
+            #if os(macOS)
+            // The Mac shows the section itself; there is no hosting bounce to spare.
+            let hosting = false
+            #else
+            let hosting = previous == .search && (section == .more && moreSection == .search || opensOverPage(.search))
+            #endif
+            if section != .search && !hosting { store.searchModel.leave() }
         }
         // The holiday ended, or Holiday Page moved it out of the tabs, while its tab was open.
         .onChange(of: Festivals.shared.tab) { _, tab in
@@ -612,6 +626,15 @@ struct RootView: View {
     }
     #endif
 
+    #if os(iOS)
+    private var ipadPlacement: IPadSidebarPlacement {
+        IPadSidebarPlacement(rawValue: sidebarPlacementRaw) ?? .standard
+    }
+    private var effectiveStartsInTopBar: Bool {
+        ipadPlacement.startsInTopBar(remembered: startsInTopBar)
+    }
+    #endif
+
     /// The tab view's selection: a section kept in More selects More. Search for a video from a page in More set
     /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
     /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
@@ -652,12 +675,25 @@ struct RootView: View {
             .id(UIDevice.current.userInterfaceIdiom == .phone ? tabs : [])
             .tabViewCustomization(topBarCustomization)
             .modifier(TabBarTint())
-            // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
-            // the choice, the tab bar controller under it can: record it whenever the app leaves the foreground and
-            // open the same way next time. Phones ignore the placement and have no sidebar to record.
-            .defaultAdaptableTabBarPlacement(startsInTopBar ? .tabBar : .automatic)
+            // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117, #10919). Record
+            // the choice when leaving the foreground or terminating, apply it to UITabBarController on launch as well
+            // as through defaultAdaptableTabBarPlacement, and honor an explicit Settings › Appearance override.
+            .defaultAdaptableTabBarPlacement(effectiveStartsInTopBar ? .tabBar : (ipadPlacement == .sidebar ? .sidebar : .automatic))
+            .onAppear {
+                guard !appliedLaunchPlacement else { return }
+                appliedLaunchPlacement = true
+                let topBar = effectiveStartsInTopBar
+                guard ipadPlacement != .remember || topBar else { return }
+                DispatchQueue.main.async { AdaptableTabPlacement.apply(topBar: topBar) }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active, let topBar = AdaptableTabPlacement.showsTopBar() { startsInTopBar = topBar }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                if let topBar = AdaptableTabPlacement.showsTopBar() { startsInTopBar = topBar }
+            }
+            .onChange(of: sidebarPlacementRaw) { _, _ in
+                AdaptableTabPlacement.apply(topBar: effectiveStartsInTopBar)
             }
             #endif
         } else {
@@ -2103,6 +2139,19 @@ enum IPadTopBar {
             }
         }
         return nil
+    }
+
+    /// Explicitly sets the iPad tab bar controller's sidebar visibility (#10919).
+    static func apply(topBar: Bool) {
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return }
+        sidebarSteppedAside = false
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                guard let tabs = tabBarController(in: window.rootViewController),
+                      tabs.traitCollection.horizontalSizeClass == .regular, tabs.mode != .tabBar else { continue }
+                tabs.sidebar.isHidden = topBar
+            }
+        }
     }
 
     private static func tabBarController(in controller: UIViewController?) -> UITabBarController? {
