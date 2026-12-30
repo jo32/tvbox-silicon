@@ -459,7 +459,7 @@ public actor Emby {
             let zone = text[dot...].firstIndex { $0 == "Z" || $0 == "+" || $0 == "-" } ?? text.endIndex
             text.removeSubrange(dot..<zone)
         }
-        return ISO8601DateFormatter().date(from: text)
+        return ServerDate.iso8601(text, fractionalSeconds: false)
     }
 
     /// Tells the server where playback is: it started (`/Sessions/Playing`), goes on or paused

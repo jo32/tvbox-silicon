@@ -2053,7 +2053,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private func tick(_ time: CMTime) {
         guard time.seconds.isFinite, track != nil, seekingTo == nil else { return }
         position = time.seconds
-        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
+        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0, duration != itemDuration {
             let learned = duration == nil
             duration = itemDuration
             if learned, selection != nil, track?.needsCatalogMatch == true { findCover() }
