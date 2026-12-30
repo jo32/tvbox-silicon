@@ -3153,6 +3153,7 @@
 "Incognito Is On" = "シークレットモードがオンです";
 "Turn Off Incognito" = "シークレットモードをオフにする";
 "Nothing you watch, read or search is saved to history." = "視聴・読書・検索は履歴に残りません。";
+"Nothing you watch, listen to, read or search is saved to history." = "視聴・再生・読書・検索は履歴に残りません。";
 "Incognito: not saved to history" = "シークレットモード：履歴に残りません";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "すぐに";
@@ -5157,6 +5158,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "すべてのコミックソースが非表示です。「コミックソース › コミックソースをチェック」で再表示できます。";
 "Couldn't cache %lld chapters" = "%lld 章をキャッシュできませんでした";
 "Video, Music and Searches" = "ビデオ、音楽、検索";
+"Video and Searches" = "ビデオと検索";
 "Not saved to history: %@" = "履歴に保存しない項目：%@";
 "New Chapters" = "新しい話";
 "New Chapter Alerts" = "新しい話の通知";

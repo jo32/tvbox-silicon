@@ -3153,6 +3153,7 @@
 "Incognito Is On" = "시크릿 모드 켜짐";
 "Turn Off Incognito" = "시크릿 모드 끄기";
 "Nothing you watch, read or search is saved to history." = "시청, 읽기 또는 검색한 내용이 기록에 저장되지 않습니다.";
+"Nothing you watch, listen to, read or search is saved to history." = "시청, 재생, 읽기 또는 검색한 내용이 기록에 저장되지 않습니다.";
 "Incognito: not saved to history" = "시크릿 모드: 기록에 저장 안 됨";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "즉시";
@@ -5157,6 +5158,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "모든 만화 소스가 숨겨져 있습니다. '만화 소스 › 만화 소스 확인'에서 다시 표시할 수 있습니다.";
 "Couldn't cache %lld chapters" = "%lld개 장을 캐시하지 못했습니다";
 "Video, Music and Searches" = "비디오, 음악 및 검색";
+"Video and Searches" = "비디오 및 검색";
 "Not saved to history: %@" = "기록에 저장하지 않음: %@";
 "New Chapters" = "새 회차";
 "New Chapter Alerts" = "새 회차 알림";

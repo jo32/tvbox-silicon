@@ -3156,6 +3156,7 @@
 "Incognito Is On" = "无痕模式已开启";
 "Turn Off Incognito" = "关闭无痕模式";
 "Nothing you watch, read or search is saved to history." = "观看、阅读和搜索都不会记入历史。";
+"Nothing you watch, listen to, read or search is saved to history." = "观看、收听、阅读和搜索都不会记入历史。";
 "Incognito: not saved to history" = "无痕模式：不记入历史";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "立即";
@@ -5155,6 +5156,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "所有漫画源都已隐藏。可在“漫画源 › 检查漫画源”中重新显示。";
 "Couldn't cache %lld chapters" = "%lld 章未能缓存";
 "Video, Music and Searches" = "视频、音乐和搜索";
+"Video and Searches" = "视频和搜索";
 "Not saved to history: %@" = "不记入历史：%@";
 "New Chapters" = "新章节";
 "New Chapter Alerts" = "新章节提醒";

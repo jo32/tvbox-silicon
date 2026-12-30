@@ -3156,6 +3156,7 @@
 "Incognito Is On" = "Incognito Is On";
 "Turn Off Incognito" = "Turn Off Incognito";
 "Nothing you watch, read or search is saved to history." = "Nothing you watch, read or search is saved to history.";
+"Nothing you watch, listen to, read or search is saved to history." = "Nothing you watch, listen to, read or search is saved to history.";
 "Incognito: not saved to history" = "Incognito: not saved to history";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "Immediately";
@@ -5157,6 +5158,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources.";
 "Couldn't cache %lld chapters" = "Couldn't cache %lld chapters";
 "Video, Music and Searches" = "Video, Music and Searches";
+"Video and Searches" = "Video and Searches";
 "Not saved to history: %@" = "Not saved to history: %@";
 "New Chapters" = "New Chapters";
 "New Chapter Alerts" = "New Chapter Alerts";
