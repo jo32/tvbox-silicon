@@ -45,7 +45,7 @@ enum PlatformDanmaku {
         let folder = String(digits[(digits.count - 4)..<(digits.count - 2)]) + "/" + String(digits.suffix(2))
         // Five minutes each; none past the end. Ten hours is longer than anything it lists.
         return try await stretches(upTo: 120, of: 4) { index in
-            let data = try await http.send(request("https://cmts.iqiyi.com/bullet/\(folder)/\(id)_300_\(index + 1).z"))
+            let data = try await http.send(try request("https://cmts.iqiyi.com/bullet/\(folder)/\(id)_300_\(index + 1).z"))
             // zlib: a two-byte header, then deflate, which Foundation's .zlib inflates.
             guard data.count > 2, let xml = try? (data.dropFirst(2) as NSData).decompressed(using: .zlib) as Data else { return [] }
             return IQiyiDanmakuReader().read(xml)
@@ -55,14 +55,14 @@ enum PlatformDanmaku {
     // MARK: Tencent Video
 
     private static func tencent(_ vid: String, http: DanmakuHTTP) async throws -> [CatalogDanmakuComment] {
-        let base = try json(await http.send(request("https://dm.video.qq.com/barrage/base/" + vid)))
+        let base = try json(await http.send(try request("https://dm.video.qq.com/barrage/base/" + vid)))
         let names = (base["segment_index"] as? [String: Any] ?? [:]).compactMap { key, value -> (Int, String)? in
             guard let start = Int(key), let name = (value as? [String: Any])?["segment_name"] as? String,
                   name.range(of: #"^[a-zA-Z0-9/_-]+$"#, options: .regularExpression) != nil else { return nil }
             return (start, name)
         }.sorted { $0.0 < $1.0 }.prefix(1200).map(\.1)
         return try await stretches(upTo: names.count, endsWithout: false) { index in
-            tencentComments(try json(await http.send(request("https://dm.video.qq.com/barrage/segment/\(vid)/\(names[index])"))))
+            tencentComments(try json(await http.send(try request("https://dm.video.qq.com/barrage/segment/\(vid)/\(names[index])"))))
         }
     }
     static func tencentComments(_ root: [String: Any]) -> [CatalogDanmakuComment] {
@@ -79,12 +79,18 @@ enum PlatformDanmaku {
     // MARK: Mango TV
 
     private static func mango(collection: String, video: String, http: DanmakuHTTP) async throws -> [CatalogDanmakuComment] {
-        let control = try json(await http.send(request("https://galaxy.bz.mgtv.com/getctlbarrage?version=8.1.39&abroad=0&os=10.15.7&platform=0&vid=\(video)&cid=\(collection)")))
+        let control = try json(await http.send(try request("https://galaxy.bz.mgtv.com/getctlbarrage?version=8.1.39&abroad=0&os=10.15.7&platform=0&vid=\(video)&cid=\(collection)")))
         // Where the minutes' files are: "host,host" and a path that changes as comments come in.
-        guard let data = control["data"] as? [String: Any], let version = data["cdn_version"] as? String, !version.isEmpty,
-              let host = (data["cdn_list"] as? String)?.split(separator: ",").first else { return [] }
+        // The host and version are the server's words, spliced into an address below: only a plain
+        // host name and a plain path may pass, or a stray space crashed on the force-unwrapped URL
+        // and a crafted host could send the request (and its headers) somewhere else entirely.
+        guard let data = control["data"] as? [String: Any], let version = data["cdn_version"] as? String,
+              version.range(of: #"^[a-zA-Z0-9._~/-]+$"#, options: .regularExpression) != nil,
+              !version.split(separator: "/").contains(".."),
+              let host = (data["cdn_list"] as? String)?.split(separator: ",").first.map(String.init),
+              host.range(of: #"^[a-zA-Z0-9.-]+(:[0-9]+)?$"#, options: .regularExpression) != nil else { return [] }
         return try await stretches(upTo: 600) { index in
-            mangoComments(try json(await http.send(request("https://\(host)/\(version)/\(index).json"))))
+            mangoComments(try json(await http.send(try request("https://\(host)/\(version)/\(index).json"))))
         }
     }
     static func mangoComments(_ root: [String: Any]) -> [CatalogDanmakuComment] {
@@ -106,18 +112,18 @@ enum PlatformDanmaku {
     private static func bilibili(_ path: String, http: DanmakuHTTP) async throws -> [CatalogDanmakuComment]? {
         let part: [String: Any]?, seconds: Double?
         if let episode = capture(#"^/bangumi/play/ep([0-9]+)"#, in: path)?.first {
-            let root = try json(await http.send(request("https://api.bilibili.com/pgc/view/web/season?ep_id=" + episode, headers: Bilibili.mediaHeaders)))
+            let root = try json(await http.send(try request("https://api.bilibili.com/pgc/view/web/season?ep_id=" + episode, headers: Bilibili.mediaHeaders)))
             part = ((root["result"] as? [String: Any])?["episodes"] as? [[String: Any]])?.first { number($0["id"]) == Double(episode) }
             seconds = number(part?["duration"]).map { $0 / 1000 }
         } else if let video = capture(#"^/video/(BV[0-9A-Za-z]+)"#, in: path)?.first {
-            let root = try json(await http.send(request("https://api.bilibili.com/x/player/pagelist?bvid=" + video, headers: Bilibili.mediaHeaders)))
+            let root = try json(await http.send(try request("https://api.bilibili.com/x/player/pagelist?bvid=" + video, headers: Bilibili.mediaHeaders)))
             part = (root["data"] as? [[String: Any]])?.first
             seconds = number(part?["duration"])
         } else { return nil }
         guard let cid = number(part?["cid"]).map({ String(Int64($0)) }) else { return nil }
         return await BilibiliDanmaku.load(cid: cid, duration: seconds) { index in
             let address = "https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=\(cid)&segment_index=\(index)"
-            guard let data = try? await http.send(request(address, headers: Bilibili.mediaHeaders)) else { return .comments([]) }
+            guard let data = try? await http.send(try request(address, headers: Bilibili.mediaHeaders)) else { return .comments([]) }
             return BilibiliDanmaku.isRefusal(data) ? .refused : .comments(BilibiliDanmaku.parse(data))
         }.compactMap { CatalogDanmakuComment(time: $0.time, mode: $0.position == .top ? 5 : $0.position == .bottom ? 4 : 1, color: $0.color, text: $0.text) }
     }
@@ -160,8 +166,9 @@ enum PlatformDanmaku {
         return CatalogDanmakuParser.spread(all.filter { seen.insert($0).inserted })
     }
 
-    private static func request(_ address: String, headers: [String: String] = ["User-Agent": "Mozilla/5.0"]) -> URLRequest {
-        var request = URLRequest(url: URL(string: address)!, timeoutInterval: 10)
+    private static func request(_ address: String, headers: [String: String] = ["User-Agent": "Mozilla/5.0"]) throws -> URLRequest {
+        guard let url = URL(string: address) else { throw TVError.invalidURL }
+        var request = URLRequest(url: url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         return request
     }

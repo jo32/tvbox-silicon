@@ -347,7 +347,10 @@ public actor AList {
     }
 
     private func login(_ server: AListServer) async throws -> String {
-        var request = URLRequest(url: URL(string: server.address + "/api/auth/login")!)
+        // The address is the viewer's (or a subscription's) text: one that makes no URL is a
+        // sign-in that can't happen, not a crash. `call` already answers the same way.
+        guard let url = URL(string: server.address + "/api/auth/login") else { throw TVError.invalidURL }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["username": server.username, "password": server.password])
