@@ -5752,6 +5752,7 @@ struct TVSettingsView: View {
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
@@ -5945,6 +5946,11 @@ struct TVSettingsView: View {
                     }
                     .accessibilityIdentifier("settings.bufferCap")
                 }
+            }
+            // The remote's up and down clicks on an episode (#10846).
+            TVSettingsSection(footer: L10n.text("While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next.")) {
+                TVSettingsToggle(title: L10n.text("Up and Down Switch Episodes"), isOn: $remoteStepsEpisodes)
+                    .accessibilityIdentifier("settings.remoteStepsEpisodes")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {

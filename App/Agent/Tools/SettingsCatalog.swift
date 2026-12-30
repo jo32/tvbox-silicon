@@ -417,6 +417,9 @@ import TVCore
                          anchor: "playback", keywords: ["clock", "time", "hour", "整点", "时间", "报时"], available: on(["iOS", "tvOS"])))
         list.append(flag("data_saver", DataSaver.key, "Data Saver", page: playback, standard: false,
                          anchor: "playback.dataSaver", keywords: ["cellular", "mobile data", "traffic", "picture", "流量", "省流量", "蜂窝"], available: on(["iOS", "macOS"])))
+        list.append(flag("remote_steps_episodes", RemoteEpisodeStep.key, "Up and Down Switch Episodes", page: playback, standard: false,
+                         anchor: "playback", keywords: ["remote", "up", "down", "episode", "next", "previous", "遥控器", "上下键", "切集"],
+                         available: on(["tvOS"])))
         // The remote's Select on a playing live channel (Apple TV).
         list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
                          anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],

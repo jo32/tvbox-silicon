@@ -5701,3 +5701,6 @@
 "Hide Off-Air Rooms" = "Hide Off-Air Rooms";
 "All favorite live rooms are off air." = "All favorite live rooms are off air.";
 "Discover Carousel on Apple TV Home Screen" = "Discover Carousel on Apple TV Home Screen";
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "Up and Down Switch Episodes";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next.";
