@@ -268,6 +268,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
     @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
+    @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
     @StoredSetting(PlayerButtons.episodesKey) private var showsEpisodesButton = true
@@ -2184,7 +2185,19 @@ struct MobilePlayerView: View {
         }
         elements.append(UIMenu(options: .displayInline, children: [
             UIAction(title: L10n.text("Show Danmaku"), image: MenuIcon.uiImage("text.bubble"), identifier: .init("player.showDanmaku"),
-                     state: showsDanmaku ? .on : .off) { _ in showsDanmaku.toggle() }
+                     state: showsDanmaku ? .on : .off) { _ in showsDanmaku.toggle() },
+            UIAction(title: DanmakuArea.full.title, image: MenuIcon.uiImage("rectangle.inset.filled"),
+                     identifier: .init("player.danmakuArea.full"),
+                     state: showsDanmaku && danmakuArea == .full ? .on : .off) { _ in
+                danmakuArea = .full
+                showsDanmaku = true
+            },
+            UIAction(title: DanmakuArea.half.title, image: MenuIcon.uiImage("rectangle.tophalf.inset.filled"),
+                     identifier: .init("player.danmakuArea.half"),
+                     state: showsDanmaku && danmakuArea == .half ? .on : .off) { _ in
+                danmakuArea = .half
+                showsDanmaku = true
+            },
         ]))
         if session.viewerDanmaku.sends { add("Send Danmaku…", "paperplane", "player.sendDanmaku") { writesDanmaku = true } }
         if !session.isLive { add("Find Danmaku…", "magnifyingglass", "player.findDanmaku") { showsDanmakuSettings = true } }
@@ -2196,6 +2209,20 @@ struct MobilePlayerView: View {
     @ViewBuilder private var danmakuItems: some View {
         Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
             .accessibilityIdentifier("player.showDanmaku")
+        Button {
+            danmakuArea = .full
+            showsDanmaku = true
+        } label: {
+            Label(DanmakuArea.full.title, menuIcon: showsDanmaku && danmakuArea == .full ? "checkmark" : "rectangle.inset.filled")
+        }
+        .accessibilityIdentifier("player.danmakuArea.full")
+        Button {
+            danmakuArea = .half
+            showsDanmaku = true
+        } label: {
+            Label(DanmakuArea.half.title, menuIcon: showsDanmaku && danmakuArea == .half ? "checkmark" : "rectangle.tophalf.inset.filled")
+        }
+        .accessibilityIdentifier("player.danmakuArea.half")
         Divider()
         SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
         if !session.isLive {
