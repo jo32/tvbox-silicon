@@ -5730,3 +5730,5 @@
 "Arrange Stations" = "放送局を並べ替え";
 "Arrange Favorites" = "お気に入りを並べ替え";
 "Drag stations to reorder them. New favorites go at the end." = "放送局をドラッグして並べ替えます。新しいお気に入りは最後に入ります。";
+"Show Store" = "ストアを表示";
+"The store entry at the top of Settings, for T-shirts and Pro." = "設定の上部にあるストアへの入口。Tシャツと Pro を購入できます。";
