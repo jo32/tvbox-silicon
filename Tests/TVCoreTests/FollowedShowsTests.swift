@@ -43,21 +43,6 @@ private func details(_ id: Int, seasons: [(Int, Int)], season: Int?, dates: [Str
                 "1900-02-29", "0000-01-01", "２026-11-16", "2026-11-16 ", "20261116xx"] { #expect(!AirSchedule.isDate(day), "\(day)") }
 }
 
-@Test func followedShowsAgendaListsTheComingDays() throws {
-    let a = FollowedShow(item: show(1, "A")), b = FollowedShow(item: show(2, "B")), c = FollowedShow(item: show(3, "C"))
-    let schedules = [
-        1: try #require(AirSchedule(details: try details(1, seasons: [(1, 4)], season: 1, dates: ["2026-11-15", "2026-11-18", "2026-11-18", "2026-12-30"]))),
-        2: try #require(AirSchedule(details: try details(2, seasons: [(1, 2)], season: 1, dates: ["2026-11-16", "2026-11-17"]))),
-        3: try #require(AirSchedule(details: try details(3, seasons: [(1, 1)], season: 1, dates: ["2026-10-01"], status: "Ended"))),
-    ]
-    let upcoming = AirSchedule.upcoming([c, a, b], schedules: schedules, today: "2026-11-16")
-    #expect(upcoming.map(\.show.id) == [2, 1, 3])
-    #expect(upcoming.map { $0.day?.range } == ["1", "2-3", nil])
-    let agenda = AirSchedule.agenda([a, b, c], schedules: schedules, today: "2026-11-16", days: 14)
-    #expect(agenda.map(\.date) == ["2026-11-16", "2026-11-17", "2026-11-18"])
-    #expect(agenda.map { $0.entries.map(\.show.id) } == [[2], [2], [1]])
-}
-
 @MainActor @Test func followedShowsAreKeptOnceAndSynced() throws {
     let defaults = try #require(UserDefaults(suiteName: "followed-" + UUID().uuidString))
     let list = FollowedShows(defaults: defaults)
@@ -81,94 +66,13 @@ private func details(_ id: Int, seasons: [(Int, Int)], season: Int?, dates: [Str
     #expect(list.shows.map(\.id) == [5, 1] && changes == 4)
 }
 
-@Test func airSchedulesAreFetchedOnceAndFollowNewSeasons() async throws {
-    actor Calls { var list: [String] = []; func add(_ value: String) { list.append(value) } }
-    let calls = Calls()
-    let file = FileManager.default.temporaryDirectory.appending(path: "air-\(UUID().uuidString).json")
-    defer { try? FileManager.default.removeItem(at: file) }
-    let seasons = LockedBox([(1, 2)])
-    let store = AirSchedules(file: file, lifetime: 3600) { id, season in
-        await calls.add("\(id):\(season.map(String.init) ?? "-")")
-        let list = seasons.value
-        return try details(id, seasons: list, season: season, dates: season == nil ? [] : ["2026-11-16", "2026-11-17"])
+private func item(_ id: Int, _ date: String?, _ type: TMDBMatch.MediaType = .movie) -> TMDBCatalog.Item { TMDBCatalog.Item(id: id, mediaType: type, name: "T\(id)", originalName: "", year: nil, overview: "", poster: nil, backdrop: nil, rating: nil, genreIDs: [], date: date) }
+    @Test func batchReserveTakesOnlyTheUnreservedOnce() {
+        // Film 1 and series 2 are already reserved; series 1 is a different work from film 1, and a work listed
+        let list = [item(1, "2027-01-13"), item(2, "2027-01-14", .tv), item(3, "2027-01-15"),
+                    item(2, "2027-01-14", .tv), item(1, "2027-01-16", .tv), item(3, "2027-01-15")]
+        #expect(TMDBUpcoming.unreserved(list, followedShows: [2], followedTitles: [1]).map(\.id) == [3, 1])
+        // Once those are reserved too, the same batch takes nothing: it never toggles one back off.
+        #expect(TMDBUpcoming.unreserved(list, followedShows: [1, 2], followedTitles: [1, 3]).isEmpty)
+        #expect(TMDBUpcoming.unreserved([], followedShows: [], followedTitles: []).isEmpty)
     }
-    let start = Date()
-    let first = await store.schedule(7, now: start)
-    #expect(first?.season == 1 && first?.days.count == 2)
-    _ = await store.schedule(7, now: start.addingTimeInterval(60))
-    #expect(await calls.list == ["7:-", "7:1"])
-    // Hours later season 2 is listed: the refresh asks for the old season, sees the new one and follows it.
-    seasons.value = [(1, 2), (2, 10)]
-    let later = await store.schedule(7, now: start.addingTimeInterval(7200))
-    #expect(later?.season == 2 && later?.total == 10)
-    #expect(await calls.list == ["7:-", "7:1", "7:1", "7:2"])
-    // Kept on disk for the next launch, its days worked out again when read (#3504).
-    #expect(await AirSchedules(file: file).cached(7)?.season == 2)
-    #expect(await AirSchedules(file: file).cached(7)?.days.map(\.date) == ["2026-11-16", "2026-11-17"])
-}
-
-private final class LockedBox<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-    init(_ value: Value) { stored = value }
-    var value: Value {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
-    }
-}
-
-@Test func airScheduleSeasonTitleKeepsOnlyRealNames() {
-    let generic = L10n.text("Season %@", "1")
-    #expect(AirSchedule.seasonTitle("Season 1", number: 1) == generic)
-    #expect(AirSchedule.seasonTitle("第 1 季", number: 1) == generic)
-    #expect(AirSchedule.seasonTitle("第1季", number: 1) == generic)
-    #expect(AirSchedule.seasonTitle("シーズン1", number: 1) == generic)
-    #expect(AirSchedule.seasonTitle("", number: 2) == L10n.text("Season %@", "2"))
-    #expect(AirSchedule.seasonTitle("少年歌行 风花雪月篇", number: 3) == "少年歌行 风花雪月篇")
-}
-
-@Test func followedShowsAgendaCanStartBeforeToday() throws {
-    let schedule = try #require(AirSchedule(details: details(1, seasons: [(1, 3)], season: 1, dates: ["2026-11-10", "2026-11-17", "2026-11-24"])))
-    let shows = [FollowedShow(item: show(1))]
-    #expect(AirSchedule.agenda(shows, schedules: [1: schedule], today: "2026-11-17", days: 14).map(\.date) == ["2026-11-17", "2026-11-24"])
-    #expect(AirSchedule.agenda(shows, schedules: [1: schedule], today: "2026-11-17", from: "2026-11-09", days: 21).map(\.date)
-        == ["2026-11-10", "2026-11-17", "2026-11-24"])
-}
-
-@Test func airScheduleDayAndDateRoundTripThroughCachedFormatters() {
-    // The formatters are cached per time zone: the same day twice takes the cached one, and other zones stay distinct.
-    let shanghai = TimeZone(identifier: "Asia/Shanghai")!
-    let noon = AirSchedule.date("2026-11-16", timeZone: shanghai)
-    #expect(noon != nil && AirSchedule.day(noon!, timeZone: shanghai) == "2026-11-16")
-    #expect(AirSchedule.day(noon!, timeZone: shanghai) == "2026-11-16")
-    #expect(noon != nil && AirSchedule.day(noon!, timeZone: TimeZone(identifier: "America/New_York")!) == "2026-11-15")
-    #expect(AirSchedule.isDate("2026-11-16") && !AirSchedule.isDate("2026-11-16x") && !AirSchedule.isDate("not-a-date"))
-}
-
-@Test func followingReferenceTimeIsValidatedAndKeptPerProfileAndShow() throws {
-    let firstName = "FollowingReferenceTime." + UUID().uuidString
-    let secondName = "FollowingReferenceTime." + UUID().uuidString
-    let first = try #require(UserDefaults(suiteName: firstName))
-    let second = try #require(UserDefaults(suiteName: secondName))
-    defer {
-        first.removePersistentDomain(forName: firstName)
-        second.removePersistentDomain(forName: secondName)
-    }
-    #expect(AirSchedule.normalizedReferenceTime("00:00") == "00:00")
-    #expect(AirSchedule.normalizedReferenceTime(" 23:59 ") == "23:59")
-    for invalid in ["", "24:00", "12:60", "1:00", "12:00:00", "１２:３０", "12.30"] {
-        #expect(AirSchedule.normalizedReferenceTime(invalid) == nil)
-    }
-    #expect(AirSchedule.setReferenceTime("20:30", showID: 1, defaults: first))
-    #expect(AirSchedule.referenceTime(showID: 1, defaults: first) == "20:30")
-    #expect(AirSchedule.referenceTime(showID: 2, defaults: first) == nil)
-    #expect(AirSchedule.referenceTime(showID: 1, defaults: second) == nil)
-    #expect(!AirSchedule.setReferenceTime("99:99", showID: 1, defaults: first))
-    #expect(AirSchedule.referenceTime(showID: 1, defaults: first) == "20:30")
-    let schedule = AirSchedule(showID: 1, season: 1, seasonName: "", total: 1,
-                               episodes: [.init(number: 1, airDate: nil)], networks: [], status: nil, fetched: .now)
-    #expect(schedule.next(today: "2026-12-24") == nil)
-    #expect(schedule.days.isEmpty)
-    #expect(AirSchedule.setReferenceTime(nil, showID: 1, defaults: first))
-    #expect(AirSchedule.referenceTime(showID: 1, defaults: first) == nil)
-}

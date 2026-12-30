@@ -582,11 +582,14 @@ struct MangaRepositoryView: View {
                 if removing == entry.id { removing = nil; uninstall(entry) } else { removing = entry.id }
             } else { install(entry) }
         } label: {
-            TVSettingsRowLabel(title: entry.name, detail: detail.isEmpty ? nil : detail, value: working ? nil : status,
-                               warning: error != nil || asks, busy: working) {
-                if !working {
-                    Image(systemName: symbol).font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(installed && !update ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
+            HStack(spacing: 18) {
+                if let icon = entry.icon { sourceIcon(icon, size: 52) }
+                TVSettingsRowLabel(title: entry.name, detail: detail.isEmpty ? nil : detail, value: working ? nil : status,
+                                   warning: error != nil || asks, busy: working) {
+                    if !working {
+                        Image(systemName: symbol).font(.system(size: 26, weight: .semibold))
+                            .foregroundStyle(installed && !update ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
+                    }
                 }
             }
         }
@@ -690,7 +693,11 @@ struct MangaRepositoryView: View {
         let installed = isInstalled(entry) ? entry : nil
         let update = MangaSources.shared.hasUpdate(entry)
         return HStack(alignment: .center, spacing: 16) {
-            SettingsIcon(symbol: "book.closed.fill", tint: .orange)
+            if let icon = entry.icon {
+                sourceIcon(icon)
+            } else {
+                SettingsIcon(symbol: "book.closed.fill", tint: .orange)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(ContentText.display(entry.name)).font(.body.weight(.semibold))
@@ -718,6 +725,36 @@ struct MangaRepositoryView: View {
         .accessibilityElement(children: .combine)
     }
     #endif
+
+    /// The extension's own icon (#10807), as the index names it; a list that names none, or an
+    /// icon that doesn't load, keeps the row's plain book. Decorative: the name beside it says
+    /// what the row is.
+    @ViewBuilder private func sourceIcon(_ icon: URL) -> some View {
+        #if os(macOS)
+        sourceIcon(icon, size: 22)
+        #else
+        sourceIcon(icon, size: 30)
+        #endif
+    }
+
+    @ViewBuilder private func sourceIcon(_ icon: URL, size: CGFloat) -> some View {
+        AsyncImage(url: icon) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFit()
+            } else if size > 40 {
+                Image(systemName: "book.closed.fill").font(.system(size: size * 0.55)).foregroundStyle(.orange)
+            } else {
+                #if os(tvOS)
+                Image(systemName: "book.closed.fill").foregroundStyle(.orange)
+                #else
+                SettingsIcon(symbol: "book.closed.fill", tint: .orange)
+                #endif
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+        .accessibilityHidden(true)
+    }
 
     /// Whether the entry is installed. A Tachiyomi entry's key is its package, so any of the
     /// extension's sources installed under it counts.

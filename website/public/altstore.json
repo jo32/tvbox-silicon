@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.70",
+          "buildVersion": "109",
+          "date": "2026-12-30",
+          "localizedDescription": "• 一起看\n• 自定义播放器布局\n• 参与哔哩哔哩评论\n• 连接 AI 助手无需账号\n• 接着上次继续\n• 小说与音乐\n• 修复\n\n• Watch Together\n• Arrange the Player Your Way\n• Join In on Bilibili\n• Connect Agents Without an Account\n• Pick Up Where You Were\n• Books and Music\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-ios.ipa",
+          "size": 277993485,
+          "sha256": "5410e216f6dd547bdc7103d93828647741694941506de1b92d7c39a8a3d1da4e",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.69",
           "buildVersion": "108",
           "date": "2026-12-29",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.66/Yingxia-1.8.66-ios.ipa",
           "size": 272398401,
           "sha256": "2735276d1323676e405a8839c6a0024e2445970b6c2aefe95c590814f6b7ba0c",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.65",
-          "buildVersion": "104",
-          "date": "2026-12-24",
-          "localizedDescription": "• 更省电，更省内存\n• 界面切换更流畅\n• 换源页面更清爽\n• 网盘与共享文件夹\n• 小说和漫画\n• 音乐\n• 看视频\n• 修复\n\n• Quieter and Lighter\n• Smoother Transitions\n• A Cleaner Switch Source\n• Cloud Drives and Shared Folders\n• Novels and Comics\n• Music\n• Watching\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.65/Yingxia-1.8.65-ios.ipa",
-          "size": 262319751,
-          "sha256": "2a1fcd2af09d9d8c43dbdac80e9a2f15745ef0e8543709f7cd414db8cbd51e6c",
           "minOSVersion": "17.0"
         }
       ],

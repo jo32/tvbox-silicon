@@ -446,7 +446,7 @@ struct SettingsView: View {
 
 #if os(macOS)
 /// The groups of the Mac Settings sidebar: short, focused pages instead of one long form.
-/// A row's group here and in `macSettingsContent` must agree: MacSettingsCategoryTests compares them.
+/// A row's group here and in `macSettingsContent` must agree.
 enum MacSettingsCategory: String, CaseIterable, Identifiable {
     case account, appearance, playback, player, subtitles, liveTV, picture, advanced, about
 
@@ -485,10 +485,10 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         switch target {
         case .feedback, .telegram, .softwareUpdate, .autoInstallUpdates, .releaseNotes, .website, .shareApp, .licenses:
             .about
-        case .watchNow, .assistant, .followAlerts, .subtitleTranslation, .appIcon, .colorTheme,
+        case .watchNow, .followAlerts, .appIcon, .colorTheme,
              .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle,
              .ratingSources, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
-             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit:
+             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .holdToQuit, .hideStore:
             .appearance
         case .playback, .playURL, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
              .startSpeed, .skipIntroOutro:
@@ -508,7 +508,8 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
             case "subtitleStyle", "subtitleSources", "subtitleLanguages", "subtitlePriority", "translationEngine": .subtitles
             default: .playback
             }
-        case .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
+        // The assistant is an AI/agent feature, not appearance (#10943); subtitle translation leads to it.
+        case .assistant, .subtitleTranslation, .localCache, .aiModels, .enhanceSongs, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup,
              .metadataProxy, .keepSourceIntro:
             .advanced
         default:
@@ -1381,6 +1382,7 @@ struct FormSettingsView: View {
     // The Mac picks it here (the iOS picker lives on the Appearance & Tab Bar page now).
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @StoredSetting(StoreEntry.key) private var hidesStore = false
     @StoredSetting(CloudSync.enabledKey) private var syncsWithICloud = true
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     private var openSection = SectionOpener()
@@ -1409,6 +1411,7 @@ struct FormSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
+    @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     @State private var startSpeed = PlaybackSpeed.load()
@@ -1428,6 +1431,7 @@ struct FormSettingsView: View {
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
@@ -1685,8 +1689,10 @@ struct FormSettingsView: View {
                 AccountSettingsRow().settingsAnchor(.account)
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
-                SettingsLinkRow(symbol: "bag.fill", tint: .orange, title: L10n.text("Store"), subtitle: L10n.text("T-shirts and Pro")) { StoreView() }
-                    .settingsAnchor(.store)
+                if !hidesStore {
+                    SettingsLinkRow(symbol: "bag.fill", tint: .orange, title: L10n.text("Store"), subtitle: L10n.text("T-shirts and Pro")) { StoreView() }
+                        .settingsAnchor(.store)
+                }
             }
             // Subscriptions, their live plugins and music, comic and book lists, cloud drives and platform sign-ins are
             // added and managed on the Sources tab; this row takes you there.
@@ -1747,11 +1753,6 @@ struct FormSettingsView: View {
             Section {
                 FormLink(symbol: AppSection.home.icon, tint: Brand.cyan, title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 .settingsAnchor(.watchNow)
-                FormLink(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) {
-                    AssistantSettingsView()
-                }
-                .accessibilityIdentifier("settings.assistant")
-                .settingsAnchor(.assistant)
                 if AppIcons.isAvailable {
                     FormLink(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                     .accessibilityIdentifier("settings.appIcon")
@@ -1782,11 +1783,20 @@ struct FormSettingsView: View {
                     value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
                 .accessibilityIdentifier("settings.mediaBadges")
                 .settingsAnchor(.mediaBadges)
+                Toggle(isOn: $hidesStore) {
+                    FormLabel(symbol: "bag.fill", tint: .orange, title: L10n.text("Hide Store"),
+                              subtitle: L10n.text("Takes the store entry out of Settings."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.hideStore")
+                .settingsAnchor(.hideStore)
                 CoverShapePicker()
                 FullPosterTitlesToggle()
                 WatchNowHeroTitlePicker()
-                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
-                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                Picker(selection: Binding<AppSection?>(get: { store.launchesOnLastPage ? nil : store.launchSection ?? .home },
+                                                   set: { if let section = $0 { store.launchSection = section } else { store.launchOnLastPage() } })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag(Optional($0)) }
+                    Text(L10n.text("Last Opened Page")).tag(AppSection?.none)
                 } label: {
                     FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Launch Page"))
                 }
@@ -1821,6 +1831,7 @@ struct FormSettingsView: View {
                         FormLabel(symbol: "tv.and.mediabox.fill", tint: BilibiliMark.blue, title: L10n.text("Cast from the Bilibili App"),
                             subtitle: L10n.text("With your phone on the same network, tap the TV button in a Bilibili video and choose %@.", L10n.text("Yingxia")))
                     }
+                    .settingsSwitch()
                     .onChange(of: receivesCasts) { _, on in
                         if on { BilibiliCastController.shared.start(store) } else { BilibiliCastController.shared.stop() }
                     }
@@ -1839,9 +1850,18 @@ struct FormSettingsView: View {
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
                 } label: {
-                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"), subtitle: BufferAhead.note())
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Ahead"),
+                              subtitle: BufferAhead.note(cap: BufferAhead.diskCap(for: bufferCap)))
                 }
                 .settingsAnchor(.playbackRow("bufferAhead"))
+                // The most storage those minutes may take (#11014).
+                Picker(selection: $bufferCap) {
+                    ForEach(BufferAhead.capChoices, id: \.self) { Text(BufferAhead.capLabel($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Storage Limit"))
+                }
+                .disabled(bufferAhead == 0)
+                .settingsAnchor(.playbackRow("bufferCap"))
                 // A video's page plays by itself (#6671), as on iPhone and iPad; off unless turned on here.
                 Toggle(isOn: $autoPlays) {
                     FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"),
@@ -1894,14 +1914,17 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
-                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
-                                          set: { preferredCloudLine = $0.rawValue })) {
-                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                // A ratio for landscape videos and another for portrait ones (#10776).
+                Toggle(isOn: $aspectByOrientation) {
+                    FormLabel(symbol: "rectangle.landscape.rotate", tint: .indigo, title: L10n.text("Aspect Ratio by Orientation"),
+                        subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."))
                 }
-                .accessibilityIdentifier("settings.preferredCloudLine")
-                .settingsAnchor(.playbackRow("preferredCloudLine"))
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.aspectByOrientation")
+                .settingsAnchor(.playbackRow("aspectByOrientation"))
+                PreferredCloudLineRow()
+                    .accessibilityIdentifier("settings.preferredCloudLine")
+                    .settingsAnchor(.playbackRow("preferredCloudLine"))
                 Toggle(isOn: $showsSkipButton) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
                 }
@@ -2187,6 +2210,12 @@ struct FormSettingsView: View {
         }
         if showing(.advanced) {
             Section {
+                // An AI/agent feature, not appearance (#10943): it sits with the other advanced tools.
+                FormLink(symbol: "sparkles", tint: Brand.cyan, title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) {
+                    AssistantSettingsView()
+                }
+                .accessibilityIdentifier("settings.assistant")
+                .settingsAnchor(.assistant)
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                 .settingsAnchor(.localCache)
                 if store.extrasUnlocked {
@@ -2369,11 +2398,13 @@ struct FormSettingsView: View {
             // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
             if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
         }
-        Section {
-            StoreBanner()
-                .buttonStyle(SettingsCardButtonStyle())
-                .settingsCardRow()
-                .settingsAnchor(.store)
+        if !hidesStore {
+            Section {
+                StoreBanner()
+                    .buttonStyle(SettingsCardButtonStyle())
+                    .settingsCardRow()
+                    .settingsAnchor(.store)
+            }
         }
         if let title = updates.availableTitle {
             Section {
@@ -2511,6 +2542,8 @@ struct FormSettingsView: View {
 enum SettingsSearchTarget: Hashable, Sendable {
     case account
     case store
+    /// Hide Store, on the Appearance page (#10968); the switch that hides the store entry above.
+    case hideStore
     case appLock
     case feedback
     case telegram
@@ -2659,7 +2692,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar, .hideStore: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         case .aiModels, .enhanceSongs: return .localCache
@@ -2686,7 +2719,7 @@ extension SettingsSearchTarget {
 enum SettingsRowAnchor {
     private static var targets: [SettingsSearchTarget] {
         [
-            .account, .store, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
+            .account, .store, .hideStore, .appLock, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .bangumi, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .watchNowHeroTitle, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
@@ -2932,8 +2965,13 @@ private extension FormSettingsView {
 
         add(.account, title: L10n.text("Sign In"), section: secAccounts, subtitle: L10n.text("Feedback points and Pro codes"),
             keywords: ["account", "pro", "points", "login", "账号", "登录", "积分", "会员"])
-        add(.store, title: L10n.text("Store"), section: secGeneral, subtitle: L10n.text("T-shirts and Pro"),
-            keywords: ["store", "shop", "buy", "t-shirt", "tshirt", "merch", "pro", "商店", "购买", "T恤", "周边"])
+        if !StoreEntry.isHidden() {
+            add(.store, title: L10n.text("Store"), section: secGeneral, subtitle: L10n.text("T-shirts and Pro"),
+                keywords: ["store", "shop", "buy", "t-shirt", "tshirt", "merch", "pro", "商店", "购买", "T恤", "周边"])
+        }
+        add(.hideStore, title: L10n.text("Hide Store"), section: secGeneral,
+            subtitle: L10n.text("Takes the store entry out of Settings."),
+            keywords: ["store", "shop", "hide", "show", "商店", "隐藏", "显示"])
         add(.feedback, title: L10n.text("Send Feedback"), section: secGeneral, subtitle: L10n.text("Report a problem or share an idea"),
             keywords: ["feedback", "bug", "issue", "report", "反馈", "建议"])
         add(.telegram, title: L10n.text("Telegram Group"), section: secGeneral, subtitle: L10n.text("Chat with the developer and other users"),
@@ -2957,7 +2995,7 @@ private extension FormSettingsView {
             add(.arrangeSubscriptions, title: L10n.text("Arrange Subscriptions"), section: secSubs,
                 keywords: ["arrange", "reorder", "sort", "排序", "订阅"])
         }
-        if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
+        if store.subscriptions.count + SubscriptionExtra.all(store).count >= 1 {
             add(.removeSubscriptions, title: L10n.text("Remove Subscriptions"), section: secSubs,
                 keywords: ["remove", "delete", "删除", "移除", "订阅"])
         }
@@ -3176,6 +3214,9 @@ private extension FormSettingsView {
             keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("aspectByOrientation"), title: L10n.text("Aspect Ratio by Orientation"), section: secPlayback,
+            subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."),
+            keywords: ["aspect", "ratio", "portrait", "landscape", "orientation", "画面比例", "横屏", "竖屏", "比例"])
         add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
             subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
@@ -3201,6 +3242,8 @@ private extension FormSettingsView {
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
             keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
+        add(.playbackRow("bufferCap"), title: L10n.text("Buffer Storage Limit"), section: secPlayback,
+            keywords: ["buffer", "cache", "limit", "cap", "storage", "size", "gb", "缓存", "上限", "缓冲", "空间", "大小"])
         add(.playbackRow("videoTags"), title: L10n.text("Show Video Tags"), section: secPlayback,
             keywords: ["tags", "4k", "h265", "标签"])
         add(.playbackRow("tagStyle"), title: L10n.text("Video Tag Style"), section: secPlayback,
@@ -3236,7 +3279,7 @@ private extension FormSettingsView {
         add(.hiddenSections, title: L10n.text("Hide or Show Sections"), section: secGeneral,
             keywords: ["hide", "show", "sections", "music", "manga", "novels", "隐藏", "显示", "栏目", "小说", "音乐", "漫画"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
-            keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
+            keywords: ["launch", "start", "open on", "home", "tab", "last opened", "启动", "打开", "首页", "默认页", "上次"])
         add(.tabBarLabels, title: L10n.text("Tab Bar Labels"), section: secGeneral,
             keywords: ["tab", "labels", "标签栏", "文字"])
         add(.language, title: L10n.text("Language"), section: secGeneral,
@@ -3265,7 +3308,7 @@ private extension FormSettingsView {
                 keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "convert", "简介", "詳情", "详情", "繁简", "简体", "繁体", "轉換", "转换"])
         }
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
-            keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
+            keywords: ["launch", "start", "open on", "home", "tab", "last opened", "启动", "打开", "首页", "默认页", "上次"])
         #endif
         #if os(macOS)
         // On iPhone and iPad it is a row of Privacy.
@@ -3295,6 +3338,8 @@ private extension FormSettingsView {
             keywords: ["network", "speed", "bitrate", "download", "网速", "速度", "码率", "下载"])
         add(.playbackRow("bufferAhead"), title: L10n.text("Buffer Ahead"), section: secPlayback, subtitle: BufferAhead.note(),
             keywords: ["buffer", "cache", "preload", "seek", "缓冲", "缓存", "预加载", "卡顿", "快进"])
+        add(.playbackRow("bufferCap"), title: L10n.text("Buffer Storage Limit"), section: secPlayback,
+            keywords: ["buffer", "cache", "limit", "cap", "storage", "size", "gb", "缓存", "上限", "缓冲", "空间", "大小"])
         add(.playbackRow("tagStyle"), title: L10n.text("Video Tag Style"), section: secPlayback,
             keywords: ["tags", "badges", "style", "color", "size", "标签", "勋章", "样式", "颜色"])
         add(.playbackRow("fineSpeed"), title: L10n.text("Fine Playback Speed"), section: secPlayback,
@@ -3347,6 +3392,9 @@ private extension FormSettingsView {
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("aspectByOrientation"), title: L10n.text("Aspect Ratio by Orientation"), section: secPlayback,
+            subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."),
+            keywords: ["aspect", "ratio", "portrait", "landscape", "orientation", "画面比例", "横屏", "竖屏", "比例"])
         add(.playbackRow("preferredCloudLine"), title: L10n.text("Preferred Cloud Line"), section: secPlayback,
             subtitle: PreferredCloudLine.note, keywords: ["cloud", "drive", "line", "preferred", "网盘", "线路", "首选"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
@@ -3537,6 +3585,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
     @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.speedKey) private var showsSpeedButton = true
@@ -3575,6 +3624,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(DataSaver.key) private var dataSaver = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
+    @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
@@ -3782,7 +3832,7 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("videoQuality"))
             }
             // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
-            SettingsGroup(footer: BufferAhead.note()) {
+            SettingsGroup(footer: BufferAhead.note(cap: BufferAhead.diskCap(for: bufferCap))) {
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
                 } label: {
@@ -3790,6 +3840,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.bufferAhead")
                 .settingsAnchor(.playbackRow("bufferAhead"))
+                // The most storage those minutes may take (#11014).
+                Picker(selection: $bufferCap) {
+                    ForEach(BufferAhead.capChoices, id: \.self) { Text(BufferAhead.capLabel($0)).tag($0) }
+                } label: {
+                    FormLabel(symbol: "internaldrive.fill", tint: .indigo, title: L10n.text("Buffer Storage Limit"))
+                }
+                .disabled(bufferAhead == 0)
+                .accessibilityIdentifier("settings.bufferCap")
+                .settingsAnchor(.playbackRow("bufferCap"))
             }
             // The last episode or a film ended: back to the video's page, as Apple TV does (#1827, #8293).
             SettingsGroup(footer: PlaybackEndReturn.note) {
@@ -3965,14 +4024,9 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
-                Picker(selection: Binding(get: { PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard },
-                                          set: { preferredCloudLine = $0.rawValue })) {
-                    ForEach(PreferredCloudLine.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
-                }
-                .accessibilityIdentifier("settings.preferredCloudLine")
-                .settingsAnchor(.playbackRow("preferredCloudLine"))
+                PreferredCloudLineRow()
+                    .accessibilityIdentifier("settings.preferredCloudLine")
+                    .settingsAnchor(.playbackRow("preferredCloudLine"))
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
@@ -4020,6 +4074,14 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.pictureAspect")
                 .settingsAnchor(.playbackRow("buttonPictureAspect"))
+                // A ratio for landscape videos and another for portrait ones (#10776).
+                Toggle(isOn: $aspectByOrientation) {
+                    FormLabel(symbol: "rectangle.landscape.rotate", tint: .indigo, title: L10n.text("Aspect Ratio by Orientation"),
+                              subtitle: L10n.text("Remember a picture aspect ratio for landscape videos and another for portrait videos."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.aspectByOrientation")
+                .settingsAnchor(.playbackRow("aspectByOrientation"))
                 if store.extrasUnlocked {
                     Toggle(isOn: $showsDanmakuButton) {
                         FormLabel(symbol: "text.bubble.fill", tint: .teal, title: L10n.text("Danmaku"))
@@ -4264,6 +4326,7 @@ struct PlaybackSettingsView: View {
 #if os(iOS)
 struct AppearanceSettingsView: View {
     @Environment(Store.self) private var store
+    @StoredSetting(StoreEntry.key) private var hidesStore = false
     @StoredSetting("app.appearance") private var appearance = "system"
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
@@ -4302,6 +4365,13 @@ struct AppearanceSettingsView: View {
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
                     .accessibilityIdentifier("settings.ratingSources")
                     .settingsAnchor(.ratingSources)
+                Toggle(isOn: $hidesStore) {
+                    FormLabel(symbol: "bag.fill", tint: .orange, title: L10n.text("Hide Store"),
+                              subtitle: L10n.text("Takes the store entry out of Settings."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.hideStore")
+                .settingsAnchor(.hideStore)
             }
             // Choosing a language shows at once (#9171): the page is rebuilt in it, as the rest of the app is.
             SettingsGroup(footer: L10n.resolvedLanguage() == L10n.launchedLanguage ? nil : L10n.text("Some system buttons change the next time Yingxia opens.")) {
@@ -4357,8 +4427,10 @@ struct AppearanceSettingsView: View {
                 .settingsAnchor(.categoryFilterRows)
             }
             SettingsGroup {
-                Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
-                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
+                Picker(selection: Binding<AppSection?>(get: { store.launchesOnLastPage ? nil : store.launchSection ?? .home },
+                                                   set: { if let section = $0 { store.launchSection = section } else { store.launchOnLastPage() } })) {
+                    ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag(Optional($0)) }
+                    Text(L10n.text("Last Opened Page")).tag(AppSection?.none)
                 } label: {
                     FormLabel(symbol: "house.fill", tint: .green, title: L10n.text("Launch Page"))
                 }
@@ -4535,6 +4607,7 @@ struct AddSubscriptionSheet: View {
                     Toggle(isOn: $checksBeforeImport) {
                         FormLabel(symbol: SubscriptionImportCheck.symbol, tint: .green, title: L10n.text("Check Before Importing"))
                     }
+                    .settingsSwitch()
                     .disabled(store.importing)
                 } footer: { Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.")) }
                 Section {
@@ -5664,6 +5737,7 @@ private struct DiagnosticDetail: View {
 // and anything that needs typing or choosing opens a page of its own.
 
 struct TVSettingsView: View {
+    @StoredSetting(TopShelfPublisher.carouselKey) private var carousel = false
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
     private var openSection = SectionOpener()
@@ -5678,9 +5752,11 @@ struct TVSettingsView: View {
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Mode.key) private var clockMode = ""
     @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
+    @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -5703,7 +5779,9 @@ struct TVSettingsView: View {
     @StoredSetting(AgentSettings.enabledKey) private var assistantOn = false
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @StoredSetting(StoreEntry.key) private var hidesStore = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -5715,6 +5793,7 @@ struct TVSettingsView: View {
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
 
     @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
     // The remote's skip buttons step by this much (#10694), as on iPhone, iPad and Mac; the player
@@ -5727,9 +5806,12 @@ struct TVSettingsView: View {
             if !updates.available.isEmpty { updateSection }
             TVSettingsSection {
                 AccountSettingsRow()
+                TVSettingsLink(title: L10n.text("Watch Together"), value: L10n.text("Room Code")) { TVJoinRoom() }
                 // Shown where Supporters is (#6855): not in App Store builds, and with extras unlocked.
                 if store.extrasUnlocked, AccountStore.shared.proAvailable { PointsLeaderboardRow() }
-                TVSettingsLink(title: L10n.text("Store"), value: L10n.text("T-shirts and Pro")) { StoreView() }
+                if !hidesStore {
+                    TVSettingsLink(title: L10n.text("Store"), value: L10n.text("T-shirts and Pro")) { StoreView() }
+                }
             }
             // First in the list, beside the app: a problem or an idea is one press away.
             TVSettingsSection {
@@ -5762,15 +5844,19 @@ struct TVSettingsView: View {
                 TVSettingsSection { TVSettingsLink(title: L10n.text("Bangumi")) { BangumiAccountView() } }
             }
             TVSettingsSection {
-                TVSettingsLink(title: L10n.text("Launch Page"), value: store.openingSection.title) { LaunchPageSettingsView() }
+                TVSettingsLink(title: L10n.text("Launch Page"), value: store.launchesOnLastPage ? L10n.text("Last Opened Page") : store.openingSection.title) { LaunchPageSettingsView() }
                     .accessibilityIdentifier("settings.launchPage")
                 TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
                     .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
                 HomeHeroPosterSettingRow()
+                TVSettingsToggle(title: L10n.text("Discover Carousel on Apple TV Home Screen"), isOn: $carousel)
+                    .accessibilityIdentifier("settings.topShelfCarousel")
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }
+                TVSettingsToggle(title: L10n.text("Hide Store"), isOn: $hidesStore)
+                    .accessibilityIdentifier("settings.hideStore")
             }
             // Back on the remote (#1907, #2456): staying in the app, and not stopping a video by accident.
             TVSettingsSection(footer: L10n.text("Back on the sidebar goes to the launch page instead of leaving. Press the TV button to leave.") + " " + L10n.text("While a video plays, the first Back says a second one stops it.")) {
@@ -5826,6 +5912,9 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
                     .accessibilityIdentifier("settings.hideFastLines")
+                // A ratio for landscape videos and another for portrait ones (#10776).
+                TVSettingsToggle(title: L10n.text("Aspect Ratio by Orientation"), isOn: $aspectByOrientation)
+                    .accessibilityIdentifier("settings.aspectByOrientation")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
@@ -5876,12 +5965,25 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.cachesNext")
             }
             // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
-            TVSettingsSection(footer: BufferAhead.note()) {
+            TVSettingsSection(footer: BufferAhead.note(cap: BufferAhead.diskCap(for: bufferCap))) {
                 TVSettingsAction(title: L10n.text("Buffer Ahead"), value: BufferAhead.label(bufferAhead)) {
                     let all = BufferAhead.choices
                     bufferAhead = all[((all.firstIndex(of: bufferAhead) ?? 0) + 1) % all.count]
                 }
                 .accessibilityIdentifier("settings.bufferAhead")
+                // The most storage those minutes may take (#11014).
+                if bufferAhead > 0 {
+                    TVSettingsAction(title: L10n.text("Buffer Storage Limit"), value: BufferAhead.capLabel(bufferCap)) {
+                        let all = BufferAhead.capChoices
+                        bufferCap = all[((all.firstIndex(of: bufferCap) ?? 0) + 1) % all.count]
+                    }
+                    .accessibilityIdentifier("settings.bufferCap")
+                }
+            }
+            // The remote's up and down clicks on an episode (#10846).
+            TVSettingsSection(footer: L10n.text("While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next.")) {
+                TVSettingsToggle(title: L10n.text("Up and Down Switch Episodes"), isOn: $remoteStepsEpisodes)
+                    .accessibilityIdentifier("settings.remoteStepsEpisodes")
             }
             // Where people look for it first (#1284): the switch, and where each title's times are set.
             TVSettingsSection(footer: L10n.text("Each series and audiobook keeps its own times. While one plays, open the menu in the playback controls, choose Skip intro / outro, and pick Intro Ends Here when the intro ends.")) {
@@ -5920,16 +6022,25 @@ struct TVSettingsView: View {
                     TVSettingsToggle(title: L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
                         .accessibilityIdentifier("settings.networkSpeedAlways")
                 }
-                TVSettingsToggle(title: L10n.text("Always Show Clock"), isOn: $alwaysShowsClock)
-                    .accessibilityIdentifier("settings.tvClockAlways")
-                // Which top corner it sits in (#7942). Selecting the row moves to the other one.
-                TVSettingsAction(title: L10n.text("Clock Position"),
-                                 value: TVPlayerClock.Corner(stored: clockCorner).title()) {
-                    clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                // Off, with the controls, or always (#10915). Selecting the row moves to the next choice;
+                // Always Show Clock is kept in step for a build from before the choice existed.
+                TVSettingsAction(title: L10n.text("Player Clock"),
+                                 value: TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).title()) {
+                    let mode = TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).next
+                    clockMode = mode.rawValue
+                    alwaysShowsClock = mode == .always
                 }
-                .accessibilityIdentifier("settings.tvClockCorner")
-                TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
-                    .accessibilityIdentifier("settings.timeOnHour")
+                .accessibilityIdentifier("settings.tvClockMode")
+                if TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock) != .off {
+                    // Which top corner it sits in (#7942). Selecting the row moves to the other one.
+                    TVSettingsAction(title: L10n.text("Clock Position"),
+                                     value: TVPlayerClock.Corner(stored: clockCorner).title()) {
+                        clockCorner = TVPlayerClock.Corner(stored: clockCorner).next.rawValue
+                    }
+                    .accessibilityIdentifier("settings.tvClockCorner")
+                    TVSettingsToggle(title: L10n.text("Show Time on the Hour"), isOn: $hourlyShowsClock)
+                        .accessibilityIdentifier("settings.timeOnHour")
+                }
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {
@@ -6173,6 +6284,28 @@ struct TVSettingsAction: View {
     }
 }
 
+private struct TVJoinRoom: View {
+    @Environment(Store.self) private var store
+    @State private var typed = ""
+
+    var body: some View {
+        let code = WatchRoom.code(in: typed)
+        TVSettingsListPage(symbol: watchTogetherSymbol, title: L10n.text("Watch Together"),
+                           subtitle: L10n.text("The eight letters and numbers from the invitation.")) {
+            TVSettingsSection {
+                TVSettingsField(title: L10n.text("Room Code"), text: $typed)
+                TVSettingsAction(title: L10n.text(WatchTogether.shared.inRoom ? "Join Another Room" : "Join")) {
+                    guard let code else { return }
+                    typed = ""
+                    WatchTogether.shared.join(code, store: store)
+                }
+                .disabled(code == nil)
+                .accessibilityIdentifier("watch.join")
+            }
+        }
+    }
+}
+
 /// TV launch page choices (#5157): a checked list, as other TV settings pages.
 struct LaunchPageSettingsView: View {
     @Environment(Store.self) private var store
@@ -6183,9 +6316,12 @@ struct LaunchPageSettingsView: View {
                 let shown = Festivals.shared.placing(store.sidebarLayout.shown(hiding: store.hiddenSections))
                 let choices = AppSection.launchChoices.filter(shown.contains)
                 ForEach(choices.isEmpty ? [store.openingSection] : choices) { section in
-                    TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
-                        .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
+                    let chosen = !store.launchesOnLastPage && store.openingSection == section
+                    TVSettingsAction(title: section.title, value: chosen ? "✓" : nil) { store.launchSection = section }
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
+                TVSettingsAction(title: L10n.text("Last Opened Page"), value: store.launchesOnLastPage ? "✓" : nil) { store.launchOnLastPage() }
+                    .accessibilityAddTraits(store.launchesOnLastPage ? .isSelected : [])
                 LaunchRecommendationSetting()
             }
         }
@@ -7401,3 +7537,134 @@ extension SubscriptionAuthMode {
         }
     }
 }
+
+#if !os(tvOS)
+/// Settings › Playback › Preferred Cloud Line (#11039): lets the viewer arrange cloud drives in priority order.
+private struct PreferredCloudLineRow: View {
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
+    @State private var open = false
+
+    private var order: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+
+    var body: some View {
+        Button { open = true } label: {
+            HStack {
+                FormLabel(symbol: "cloud.fill", tint: .blue, title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note)
+                Spacer(minLength: 12)
+                Text(PreferredCloudLine.summary(for: order))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $open) { PreferredCloudLineSheet() }
+    }
+}
+
+private struct PreferredCloudLineSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
+
+    private var order: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+
+    private var remaining: [PreferredCloudLine] {
+        let active = Set(order)
+        return PreferredCloudLine.drives.filter { !active.contains($0) }
+    }
+
+    private func save(_ drives: [PreferredCloudLine]) {
+        preferredCloudOrder = PreferredCloudLine.encodeOrder(drives)
+        preferredCloudLine = (drives.first ?? .automatic).rawValue
+    }
+
+    private func move(_ index: Int, by delta: Int) {
+        var next = order
+        let target = index + delta
+        guard next.indices.contains(index), next.indices.contains(target) else { return }
+        next.swapAt(index, target)
+        save(next)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(L10n.text("Automatic"), isOn: Binding(
+                        get: { order.isEmpty },
+                        set: { if $0 { save([]) } else if let first = PreferredCloudLine.drives.first { save([first]) } }
+                    ))
+                } footer: {
+                    Text(L10n.text("Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos."))
+                }
+                if !order.isEmpty {
+                    Section(L10n.text("Priority Order")) {
+                        ForEach(Array(order.enumerated()), id: \.element) { index, drive in
+                            HStack(spacing: 12) {
+                                Text("\(index + 1).").foregroundStyle(.secondary).monospacedDigit()
+                                Text(drive.title)
+                                Spacer(minLength: 8)
+                                Button { move(index, by: -1) } label: { MenuIcon.image("arrow.up") }
+                                    .buttonStyle(.borderless)
+                                    .disabled(index == 0)
+                                    .accessibilityLabel(L10n.text("Move Up"))
+                                Button { move(index, by: 1) } label: { MenuIcon.image("arrow.down") }
+                                    .buttonStyle(.borderless)
+                                    .disabled(index == order.count - 1)
+                                    .accessibilityLabel(L10n.text("Move Down"))
+                                Button(role: .destructive) {
+                                    var next = order; next.remove(at: index); save(next)
+                                } label: { MenuIcon.image("minus.circle") }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel(L10n.text("Remove"))
+                            }
+                        }
+                        #if !os(tvOS)
+                        .onMove { offsets, destination in
+                            var next = order
+                            next.move(fromOffsets: offsets, toOffset: destination)
+                            save(next)
+                        }
+                        #endif
+                    }
+                }
+                if !remaining.isEmpty {
+                    Section(L10n.text("Other Drives")) {
+                        ForEach(remaining, id: \.self) { drive in
+                            Button {
+                                save(order + [drive])
+                            } label: {
+                                HStack {
+                                    Text(drive.title).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "plus.circle").foregroundStyle(.secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(L10n.text("Preferred Cloud Line"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 420)
+        #endif
+    }
+}
+#endif

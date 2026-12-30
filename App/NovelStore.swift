@@ -10,7 +10,13 @@ import TVCore
     private(set) var offers: [NovelSourceOffer] = NovelSources.shared.offers
     private(set) var sources: [NovelSource] = NovelSources.shared.all
     private(set) var enabledKeys: Set<String> = Set(NovelSources.shared.enabled.map(\.key))
-    private(set) var shelf: [NovelLibrary.ShelfBook] = NovelLibrary.distinct(NovelLibrary.load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
+    private(set) var shelf: [NovelLibrary.ShelfBook] = NovelProfileStorage.main.shelf()
+    /// Whose shelf this is (#7599).
+    @ObservationIgnored private var storage = NovelProfileStorage.main
+    /// Goes up each time another profile's shelf opens, so work begun for one doesn't land on the next.
+    @ObservationIgnored private(set) var shelfGeneration = 0
+    /// Every profile's shelf. Set by the app; tests and QA's isolated data have one.
+    @ObservationIgnored var allShelves: @MainActor () -> [NovelProfileStorage] = { [] }
     /// What the last search found, kept while the app runs so Back to the search shows it again.
     var lastSearch: (keyword: String, hits: [NovelSearchHit]) = ("", [])
     /// What a change-source search found for each book title, so reopening the picker after picking an unusable source
@@ -65,6 +71,14 @@ import TVCore
     var alwaysShowStatusBar: Bool { didSet { UserDefaults.standard.set(alwaysShowStatusBar, forKey: "novel.alwaysShowStatusBar") } }
     /// Shows the current time (and battery on iPhone/iPad) in the reader's running head (#7956, #8153).
     var showTimeAndBattery: Bool { didSet { UserDefaults.standard.set(showTimeAndBattery, forKey: "novel.showTimeAndBattery") } }
+    var chromeFontSize: Double { didSet { UserDefaults.standard.set(chromeFontSize, forKey: "novel.chromeFontSize") } }
+    var chromeColor: NovelTextColor { didSet { UserDefaults.standard.set(chromeColor.rawValue, forKey: "novel.chromeColor") } }
+    var chromeMargin: Double? {
+        didSet {
+            if let chromeMargin { UserDefaults.standard.set(chromeMargin, forKey: "novel.chromeMargin") }
+            else { UserDefaults.standard.removeObject(forKey: "novel.chromeMargin") }
+        }
+    }
     /// The theme to follow when Automatic turns to dark (#3230); nil keeps `theme` for both halves of the day.
     var darkTheme: NovelTheme? {
         didSet {
@@ -167,6 +181,13 @@ import TVCore
     fileprivate static let defaultMargin = 26.0
     static let verticalMarginRange: ClosedRange<Double> = 0...80
     #endif
+    #if os(tvOS)
+    static let chromeFontSizeRange: ClosedRange<Double> = 16...36
+    fileprivate static let defaultChromeFontSize = 24.0
+    #else
+    static let chromeFontSizeRange: ClosedRange<Double> = 8...20
+    fileprivate static let defaultChromeFontSize = 12.0
+    #endif
 
     /// Reads the saved background picture once, off the main thread.
     func loadBackground() async {
@@ -210,6 +231,9 @@ import TVCore
         theme = reader.theme
         alwaysShowStatusBar = reader.alwaysShowStatusBar
         showTimeAndBattery = reader.showTimeAndBattery
+        chromeFontSize = reader.chromeFontSize
+        chromeColor = reader.chromeColor
+        chromeMargin = reader.chromeMargin
         darkTheme = reader.darkTheme
         appearance = reader.appearance
         pageTurn = reader.pageTurn
@@ -249,6 +273,9 @@ import TVCore
         theme = reader.theme
         alwaysShowStatusBar = reader.alwaysShowStatusBar
         showTimeAndBattery = reader.showTimeAndBattery
+        chromeFontSize = reader.chromeFontSize
+        chromeColor = reader.chromeColor
+        chromeMargin = reader.chromeMargin
         darkTheme = reader.darkTheme
         appearance = reader.appearance
         pageTurn = reader.pageTurn
@@ -386,6 +413,7 @@ import TVCore
     /// copy on the shelf instead of piling up a duplicate.
     func importLocalBooks(urls: [URL]) async -> [LocalImportResult] {
         var results: [LocalImportResult] = []
+        let asked = storage
         for url in urls {
             let name = url.lastPathComponent
             do {
@@ -399,8 +427,21 @@ import TVCore
                     return try NovelLocalBook.parse(name: name, data: data)
                 }.value
                 let book = try await NovelBooks.shared.importLocal(parsed, sourceFile: name)
-                if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
+                if asked != storage {
+                    // Another profile opened meanwhile: the book joins the shelf it was imported for.
+                    var theirs = Self.shelfWriter.sync { asked.shelf() }
+                    if let index = theirs.firstIndex(where: { $0.id == book.match }) ?? NovelLibrary.looseIndex(theirs, for: book) {
+                        theirs[index].book = book; theirs[index].chapterCount = parsed.chapters.count
+                    } else {
+                        theirs.insert(NovelLibrary.ShelfBook(book: book), at: 0)
+                    }
+                    let snapshot = theirs
+                    Self.shelfWriter.sync { asked.save(shelf: snapshot) }
+                }
+                else if shelfBook(book) == nil { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
                 else if let index = shelfIndex(book) { shelf[index].book = book; shelf[index].chapterCount = parsed.chapters.count }
+                // Saved at once, in case another profile opens before the next file is read.
+                if asked == storage { writeShelf() }
                 results.append(LocalImportResult(fileName: name, book: book, error: nil))
             } catch let failure as NovelLocalBook.Failure {
                 results.append(LocalImportResult(fileName: name, book: nil, error: failure.errorDescription))
@@ -408,7 +449,7 @@ import TVCore
                 results.append(LocalImportResult(fileName: name, book: nil, error: ErrorPresentation.reason(for: error)))
             }
         }
-        if results.contains(where: { $0.book != nil }) { saveShelf() }
+        if asked == storage, results.contains(where: { $0.book != nil }) { saveShelf() }
         return results
     }
 
@@ -551,6 +592,7 @@ import TVCore
     /// book with a title and chapters joins the shelf. A book already there stays there.
     func addToShelf(urlText: String) async throws -> NovelBook {
         let address = try NovelURLImport.sanitized(urlText)
+        let asked = shelfGeneration
         // A few same-site sources at most: each try is a page and a contents read on that site.
         let candidates = Array(NovelURLImport.sources(for: address, in: enabledSources).prefix(5))
         guard !candidates.isEmpty else {
@@ -559,13 +601,13 @@ import TVCore
         }
         var failure: Error?
         for source in candidates {
-            do { return try await addToShelf(address: address, source: source) }
+            do { return try await addToShelf(address: address, source: source, asked: asked) }
             catch { failure = error }
         }
         throw failure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book."))
     }
 
-    private func addToShelf(address: String, source: NovelSource) async throws -> NovelBook {
+    private func addToShelf(address: String, source: NovelSource, asked: Int) async throws -> NovelBook {
         let seed = NovelBook(sourceKey: source.key, url: address, name: "", isAudio: source.isAudio)
         var book = seed
         var detailFailure: Error?
@@ -593,6 +635,7 @@ import TVCore
             throw TVError.unsupported(L10n.text("That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page."))
         }
         guard !chapters.isEmpty else { throw chapterFailure ?? detailFailure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
+        guard asked == shelfGeneration else { throw CancellationError() }
         if !isOnShelf(book) { toggleShelf(book, count: chapters.count) }
         return book
     }
@@ -601,7 +644,7 @@ import TVCore
         cancelCaching(entry)
         shelf.removeAll { $0.id == entry.id }
         saveShelf()
-        Task { await NovelBooks.shared.clear(entry.book) }
+        clearText([entry])
     }
     /// Takes several books off at once, the way the single removal does (#1845).
     func removeAll(_ entries: [NovelLibrary.ShelfBook]) {
@@ -610,7 +653,7 @@ import TVCore
         entries.forEach(cancelCaching)
         shelf.removeAll { ids.contains($0.id) }
         saveShelf()
-        for entry in entries { Task { await NovelBooks.shared.clear(entry.book) } }
+        clearText(entries)
     }
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
@@ -633,7 +676,8 @@ import TVCore
 
     // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.
     @ObservationIgnored private lazy var checks = NovelShelfChecks { [weak self] book, chapters in
-        self?.syncChapters(chapters, for: book)
+        guard let self, self.shelfGeneration == 0 else { return }
+        self.syncChapters(chapters, for: book)
     }
 
     func checkShelf() { checks.start(NovelLibrary.shown(shelf)) }
@@ -720,22 +764,72 @@ import TVCore
         let matches = Set(shelf.map(\.book.match))
         let kept = sourceAlternatives.filter { matches.contains($0.key) }
             .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
-        Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
+        let storage = storage
+        Self.shelfWriter.async { storage.save(kept, as: "found-sources.json") }
     }
 
     /// Saves the viewer's pinned sources for each book (#4600) on the same serial writer as the shelf.
     private func savePins() {
         let snapshot = sourcePins
-        Self.shelfWriter.async { NovelLibrary.save(snapshot, as: "pinned-sources.json") }
+        let storage = storage
+        Self.shelfWriter.async { storage.save(snapshot, as: "pinned-sources.json") }
     }
 
     private func writeShelf(deferred: Bool = false) {
-        let snapshot = shelf
+        let snapshot = shelf, storage = storage
         if deferred {
-            Self.shelfWriter.async { NovelLibrary.save(snapshot, as: "shelf.json") }
+            Self.shelfWriter.async { storage.save(shelf: snapshot) }
         } else {
-            Self.shelfWriter.sync { NovelLibrary.save(snapshot, as: "shelf.json") }
+            Self.shelfWriter.sync { storage.save(shelf: snapshot) }
         }
+    }
+
+    // MARK: Profiles (#7599)
+
+    /// Shows another profile's shelf from now on. What the last one read stays in its folder.
+    func open(_ other: NovelProfileStorage) {
+        guard other != storage else { return }
+        shelfGeneration += 1
+        storage = other
+        takenOff = [:]
+        lastSearch = ("", [])
+        let opened = shelfGeneration
+        checks = NovelShelfChecks { [weak self] book, chapters in
+            guard let self, self.shelfGeneration == opened else { return }
+            self.syncChapters(chapters, for: book)
+        }
+        // On the writer, after any deferred write to this shelf.
+        shelf = Self.shelfWriter.sync { other.shelf() }
+        sourceAlternatives = Self.shelfWriter.sync { other.load("found-sources.json", as: [String: [NovelBook]].self) } ?? [:]
+        sourcePins = Self.shelfWriter.sync { other.load("pinned-sources.json", as: NovelSourcePins.self) } ?? NovelSourcePins()
+    }
+
+    private func savedShelf(of other: NovelProfileStorage) -> [NovelLibrary.ShelfBook] {
+        other == storage ? shelf : Self.shelfWriter.sync { other.shelf() }
+    }
+
+    /// Removes the saved text of books taken off shelf `place`, unless another profile's shelf still has them.
+    private func clearText(_ removed: [NovelLibrary.ShelfBook], from place: NovelProfileStorage? = nil) {
+        guard !removed.isEmpty else { return }
+        let shelves = allShelves()
+        let left = place ?? storage
+        let kept = shelves.filter { $0 != left }.flatMap { savedShelf(of: $0) }
+        for book in NovelProfileStorage.unused(removed.map(\.book), kept: kept) { Task { await NovelBooks.shared.clear(book) } }
+    }
+
+    /// What a backup carries of any profile's shelf.
+    func backup(of other: NovelProfileStorage) -> [NovelLibrary.ShelfBook] { BackupShelves.books(savedShelf(of: other)) }
+
+    /// A duplicated profile starts with the same books, imported ones included.
+    func copyShelf(from source: NovelProfileStorage, to copy: NovelProfileStorage) {
+        let books = savedShelf(of: source)
+        guard !books.isEmpty, copy != storage else { return }
+        Self.shelfWriter.sync { copy.save(shelf: books) }
+    }
+
+    func restoreShelf(_ backup: [NovelLibrary.ShelfBook], in other: NovelProfileStorage, mode: BackupMode) {
+        if other == storage { restoreShelf(backup, mode: mode); return }
+        clearText(Self.shelfWriter.sync { other.restore(backup, mode: mode) }, from: other)
     }
 
     // MARK: iCloud sync (#2165)
@@ -749,7 +843,7 @@ import TVCore
         guard next != shelf else { return }
         shelf = next
         writeShelf()
-        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+        clearText(removed)
     }
 
     /// The shelf a backup restored (#2165). Unlike a synced shelf it goes up to iCloud as a change made here.
@@ -758,7 +852,7 @@ import TVCore
         guard next != shelf else { return }
         shelf = next
         saveShelf()
-        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+        clearText(removed)
     }
 }
 
@@ -1222,6 +1316,7 @@ private struct NovelReaderSettings {
     /// Every reader setting's key: Reset removes these.
     static let keys = ["novel.fontSize", "novel.lineHeight", "novel.autoAdvancePagesPerMinute", "novel.margin", "novel.font",
                        "novel.theme", "novel.alwaysShowStatusBar", "novel.showTimeAndBattery", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
+                       "novel.chromeFontSize", "novel.chromeColor", "novel.chromeMargin",
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
                        "novel.darkTextColor", "novel.darkPageColor",
@@ -1235,6 +1330,9 @@ private struct NovelReaderSettings {
     var theme: NovelTheme
     var alwaysShowStatusBar: Bool
     var showTimeAndBattery: Bool
+    var chromeFontSize: Double
+    var chromeColor: NovelTextColor
+    var chromeMargin: Double?
     var darkTheme: NovelTheme?
     var appearance: NovelAppearance
     var pageTurn: NovelPageTurn
@@ -1271,6 +1369,15 @@ private struct NovelReaderSettings {
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
         alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
         showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? false
+        let savedChromeFontSize = defaults.object(forKey: "novel.chromeFontSize") as? Double ?? NovelStore.defaultChromeFontSize
+        chromeFontSize = NovelStore.chromeFontSizeRange.contains(savedChromeFontSize) ? savedChromeFontSize : NovelStore.defaultChromeFontSize
+        chromeColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.chromeColor") ?? "") ?? .theme
+        if let savedChromeMargin = defaults.object(forKey: "novel.chromeMargin") as? Double,
+           NovelStore.marginRange.contains(savedChromeMargin) {
+            chromeMargin = savedChromeMargin
+        } else {
+            chromeMargin = nil
+        }
         darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
         appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
         pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages

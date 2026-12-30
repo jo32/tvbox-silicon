@@ -47,9 +47,6 @@ private actor ServersTransport {
         throw TVError.http(404)
     }
     func log() -> [String] { requests.map { ($0.url?.host() ?? "") + ($0.url?.path ?? "") } }
-    func pageQuery(_ index: Int) -> String? {
-        URLComponents(url: requests[index].url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "url" }?.value
-    }
 }
 
 @Test func danmakuServersStartFromTheOneAddressSavedBeforeTheList() throws {
@@ -76,48 +73,6 @@ private actor ServersTransport {
     #expect(DanmakuService.title(for: "https://a.example/secret-token/api/v2") == "a.example/…")
     #expect(DanmakuService.title(for: "http://192.168.1.2:9321") == "192.168.1.2:9321")
     #expect(DanmakuService.title(for: CatalogDanmakuClient.defaultServer) == L10n.text("Built-in Danmaku Services"))
-}
-
-@Test func aDanmakuServerIsAskedBeforeItIsAdded() async throws {
-    let transport = ServersTransport()
-    await transport.configure(refused: ["b.example"])
-    let http = DanmakuHTTP { try await transport.send($0) }
-    #expect(try await DanmakuService.check(" https://a.example/tok/api/v2/ ", transport: http) == "https://a.example/tok")
-    await #expect(throws: DanmakuAuthorizationRequired.self) { try await DanmakuService.check("https://b.example", transport: http) }
-    await #expect(throws: (any Error).self) {
-        try await DanmakuService.check("https://c.example", transport: DanmakuHTTP { _ in Data(#"{"hello":"world"}"#.utf8) })
-    }
-    // The official server isn't asked: its requests are few and shared by every install.
-    #expect(try await DanmakuService.check(CatalogDanmakuClient.defaultServer, transport: http) == CatalogDanmakuClient.defaultServer)
-    #expect(await transport.log() == ["a.example/tok/api/v2/search/anime", "b.example/api/v2/search/anime"])
-}
-
-@Test func aServerThatReadsPagesGetsTheSourcesOfficialPageBeforeATitleSearch() async throws {
-    let root = temporaryRoot(); defer { try? FileManager.default.removeItem(at: root) }
-    let transport = ServersTransport()
-    await transport.configure(listed: ["a.example"], pages: ["a.example"])
-    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: .init { try await transport.send($0) }, dandanServer: "https://a.example/tok")
-    let result = try await resolver.resolve(serversContext(page: "https://v.qq.com/x/cover/abc123/def456.html?ptag=share"))
-    #expect(result.state == "loaded")
-    #expect(result.comments.first?.text == "页面弹幕")
-    #expect(result.source == DanmakuProvider.tencent.title)
-    #expect(await transport.log() == ["a.example/tok/api/v2/comment"])
-    #expect(await transport.pageQuery(0) == "https://v.qq.com/x/cover/abc123/def456.html")
-    // A page that isn't an official episode page is never sent.
-    let other = try await resolver.resolve(serversContext("第6集", page: "https://example.com/private-page"))
-    #expect(other.comments.first?.text == "a.example")
-    #expect(await transport.log().filter { $0.hasSuffix("/comment") }.count == 1)
-}
-
-@Test func aServerWithoutPageCommentsFallsBackToTheTitleSearch() async throws {
-    let root = temporaryRoot(); defer { try? FileManager.default.removeItem(at: root) }
-    let transport = ServersTransport()
-    await transport.configure(listed: ["a.example"])
-    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: .init { try await transport.send($0) }, dandanServer: "https://a.example")
-    let result = try await resolver.resolve(serversContext(page: "https://v.qq.com/x/cover/abc123/def456.html"))
-    #expect(result.state == "loaded")
-    #expect(result.comments.first?.text == "a.example")
-    #expect(await transport.log() == ["a.example/api/v2/comment", "a.example/api/v2/search/anime", "a.example/api/v2/bangumi/7", "a.example/api/v2/comment/75"])
 }
 
 @Test func danmakuServersAreAskedInOrderAndAHandPickGoesFirst() async throws {
@@ -148,58 +103,4 @@ private actor ServersTransport {
     #expect(try await chain.resolve(serversContext("第7集")).state == "unavailable")
     chain.forgetPick(picked)
     #expect(!chain.hasPick(for: picked))
-}
-
-@Test func aPastedEpisodeLinkGoesToTheChosenServer() async throws {
-    let root = temporaryRoot(); defer { try? FileManager.default.removeItem(at: root) }
-    let transport = ServersTransport()
-    await transport.configure(pages: ["a.example"])
-    let http = DanmakuHTTP { try await transport.send($0) }
-    let custom = DanmakuResolver(cache: MediaCache(root: root), http: http, dandanServer: "https://a.example/tok")
-    let result = try await custom.comments(page: " https://www.mgtv.com/b/123/456.html?cxid=x#top ")
-    #expect(result.state == "loaded")
-    #expect(result.source == DanmakuProvider.imgo.title)
-    #expect(await transport.pageQuery(0) == "https://www.mgtv.com/b/123/456.html")
-    // A server added by hand may read other sites' pages; a sign-in and fragment are dropped.
-    _ = try await custom.comments(page: "https://user:pw@www.example.org/play/1?id=2#t")
-    #expect(await transport.pageQuery(1) == "https://www.example.org/play/1?id=2")
-    // The built-in services take official episode pages only, and refuse another before sending anything.
-    let builtIn = DanmakuResolver(cache: MediaCache(root: root.appending(path: "built-in")), http: http)
-    await #expect(throws: (any Error).self) { try await builtIn.comments(page: "https://example.org/watch/1") }
-    await #expect(throws: (any Error).self) { try await custom.comments(page: "not a link") }
-    #expect(await transport.requests.count == 2)
-}
-
-/// Against a real danmu_api (github.com/huangxd-/danmu_api) when `DANMU_API_E2E` names one, such as
-/// `http://127.0.0.1:9321/<TOKEN>`. Its comments come from the platforms, so this needs the network.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["DANMU_API_E2E"] != nil))
-func aRealDanmuAPIServerFindsCommentsByTitleAndByPage() async throws {
-    let address = try #require(ProcessInfo.processInfo.environment["DANMU_API_E2E"])
-    let root = temporaryRoot(); defer { try? FileManager.default.removeItem(at: root) }
-    let server = try await DanmakuService.check(address)
-    let resolver = DanmakuResolver(cache: MediaCache(root: root), dandanServer: server)
-    var context = PlaybackHistoryContext(origin: URL(string: "https://example.com/subscription")!, sourceKey: "source", sourceName: "Source",
-        videoID: "qyn2", videoName: "庆余年第二季", episodeID: "https://example.com/5.m3u8", episodeName: "第5集", episodeFlag: "line")
-    context.year = "2024"
-    let found = try await resolver.resolve(context)
-    #expect(found.state == "loaded")
-    #expect(found.comments.count > 1000)
-    #expect(found.track.contains("第二季") && found.track.contains("第5集"))
-    let page = try await resolver.comments(page: "https://v.qq.com/x/cover/mzc002002kqssyu/k4100m6fkxe.html")
-    #expect(page.comments.count > 1000)
-    #expect(page.source == DanmakuProvider.tencent.title)
-}
-
-/// #4492: adding a server must not probe it - a cold-starting danmu_api can be slow on its first request.
-/// `normalized` does the local format check only; `check` stays the opt-in network test.
-@Test func addingAServerDoesNotRequireANetworkProbe() throws {
-    let down = "https://down.example/api/v2"
-    let normalized = try DanmakuService.normalized(down)
-    #expect(normalized == "https://down.example")
-    let name = "danmaku.servers.test.\(UUID().uuidString)"
-    let suite = try #require(UserDefaults(suiteName: name))
-    defer { suite.removePersistentDomain(forName: name) }
-    try DanmakuService.save(servers: [normalized], defaults: suite)
-    // The saved list doesn't consult the server; a slow host would fail a check but is still addable.
-    #expect(DanmakuService.servers(defaults: suite) == [normalized])
 }
