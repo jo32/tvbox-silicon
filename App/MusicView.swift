@@ -579,6 +579,7 @@ private struct MusicHome: View {
     @State private var continuing: MusicResumePoint??
     #if !os(tvOS)
     @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
+    @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
     @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
     @StoredSetting(MusicHomeSource.extraKey) private var extraSourceIDs = ""
     /// The one source whose shelves show (#10343); nil shows every source's, as before.
@@ -674,7 +675,7 @@ private struct MusicHome: View {
             case .library:
                 // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
                 // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
-                MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: store.playlists.playlists.isEmpty)
+                MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
             case .popular:
                 // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
                 MusicHotShelves()
