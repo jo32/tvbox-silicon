@@ -96,11 +96,17 @@ public enum AListServers {
         #endif
     }
 
+    /// The saved servers, or an empty list when nothing is saved. Throws when a saved copy
+    /// exists but cannot be read: that is not an empty list, and writing back from one
+    /// would drop every saved server (and its password).
+    public static func loadOrThrow() throws -> [AListServer] {
+        guard let data = try vault.read() else { return [] }
+        return try JSONDecoder().decode([AListServer].self, from: data)
+    }
+
+    /// For readers only; anything that writes the list back uses `loadOrThrow`.
     public static func load() -> [AListServer] {
-        do {
-            guard let data = try vault.read() else { return [] }
-            return (try? JSONDecoder().decode([AListServer].self, from: data)) ?? []
-        } catch {
+        do { return try loadOrThrow() } catch {
             Diagnostics.shared.record(.warning, "files", "servers not read: \(error)")
             return []
         }
@@ -114,7 +120,7 @@ public enum AListServers {
     /// Adds servers, or updates the saved one at the same address and folder. Returns the servers as saved.
     @discardableResult
     public static func add(_ servers: [AListServer]) throws -> [AListServer] {
-        var saved = load(), result: [AListServer] = []
+        var saved = try loadOrThrow(), result: [AListServer] = []
         for var server in servers {
             if let index = saved.firstIndex(where: { $0.address == server.address && $0.root == server.root }) {
                 server.id = saved[index].id
@@ -130,7 +136,7 @@ public enum AListServers {
     }
 
     public static func update(_ server: AListServer) throws {
-        var saved = load()
+        var saved = try loadOrThrow()
         guard let index = saved.firstIndex(where: { $0.id == server.id }) else { return }
         saved[index] = server
         try save(saved)
@@ -138,7 +144,7 @@ public enum AListServers {
     }
 
     public static func remove(_ id: String) throws {
-        try save(load().filter { $0.id != id })
+        try save(try loadOrThrow().filter { $0.id != id })
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
@@ -169,7 +175,10 @@ public enum AListServers {
     /// The list merged with other devices': servers they added arrive with empty passwords, servers they
     /// removed go away, and a server edited there keeps this device's password.
     public static func adopt(_ synced: [CloudSyncItem<SyncedAListServer>]) {
-        let local = load()
+        guard let local = try? loadOrThrow() else {
+            Diagnostics.shared.record(.error, "files", "servers not read; synced servers not adopted")
+            return
+        }
         var next = local
         for item in synced {
             let value = item.value
