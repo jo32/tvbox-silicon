@@ -519,7 +519,7 @@ private struct MangaBookPreview<Items: View>: View {
                 .accessibilityIdentifier("manga.preview.back")
             }
         }
-        .background(PreviewPopGestureBlocker())
+        .background(PreviewSwipeBack(putBack: putBack))
         #endif
     }
 
@@ -529,22 +529,70 @@ private struct MangaBookPreview<Items: View>: View {
 }
 
 #if os(iOS)
-/// While a book preview is up, the edge swipe belongs to putting the book back, so the navigation
-/// controller's pop gesture is held off until the preview goes (#11078).
-private struct PreviewPopGestureBlocker: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController { Blocker() }
-    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+/// While a book preview is up, swiping back puts the book back on the shelf, the same one step back as on
+/// any pushed page: the preview is an overlay, so the navigation controller's own pop would leave the shelf
+/// altogether. Its pop gestures are held off and the same swipes — from the left edge, and on iOS 26 from
+/// anywhere on the page — call `putBack` instead (#11078).
+private struct PreviewSwipeBack: UIViewControllerRepresentable {
+    var putBack: @MainActor () -> Void
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.putBack = putBack }
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
 
-    private final class Blocker: UIViewController {
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        var putBack: @MainActor () -> Void = {}
+        private var swipes: [UIPanGestureRecognizer] = []
+        private var put = false
+
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
-            navigationController?.interactivePopGestureRecognizer?.isEnabled = false
-            if #available(iOS 26.0, *) { navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false }
+            guard let stack = navigationController else { return }
+            stack.interactivePopGestureRecognizer?.isEnabled = false
+            if #available(iOS 26.0, *) { stack.interactiveContentPopGestureRecognizer?.isEnabled = false }
+            guard swipes.isEmpty else { return }
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            edge.edges = .left; edge.delegate = self
+            stack.view.addGestureRecognizer(edge); swipes.append(edge)
+            if #available(iOS 26.0, *) {
+                let content = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+                content.delegate = self
+                stack.view.addGestureRecognizer(content); swipes.append(content)
+            }
         }
+
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            handBack()
+        }
+
+        /// The next page gets the system's own swipes back.
+        func handBack() {
+            for swipe in swipes { swipe.view?.removeGestureRecognizer(swipe) }
+            swipes = []
             navigationController?.interactivePopGestureRecognizer?.isEnabled = true
             if #available(iOS 26.0, *) { navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = true }
+        }
+
+        @objc private func swiped(_ swipe: UIPanGestureRecognizer) {
+            guard swipe.state == .ended, !put, let view = swipe.view else { return }
+            let distance = swipe.translation(in: view).x, speed = swipe.velocity(in: view).x
+            guard distance > 80 || (distance > 20 && speed > 400) else { return }
+            put = true
+            putBack()
+        }
+
+        /// The swipe from anywhere goes back only when it heads right, so it never takes a drag meant for
+        /// something else on the preview.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, !(pan is UIScreenEdgePanGestureRecognizer),
+                  let view = pan.view else { return true }
+            let velocity = pan.velocity(in: view)
+            return velocity.x > 0 && velocity.x >= abs(velocity.y)
+        }
+
+        /// The edge's swipe comes first, as the system's does.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            gestureRecognizer is UIScreenEdgePanGestureRecognizer && other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
         }
     }
 }
