@@ -1,5 +1,12 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import ImageIO
+import UniformTypeIdentifiers
+#endif
+#if os(iOS)
+import Photos
+#endif
 
 /// The reading state: loaded chapters (vertical mode reads on from one into the next), where the viewer is,
 /// prefetching ahead, and the saved progress.
@@ -46,6 +53,88 @@ import TVCore
     private var generation = 0
     /// The chapter and page the last failed `open` was for, which Try Again opens.
     private var failedOpen: (chapter: Int, page: Int)?
+    #if !os(tvOS)
+    /// Short feedback pill after saving a page image to Photos / Pictures (#10828).
+    private(set) var saveNotice: String?
+    @ObservationIgnored private var saveNoticeTask: Task<Void, Never>?
+
+    func savePageImage(_ image: CGImage, chapter: Int, page: Int) {
+        let title = comic.title
+        let chapterTitle = chapters.indices.contains(chapter) ? chapters[chapter].title : ""
+        Task {
+            let outcome = await Self.persist(image: image, title: title, chapter: chapter, chapterTitle: chapterTitle, page: page)
+            withAnimation(.smooth(duration: 0.2)) { saveNotice = outcome }
+            saveNoticeTask?.cancel()
+            saveNoticeTask = Task {
+                try? await Task.sleep(for: .seconds(2.2))
+                if !Task.isCancelled { withAnimation(.smooth(duration: 0.2)) { saveNotice = nil } }
+            }
+        }
+    }
+
+    nonisolated private static func encodeJPEG(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.95] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+
+    nonisolated private static func fileName(title: String, chapter: Int, chapterTitle: String, page: Int) -> String {
+        let invalid = CharacterSet(charactersIn: "/:\\")
+        let cleanTitle = title.components(separatedBy: invalid).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let cleanChapter = chapterTitle.components(separatedBy: invalid).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let stem = cleanTitle.isEmpty ? "Yingxia" : cleanTitle
+        let part = cleanChapter.isEmpty ? "Ch\(chapter + 1)" : cleanChapter
+        return "\(stem) \(part) P\(page + 1).jpg"
+    }
+
+    private static func persist(image: CGImage, title: String, chapter: Int, chapterTitle: String, page: Int) async -> String {
+        let name = fileName(title: title, chapter: chapter, chapterTitle: chapterTitle, page: page)
+        guard let data = await Task.detached(priority: .userInitiated, operation: { encodeJPEG(image) }).value else {
+            return L10n.text("Couldn't save this image")
+        }
+        #if os(iOS)
+        let access = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard access == .authorized || access == .limited else {
+            return L10n.text("Allow Yingxia to add photos in Settings, then try again.")
+        }
+        do {
+            try await addToPhotos(data, named: name)
+            return L10n.text("Saved to Photos")
+        } catch {
+            return L10n.text("Couldn't save this image")
+        }
+        #else
+        guard let folder = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first else {
+            return L10n.text("Couldn't save this image")
+        }
+        var url = folder.appending(path: name)
+        let stem = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+        var copy = 2
+        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            url = folder.appending(path: "\(stem) \(copy).\(ext)"); copy += 1
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            return L10n.text("Saved to Pictures")
+        } catch {
+            return L10n.text("Couldn't save this image")
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    /// Photos runs the change on its own queue: the closure must not belong to the main actor.
+    nonisolated private static func addToPhotos(_ data: Data, named name: String) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            let options = PHAssetResourceCreationOptions()
+            options.originalFilename = name
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
+        }
+    }
+    #endif
+    #endif
     var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
     var autoAdvance = false
     /// Translating the page on screen, on request (`MangaPageTranslation`).
@@ -694,6 +783,17 @@ struct MangaReaderView: View {
                     .animation(ContinuousMotion.settle, value: musicRoom)
                     .allowsHitTesting(false)
             }
+            #if !os(tvOS)
+            if let notice = model.saveNotice {
+                Text(notice).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, chrome ? 76 : 24)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+            #endif
             MangaReaderChrome(model: model, visible: chrome, showsChapters: chaptersBinding, adjustingPage: adjustmentsBinding, adjustingUpscaling: upscalingBinding, close: close)
         }
         .subtitleTranslation(active: model.translation.needsSession)
@@ -948,6 +1048,20 @@ struct MangaPageImage: View {
                         model.translation.pageShown(url: url, part: part, trim: trim, chapter: chapter, page: index, image: image)
                     }
                     .onDisappear { model.translation.pageGone(url: url, part: part, trim: trim) }
+                    #if !os(tvOS)
+                    .contextMenu {
+                        Button {
+                            model.savePageImage(image, chapter: chapter, page: index)
+                        } label: {
+                            #if os(iOS)
+                            Label(L10n.text("Save to Photos"), systemImage: "square.and.arrow.down")
+                            #else
+                            Label(L10n.text("Save to Pictures"), systemImage: "square.and.arrow.down")
+                            #endif
+                        }
+                        .accessibilityIdentifier("manga.page.save")
+                    }
+                    #endif
             } else {
                 Color.white.opacity(0.04)
                     .aspectRatio(placeholderAspect, contentMode: .fit)
