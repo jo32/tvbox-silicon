@@ -50,6 +50,39 @@ private struct SearchSourceItem: Identifiable {
     }
 }
 
+/// The search page's source chips (`GlobalSearchView.sourceItems`), kept until what they are worked out from
+/// changes (not observed, as `SearchableSitesCache`). Building them walks every searchable source — a health
+/// lookup, a search-scope key and an owner for each, then two sorts — and the page is drawn again each time a
+/// source answers, several readings per drawing: with a few thousand sources that was the page's main cost
+/// while a search ran. The key is the revisions of everything the chips read, so a hit is the same list a
+/// rebuild would make; `validUntil` is when the earliest paused source's cooldown ends, after which its chip
+/// comes back even though no revision moved.
+@MainActor final class SearchSourceItemsCache {
+    struct Key: Equatable {
+        /// The merged subscription, as `SearchableSitesCache` keys it, plus the entries the owners come from.
+        let origin: URL?, importedAt: Date?, spider: URL?, count: Int, merged: Int
+        let entries: [SubscriptionEntry]
+        let hidden: Int, hiddenStore: ObjectIdentifier
+        let scope: Int, scopeStore: ObjectIdentifier
+        let order: Int, orderStore: ObjectIdentifier, orderOn: Bool
+        /// `SearchModel.revision`: the answers, their counts and their order.
+        let model: Int, modelStore: ObjectIdentifier
+        /// `SourceHealth.revision`: warning dots and paused sources.
+        let health: Int
+        let locale: String
+    }
+    private var key: Key?
+    private var validUntil: Date?
+    private var value: [SearchSourceItem] = []
+
+    fileprivate func items(key: Key, now: Date, build: () -> (items: [SearchSourceItem], validUntil: Date?)) -> [SearchSourceItem] {
+        if self.key == key, validUntil.map({ now < $0 }) ?? true { return value }
+        let built = build()
+        self.key = key; validUntil = built.validUntil; value = built.items
+        return value
+    }
+}
+
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
 /// answered and jumped back to its top, so a source lower down could not be picked while a search ran (#3759, #3570).
 /// On iPhone and iPad it is UIKit's menu, built as it opens and left alone while it is open.
@@ -502,6 +535,7 @@ struct GlobalSearchView: View {
     /// Which subscription each source came from (#7895), worked out once per change of the subscriptions.
     @State private var ownersCache = SubscriptionOwnersCache()
     @State private var searchableSites = SearchableSitesCache()
+    @State private var sourceItemsCache = SearchSourceItemsCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
     /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
@@ -665,27 +699,48 @@ struct GlobalSearchView: View {
     /// it gets no chip: kept, it sat in the row with no count, as if still being searched, on every later search
     /// (#6705). Only an answer it gave before it was left out keeps its chip, as its results stay on the page.
     private var sourceItems: [SearchSourceItem] {
-        let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
-        guard let config = store.subscription else { return [all] }
-        let answered = Set(model.results.map(\.id))
+        // Read what the cache key only counts, so the page is drawn again when they change: the answers
+        // (`model.revision` itself is not observed) and the health dots/pauses (`SourceHealth.revision`
+        // likewise; `statusChanges` moves, throttled, when one of them does).
+        _ = model.results; _ = model.videoCount; _ = SourceHealth.shared.statusChanges
+        let config = store.subscription
+        let key = SearchSourceItemsCache.Key(
+            origin: config?.origin, importedAt: config?.importedAt, spider: config?.spiderURL,
+            count: config?.sites.count ?? 0, merged: store.subscriptionRevision, entries: store.subscriptions,
+            hidden: store.hiddenSources.revision, hiddenStore: ObjectIdentifier(store.hiddenSources),
+            scope: store.searchSources.revision, scopeStore: ObjectIdentifier(store.searchSources),
+            order: store.sourceOrder.revision, orderStore: ObjectIdentifier(store.sourceOrder),
+            orderOn: store.sourceOrder.enabled,
+            model: model.revision, modelStore: ObjectIdentifier(model),
+            health: SourceHealth.shared.revision, locale: L10n.locale.identifier)
         let now = Date()
-        let sites = searchableSites.sites(config, store: store).filter {
-            !SourceHealth.shared.paused($0, origin: config.origin, now: now)
-                && (answered.contains($0.id) || store.searchSources.includes($0, origin: config.origin))
+        return sourceItemsCache.items(key: key, now: now) {
+            let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
+            guard let config else { return ([all], nil) }
+            let answered = Set(model.results.map(\.id))
+            // A paused source gets no chip; when the first pause ends the list is worked out again.
+            var validUntil: Date?
+            let sites = searchableSites.sites(config, store: store).filter { site in
+                if let until = SourceHealth.shared.pausedUntil(site, origin: config.origin, now: now) {
+                    validUntil = min(validUntil ?? until, until)
+                    return false
+                }
+                return answered.contains(site.id) || store.searchSources.includes(site, origin: config.origin)
+            }
+            // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
+            // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
+            let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
+                : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
+            // Without an order of the viewer's own, sources that answered with results come first (#6214), most results
+            // first; ties keep the order above. The viewer's own order stays as arranged (#8787). All Sources stays first.
+            let owners = ownersCache.owners(store)
+            let items = ordered.map { site in
+                SearchSourceItem(id: site.id, name: site.name,
+                                 count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
+                                 dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
+            }
+            return ([all] + (store.sourceOrder.enabled ? items : SearchSources.byResultCount(items) { $0.count }), validUntil)
         }
-        // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
-        // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
-        let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
-            : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
-        // Without an order of the viewer's own, sources that answered with results come first (#6214), most results
-        // first; ties keep the order above. The viewer's own order stays as arranged (#8787). All Sources stays first.
-        let owners = ownersCache.owners(store)
-        let items = ordered.map { site in
-            SearchSourceItem(id: site.id, name: site.name,
-                             count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
-                             dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
-        }
-        return [all] + (store.sourceOrder.enabled ? items : SearchSources.byResultCount(items) { $0.count })
     }
 
     /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —

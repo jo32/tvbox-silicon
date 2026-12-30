@@ -54,12 +54,7 @@ actor AliyunFiles {
 
     init(session: URLSession? = nil, load: (@Sendable () -> String)? = nil,
          store: (@Sendable (_ replacing: String, _ token: String) -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.load = load ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).token }
         self.store = store ?? { replacing, token in
             do {
