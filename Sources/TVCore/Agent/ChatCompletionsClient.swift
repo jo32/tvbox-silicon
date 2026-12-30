@@ -84,7 +84,8 @@ public struct ChatCompletionsClient: AgentModelClient {
     }
 
     public func models() async throws -> [AgentModelInfo] {
-        try await AgentHTTP.models(base: baseURL, session: session, authorization: authorization)
+        let provider = APIKeyConnection(baseURL: baseURL, wire: .chatCompletions).provider
+        return try await AgentHTTP.models(base: baseURL, session: session, authorization: authorization, catalog: provider.catalogModels)
     }
 
     static func body(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String? = nil, reasoningEffort: String? = nil, origin: String? = nil) -> JSONValue {
