@@ -128,6 +128,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The profile an import asked for now belongs to (#3216); pages read it when the viewer taps Add.
     var importOrigin: SubscriptionImportCheck.Origin { .init(profileID: profile.id, generation: profileGeneration) }
     @ObservationIgnored private var sourceRefresh: Task<Void, Never>?
+    /// Switched-off subscriptions' saved copies, read off the launch path (`loadSubscriptions`): nothing on the
+    /// first frame merges or shows them, so they decode in the background and land in `documents` when ready.
+    /// Switching one on waits for this, so its saved copy is used instead of fetching it again.
+    @ObservationIgnored private var deferredCopies: Task<Void, Never>?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
@@ -917,19 +921,24 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard let self else { throw CancellationError() }
             return try await self.resolveDownload(item)
         }
-        // Songs that were downloading when the app quit carry on.
-        MusicDownloadLibrary.shared.wake()
-        #if !os(tvOS)
-        // And comic chapters (#3700), their failures worded as the comic pages word them.
-        ComicDownloadLibrary.shared.describe = { error in
-            // Komiic's daily page quota (402), or a site asking to slow down.
-            if case .http(let status)? = error as? TVError, status == 402 || status == 429 {
-                return L10n.text("The site limits how many pages can be fetched. Try again later.")
+        // Songs that were downloading when the app quit carry on, and comic chapters too (#3700). Neither is on
+        // the first frame, and first touching either library reads its whole download index (every finished
+        // item checked against the disk), so both wait a turn: the downloads resume just after launch instead
+        // of holding it up. A page that shows them first still reads the index as it opens, as before.
+        Task {
+            MusicDownloadLibrary.shared.wake()
+            #if !os(tvOS)
+            // Their failures worded as the comic pages word them.
+            ComicDownloadLibrary.shared.describe = { error in
+                // Komiic's daily page quota (402), or a site asking to slow down.
+                if case .http(let status)? = error as? TVError, status == 402 || status == 429 {
+                    return L10n.text("The site limits how many pages can be fetched. Try again later.")
+                }
+                return error.mangaMessage
             }
-            return error.mangaMessage
+            ComicDownloadLibrary.shared.wake()
+            #endif
         }
-        ComicDownloadLibrary.shared.wake()
-        #endif
         // Removing a download drops its offline Continue Watching row from the open profile's history; once every
         // stored property is set, as it reads `self`.
         bindDownloadRemoval()
@@ -955,10 +964,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         SubscriptionAutoUpdate.migrate()
         let saved = defaults.data(forKey: "subscriptions").flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }
         var entries = saved ?? [], copies: [String: Subscription] = [:]
-        for entry in entries {
-            if let data = try? Data(contentsOf: file(for: entry)),
-               let value = try? JSONDecoder().decode(Subscription.self, from: data) { copies[entry.address] = value }
-        }
+        // Only an enabled subscription's copy is merged into what the first frame shows, so only those are
+        // read here, several at once off the main thread. A switched-off one's copy (a directory adds
+        // hundreds, all off) decodes in the background below and joins `documents` when it is ready; the
+        // pages that list it are reached later, and switching it on waits for it (`setSubscription`).
+        let enabled = entries.filter(\.enabled)
+        copies = Self.savedCopies(Dictionary(enabled.map { ($0.address, file(for: $0)) },
+                                             uniquingKeysWith: { first, _ in first }))
         // Builds before several subscriptions kept one, in subscription.json, and before that in defaults.
         let legacyAddress = saved == nil && profile.isMain ? defaults.string(forKey: "subscriptionAddress") : nil
         let legacy = legacyAddress == nil ? nil : (try? Data(contentsOf: Self.legacyFile)) ?? defaults.data(forKey: "subscription")
@@ -977,6 +989,60 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             defaults.removeObject(forKey: "subscription")
         }
         rebuildSubscription(resetting: resetting)
+        deferCopies(entries.filter { !$0.enabled })
+    }
+
+    /// One saved subscription copy, as `loadSubscriptions` read it before: nil when the file is gone or
+    /// no longer decodes, which the launch restore then refetches for an enabled entry.
+    private nonisolated static func savedCopy(at file: URL) -> Subscription? {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Subscription.self, from: $0) }
+    }
+
+    /// The saved copies at `files`, by address. Several decode at once on background threads: each is a
+    /// whole subscription's JSON, and reading them one after another on the main actor held up launch
+    /// (and opening a profile) by the sum of them. One copy reads as it always did, in place.
+    private nonisolated static func savedCopies(_ files: [String: URL]) -> [String: Subscription] {
+        let files = Array(files)
+        guard files.count > 1 else {
+            guard let file = files.first, let copy = savedCopy(at: file.value) else { return [:] }
+            return [file.key: copy]
+        }
+        var decoded = [Subscription?](repeating: nil, count: files.count)
+        decoded.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let buffer = buffer, files = files
+            DispatchQueue.concurrentPerform(iterations: files.count) { index in
+                buffer[index] = savedCopy(at: files[index].value)
+            }
+        }
+        var copies: [String: Subscription] = [:]
+        for (file, copy) in zip(files, decoded) { if let copy { copies[file.key] = copy } }
+        return copies
+    }
+
+    /// Reads switched-off subscriptions' saved copies in the background and puts them in `documents`.
+    /// A copy lands only while the profile it was read for is still open and the entry is still listed
+    /// without a copy, so one fetched, removed or replaced meanwhile is never overwritten by the older read.
+    private func deferCopies(_ entries: [SubscriptionEntry]) {
+        deferredCopies?.cancel()
+        guard !entries.isEmpty else { deferredCopies = nil; return }
+        let files = Dictionary(entries.map { ($0.address, file(for: $0)) }, uniquingKeysWith: { first, _ in first })
+        let owner = profile.id, generation = profileGeneration
+        deferredCopies = Task { [weak self] in
+            let copies = await Task.detached(priority: .utility) { Self.savedCopies(files) }.value
+            guard let self, !Task.isCancelled, profile.id == owner, profileGeneration == generation else { return }
+            for (address, copy) in copies
+            where documents[address] == nil && subscriptions.contains(where: { $0.address == address }) {
+                documents[address] = copy
+                DeveloperServer.shared.follow(copy)
+            }
+        }
+    }
+
+    /// An entry's saved copy, reading its file now when the background read has not landed yet: removing
+    /// a subscription and pointing it at another address need what its sources were saved under, and
+    /// must not miss it because launch left the copy to decode later.
+    private func savedCopy(of entry: SubscriptionEntry) -> Subscription? {
+        documents[entry.address] ?? Self.savedCopy(at: file(for: entry))
     }
     // MARK: Profiles (#1456)
 
@@ -1234,12 +1300,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if !heard.isEmpty { downloads.remove(heard) }
     }
 
-    /// At launch, and whenever the player takes another song or closes.
-    private func followPlayedEpisodes() {
+    /// At launch, and whenever the player takes another song or closes. The launch call passes
+    /// `deletingPlayed: false`: deleting reads the music download index, which launch leaves to the
+    /// deferred wake above, and `setUpListening` asks for the deletion a turn later instead.
+    private func followPlayedEpisodes(deletingPlayed: Bool = true) {
         withObservationTracking { _ = music.track?.id } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followPlayedEpisodes() }
         }
-        deletePlayedEpisodes()
+        if deletingPlayed { deletePlayedEpisodes() }
     }
 
     /// The music player gets a source's streams from here, saves where a book is in the playback history, and hands
@@ -1254,7 +1322,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         refreshMusicSpiders()
         podcasts.onPlayed = { [weak self] in self?.deletePlayedEpisodes() }
-        followPlayedEpisodes()
+        followPlayedEpisodes(deletingPlayed: false)
+        Task { [weak self] in self?.deletePlayedEpisodes() }
         // A book's intro and outro times are the profile's, as a series' are (#1486).
         music.skipDefaults = { [weak self] in self?.playbackDefaults ?? .standard }
         music.resolveSource = { [weak self] source in
@@ -1862,6 +1931,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         await refreshSubscription(entry)
     }
     func setSubscription(_ entry: SubscriptionEntry, enabled: Bool) async {
+        // Its saved copy may still be decoding from launch; switching on uses that copy, not a refetch.
+        if enabled { await deferredCopies?.value }
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
         subscriptions[index].enabled = enabled
         saveSubscriptionList()
@@ -1870,6 +1941,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Turns several subscriptions on or off with one save and one merge (#6827): a merge per subscription, as turning
     /// them one by one does, took a while for a list of hundreds.
     func setSubscriptions(_ addresses: Set<String>, enabled: Bool) async {
+        if enabled { await deferredCopies?.value }
         var changed = false
         for index in subscriptions.indices where addresses.contains(subscriptions[index].address) && subscriptions[index].enabled != enabled {
             subscriptions[index].enabled = enabled
@@ -1935,7 +2007,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         guard !subscriptions.contains(where: { $0.address == url.absoluteString }) else {
             return L10n.text("Another subscription already uses this address.")
         }
-        let old = documents[entry.address]?.origin ?? URL(string: entry.address)
+        let old = savedCopy(of: entry)?.origin ?? URL(string: entry.address)
         var moved = subscriptions[index]
         moved.address = url.absoluteString
         subscriptions[index] = moved
@@ -1971,7 +2043,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func removeSubscriptions(_ addresses: Set<String>) {
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
-        let removedLiveSources = removed.flatMap { documents[$0.address]?.lives ?? [] }
+        let removedLiveSources = removed.flatMap { savedCopy(of: $0)?.lives ?? [] }
         // What was saved for the removed subscriptions alone: their own Source Variables, cookies and drive
         // answers are keyed by the config each site reads `ENV` under. A config another subscription still
         // answers from keeps its values, and every subscription's values are never touched.
@@ -1979,7 +2051,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             var found: Set<String> = []
             for entry in entries {
                 found.insert(entry.address)
-                if let document = documents[entry.address] {
+                if let document = savedCopy(of: entry) {
                     found.insert(document.origin.absoluteString)
                     for site in document.sites { found.insert(site.origin(or: document.origin).absoluteString) }
                 }
