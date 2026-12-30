@@ -149,7 +149,7 @@ struct SitesView: View {
     var body: some View {
         Group {
             if let config = store.subscription {
-                let all = store.sourceGroups(includeHidden: false)
+                let all = store.listedSourceGroups()
                 let hiddenGroup = all.first { $0.kind == .hidden }
                 let hiddenCount = hiddenGroup?.sites.count ?? 0
                 let limit: Set<String>? = pick == nil ? nil : Set(pickable.map(\.key)).union(hiddenWhenOpened ?? [])
@@ -1313,7 +1313,7 @@ struct SourceSearchMatches: View {
     #endif
 
     var body: some View {
-        let groups = store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes)
+        let groups = store.listedSourceGroups().filtered(by: query, groupText: store.subscriptionNotes)
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
             SearchVideosRow(query: query)
             if groups.isEmpty {
@@ -2000,6 +2000,11 @@ struct SourceOrderCard: View {
         VStack(alignment: .leading, spacing: 8) {
             TVSettingsToggle(title: L10n.text("Custom Search Order"), detail: detail, isOn: enabled)
                 .accessibilityIdentifier("sources.order.toggle")
+            if !store.sourceOrder.enabled {
+                TVSettingsToggle(title: L10n.text("Recently Watched First"), detail: L10n.text("In each group, the sources you watched last come first, going by Playback History."),
+                                 isOn: Binding { store.sourceOrder.recentFirst } set: { store.sourceOrder.recentFirst = $0 })
+                    .accessibilityIdentifier("sources.order.recent")
+            }
             if store.sourceOrder.enabled {
                 Button(action: arrange) {
                     TVSettingsRowLabel(title: L10n.text("Arrange Sources"), chevron: true) { SourceOrderPreview(sites: sites) }
@@ -2231,6 +2236,18 @@ struct SourceOrderEditor: View {
                             .listRowBackground(Surface())
                             #endif
                             .accessibilityIdentifier("sources.order.speed")
+                    } else {
+                        Toggle(isOn: Binding { store.sourceOrder.recentFirst } set: { store.sourceOrder.recentFirst = $0 }) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(L10n.text("Recently Watched First"))
+                                Text(L10n.text("In each group, the sources you watched last come first, going by Playback History.")).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .settingsSwitch()
+                        .accessibilityIdentifier("sources.order.recent")
+                        #if os(iOS)
+                        .listRowBackground(Surface())
+                        #endif
                     }
                 }
                 if store.sourceOrder.enabled {
