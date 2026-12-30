@@ -5760,3 +5760,7 @@
 "%lld / %lld sources" = "%lld / %lld 件のソース";
 /* #10531 */
 "Landscape Covers (Fill)" = "横長（全面表示）";
+/* #10919 */
+"Remember Last" = "前回の状態を記憶";
+"Top Tab Bar" = "上部タブバー";
+"iPad Navigation Style" = "iPad ナビゲーションスタイル";

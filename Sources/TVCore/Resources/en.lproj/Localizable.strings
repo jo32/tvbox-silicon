@@ -5760,3 +5760,7 @@
 "%lld / %lld sources" = "%lld / %lld sources";
 /* #10531 */
 "Landscape Covers (Fill)" = "Landscape Covers (Fill)";
+/* #10919 */
+"Remember Last" = "Remember Last";
+"Top Tab Bar" = "Top Tab Bar";
+"iPad Navigation Style" = "iPad Navigation Style";

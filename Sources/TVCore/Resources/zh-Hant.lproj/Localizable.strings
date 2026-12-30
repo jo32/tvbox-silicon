@@ -5758,3 +5758,7 @@
 "%lld / %lld sources" = "%lld / %lld 個來源";
 /* #10531 */
 "Landscape Covers (Fill)" = "橫版（填滿）";
+/* #10919 */
+"Remember Last" = "記住上次狀態";
+"Top Tab Bar" = "頂部標籤列";
+"iPad Navigation Style" = "iPad 導覽列位置";
