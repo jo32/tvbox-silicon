@@ -51,6 +51,8 @@ struct BackupSettingsView: View {
     @State private var exporting = false
     @State private var preparing = false
     @State private var importing = false
+    /// Reading and decoding the picked backup file, off the main thread.
+    @State private var reading = false
     @State private var fileMessage: String?
     #endif
 
@@ -65,9 +67,9 @@ struct BackupSettingsView: View {
                 .formRowButton().tint(.primary).disabled(preparing)
                 .accessibilityIdentifier("backup.export")
                 Button { importing = true } label: {
-                    BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"))
+                    BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"), busy: reading)
                 }
-                .formRowButton().tint(.primary)
+                .formRowButton().tint(.primary).disabled(reading)
                 .accessibilityIdentifier("backup.import")
             }
             SettingsGroup(title: L10n.text("Subscription List"),
@@ -213,6 +215,7 @@ struct BackupSettingsView: View {
     }
 
     private func open(_ result: Result<[URL], Error>) {
+        guard !reading else { return }
         fileMessage = nil
         let url: URL
         switch result {
@@ -226,14 +229,28 @@ struct BackupSettingsView: View {
             fileMessage = L10n.text("Import failed: %@", error.localizedDescription)
             return
         }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let document = try BackupDocument.decode(Data(contentsOf: url))
-            openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
-        } catch {
-            Diagnostics.shared.failure("backup", "import file", error)
-            fileMessage = (error as? BackupError)?.localizedDescription ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
+        // A backup is JSON metadata and scripts, never media, and the file is the way in for a setup too large
+        // to send from another device (`LANDrop.backupLimit`): twice that is the most a file may be. Anything
+        // larger is refused by its size, unread, instead of being read whole and decoded.
+        let limit = LANDrop.backupLimit * 2
+        reading = true
+        Task {
+            defer { reading = false }
+            do {
+                let document = try await Task.detached(priority: .userInitiated) {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > limit {
+                        throw BackupTransfer.Failure(errorDescription: L10n.text("This file is too large to import."))
+                    }
+                    return try BackupDocument.decode(Data(contentsOf: url))
+                }.value
+                openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
+            } catch {
+                Diagnostics.shared.failure("backup", "import file", error)
+                fileMessage = (error as? BackupError)?.localizedDescription ?? (error as? BackupTransfer.Failure)?.localizedDescription
+                    ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
+            }
         }
     }
     #endif
