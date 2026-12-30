@@ -370,11 +370,7 @@ import TVCore
         .windowLevel(.floating)
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
-        .defaultWindowPlacement { content, context in
-            let size = content.sizeThatFits(.unspecified)
-            let screen = context.defaultDisplay.visibleRect
-            return WindowPlacement(CGPoint(x: screen.maxX - size.width - 20, y: screen.maxY - size.height - 20), size: size)
-        }
+        .defaultPosition(.bottomTrailing)
         .keyboardShortcut("m", modifiers: [.command, .shift])
         #endif
     }
