@@ -123,7 +123,7 @@ enum PlatformDanmaku {
         guard let cid = number(part?["cid"]).map({ String(Int64($0)) }) else { return nil }
         return await BilibiliDanmaku.load(cid: cid, duration: seconds) { index in
             let address = "https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=\(cid)&segment_index=\(index)"
-            guard let data = try? await http.send(try request(address, headers: Bilibili.mediaHeaders)) else { return .comments([]) }
+            guard let data = try? await http.send(try request(address, headers: Bilibili.mediaHeaders)) else { return .failed }
             return BilibiliDanmaku.isRefusal(data) ? .refused : .comments(BilibiliDanmaku.parse(data))
         }.compactMap { CatalogDanmakuComment(time: $0.time, mode: $0.position == .top ? 5 : $0.position == .bottom ? 4 : 1, color: $0.color, text: $0.text) }
     }
