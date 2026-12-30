@@ -231,14 +231,35 @@ private struct SpeechShape: Shape {
 /// What can be done about someone: the host gives the room away or asks them out; anyone may stop reading them.
 struct WatchPersonMenu: View {
     let person: WatchPerson
+    var inPlayer = false
     @State private var together = WatchTogether.shared
     var body: some View {
         Text("\(WatchTogether.name(person)) · \(WatchFace.words(person.status))")
         let muted = together.muted.contains(person.id)
         Button(muted ? L10n.text("Show Messages") : L10n.text("Hide Messages"), menuIcon: muted ? "eye" : "eye.slash") { together.mute(person, !muted) }
         if together.isHost {
+            if together.lends(to: person) {
+                Button(L10n.text("Stop Lending My Source"), menuIcon: "minus.circle") { together.takeBack(from: person) }
+            } else if together.canLend {
+                Button(L10n.text("Lend My Source\u{2026}"), menuIcon: "square.and.arrow.up") { together.asksToLend = .init(person: person, inPlayer: inPlayer) }
+            }
             Button(L10n.text("Make Host"), menuIcon: "crown") { together.makeHost(person) }
             Button(L10n.text("Remove from Room"), menuIcon: "person.badge.minus", role: .destructive) { together.remove(person) }
+        }
+    }
+}
+
+extension View {
+    /// Asks the host before their source goes to someone, with what it can cost. The player lies over the lobby, so each asks
+    /// only what was chosen in it.
+    @MainActor func asksToLend(inPlayer: Bool) -> some View {
+        let together = WatchTogether.shared, asked = together.asksToLend.flatMap { $0.inPlayer == inPlayer ? $0.person : nil }
+        return alert(L10n.text("Lend your source to %@?", asked.map(WatchTogether.name) ?? ""),
+                     isPresented: Binding(get: { asked != nil }, set: { if !$0, asked != nil { together.asksToLend = nil } }), presenting: asked) { person in
+            Button(L10n.text("Lend")) { together.lend(to: person) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room."))
         }
     }
 }

@@ -4325,8 +4325,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
 "Music Sources" = "ミュージックのソース";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "ほかのソースの横にある＋をタップすると、選んだソースの下にそのリストも表示します（最大 %lld 件）。";
-"Also Show on the Music Page" = "ミュージックページにも表示";
 "%lld servers" = "%lld 台のサーバ";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバは、ほかのソースと一緒に「配信ソース」ページにあります。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバ、ローカルミュージックは、ほかのソースと一緒に「配信ソース」ページにあります。";
@@ -5644,8 +5642,6 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "%lld件のサブスクリプションを読み込みました。";
-"Share My Source with the Room" = "自分のソースをルームで共有";
-"Friends in this room can use your source while you're here." = "あなたがルームにいる間、友だちはあなたのソースを使えます。";
 "Your source can't be shared here. Friends need the title in their own sources." = "あなたのソースはここでは共有できません。友だちは自分のソースで見つける必要があります。";
 "%@ stopped sharing their source" = "%@さんがソースの共有を停止しました";
 "Opening %@'s source…" = "%@さんのソースを開いています…";
@@ -5730,3 +5726,25 @@
 "Arrange Stations" = "放送局を並べ替え";
 "Arrange Favorites" = "お気に入りを並べ替え";
 "Drag stations to reorder them. New favorites go at the end." = "放送局をドラッグして並べ替えます。新しいお気に入りは最後に入ります。";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "ストアを隠す";
+"Takes the store entry out of Settings." = "設定からストアの項目をなくします。";
+"Switch source automatically when playback fails" = "再生できないときに自動でソースを切り替える";
+"another source" = "別のソース";
+"No other source could play this episode." = "ほかのソースでもこのエピソードを再生できませんでした。";
+"Follow Host Subtitles" = "字幕をホストに合わせる";
+"Follow Host Audio" = "音声をホストに合わせる";
+"Show Its Lists" = "リストを表示";
+"Open Source Page" = "ソースのページを開く";
+"Remove from This Row" = "この列から外す";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "ほかのソースの横にある＋をタップすると、ミュージックページの列に並びます（最大 %lld 件）。";
+"Keep on the Music Page" = "ミュージックページに置く";
+"Lend My Source…" = "自分のソースを貸す…";
+"Stop Lending My Source" = "ソースを貸すのをやめる";
+"Lend your source to %@?" = "%@ さんにソースを貸しますか？";
+"Lend" = "貸す";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "このソースがアカウントを使っている場合、複数の IP アドレスから同時に使われるため、アカウントが停止されることがあります。相手にはサブスクリプションのアドレスも、含まれるキーごと送られます。信頼できる人にだけ貸してください。あなたがやめるか、ルームを出ると終わります。";
+"%@ can use your source while you're here." = "あなたがルームにいる間、%@ さんはあなたのソースを使えます。";
+"Your source changed, so it isn't lent any more." = "ソースが変わったため、貸し出しを終了しました。";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ さんはこの作品を持っていません。相手の写真を選ぶとソースを貸せます。";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { act, COUNTDOWN, create, drop, GRACE, join, KEPT_MESSAGES, leave, prune, readTitle, SEATS, type Room } from "../src/room.ts";
+import { act, COUNTDOWN, create, drop, GRACE, join, KEPT_MESSAGES, leave, prune, readTitle, SEATS, snapshot, type Room } from "../src/room.ts";
 import { serve } from "./serve.mjs";
 
 const TITLE = { name: "The Grand Budapest Hotel", year: 2014, tmdb: 120467, kind: "movie", backdrop: "https://image.tmdb.org/t/p/w1280/abc.jpg" };
@@ -60,6 +60,23 @@ test("a dropped connection keeps its seat for a moment, and the host's place goe
   assert.equal(room.host, "b", "an empty room keeps its host");
 });
 
+test("only the host sets track hints for the current episode, including late arrivals", () => {
+  const room = filled("a", "b");
+  act(room, "a", { type: "start" }, 1);
+  const message = { type: "tracks", title: TITLE, tracks: { audio: "ja:0", subtitles: "zh-hans:2", filename: "private" } };
+  assert.deepEqual(act(room, "b", message, 2), []);
+  assert.deepEqual(act(room, "a", { ...message, tracks: { audio: "private" } }, 2), []);
+  act(room, "a", message, 3);
+  join(room, who("c"), 4);
+  assert.deepEqual(room.tracks, { audio: "ja:0", subtitles: "zh-hans:2" });
+  act(room, "a", { type: "title", title: { ...TITLE, episode: 2 } }, 5);
+  assert.equal(room.tracks, undefined);
+  assert.deepEqual(act(room, "a", message, 6), []);
+  act(room, "a", { ...message, title: room.title }, 7);
+  act(room, "a", { type: "host", person: "c" }, 8);
+  assert.equal(room.tracks, undefined);
+});
+
 test("with nobody at the picture it waits where it is", () => {
   const room = filled("a", "b");
   act(room, "a", { type: "start" }, 0);
@@ -97,6 +114,40 @@ test("the host's source is lent while the host is there", () => {
   act(room, "a", { type: "share", shared: LENT }, 0);
   assert.deepEqual(leave(room, "a").map((out) => out.message.type), ["people", "shared"]);
   assert.equal(room.shared, undefined);
+});
+
+test("the host's source reaches only the people they said yes to", () => {
+  const room = filled("a", "b", "c"), shown = (id: string) => (snapshot(room, id, 0).room as any).shared?.address;
+  const grant = (person: string, shared?: object) => act(room, "a", { type: "grant", person, shared }, 0);
+  assert.deepEqual(act(room, "b", { type: "grant", person: "c", shared: LENT }, 0), [], "only the host lends");
+  assert.deepEqual(grant("b", LENT).map((out) => out.only), ["a", "b"], "c hears nothing of it");
+  assert.deepEqual([shown("a"), shown("b"), shown("c")], [LENT.address, LENT.address, undefined]);
+  assert.equal((snapshot(room, "b", 0).room as any).grants, undefined);
+  // Another title: the yes stays with the room, and the host's app says where the new one is.
+  act(room, "a", { type: "title", title: { name: "Other", kind: "movie" } }, 0);
+  act(room, "a", { type: "share", shared: { ...LENT, video: "43" }, granted: true }, 0);
+  assert.deepEqual([shown("b"), shown("c")], [LENT.address, undefined]);
+  // Another subscription needs its own.
+  grant("c", { ...LENT, address: "https://other.example/sub.json" });
+  assert.deepEqual([shown("b"), shown("c")], [undefined, "https://other.example/sub.json"]);
+  assert.equal(grant("c").find((out) => out.only === "c")!.message.off, true);
+  assert.equal(room.shared, undefined);
+  // Someone who left asks again, and it doesn't go to the next host.
+  grant("b", LENT); leave(room, "b"); join(room, who("b"), 1);
+  assert.equal(shown("b"), undefined);
+  grant("b", LENT);
+  assert.equal(act(room, "a", { type: "host", person: "c" }, 2).at(-1)!.message.off, true);
+  assert.deepEqual([shown("b"), room.shared, room.grants], [undefined, undefined, []]);
+});
+
+test("which Bilibili title it is, everyone hears; the subscription, only who may", () => {
+  const room = filled("a", "b", "c"), shown = (id: string) => (snapshot(room, id, 0).room as any).shared?.address;
+  const at = "https://www.bilibili.com/video/BV1xx411c7mD", video = "BV1xx411c7mD", site = "builtin.bilibili";
+  act(room, "a", { type: "share", shared: { address: at, site, video }, granted: true }, 0);
+  act(room, "a", { type: "grant", person: "b", shared: { address: LENT.address, site, video } }, 0);
+  assert.deepEqual([shown("b"), shown("c")], [LENT.address, at]);
+  act(room, "a", { type: "grant", person: "b" }, 0);
+  assert.deepEqual([shown("b"), shown("c")], [at, at]);
 });
 
 test("ten seats, and someone removed stays out", () => {
@@ -220,6 +271,13 @@ test("only the people in the room hear of the host's source", async () => {
   for (const path of [`/v1/rooms/${code}`, `/${code}`]) assert.ok(!(await (await mf.dispatchFetch(new URL(path, base))).text()).includes("source.example"));
   ann.say({ type: "leave" });
   await bob.next("shared");
+  const { code: asked } = await open("Dee");
+  const dee: any = await enter(asked, headers("Dee")), eve: any = await enter(asked, headers("Eve")), fay: any = await enter(asked, headers("Fay"));
+  await dee.next("hello"); await fay.next("hello");
+  dee.say({ type: "grant", person: (await eve.next("hello")).you, shared: LENT });
+  assert.equal((await eve.next("shared")).shared.address, LENT.address);
+  dee.say({ type: "share" });
+  assert.equal((await fay.next("shared")).shared, undefined);
   const cy: any = await enter(code, headers("Cy"));
   assert.equal((await cy.next("hello")).room.shared, undefined);
 });

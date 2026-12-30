@@ -4325,8 +4325,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "피드 %lld개를 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "“%@” could not be refreshed; its saved articles stay." = "“%@”을(를) 새로 고치지 못했습니다. 저장된 기사를 계속 사용합니다.";
 "Music Sources" = "음악 소스";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "다른 소스 옆의 더하기를 탭하면 선택한 소스 아래에 해당 목록도 표시됩니다(최대 %lld개).";
-"Also Show on the Music Page" = "음악 페이지에도 표시";
 "%lld servers" = "서버 %lld개";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music 소스, 음악 확장 프로그램, 음악 서버는 다른 소스와 함께 ‘소스’ 페이지에 있습니다.";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music 소스, 음악 확장 프로그램, 음악 서버, 로컬 음악은 다른 소스와 함께 ‘소스’ 페이지에 있습니다.";
@@ -5644,8 +5642,6 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "구독 %lld개를 가져왔습니다.";
-"Share My Source with the Room" = "내 소스를 방과 공유";
-"Friends in this room can use your source while you're here." = "내가 방에 있는 동안 친구들이 내 소스를 사용할 수 있습니다.";
 "Your source can't be shared here. Friends need the title in their own sources." = "내 소스는 여기서 공유할 수 없습니다. 친구들은 자신의 소스에 이 작품이 있어야 합니다.";
 "%@ stopped sharing their source" = "%@님이 소스 공유를 중지했습니다";
 "Opening %@'s source…" = "%@님의 소스를 여는 중…";
@@ -5730,3 +5726,25 @@
 "Arrange Stations" = "방송국 순서 변경";
 "Arrange Favorites" = "즐겨찾기 순서 변경";
 "Drag stations to reorder them. New favorites go at the end." = "방송국을 드래그하여 순서를 변경하세요. 새 즐겨찾기는 맨 끝에 들어갑니다.";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "스토어 숨기기";
+"Takes the store entry out of Settings." = "설정에서 스토어 항목을 없앱니다.";
+"Switch source automatically when playback fails" = "재생이 안 되면 자동으로 소스 전환";
+"another source" = "다른 소스";
+"No other source could play this episode." = "다른 소스에서도 이 회차를 재생할 수 없습니다.";
+"Follow Host Subtitles" = "자막을 호스트에 맞추기";
+"Follow Host Audio" = "오디오를 호스트에 맞추기";
+"Show Its Lists" = "목록 표시";
+"Open Source Page" = "소스 페이지 열기";
+"Remove from This Row" = "이 줄에서 제거";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "다른 소스 옆의 더하기를 탭하면 음악 페이지의 줄에 표시됩니다(최대 %lld개).";
+"Keep on the Music Page" = "음악 페이지에 두기";
+"Lend My Source…" = "내 소스 빌려주기…";
+"Stop Lending My Source" = "내 소스 그만 빌려주기";
+"Lend your source to %@?" = "%@님에게 소스를 빌려줄까요?";
+"Lend" = "빌려주기";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "이 소스가 계정을 사용하는 경우 여러 IP 주소에서 동시에 사용되므로 계정이 정지될 수 있습니다. 상대방은 구독 주소도 포함된 키와 함께 받습니다. 믿을 수 있는 사람에게만 빌려주세요. 직접 중지하거나 방을 나가면 끝납니다.";
+"%@ can use your source while you're here." = "내가 방에 있는 동안 %@님이 내 소스를 사용할 수 있습니다.";
+"Your source changed, so it isn't lent any more." = "소스가 바뀌어 더 이상 빌려주지 않습니다.";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@님에게 이 작품이 없습니다. 상대방의 사진을 선택해 소스를 빌려줄 수 있습니다.";

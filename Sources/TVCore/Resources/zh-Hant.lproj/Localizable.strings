@@ -4331,8 +4331,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 個訂閱重新整理失敗，繼續使用已儲存的文章。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」重新整理失敗，繼續使用已儲存的文章。";
 "Music Sources" = "音樂來源";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "點其他音樂源旁邊的加號，可以把它的榜單也顯示在所選音樂源下方，最多 %lld 個。";
-"Also Show on the Music Page" = "同時顯示在音樂頁";
 "%lld servers" = "%lld 個伺服器";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "洛雪音樂自訂源、音樂擴充和音樂伺服器都在「隨選來源」頁面，和你的其他來源放在一起。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "洛雪音樂自訂源、音樂擴充、音樂伺服器和本機音樂都在「隨選來源」頁面，和你的其他來源放在一起。";
@@ -5642,8 +5640,6 @@
 
 /* Several subscriptions picked from files at once (#10799) */
 "Imported %lld subscriptions." = "已匯入 %lld 個訂閱。";
-"Share My Source with the Room" = "與房間共享我的片源";
-"Friends in this room can use your source while you're here." = "你在房間時，朋友可以使用你的片源。";
 "Your source can't be shared here. Friends need the title in their own sources." = "你的片源無法在這裡共享，朋友需要在自己的片源裡有這部影片。";
 "%@ stopped sharing their source" = "%@ 停止了共享片源";
 "Opening %@'s source…" = "正在打開 %@ 的片源…";
@@ -5728,3 +5724,25 @@
 "Arrange Stations" = "調整電台順序";
 "Arrange Favorites" = "調整收藏順序";
 "Drag stations to reorder them. New favorites go at the end." = "拖曳電台即可調整順序。新收藏的電台會排在最後。";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "隱藏商店";
+"Takes the store entry out of Settings." = "不在設定中顯示商店入口。";
+"Switch source automatically when playback fails" = "播放失敗時自動換源";
+"another source" = "其他來源";
+"No other source could play this episode." = "其他來源也無法播放這一集。";
+"Follow Host Subtitles" = "字幕跟隨房主";
+"Follow Host Audio" = "音軌跟隨房主";
+"Show Its Lists" = "顯示它的榜單";
+"Open Source Page" = "開啟來源頁";
+"Remove from This Row" = "從這一列移除";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "點其他音樂源旁邊的加號，可以把它放在音樂頁的那一列，最多 %lld 個。";
+"Keep on the Music Page" = "放在音樂頁";
+"Lend My Source…" = "借出我的片源…";
+"Stop Lending My Source" = "停止借出我的片源";
+"Lend your source to %@?" = "把你的片源借給 %@？";
+"Lend" = "借出";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "如果這個片源使用了帳號，同一帳號會同時在多個 IP 位址使用，可能導致帳號被封。對方也會得到訂閱地址，包括地址裡的金鑰。請只借給你信任的人。你停止借出或離開房間後即結束。";
+"%@ can use your source while you're here." = "你在房間時，%@ 可以使用你的片源。";
+"Your source changed, so it isn't lent any more." = "你的片源已更換，不再借出。";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ 沒有這部影片。選擇對方的頭像，可以借出你的片源。";
