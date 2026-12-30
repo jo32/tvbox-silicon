@@ -93,7 +93,7 @@ actor QuarkFiles {
     private func keepRefreshedPuus() {
         guard service == .quark, let puus = jar["__puus"], !puus.isEmpty,
               CookieJar(signedIn)["__puus"]?.isEmpty != false else { return }
-        var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        guard var accounts = try? CloudDriveAccounts.load() else { return }
         guard accounts.quarkCookie.trimmingCharacters(in: .whitespacesAndNewlines) == signedIn,
               CookieJar(accounts.quarkCookie)["__puus"]?.isEmpty != false else { return }
         var kept = CookieJar(accounts.quarkCookie); kept.set("__puus", puus)

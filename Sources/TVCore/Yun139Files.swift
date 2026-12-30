@@ -27,9 +27,8 @@ actor Yun139Files {
         }()
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).yun139Authorization ?? "" }
         self.save = save ?? { text in
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-            accounts.yun139Authorization = text
-            try? accounts.save()
+            do { try CloudDriveAccounts.update { $0.yun139Authorization = text; return true } }
+            catch { Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; China Mobile Cloud sign-in not saved: \(error)") }
         }
     }
 

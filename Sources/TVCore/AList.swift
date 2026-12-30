@@ -96,11 +96,21 @@ public enum AListServers {
         #endif
     }
 
+    /// The saved servers, to change and save back. Throws when the Keychain can't be read: that is not an empty list,
+    /// and writing back from one would drop every saved server (and its password). A copy that reads but is damaged is
+    /// set aside and starts empty, or no server could be added or removed again.
+    public static func loadOrThrow() throws -> [AListServer] {
+        guard let data = try vault.read() else { return [] }
+        do { return try JSONDecoder().decode([AListServer].self, from: data) } catch {
+            Diagnostics.shared.record(.error, "files", "saved servers damaged, set aside: \(error)")
+            vault.setAside(data)
+            return []
+        }
+    }
+
+    /// For readers only; anything that writes the list back uses `loadOrThrow`.
     public static func load() -> [AListServer] {
-        do {
-            guard let data = try vault.read() else { return [] }
-            return (try? JSONDecoder().decode([AListServer].self, from: data)) ?? []
-        } catch {
+        do { return try vault.read().map { try JSONDecoder().decode([AListServer].self, from: $0) } ?? [] } catch {
             Diagnostics.shared.record(.warning, "files", "servers not read: \(error)")
             return []
         }
@@ -114,7 +124,7 @@ public enum AListServers {
     /// Adds servers, or updates the saved one at the same address and folder. Returns the servers as saved.
     @discardableResult
     public static func add(_ servers: [AListServer]) throws -> [AListServer] {
-        var saved = load(), result: [AListServer] = []
+        var saved = try loadOrThrow(), result: [AListServer] = []
         for var server in servers {
             if let index = saved.firstIndex(where: { $0.address == server.address && $0.root == server.root }) {
                 server.id = saved[index].id
@@ -130,7 +140,7 @@ public enum AListServers {
     }
 
     public static func update(_ server: AListServer) throws {
-        var saved = load()
+        var saved = try loadOrThrow()
         guard let index = saved.firstIndex(where: { $0.id == server.id }) else { return }
         saved[index] = server
         try save(saved)
@@ -138,7 +148,7 @@ public enum AListServers {
     }
 
     public static func remove(_ id: String) throws {
-        try save(load().filter { $0.id != id })
+        try save(try loadOrThrow().filter { $0.id != id })
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
@@ -169,7 +179,10 @@ public enum AListServers {
     /// The list merged with other devices': servers they added arrive with empty passwords, servers they
     /// removed go away, and a server edited there keeps this device's password.
     public static func adopt(_ synced: [CloudSyncItem<SyncedAListServer>]) {
-        let local = load()
+        guard let local = try? loadOrThrow() else {
+            Diagnostics.shared.record(.error, "files", "servers not read; synced servers not adopted")
+            return
+        }
         var next = local
         for item in synced {
             let value = item.value
@@ -338,7 +351,10 @@ public actor AList {
     }
 
     private func login(_ server: AListServer) async throws -> String {
-        var request = URLRequest(url: URL(string: server.address + "/api/auth/login")!)
+        // The address is the viewer's (or a subscription's) text: one that makes no URL is a
+        // sign-in that can't happen, not a crash. `call` already answers the same way.
+        guard let url = URL(string: server.address + "/api/auth/login") else { throw TVError.invalidURL }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["username": server.username, "password": server.password])

@@ -87,7 +87,7 @@ import TVCore
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
                 #if os(macOS)
                 // History is written in the background; quitting waits for the last position to reach the disk.
-                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination { store.playbackHistory } }
+                .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination({ store.playbackHistory }, favorites: { store.favorites }) }
                 // The main window comes back the size and place it was left at (#1060).
                 .background { MacWindowFrameAutosave() }
                 #endif
@@ -277,6 +277,11 @@ import TVCore
                         Task { await store.playbackHistory.flushPersistence() }
                         #endif
                         Task { _ = await Diagnostics.shared.snapshot(); ErrorReports.shared.save() }
+                        // The lists saved off the main actor (favorites, the music library, the
+                        // bookshelf) are on disk before the app is suspended.
+                        MusicLibrary.shared.flush()
+                        store.favorites.waitForPendingWrites()
+                        NovelStore.shared.flushShelf()
                         store.cloudSync?.flushPending()
                         BackupCenter.shared.backUpIfDue(store)
                     }
@@ -365,11 +370,7 @@ import TVCore
         .windowLevel(.floating)
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
-        .defaultWindowPlacement { content, context in
-            let size = content.sizeThatFits(.unspecified)
-            let screen = context.defaultDisplay.visibleRect
-            return WindowPlacement(CGPoint(x: screen.maxX - size.width - 20, y: screen.maxY - size.height - 20), size: size)
-        }
+        .defaultPosition(.bottomTrailing)
         .keyboardShortcut("m", modifiers: [.command, .shift])
         #endif
     }

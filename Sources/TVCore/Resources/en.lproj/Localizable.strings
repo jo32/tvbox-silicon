@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "Tap the heart next to a live channel to save it on this device.";
 "Films" = "Films";
 "Saved Episodes" = "Saved Episodes";
+"Source Unavailable" = "Source Unavailable";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "These favorites' source is off or gone. Tap one to search the current sources by title.";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "Save a live channel, a video, an episode, a song, or a cloud file with the heart.";
 "Unable to save favorites: %@" = "Unable to save favorites: %@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "Tap the heart on a show's page or next to a live channel to save it on this device.";
@@ -89,6 +91,7 @@
 "Unable to Load Channels" = "Unable to Load Channels";
 "Retry" = "Retry";
 "No Matching Channels" = "No Matching Channels";
+"No Matching Options" = "No Matching Options";
 "Search channels" = "Search channels";
 "Refresh" = "Refresh";
 "Built-in Runtime · Experimental" = "Built-in Runtime · Experimental";
@@ -5748,3 +5751,16 @@
 "%@ can use your source while you're here." = "%@ can use your source while you're here.";
 "Your source changed, so it isn't lent any more." = "Your source changed, so it isn't lent any more.";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ doesn't have this title. Choose their picture to lend your source.";
+
+/* #10649 */
+"Soft White" = "Soft White";
+"Light Gray" = "Light Gray";
+"Override ASS Style" = "Override ASS Style";
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld sources";
+/* #10531 */
+"Landscape Covers (Fill)" = "Landscape Covers (Fill)";
+/* #10919 */
+"Remember Last" = "Remember Last";
+"Top Tab Bar" = "Top Tab Bar";
+"iPad Navigation Style" = "iPad Navigation Style";

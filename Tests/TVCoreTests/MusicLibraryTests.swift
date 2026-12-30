@@ -131,6 +131,45 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     #expect(MusicLibrary(file: file).resumePoint == nil)
 }
 
+/// A radio station is live (#11107): it leaves no Continue Listening card, and never overwrites
+/// where a book or a song stopped. A station's point saved by an older version is dropped on load.
+@MainActor @Test func radioKeepsNoResumePoint() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let book = MusicTrack(source: PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "book",
+                                                         sourceName: "听书", videoID: "b1", videoName: "某书", poster: nil,
+                                                         episodeID: "e1", episodeName: "第一章", episodeFlag: "flag"),
+                          address: "https://example.com/e1.m4a")
+    let station = RadioStation(name: "某台", stream: URL(string: "https://example.com/live.mp3")!).track
+    let bookPoint = MusicResumePoint(queue: MusicQueue(tracks: [book]), position: 120, savedAt: Date(timeIntervalSince1970: 1))
+    let songPoint = MusicResumePoint(queue: MusicQueue(tracks: [song("A", "a")]), position: 30, savedAt: Date(timeIntervalSince1970: 2))
+    let radioPoint = MusicResumePoint(queue: MusicQueue(tracks: [station]), position: 600, savedAt: Date(timeIntervalSince1970: 3))
+    let library = MusicLibrary(file: file)
+    library.saveResumePoint(radioPoint)
+    #expect(library.listeningResumePoint == nil && library.musicResumePoint == nil && library.resumePoint == nil)
+    library.saveResumePoint(bookPoint); library.saveResumePoint(songPoint); library.saveResumePoint(radioPoint)
+    #expect(library.listeningResumePoint == bookPoint && library.musicResumePoint == songPoint)
+    library.flush()
+    let reopened = MusicLibrary(file: file)
+    #expect(reopened.listeningResumePoint == bookPoint && reopened.musicResumePoint == songPoint)
+    // Points an older version saved for a station, in either slot, are dropped; a song's stays.
+    func saved(_ resume: MusicResumePoint?, _ listening: MusicResumePoint?) throws -> URL {
+        func json(_ point: MusicResumePoint?) throws -> Any {
+            guard let point else { return NSNull() }
+            return try JSONSerialization.jsonObject(with: JSONEncoder().encode(point))
+        }
+        let url = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+        try JSONSerialization.data(withJSONObject: ["history": [], "resumePoint": try json(resume),
+                                                    "listeningResumePoint": try json(listening)]).write(to: url)
+        return url
+    }
+    let legacy = try saved(radioPoint, nil); defer { try? FileManager.default.removeItem(at: legacy) }
+    #expect(MusicLibrary(file: legacy).resumePoint == nil)
+    let split = try saved(songPoint, radioPoint); defer { try? FileManager.default.removeItem(at: split) }
+    let dropped = MusicLibrary(file: split)
+    #expect(dropped.listeningResumePoint == nil && dropped.musicResumePoint == songPoint)
+}
+
 @Test func resumePointWithoutShuffleDecodesAsNotShuffled() throws {
     // Points saved before #1728 have no `shuffled`/`unshuffled` keys; they must still load.
     let a = song("A", "a"), b = song("B", "b")

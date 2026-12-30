@@ -173,11 +173,24 @@ extension FavoriteItem {
 }
 
 @MainActor @Observable public final class Favorites {
-    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1 } }
+    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1; rebuildLookup() } }
+    /// The same items for `contains`, which runs for every card a list renders: the keys of the
+    /// non-live items, and live channels by id and by address (a room counts by its address, as
+    /// `FavoriteItem.matches`). Rebuilt whenever `items` changes, as `HiddenSources.lookup` is.
+    private var lookupKeys: Set<String> = []
+    private var liveIDs: Set<String> = []
+    private var liveURLs: Set<URL> = []
     /// Bumps whenever `items` changes, so a list worked out from them can be kept until then (`Store.visibleFavorites`).
     public private(set) var revision = 0
     public private(set) var persistenceError: String?
     private let defaults: UserDefaults
+    /// Encoding and saving the whole lists, off the main actor, one snapshot at a time and in the
+    /// order they were taken. Shared, so favorites made again (another profile) read what the last
+    /// instance queued: `init` waits for it first.
+    private static let writer = DispatchQueue(label: "favorites.writer", qos: .utility)
+    /// Which `persist` was queued last, so an older write finishing late never reports its error
+    /// over a newer one's success.
+    @ObservationIgnored private var persistGeneration = 0
     private static let storageKey = "favorites"
     /// Albums and playlists liked from their pages, newest first (#720). Kept apart from `items`: a new `FavoriteItem`
     /// case would make an older build, or another device on one, fail to read the whole list.
@@ -235,6 +248,8 @@ extension FavoriteItem {
     #endif
 
     public init(defaults: UserDefaults = .standard, compresses: Bool = Favorites.compressesByDefault) {
+        // Writes the last instance queued land before this one reads the defaults.
+        Self.writer.sync {}
         self.defaults = defaults
         self.compresses = compresses
         if let data = Storage.data(defaults, Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
@@ -279,6 +294,22 @@ extension FavoriteItem {
             persist()
             if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists() }
         }
+        // `didSet` does not run for the assignments above.
+        rebuildLookup()
+    }
+
+    private func rebuildLookup() {
+        lookupKeys = []
+        liveIDs = []
+        liveURLs = []
+        for item in items {
+            if case .live(let channel) = item {
+                liveIDs.insert(channel.id)
+                liveURLs.insert(channel.url)
+            } else {
+                lookupKeys.insert(item.key)
+            }
+        }
     }
 
     /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
@@ -310,18 +341,26 @@ extension FavoriteItem {
         defaults.set(true, forKey: adopted)
         guard let data = defaults.data(forKey: "videoFavorites"),
               let shows = try? JSONDecoder().decode([VideoFavorite].self, from: data) else { return false }
-        var added = false
+        // One insertion for all of them: each would rebuild the lookup above.
+        var seen = Set<String>(), added: [FavoriteItem] = []
         for show in shows.reversed() {
             let video = FavoriteVideo(origin: show.origin, sourceKey: show.sourceKey, sourceName: show.sourceName, videoID: show.videoID, videoName: show.name, poster: show.poster, posterHeaders: show.posterHeaders ?? [:], year: show.year)
             let item = FavoriteItem.video(video)
-            guard !items.contains(where: { $0.matches(item) }) else { continue }
-            items.insert(item, at: 0)
-            added = true
+            guard !contains(item), seen.insert(item.key).inserted else { continue }
+            added.append(item)
         }
-        return added
+        guard !added.isEmpty else { return false }
+        items.insert(contentsOf: added.reversed(), at: 0)
+        return true
     }
 
-    public func contains(_ item: FavoriteItem) -> Bool { items.contains { $0.matches(item) } }
+    public func contains(_ item: FavoriteItem) -> Bool {
+        if case .live(let channel) = item {
+            return liveIDs.contains(channel.id)
+                || (LiveCatalog.isRoomAddress(channel.url) && liveURLs.contains(channel.url))
+        }
+        return lookupKeys.contains(item.key)
+    }
 
     public func toggle(_ item: FavoriteItem) {
         let removed: Bool
@@ -539,12 +578,27 @@ extension FavoriteItem {
 
     func savePins() { defaults.set(pins, forKey: Self.pinsKey) }
 
-    func saveFolders() {
-        if let data = try? JSONEncoder().encode(folders) { Storage.save(data, defaults, Self.foldersKey, compressed: compresses) }
+    func saveFolders() { enqueue(folders, Self.foldersKey) }
+
+    private func persistWidened() { enqueue(widened, Self.widenedKey) }
+
+    /// A snapshot taken here, encoded (and, on Apple TV, compressed) and saved on `writer`: a liked
+    /// list of thousands was encoded whole on the main actor at every like.
+    private func enqueue<Value: Encodable & Sendable>(_ value: Value, _ key: String) {
+        let defaults = defaults, compresses = compresses
+        Self.writer.async {
+            if let data = try? JSONEncoder().encode(value) { Storage.save(data, defaults, key, compressed: compresses) }
+        }
     }
 
-    private func persistWidened() {
-        if let data = try? JSONEncoder().encode(widened) { Storage.save(data, defaults, Self.widenedKey, compressed: compresses) }
+    /// For leaving the app: everything queued on `writer` is saved when this returns.
+    public func waitForPendingWrites() { Self.writer.sync {} }
+
+    /// `waitForPendingWrites` without blocking the caller, for a background transition that can await it.
+    public func flushPersistence() async {
+        await withCheckedContinuation { continuation in
+            Self.writer.async { continuation.resume() }
+        }
     }
 
     public func contains(_ collection: MusicCollection) -> Bool { musicCollections.contains { $0.id == collection.id } }
@@ -576,23 +630,11 @@ extension FavoriteItem {
         onCollectionsChange?()
     }
 
-    private func persistCollections() {
-        if let data = try? JSONEncoder().encode(musicCollections) {
-            Storage.save(data, defaults, Self.collectionsKey, compressed: compresses)
-        }
-    }
+    private func persistCollections() { enqueue(musicCollections, Self.collectionsKey) }
 
-    private func persistCollectionOrder() {
-        if let data = try? JSONEncoder().encode(collectionOrder) {
-            Storage.save(data, defaults, Self.collectionOrderKey, compressed: compresses)
-        }
-    }
+    private func persistCollectionOrder() { enqueue(collectionOrder, Self.collectionOrderKey) }
 
-    private func persistArtists() {
-        if let data = try? JSONEncoder().encode(musicArtists) {
-            Storage.save(data, defaults, Self.artistsKey, compressed: compresses)
-        }
-    }
+    private func persistArtists() { enqueue(musicArtists, Self.artistsKey) }
 
     // MARK: Several songs at once (#2022, #4486)
 
@@ -676,19 +718,31 @@ extension FavoriteItem {
 
     private func persist() {
         pruneWidened()
-        do {
-            Storage.save(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })), defaults,
-                         Self.storageKey, compressed: compresses)
-            let own = items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
-            if own.isEmpty {
-                Storage.remove(defaults, Self.ownKey)
-            } else {
-                Storage.save(try JSONEncoder().encode(FavoriteOwnDocument(tracks: own, order: items.map(\.key))), defaults,
-                             Self.ownKey, compressed: compresses)
+        // Snapshots taken here; the encoding and saving run on `writer`, in order, so a later like's
+        // list can never be overwritten by an earlier one's write landing after it.
+        let document = FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })
+        let own = items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
+        let ownDocument = own.isEmpty ? nil : FavoriteOwnDocument(tracks: own, order: items.map(\.key))
+        let defaults = defaults, compresses = compresses
+        persistGeneration &+= 1
+        let generation = persistGeneration
+        Self.writer.async { [weak self] in
+            let problem: String?
+            do {
+                Storage.save(try JSONEncoder().encode(document), defaults, Self.storageKey, compressed: compresses)
+                if let ownDocument {
+                    Storage.save(try JSONEncoder().encode(ownDocument), defaults, Self.ownKey, compressed: compresses)
+                } else {
+                    Storage.remove(defaults, Self.ownKey)
+                }
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
             }
-            persistenceError = nil
-        } catch {
-            persistenceError = error.localizedDescription
+            Task { @MainActor [weak self] in
+                guard let self, self.persistGeneration == generation else { return }
+                self.persistenceError = problem
+            }
         }
     }
 

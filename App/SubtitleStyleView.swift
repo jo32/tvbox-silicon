@@ -403,6 +403,9 @@ private struct FormSubtitleStylePage: View {
             Toggle(L10n.text("Use Custom Style"), isOn: $style.usesCustomStyle)
                 .settingsSwitch()
                 .accessibilityIdentifier("subtitles.style.custom")
+            Toggle(L10n.text("Override ASS Style"), isOn: $style.overridesASS)
+                .settingsSwitch()
+                .accessibilityIdentifier("subtitles.style.overrideASS")
             Group {
                 Picker(L10n.text("Font"), selection: $style.font) {
                     ForEach(SubtitleFonts.choices, id: \.self) { family in Text(SubtitleFonts.title(family)).tag(family) }
@@ -597,6 +600,7 @@ private struct TVSubtitleStylePage: View {
                             TVSubtitleValuePage(title: L10n.text("Opacity"), value: $style.opacity, range: 0...1,
                                                 step: 0.05, standard: 1, format: { $0.formatted(.percent.precision(.fractionLength(0))) })
                         }
+                        TVSettingsToggle(title: L10n.text("Override ASS Style"), isOn: $style.overridesASS)
                         TVSettingsToggle(title: L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                         TVSettingsLink(title: L10n.text("Font"), value: SubtitleFonts.title(style.font)) { TVSubtitleFontPage(style: $style) }
                         TVSettingsToggle(title: L10n.text("Bold"), isOn: $style.bold)

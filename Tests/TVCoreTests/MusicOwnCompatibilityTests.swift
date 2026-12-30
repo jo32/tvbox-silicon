@@ -42,6 +42,7 @@ import Testing
         let store = defaults()
         let favorites = liked(store)
         #expect(favorites.musicTracks.map(\.title) == ["File", "Catalog", "Served", "Older"])
+        favorites.waitForPendingWrites()
         // An older build (or this device after a downgrade) reads the favorites document whole, without the own songs.
         let old = try JSONDecoder().decode(OldDocument.self, from: try #require(store.data(forKey: "favorites")))
         #expect(old.items.compactMap { if case .music(let track) = $0 { track.title } else { nil } } == ["Catalog", "Older"])
@@ -49,6 +50,7 @@ import Testing
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["File", "Catalog", "Served", "Older"])
         // Unliking the last own song leaves no own list behind.
         favorites.unlike([served, file])
+        favorites.waitForPendingWrites()
         #expect(store.data(forKey: "favoriteOwnSongs") == nil)
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Older"])
     }
@@ -56,7 +58,9 @@ import Testing
     @Test func ownSongsSavedInTheListMoveOutOfIt() throws {
         let store = defaults()
         store.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: [.music(catalog), .music(served), .music(older)])), forKey: "favorites")
-        #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
+        let favorites = Favorites(defaults: store)
+        #expect(favorites.musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
+        favorites.waitForPendingWrites()
         _ = try JSONDecoder().decode(OldDocument.self, from: try #require(store.data(forKey: "favorites")))
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
     }

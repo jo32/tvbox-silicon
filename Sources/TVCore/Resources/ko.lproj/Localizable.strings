@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "라이브 채널 옆의 하트를 탭하여 이 기기에 저장하세요.";
 "Films" = "작품";
 "Saved Episodes" = "저장한 회차";
+"Source Unavailable" = "소스를 사용할 수 없음";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "이 즐겨찾기의 소스가 꺼져 있거나 삭제되었습니다. 항목을 탭하면 현재 소스에서 제목으로 검색합니다.";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "하트를 눌러 라이브 채널, 비디오, 회차, 노래 또는 클라우드 파일을 저장하세요.";
 "Unable to save favorites: %@" = "즐겨찾기를 저장할 수 없음: %@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "작품 페이지나 라이브 채널 옆의 하트를 탭하여 이 기기에 저장하세요.";
@@ -89,6 +91,7 @@
 "Unable to Load Channels" = "채널을 로드할 수 없음";
 "Retry" = "다시 시도";
 "No Matching Channels" = "일치하는 채널 없음";
+"No Matching Options" = "일치하는 옵션 없음";
 "Search channels" = "채널 검색";
 "Refresh" = "새로 고침";
 "Built-in Runtime · Experimental" = "내장 런타임 · 실험적";
@@ -5748,3 +5751,16 @@
 "%@ can use your source while you're here." = "내가 방에 있는 동안 %@님이 내 소스를 사용할 수 있습니다.";
 "Your source changed, so it isn't lent any more." = "소스가 바뀌어 더 이상 빌려주지 않습니다.";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@님에게 이 작품이 없습니다. 상대방의 사진을 선택해 소스를 빌려줄 수 있습니다.";
+
+/* #10649 */
+"Soft White" = "부드러운 흰색";
+"Light Gray" = "밝은 회색";
+"Override ASS Style" = "ASS 자막 스타일 덮어쓰기";
+/* #10868 */
+"%lld / %lld sources" = "소스 %lld / %lld개";
+/* #10531 */
+"Landscape Covers (Fill)" = "가로형(채우기)";
+/* #10919 */
+"Remember Last" = "마지막 상태 기억";
+"Top Tab Bar" = "상단 탭 막대";
+"iPad Navigation Style" = "iPad 탐색 스타일";

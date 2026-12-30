@@ -78,3 +78,26 @@ export default {
     #expect(query.percentEncodedQuery?.contains("ids=x%2By") == true)
     #expect(query.queryItems?.first { $0.name == "wd" }?.value == "a+b")
 }
+
+/// #11007, item 5: a filter with 400 choices (performer, studio, tag) is hard to search by scrolling,
+/// so past 30 choices it gets a search box and typing narrows the names in the source's order.
+@Test func longFilterListsGetASearchBox() {
+    let many = CategoryFilter(key: "actor", name: "女优",
+                              options: (0...400).map { .init(name: "Performer \($0)", value: "\($0)") }
+                                  + [.init(name: "Satō Yui", value: "sato")])
+    #expect(many.isSearchable)
+    #expect(many.matchingOptions(query: "").count == many.options.count)
+    #expect(many.matchingOptions(query: "  ").count == many.options.count)
+    #expect(many.matchingOptions(query: "performer 40").map(\.value) == ["40", "400"])
+    #expect(many.matchingOptions(query: "sato").map(\.value) == ["sato"])
+    #expect(many.matchingOptions(query: "nobody").isEmpty)
+
+    // The line itself: 30 choices still fit a menu, the 31st brings the search box.
+    let thirty = CategoryFilter(key: "year", name: "年份",
+                                options: (0..<30).map { .init(name: "\(2026 - $0)", value: "\(2026 - $0)") })
+    #expect(!thirty.isSearchable)
+    #expect(thirty.matchingOptions(query: "202").count == 7)
+    let thirtyOne = CategoryFilter(key: "year", name: "年份",
+                                   options: (0..<31).map { .init(name: "\(2026 - $0)", value: "\(2026 - $0)") })
+    #expect(thirtyOne.isSearchable)
+}

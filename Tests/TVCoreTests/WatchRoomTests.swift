@@ -142,6 +142,38 @@ struct WatchRoomTests {
         #expect(shown.episode(in: [episode("正片")])?.name == "正片")
     }
 
+    @Test func aLinedUpOffsetIsRememberedPerTitle() {
+        var memory = WatchAheadMemory()
+        let show = WatchTitle(name: "Show", tmdb: 42, kind: "tv", season: 1, episode: 2)
+        #expect(memory.ahead(for: show) == 0)
+        memory.remember(12, for: show)
+        // The same copy next episode, and after a round trip through what is stored.
+        #expect(memory.ahead(for: WatchTitle(name: "Show", tmdb: 42, kind: "tv", season: 1, episode: 3)) == 12)
+        #expect(WatchAheadMemory.decoded(from: memory.encoded()).ahead(for: show) == 12)
+        // Another season, another title and live start at zero; live keeps nothing.
+        #expect(memory.ahead(for: WatchTitle(name: "Show", tmdb: 42, kind: "tv", season: 2, episode: 1)) == 0)
+        #expect(memory.ahead(for: WatchTitle(name: "Film", tmdb: 42, kind: "movie")) == 0)
+        memory.remember(30, for: WatchTitle(name: "Channel", kind: "live"))
+        #expect(memory.ahead(for: WatchTitle(name: "Channel", kind: "live")) == 0)
+        // Without TMDB the name and year tell titles apart; lining back up to zero forgets.
+        let named = WatchTitle(name: "Show", year: 2024, kind: "tv", season: 1, episode: 1)
+        memory.remember(-5, for: named)
+        #expect(memory.ahead(for: WatchTitle(name: "Show", year: 2024, kind: "tv", season: 1, episode: 9)) == -5)
+        #expect(memory.ahead(for: WatchTitle(name: "Show", year: 2025, kind: "tv", season: 1, episode: 1)) == 0)
+        memory.remember(0, for: show)
+        #expect(memory.ahead(for: show) == 0)
+        // Nothing stored yet (an older app), or unreadable: empty, and offsets stay in the lined-up range.
+        #expect(WatchAheadMemory.decoded(from: nil).ahead(for: named) == 0)
+        #expect(WatchAheadMemory.decoded(from: Data("junk".utf8)).ahead(for: named) == 0)
+        memory.remember(999, for: show)
+        #expect(memory.ahead(for: show) == 600)
+        // Full: the least recently lined up goes first.
+        for id in 0...WatchAheadMemory.limit { memory.remember(1, for: WatchTitle(name: "T\(id)", tmdb: 1000 + id, kind: "movie")) }
+        #expect(memory.offsets.count == WatchAheadMemory.limit)
+        #expect(memory.ahead(for: WatchTitle(name: "T0", tmdb: 1000, kind: "movie")) == 0)
+        #expect(memory.ahead(for: WatchTitle(name: "T\(WatchAheadMemory.limit)", tmdb: 1000 + WatchAheadMemory.limit, kind: "movie")) == 1)
+    }
+
     @Test func messagesFromTheServerAreRead() throws {
         let hello = #"{"type":"hello","you":"a","now":5,"room":{"code":"K7PQ2M9X","pass":"p","title":{"name":"X"},"host":"b","locked":false,"started":true,"play":{"playing":true,"position":3,"at":1000},"people":[{"id":"a","name":"A","status":"dancing","joined":1},{"id":"b","name":"B","status":"ready","joined":2,"away":9}],"messages":[]}}"#
         guard case .hello(let you, let room)? = try #require(WatchEvent.read(hello)).event else { Issue.record("no hello"); return }

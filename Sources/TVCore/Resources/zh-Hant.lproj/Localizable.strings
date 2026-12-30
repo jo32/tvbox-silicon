@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "點選直播頻道旁的愛心，即可將收藏儲存在此裝置上。";
 "Films" = "影片";
 "Saved Episodes" = "劇集";
+"Source Unavailable" = "來源不可用";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "這些收藏的來源已關閉或已刪除。點按任意一條，按片名在目前來源中重新搜尋。";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "可以在直播、影片詳情、某一集、歷史記錄、歌曲和網盤檔案上點心形收藏。";
 "Unable to save favorites: %@" = "收藏儲存失敗：%@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "在影視詳情頁或直播頻道旁點選愛心，即可將收藏儲存在此裝置上。";
@@ -89,6 +91,7 @@
 "Unable to Load Channels" = "頻道載入失敗";
 "Retry" = "重試";
 "No Matching Channels" = "沒有符合的頻道";
+"No Matching Options" = "沒有符合的選項";
 "Search channels" = "搜尋頻道";
 "Refresh" = "重新整理";
 "Built-in Runtime · Experimental" = "內建執行環境 · 實驗階段";
@@ -5746,3 +5749,16 @@
 "%@ can use your source while you're here." = "你在房間時，%@ 可以使用你的片源。";
 "Your source changed, so it isn't lent any more." = "你的片源已更換，不再借出。";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ 沒有這部影片。選擇對方的頭像，可以借出你的片源。";
+
+/* #10649 */
+"Soft White" = "柔和白";
+"Light Gray" = "淺灰色";
+"Override ASS Style" = "覆蓋 ASS 字幕樣式";
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld 個來源";
+/* #10531 */
+"Landscape Covers (Fill)" = "橫版（填滿）";
+/* #10919 */
+"Remember Last" = "記住上次狀態";
+"Top Tab Bar" = "頂部標籤列";
+"iPad Navigation Style" = "iPad 導覽列位置";
