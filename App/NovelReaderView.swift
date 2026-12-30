@@ -3890,7 +3890,7 @@ private struct BookmarkNoteEditor: View {
             if !bookmark.excerpt.isEmpty {
                 Text(bookmark.excerpt).font(.callout).opacity(0.7).lineLimit(3)
             }
-            TextEditor(text: $text)
+            TextEditor(text: $text).steady()
                 .frame(minHeight: 140)
                 .scrollContentBackground(.hidden)
                 .padding(8)
