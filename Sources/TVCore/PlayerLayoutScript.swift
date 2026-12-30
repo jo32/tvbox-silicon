@@ -251,6 +251,15 @@ public final class PlayerLayoutScript: @unchecked Sendable {
 public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public var name: String
+    /// The viewer's own name for it (#11145), shown instead of `name`: layouts uploaded from files often all
+    /// carry the same script name, so the list couldn't tell them apart. Nil or empty shows `name` as before.
+    /// Kept apart from `name`, which an update or a save rewrites from the script.
+    public var note: String?
+    /// What the list calls it.
+    public var displayName: String {
+        let note = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return note.isEmpty ? name : note
+    }
     public var author: String
     public var version: String
     /// Where it came from and is updated from. Nil: the viewer's own, written, pasted or opened as a file here.
@@ -377,6 +386,15 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     }
     private nonisolated static func checkedKey(_ id: String) -> String { "player.layout.checked." + id }
 
+    /// Gives a layout the viewer's own name, or clears it with an empty one (#11145). Only the list changes:
+    /// the script, its address and which layout is in use stay as they are.
+    public func note(_ id: String, _ note: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        items[index].note = note.isEmpty ? nil : note
+        save()
+    }
+
     public func remove(_ id: String) {
         defaults.removeObject(forKey: Self.checkedKey(id))
         items.removeAll { $0.id == id }
@@ -410,7 +428,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         }
         try write(project, id)
         let name = [info.name, fallback ?? ""].first { !$0.isEmpty } ?? L10n.text("My Layout")
-        let item = Item(id: id, name: free(name, for: id), author: info.author, version: info.version, address: nil, pages: Self.pages(project))
+        let item = Item(id: id, name: free(name, for: id), note: old?.id == id ? old?.note : nil,
+                        author: info.author, version: info.version, address: nil, pages: Self.pages(project))
         if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
         save()
         if chosen == id { restart() }
@@ -464,7 +483,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         let project = try Self.project(data: data)
         let info = try await PlayerLayoutScript.check(project)
         let name = info.name.isEmpty ? address.deletingPathExtension().lastPathComponent : info.name
-        let item = Item(id: id, name: name, author: info.author, version: info.version, address: address, pages: Self.pages(project))
+        let item = Item(id: id, name: name, note: items.first { $0.id == id }?.note,
+                        author: info.author, version: info.version, address: address, pages: Self.pages(project))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try write(project, id)
         if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }

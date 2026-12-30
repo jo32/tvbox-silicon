@@ -255,6 +255,30 @@ private let base = PlayerLayoutScript.samples[0]
         #expect(again.text(of: mine.id) == first)
     }
 
+    @Test func aNoteNamesALayoutAndSurvivesItsUpdate() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults) { _ in Data(PlayerLayoutLibrary.template.utf8) }
+        // Two uploads of one script share its name; a note tells them apart (#11145).
+        let first = try await library.add("https://example.com/one.js")
+        let second = try await library.add("https://example.com/two.js")
+        #expect(first.name == second.name && first.displayName == first.name)
+        library.note(second.id, "  Mine for films  ")
+        #expect(library.items.first { $0.id == second.id }?.displayName == "Mine for films")
+        // Updating from its address rewrites the script's name, not the viewer's.
+        try await library.update(second.id)
+        #expect(library.items.first { $0.id == second.id }?.displayName == "Mine for films")
+        // Kept for the next launch, and clearing it brings the script's name back.
+        let again = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(again.items.first { $0.id == second.id }?.note == "Mine for films")
+        again.note(second.id, " ")
+        #expect(again.items.first { $0.id == second.id }?.displayName == second.name)
+        // A layout kept before notes existed still reads.
+        let old = Data(#"[{"id":"a","name":"Old","author":"","version":""}]"#.utf8)
+        #expect(try JSONDecoder().decode([SavedPlayerLayout].self, from: old).first?.displayName == "Old")
+    }
+
     @Test func editsCountTogetherOrNotAtAll() throws {
         #expect(try AgentScriptText.applying([.init(find: "a", replace: "b c"), .init(find: "c", replace: "d")], to: "a") == "b d")
         #expect(throws: AgentToolError.self) { try AgentScriptText.applying([.init(find: "a", replace: "b"), .init(find: "z", replace: "")], to: "a") }
