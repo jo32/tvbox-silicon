@@ -4958,12 +4958,15 @@ struct PlaybackInfoPanel: View {
 /// sample (every engine fills it), so it asks the network for nothing and redraws at most once a second.
 struct PlaybackSpeedReadout: View {
     let session: PlaybackSession
+    /// Joined to the time and battery on one line (`PlayerStatusCorner`): the corner's own size and weight, so
+    /// the line reads as one readout (#11228).
+    var joined = false
     @State private var text: String?
 
     var body: some View {
         Text(text ?? " ")
-            .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
-            .foregroundStyle(.white.opacity(0.92))
+            .font(.system(size: joined ? 13 : Metrics.font, weight: joined ? .semibold : .medium)).monospacedDigit()
+            .foregroundStyle(.white.opacity(joined ? 1 : 0.92))
             .lineLimit(1)
             // Each letter outlined, as the info panel's lines are (#5376): readable over a white scene without a box.
             .shadow(color: .black, radius: Metrics.edge)
