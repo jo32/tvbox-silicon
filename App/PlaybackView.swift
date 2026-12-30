@@ -1323,6 +1323,20 @@ import CoreAudio
         let host = transfer.host ?? proxy?.stats.snapshot.host ?? channel.url.host()
         Diagnostics.shared.record(.error, "player", "failed host=\(host ?? "-") \(upstream.map { "upstream=\($0) " } ?? "")\(detail) \(failureContext(channel, url: url, item: item))")
         if retryLive(after: failure) { return }
+        // CoreMedia -16170 on a repackaged drive MP4: AVPlayer lists the video track but gives up on the file's
+        // QuickTime metadata (a dangling chapter track left its AAC track out of the asset), while FFmpeg reads both
+        // tracks. One reopen through the repackager in mpv gets past it without changing the engine setting.
+        if SilentStallMPVFallback.incompleteOperation(failure),
+           silentStallMPVFallback.claimCoreMediaFailure(
+               automatic: PlayerEngine.effective == .automatic,
+               mpvEnabled: MPVPlayback.enabled,
+               isLive: isLive,
+               savedDownload: savedDownload,
+               hasReplay: channel.replay != nil
+           ) {
+            reopenOnceInMPV(channel: channel, url: url, reason: "CoreMedia -16170")
+            return
+        }
         if tryNextLine(after: failure) { return }
         // A refused link is usually an expired one: say so in plain words rather than the system's.
         let expired = refused || [401, 403, 404, 410].contains(transfer.httpStatus ?? 0)
@@ -1740,10 +1754,16 @@ import CoreAudio
             hasReplay: channel.replay != nil,
             isRelay: relay
         ) else { return false }
-        Diagnostics.shared.record(.warning, "player", "silent stall; reopening once in mpv host=\(transfer.host ?? url.host() ?? "-")")
+        reopenOnceInMPV(channel: channel, url: url, reason: "silent stall")
+        return true
+    }
+
+    /// `prepare` then repackages the MP4 and hands it to mpv, which reads its tracks even when AVFoundation can't.
+    /// The episode's engine setting is left untouched; the temporary override ends with the next generation.
+    private func reopenOnceInMPV(channel: Channel, url: URL, reason: String) {
+        Diagnostics.shared.record(.warning, "player", "\(reason); reopening once in mpv host=\(transfer.host ?? url.host() ?? "-")")
         note(L10n.text("The connection dropped. Reconnecting"))
         reopenInPlace(channel)
-        return true
     }
 
     /// AVPlayer can go on waiting in the middle of an episode with ten seconds and more loaded, on a link that only just
