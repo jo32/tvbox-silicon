@@ -377,10 +377,15 @@ public enum ComicDownloadRetry {
 
     // MARK: Queue
 
+    /// Chapters queued by the reader itself. They don't start the system's progress for downloads a person started, which
+    /// came up at the top of the screen, with a sound at times, on every new chapter (#10683).
+    @ObservationIgnored public private(set) var automatic: Set<String> = []
+
     /// Queues `chapters` of `comic` that aren't cached or on their way, in reading order; failed and paused ones go on.
     /// `all` is the comic's whole chapter list, kept for reading offline. No chapters, and none in `all`: a one-shot
     /// comic, cached whole.
-    public func download(_ chapters: [MangaChapter], of comic: MangaComic, in all: [MangaChapter]) {
+    /// `automatic`: nobody asked for these just now (Pre-cache Next Chapter); see `automatic`.
+    public func download(_ chapters: [MangaChapter], of comic: MangaComic, in all: [MangaChapter], automatic: Bool = false) {
         let identity = comic.identity
         if let at = comics.firstIndex(where: { $0.id == identity }) {
             comics[at].comic = comic
@@ -394,6 +399,7 @@ public enum ComicDownloadRetry {
                 .sorted { $0.index < $1.index }
         for chapter in wanted {
             let id = ComicDownload.id(comic: identity, chapter: chapter.id)
+            if automatic { self.automatic.insert(id) } else { self.automatic.remove(id) }
             if let existing = item(id: id) {
                 if existing.status == .failed || existing.status == .paused { update(id) { $0.status = .queued; $0.failure = nil } }
                 continue

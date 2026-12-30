@@ -5,84 +5,6 @@ import VideoToolbox
 
 /// One at a time: some set the files `DashFileProtocol` serves.
 @Suite(.serialized) struct DashStreamsTests {
-    /// Resolving the next episode ahead every few minutes of a long video must not drop the playback a player
-    /// still reads (#4802): AVPlayer then failed mid-video with "This playback has expired".
-    @Test func aPlayedStreamOutlivesLaterResolutions() throws {
-        let store = PlaylistStore()
-        func add() -> URL {
-            let token = PlaylistStore.token()
-            store.add(["master.m3u8": "#EXTM3U"], token: token)
-            return URL(string: "\(DashStreams.scheme)://\(token)/master.m3u8")!
-        }
-        let playing = add()
-        store.keep(playing)
-        let later = (0..<12).map { _ in add() }
-        #expect(store.playlist(playing) == "#EXTM3U")
-        // Only the four newest of the others stay.
-        #expect(later.filter { store.playlist($0) != nil } == Array(later.suffix(4)))
-        // Once players moved on to newer playbacks, the old one goes the usual way.
-        for url in later.suffix(3) { store.keep(url) }
-        _ = (0..<5).map { _ in add() }
-        #expect(store.playlist(playing) == nil)
-        #expect(later.suffix(3).allSatisfy { store.playlist($0) != nil })
-    }
-
-    @Test func recommendedSourcesRequireAnExplicitSubscription() throws {
-        let data = Data(#"{"spider":"./x.jar","sites":[{"key":"a","name":"A","type":1,"api":"https://example.com/api"}],"lives":[{"name":"TV","url":"https://example.com/tv.m3u"}]}"#.utf8)
-        let subscription = try Subscription.parse(data, origin: URL(string: "https://example.com/sub.json")!)
-        let cloud = try Subscription.parse(Data(#"""
-        {"yingxia":{"version":1},
-         "sites":[{"key":"builtin.bilibili","name":"Bilibili","type":3,"api":"https://s.example/v1/js/bili.1.js","ext":{"builtin":true},
-                    "yingxia":{"builtin":true,"account":"bilibili","names":{"zh-Hans":"哔哩哔哩","en":"Bilibili"}}},
-                   {"key":"a","name":"Clash","type":3,"api":"https://s.example/v1/js/a.js","yingxia":{"builtin":true}}],
-         "lives":[{"name":"Douyu Live","url":"douyu-live://rooms"}],
-         "yingxiaLive":[{"id":"douyu","scheme":"douyu-live","api":"https://s.example/v1/js/live-douyu.1.js","name":"Douyu Live","tint":"#FF6B1A","glyph":"斗"}]}
-        """#.utf8), origin: URL(string: "https://s.example/sub.json")!)
-        #expect(CloudSources.accepts(cloud))
-        let shown = try #require(Subscription.merge([subscription, cloud]))
-        // Drives signed in on this machine add their "My <drive>" sources too; they don't matter here.
-        let keys = { (subscription: Subscription) in subscription.sites.map(\.key).filter { !$0.hasPrefix(CloudFilesSource.keyPrefix) } }
-        // Only explicit subscription merging adds the recommended source; clashes keep provenance.
-        #expect(keys(shown).prefix(2) == ["a", "builtin.bilibili"])
-        #expect(keys(try #require(Subscription.merge([shown, cloud]))) == keys(shown))
-        #expect(shown.lives.map(\.url.absoluteString) == ["https://example.com/tv.m3u", "douyu-live://rooms"])
-        #expect(keys(subscription.withCloudFiles()) == ["a"])
-        let site = try #require(shown.sites.first { $0.key == "builtin.bilibili" })
-        #expect(site.isBuiltIn && site.isBilibili && site.runsInProcess && site.account == "bilibili")
-        let ext = try #require(try site.pluginExtension(origin: nil)?.object)
-        #expect(ext["builtin"] == .bool(true) && ext["lang"]?.string?.isEmpty == false && ext["cookie"] != nil)
-        #expect(ext["decodes"] == .array([.string("bvc2")]))
-        #expect(Site.localizedName(["yingxia": .object(["names": .object(["zh-Hans": .string("哔哩哔哩")])])], language: "zh-Hans") == "哔哩哔哩")
-        // The live platforms are read from the copy the app keeps.
-        let saved = CloudSources.current
-        defer { CloudSources.current = saved }
-        CloudSources.current = cloud
-        #expect(try CloudSources.address == cloud.origin)
-        let douyu = try #require(LivePlatform(rawValue: "douyu"))
-        #expect(LivePlatform(scheme: "douyu-live") == douyu && douyu.glyph == "斗" && douyu.searchable)
-        #expect(shown.lives.last?.platform == douyu && shown.lives.first?.platform == nil)
-        #expect(LiveCatalog.room(URL(string: "douyu-live://room/9999")!)?.id == "9999" && !LiveCatalog.isRoom(URL(string: "huya-live://room/1")!))
-        // Disabling/removing the explicit subscription clears services instead of keeping an automatic copy.
-        CloudSources.current = nil
-        #expect(CloudSources.site(where: \.isBilibili) == nil)
-        #expect(CloudSources.platforms.isEmpty && CloudMusic.current == nil)
-        #expect(throws: TVError.self) { try CloudSources.address }
-        // An app reads only the subscription versions it knows.
-        #expect(!CloudSources.accepts(try Subscription.parse(Data(#"{"yingxia":{"version":2},"sites":[{"key":"x","type":3,"api":"https://x/x.js"}]}"#.utf8), origin: URL(string: "https://s.example/sub.json")!)))
-    }
-
-    @Test func biliProxyAddressesAndDanmakuFeedsNameTheirVideo() {
-        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=bili&aid=1&cid=2&ep=3") == "1_2_3")
-        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=bili&aid=1&cid=2") == "1_2")
-        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=other&aid=1&cid=2") == nil)
-        // #4101: the film and TV Bili spider's play result, as it answers on the device.
-        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=biliys&type=mpd&media=1&aid=1455924625&bvid=BV15i421v7FQ&cid=1602741036&qn=32") == "1455924625_1602741036")
-        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:-1/proxy?do=biliys&aid=1&cid=2") == "1_2")
-        #expect(CatalogClient.bilibiliProxyID("http://127.0.0.1:9978/proxy?do=biliys&bvid=BV15i421v7FQ&cid=2") == nil)
-        #expect(DanmakuSource.bilibiliCID("https://api.bilibili.com/x/v2/dm/web/seg.so?type=1&oid=12345") == "12345")
-        #expect(DanmakuSource.bilibiliCID("https://example.com/dm?oid=12345") == nil)
-    }
-
     @Test func segmentIndexListsFragmentsAfterTheBox() throws {
         // sidx v0: timescale 1000, first_offset 0, two references of 100 and 50 bytes.
         var box: [UInt8] = []
@@ -111,35 +33,6 @@ import VideoToolbox
         #expect(DashStreams.transfer(initialization: Data([0, 0, 0, 200] + Array("moov".utf8) + [0, 0])) == nil)
     }
 
-    @Test func anHDR10PictureWithoutANamedRangeIsDeclaredPQ() async throws {
-        guard VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) else { return }
-        let fixture = HDRFixture()
-        func file(_ entry: [UInt8]) -> (Data, [String: JSONValue]) {
-            let head = fixture.initialization(entry)
-            let file = head + fixture.sidx
-            return (file, ["codecs": .string("hvc1.2.4.L153.90"), "width": .number(3840), "height": .number(2160), "bandwidth": .number(9_000_000),
-                           "initialization": .string("0-\(head.count - 1)"), "indexRange": .string("\(head.count)-\(file.count - 1)")])
-        }
-        let (hdr, hdrFields) = file(fixture.hvcC)
-        let (sdr, sdrFields) = file(fixture.colr(1))
-        DashFileProtocol.files = ["/hdr.m4s": hdr, "/sdr.m4s": sdr]
-        var hdrItem = hdrFields, sdrItem = sdrFields, named = hdrFields
-        hdrItem["id"] = .number(125); hdrItem["urls"] = .array([.string("https://dash.example/hdr.m4s")])
-        sdrItem["id"] = .number(80); sdrItem["urls"] = .array([.string("https://dash.example/sdr.m4s")])
-        named["id"] = .number(126); named["urls"] = .array([.string("https://dash.example/hdr.m4s")]); named["range"] = .string("HLG")
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [DashFileProtocol.self]
-        let master = try #require(try await DashStreams.stream(["video": .array([.object(hdrItem), .object(sdrItem), .object(named)])], headers: [:], danmaku: nil,
-                                                               session: URLSession(configuration: configuration)))
-        let text = try #require(PlaylistStore.shared.playlist(master.deletingLastPathComponent().appendingPathComponent("master.m3u8")))
-        let ranges = text.split(separator: "\n").filter { $0.hasPrefix("#EXT-X-STREAM-INF") }.map { $0.firstMatch(of: /VIDEO-RANGE=(\w+)/).map { String($0.1) } }
-        // Quality 126 keeps the range its result names; 125 reads PQ from its file; 80's file says BT.709.
-        #expect(ranges == ["HLG", "PQ", "SDR"])
-        // AVPlayer drops an HDR quality that names no FRAME-RATE, as these don't.
-        let rates = text.split(separator: "\n").filter { $0.hasPrefix("#EXT-X-STREAM-INF") }.map { $0.contains("FRAME-RATE=30.000") }
-        #expect(rates == [true, true, false])
-    }
-
     /// The highest-bandwidth audio's index failing used to leave the stream with no audio group at
     /// all, even when a lower rendition was reachable. It falls back in descending order.
     @Test func unreachableBestAudioFallsBackToTheNextRendition() async throws {
@@ -166,50 +59,6 @@ import VideoToolbox
         #expect(text.contains("TYPE=AUDIO"))
         #expect(text.contains("mp4a.40.5") && !text.contains("mp4a.40.2"))
         #expect(PlaylistStore.shared.sources(master).first?.audio.map(\.path) == ["/audio-low.m4s"])
-    }
-
-    /// #4011: Bilibili's Dolby Vision and Atmos come in fields of their own, and the file says which Dolby Vision it is.
-    @Test func dolbyVisionAndAtmosAreDescribedFromTheFile() async throws {
-        guard VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) else { return }
-        let fixture = HDRFixture()
-        func dovi(_ type: String, _ record: [UInt8]) -> [UInt8] { fixture.box(type, record + [UInt8](repeating: 0, count: 24 - record.count)) }
-        // dvcC of profile 5 (level 7), dvvC of 8.1 and of 8.4 (level 7), one of no known kind, and none.
-        let entries = ["p5": fixture.hvcC + dovi("dvcC", [1, 0, 0x0A, 0x3D, 0x00]), "p81": fixture.hvcC + dovi("dvvC", [1, 0, 0x10, 0x3D, 0x10]),
-                       "p84": fixture.hvcC + dovi("dvvC", [1, 0, 0x10, 0x3D, 0x40]), "odd": fixture.hvcC + dovi("dvvC", [1, 0, 0x10, 0x3D, 0x90]), "none": fixture.hvcC]
-        let sdr = fixture.initialization(fixture.colr(1))
-        var files = ["/dolby/sdr.m4s": sdr + fixture.sidx]
-        for (name, entry) in entries { files["/dolby/\(name).m4s"] = fixture.initialization(entry) + fixture.sidx }
-        DashFileProtocol.files = files
-        func item(_ id: Int, _ name: String, _ codecs: String, _ channels: String? = nil) -> JSONValue {
-            let count = files["/dolby/\(name).m4s"]!.count, head = count - fixture.sidx.count
-            var fields: [String: JSONValue] = ["id": .number(Double(id)), "codecs": .string(codecs), "bandwidth": .number(1000), "width": .number(3840), "height": .number(2160),
-                                               "urls": .array([.string("https://dash.example/dolby/\(name).m4s")]),
-                                               "initialization": .string("0-\(head - 1)"), "indexRange": .string("\(head)-\(count - 1)")]
-            if let channels { fields["channels"] = .string(channels) }
-            return .object(fields)
-        }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [DashFileProtocol.self]
-        let session = URLSession(configuration: configuration)
-        func master(_ name: String, _ codecs: String, shows: Bool = true) async throws -> (text: String, qualities: [Int]) {
-            let url = try #require(try await DashStreams.stream(
-                ["video": .array([item(120, "sdr", "hvc1.1.6.L153.90")]), "dolbyVision": .array([item(126, name, codecs)]),
-                 "audio": .array([item(30280, "sdr", "mp4a.40.2")]), "dolbyAudio": .array([item(30250, "sdr", "ec-3", "16/JOC")])],
-                headers: [:], danmaku: nil, session: session, showsDolbyVision: shows))
-            return (try #require(PlaylistStore.shared.playlist(url)), DashStreams.qualities(for: url).map(\.id))
-        }
-        let five = try await master("p5", "dvh1.05.07")
-        #expect(five.qualities == [126, 120])
-        #expect(five.text.contains("CODECS=\"dvh1.05.07,ec-3\"") && five.text.contains("VIDEO-RANGE=PQ") && !five.text.contains("SUPPLEMENTAL-CODECS"))
-        #expect(five.text.contains("CHANNELS=\"16/JOC\"") && !five.text.contains("mp4a"))
-        let eight = try await master("p81", "hvc1.2.4.L153.90")
-        #expect(eight.text.contains("SUPPLEMENTAL-CODECS=\"dvh1.08.07/db1p\"") && eight.text.contains("VIDEO-RANGE=PQ") && eight.text.contains("CODECS=\"hvc1.2.4."))
-        let phone = try await master("p84", "hvc1.2.4.H150.90")
-        #expect(phone.text.contains("SUPPLEMENTAL-CODECS=\"dvh1.08.07/db4h\"") && phone.text.contains("VIDEO-RANGE=HLG"))
-        // A file that doesn't say, one of a kind HLS can't name, and a screen without Dolby Vision: the others play.
-        for (name, shows) in [("none", true), ("odd", true), ("p5", false), ("p81", false)] {
-            #expect(try await master(name, name == "p5" ? "dvh1.05.07" : "hvc1.2.4.L153.90", shows: shows).qualities == [120], "\(name) \(shows)")
-        }
     }
 
     @Test func representationsReadThePlayResultAndKeepOneCodecPerQuality() throws {

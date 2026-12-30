@@ -98,7 +98,7 @@ struct PlayerChannelsSheet: View {
                 Text(title).font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
                 Button(action: close) {
-                    Image(systemName: "xmark").font(.system(size: 14, weight: .semibold))
+                    PlayerIcon.image("xmark").font(.system(size: 14, weight: .semibold))
                         .frame(width: 30, height: 30)
                         .background(.white.opacity(0.14), in: Circle())
                         .contentShape(Circle())
@@ -341,7 +341,7 @@ struct PlayerChannelsSheet: View {
     }
 
     private func shelfButton(_ shelf: Store.LiveShelf, selected: Bool) -> some View {
-        Button { browse(Self.id(of: shelf)) } label: { Image(systemName: shelf.symbol).imageScale(.medium).frame(minWidth: 20) }
+        Button { browse(Self.id(of: shelf)) } label: { PlayerIcon.image(shelf.symbol).imageScale(.medium).frame(minWidth: 20) }
             .buttonStyle(FilterChipStyle(selected: selected))
             .help(shelf.title)
             .accessibilityLabel(shelf.title)
@@ -386,7 +386,7 @@ struct PlayerChannelsSheet: View {
                     NowOnText(channel: item).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                if current { Image(systemName: "speaker.wave.2.fill").foregroundStyle(Brand.accent) }
+                if current { PlayerIcon.image("speaker.wave.2.fill").foregroundStyle(Brand.accent) }
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -685,11 +685,11 @@ private struct PlayerGuideList: View {
             }
             Spacer(minLength: 8)
             if replaying {
-                Image(systemName: "play.fill").foregroundStyle(Brand.accent).accessibilityLabel(L10n.text("Replaying"))
+                PlayerIcon.image("play.fill").foregroundStyle(Brand.accent).accessibilityLabel(L10n.text("Replaying"))
             } else if onNow {
                 Text(L10n.text("Now On")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
             } else if replayable {
-                Image(systemName: "clock.arrow.circlepath").foregroundStyle(Brand.accent).accessibilityLabel(L10n.text("Replay Programs"))
+                PlayerIcon.image("clock.arrow.circlepath").foregroundStyle(Brand.accent).accessibilityLabel(L10n.text("Replay Programs"))
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)

@@ -230,6 +230,7 @@ public final class SharedPluginRuntime {
             try { source.session().closeSource(); } catch (Exception error) { failure = error; }
         }
         sources.clear();
+        PluginErrors.uninstall();
         try { android.os.Looper.shutdown(); } catch (Exception error) { failure = error; }
         try { AndroidNativeRuntime.close(); } catch (Exception error) { failure = error; }
         try { CloudDriveBridge.closeStandardPort(); } catch (Exception error) { failure = error; }

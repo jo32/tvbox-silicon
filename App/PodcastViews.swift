@@ -964,6 +964,9 @@ struct RadioView: View {
     @State private var query = ""
     /// The section picked in the chips; nil shows them all.
     @State private var picked: String?
+    #if !os(tvOS)
+    @State private var arrangingFavorites = false
+    #endif
     private var library: RadioStations { RadioStations.shared }
 
     #if os(tvOS)
@@ -1010,7 +1013,8 @@ struct RadioView: View {
                     }
                     .padding(.bottom, 8)
                 }
-                if library.all.isEmpty {
+                // Favorites outlive their playlists (#10893): with none left, they are still the page.
+                if library.all.isEmpty && library.favorites.isEmpty {
                     empty
                 } else if sections.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Results"))
@@ -1018,7 +1022,9 @@ struct RadioView: View {
                     LazyVGrid(columns: Self.columns, alignment: .leading, spacing: Self.spacing) {
                         ForEach(chosen == nil ? sections : sections.filter { $0.title == chosen }) { section in
                             Section {
-                                ForEach(section.stations) { row($0) }
+                                // A favorite shows here and in its own section, so a row is itself
+                                // within its section, not by stream alone.
+                                ForEach(section.stations, id: \.stream) { row($0) }
                             } header: {
                                 // One section alone needs no heading: the chip, or the page's title, says it.
                                 if chosen == nil, sections.count > 1 || !query.isEmpty {
@@ -1043,12 +1049,20 @@ struct RadioView: View {
         #endif
         #if !os(tvOS)
         .toolbar {
+            if library.favorites.count > 1 {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { arrangingFavorites = true } label: { Label(L10n.text("Arrange Favorites"), systemImage: "arrow.up.arrow.down") }
+                        .help(L10n.text("Arrange Favorites")).accessibilityLabel(L10n.text("Arrange Favorites"))
+                        .accessibilityIdentifier("radio.arrangeFavorites")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { MusicSourcesPage(kind: .radio, adds: library.all.isEmpty) } label: { Image(systemName: "plus") }
+                RouteLink { MusicSourcesPage(kind: .radio, adds: library.all.isEmpty) } label: { Label(L10n.text("Add Station"), systemImage: "plus") }
                     .help(L10n.text("Add Station")).accessibilityLabel(L10n.text("Add Station"))
                     .accessibilityIdentifier("radio.add")
             }
         }
+        .sheet(isPresented: $arrangingFavorites) { RadioArrangeFavoritesSheet() }
         .modifier(RadioSearch(on: library.all.count >= Self.searchFrom, query: $query))
         #else
         .onPlayPauseCommand { store.music.toggle() }
@@ -1101,6 +1115,10 @@ struct RadioView: View {
                 Text(station.name).font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                 Spacer(minLength: 0)
+                if library.isFavorite(station) {
+                    Image(systemName: "heart.fill").font(.subheadline).foregroundStyle(.red)
+                        .accessibilityLabel(L10n.text("Favorites"))
+                }
                 Image(systemName: current && store.music.isPlaying ? "pause.fill" : "play.fill")
                     .font(.subheadline).foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
             }
@@ -1113,6 +1131,24 @@ struct RadioView: View {
         }
         .glassRow()
         .contextMenu {
+            // Favorite first (#10893): it is the menu's point on a playlist's station, which can't be
+            // removed by itself.
+            if library.isFavorite(station) {
+                Button(L10n.text("Remove from Favorites"), menuIcon: "heart") {
+                    withAnimation(ContinuousMotion.rows) { library.toggleFavorite(station) }
+                }
+                #if os(tvOS)
+                // No drag sheet on Apple TV, as Arrange Songs there: picked favorites move by menu.
+                Button(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") { moveFavorite(station, to: 0) }
+                Button(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line") {
+                    moveFavorite(station, to: library.favorites.count - 1)
+                }
+                #endif
+            } else {
+                Button(L10n.text("Favorite"), menuIcon: "heart") {
+                    withAnimation(ContinuousMotion.rows) { library.toggleFavorite(station) }
+                }
+            }
             // A playlist's station would be back with its next refresh: the playlist goes from its own menu.
             if library.isOwn(station) {
                 Button(L10n.text("Remove Station"), menuIcon: "trash", role: .destructive) {
@@ -1137,6 +1173,86 @@ private struct RadioSearch: ViewModifier {
             content.catalogSearchable(text: $query, prompt: L10n.text("Search Stations"))
             #endif
         } else { content }
+    }
+}
+#endif
+
+#if os(tvOS)
+extension RadioView {
+    fileprivate func moveFavorite(_ station: RadioStation, to index: Int) {
+        var streams = library.favorites.map { $0.stream.absoluteString }
+        guard let from = streams.firstIndex(of: station.stream.absoluteString) else { return }
+        streams.insert(streams.remove(at: from), at: min(max(index, 0), streams.count - 1))
+        withAnimation(ContinuousMotion.rows) { library.arrangeFavorites(as: streams) }
+    }
+}
+#endif
+
+#if !os(tvOS)
+/// Arrange Favorites (#10891), as Arrange Songs does it: drag in edit mode, one-tap moves in a row's
+/// menu, saved on Done; Cancel leaves the order as it was.
+private struct RadioArrangeFavoritesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var stations: [RadioStation]
+
+    init() { _stations = State(initialValue: RadioStations.shared.favorites) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(L10n.text("Drag stations to reorder them. New favorites go at the end."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    ForEach(Array(stations.enumerated()), id: \.element.stream) { index, station in
+                        HStack(spacing: 12) {
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .foregroundStyle(.orange)
+                                .frame(width: 40, height: 40)
+                                .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            Text(station.name).font(.body.weight(.medium)).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .contextMenu {
+                            if index > 0 {
+                                Button(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") { move(index, to: 0) }
+                                Button(L10n.text("Move Up"), menuIcon: "arrow.up") { move(index, to: index - 1) }
+                            }
+                            if index < stations.count - 1 {
+                                Button(L10n.text("Move Down"), menuIcon: "arrow.down") { move(index, to: index + 2) }
+                                Button(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line") { move(index, to: stations.count) }
+                            }
+                        }
+                    }
+                    .onMove { stations.move(fromOffsets: $0, toOffset: $1) }
+                }
+            }
+            #if os(iOS)
+            .environment(\.editMode, .constant(.active))
+            #endif
+            .navigationTitle(L10n.text("Arrange Favorites"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) {
+                        RadioStations.shared.arrangeFavorites(as: stations.map { $0.stream.absoluteString })
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier("radio.arrangeFavorites.done")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 460, idealWidth: 520, minHeight: 520, idealHeight: 640)
+        #endif
+    }
+
+    private func move(_ index: Int, to offset: Int) {
+        withAnimation(.smooth) { stations.move(fromOffsets: IndexSet(integer: index), toOffset: offset) }
     }
 }
 #endif

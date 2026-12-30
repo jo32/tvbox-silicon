@@ -27,6 +27,14 @@ public struct MusicDownload: Codable, Identifiable, Hashable, Sendable {
         guard let expected, expected > 0 else { return 0 }
         return min(1, Double(received) / Double(expected))
     }
+    /// Why caching stopped, for the song's menu (#11042, #11047): the stored failure, trimmed, and
+    /// only while the song stands failed, so a finished or retried song never shows a stale reason.
+    /// Nil when no reason was stored; the menu then says only that caching failed.
+    public var failureReason: String? {
+        guard status == .failed else { return nil }
+        let reason = failure?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return reason?.isEmpty == false ? reason : nil
+    }
     public var isActive: Bool { status == .downloading || status == .finishing }
     /// Not finished: running, waiting or failed.
     public var isPending: Bool { status != .completed }

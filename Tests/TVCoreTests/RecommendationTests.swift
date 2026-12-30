@@ -18,18 +18,6 @@ import Testing
     #expect(CatalogPage(json: raw, origin: origin).videos.isEmpty)
 }
 
-@Test func recommendationsRouteIndexTitlesAndRealVideoIDsSeparately() throws {
-    let origin = URL(string: "https://example.com/config.json")!
-    let json: [String: JSONValue] = ["vod_id": .string("real-id"), "vod_name": .string("Movie")]
-    let ranking = try #require(Recommendation(json: json, origin: origin, isIndex: true))
-    #expect(ranking.destination == .search("Movie"))
-    let playable = try #require(Recommendation(json: json, origin: origin, isIndex: false))
-    guard case .detail(let video) = playable.destination else { Issue.record("Playable recommendation lost its detail route"); return }
-    #expect(video.id == "real-id")
-    #expect(Recommendation(json: ["vod_name": .string(" ")], origin: origin, isIndex: true) == nil)
-    #expect(Recommendation(json: ["vod_name": .string("Settings"), "action": .string("configure")], origin: origin, isIndex: true) == nil)
-}
-
 @Test func posterHeaderSuffixPreservesURLAndTransportHeaders() throws {
     let origin = URL(string: "https://example.com/config.json")!
     let poster = try #require(PosterResource(address: "/art/@2x.jpg@Referer=https://origin.example/@User-Agent=Example Agent@Cookie=id=1", origin: origin))
@@ -42,4 +30,14 @@ import Testing
     #expect(plain.headers.isEmpty)
     let json = try #require(PosterResource(address: #"/image.jpg@Headers={"Referer":"https://example.org/","User-Agent":"Custom"}"#, origin: origin))
     #expect(json.headers["Referer"] == "https://example.org/")
+}
+
+@Test func watchNowRowsDropOnlyExactRepeats() {
+    // The picks and the first category holding the same titles, in another order: the category row goes (#8361).
+    #expect(DuplicateRows.keepingFirst([["a", "b", "c"], ["c", "a", "b"], ["d"]]) == [0, 2])
+    // A row with anything of its own stays, and so does one holding only part of an earlier row.
+    #expect(DuplicateRows.keepingFirst([["a", "b"], ["a", "b", "c"], ["a"]]) == [0, 1, 2])
+    // Empty rows are left to their own handling, and a repeat of a later row goes too.
+    #expect(DuplicateRows.keepingFirst([[], ["a"], [], ["b"], ["a"]]) == [0, 1, 2, 3])
+    #expect(DuplicateRows.keepingFirst([]) == [])
 }

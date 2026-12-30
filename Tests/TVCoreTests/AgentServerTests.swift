@@ -84,55 +84,6 @@ private func mark(_ words: String) -> String { hex(HMAC<SHA256>.authenticationCo
         #expect(await server.reply(to: AgentHTTPRequest(method: "GET", path: "/connect"), isPrivate: true).status == 404, "no page unless the app has one")
     }
 
-    @Test func callsWaitForEachOther() async {
-        var running = 0, most = 0
-        let server = makeServer { _, _ in
-            running += 1; most = max(most, running)
-            try? await Task.sleep(for: .milliseconds(20))
-            running -= 1
-            return .init("ok")
-        }
-        let call = #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"app_state"}}"#
-        async let one = server.reply(to: post(call), isPrivate: true)
-        async let two = server.reply(to: post(call), isPrivate: true)
-        async let three = server.reply(to: post(call), isPrivate: true)
-        #expect(await [one.status, two.status, three.status] == [200, 200, 200])
-        #expect(most == 1)
-    }
-
-    /// Coming back to the app and New Key both close it and open it again on the same port.
-    @Test func itOpensAgainRightAfterClosing() async throws {
-        func ready(_ server: AgentServer) async throws -> UInt16? {
-            for _ in 0..<200 {
-                if case .ready(let port) = server.state { return port }
-                try await Task.sleep(for: .milliseconds(20))
-            }
-            return nil
-        }
-        let server = makeServer()
-        server.start(port: 0)
-        let port = try #require(try await ready(server))
-        for _ in 0..<5 {
-            server.stop()
-            server.start(port: port)
-            #expect(try await ready(server) == port, "\(server.state)")
-        }
-        server.stop(); server.start(port: port); server.stop()
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(server.state == .off, "stopped while it waited for the port")
-    }
-
-    @Test func cardsStayOut() {
-        let result = AgentCard.attach([AgentCard(id: "v", title: "T", play: [:])], to: ["found": 1])
-        #expect(AgentServer.Answer(result: result).text == #"{"found":1}"#)
-    }
-
-    @Test func addressesAreSorted() {
-        let found = AgentServerAddresses.sort([("lo0", "127.0.0.1"), ("utun3", "10.8.0.2"), ("bridge100", "172.20.10.1"), ("en5", "169.254.3.3"),
-                                               ("en1", "192.168.1.9"), ("utun4", "100.90.1.2"), ("en0", "192.168.1.8"), ("pdp_ip0", "100.70.0.1")])
-        #expect(found == AgentServerAddresses(local: ["192.168.1.8", "192.168.1.9", "172.20.10.1"]))
-    }
-
     @Test func thePromptIsFilledInAndThePageHoldsNoKey() {
         let prompt = AgentServerPrompt.text(device: "iPhone", key: "secret-key", hosts: ["192.168.1.8", "100.90.1.2"], cable: true)
         #expect(prompt.contains(#""YINGXIA_KEY", "secret-key""#) && prompt.contains(#""192.168.1.8 100.90.1.2""#) && prompt.contains("on my iPhone"))

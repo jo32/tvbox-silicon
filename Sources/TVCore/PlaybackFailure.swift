@@ -275,3 +275,60 @@ public struct PlaybackLineFallback: Sendable {
         return context.episodeName
     }
 }
+
+/// Bounded automatic source switching for the same title and episode when every line of the source
+/// playing has failed (#10757): at most `limit` other sources are tried, a source already tried (the
+/// one that failed first included) is never asked again, and moving to another title or episode
+/// starts a fresh budget. The scope is the title plus the episode number where there is one, so the
+/// budget survives landing on another source's copy of the same episode.
+public struct PlaybackSourceFallback: Sendable {
+    public static let limit = 3
+
+    private var scope: String?
+    private var triedIDs: Set<String> = []
+    private var triedSites: Set<String> = []
+    public private(set) var attempts = 0
+
+    public init() {}
+
+    public static func scope(for context: PlaybackHistoryContext) -> String {
+        context.videoName + "\u{1F}" + PlaybackLineFallback.episodeKey(for: context)
+    }
+
+    public mutating func reset() {
+        scope = nil
+        triedIDs = []
+        triedSites = []
+        attempts = 0
+    }
+
+    private mutating func prepare(_ scope: String) {
+        guard self.scope != scope else { return }
+        reset()
+        self.scope = scope
+    }
+
+    /// Whether another source may still be tried for `scope`.
+    public func canTry(scope: String) -> Bool {
+        self.scope != scope || attempts < Self.limit
+    }
+
+    /// The source that just failed, so the search's copy of it is not tried straight back.
+    public mutating func markSiteTried(scope: String, site: String) {
+        prepare(scope)
+        triedSites.insert(site)
+    }
+
+    /// Picks the first untried candidate, counting the attempt, or nil when the budget is spent or
+    /// every candidate is from a source already tried.
+    public mutating func next(scope: String, candidates: [(id: String, site: String)]) -> String? {
+        prepare(scope)
+        guard attempts < Self.limit,
+              let candidate = candidates.first(where: { !triedIDs.contains($0.id) && !triedSites.contains($0.site) })
+        else { return nil }
+        triedIDs.insert(candidate.id)
+        triedSites.insert(candidate.site)
+        attempts += 1
+        return candidate.id
+    }
+}
