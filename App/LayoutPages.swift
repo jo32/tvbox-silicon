@@ -188,9 +188,11 @@ private struct LayoutBlocks: View {
     }
     private func find(_ ask: PlayerLayoutScript.Ask, _ data: PageData) {
         asking[ask.key] = Task { [weak self] in
-            // No network is no mistake of the script: it goes on without that answer.
+            // No network is no mistake of the script: it goes on without that answer. The question is still
+            // answered, with nothing, so the script asks it again later (prelude.js) instead of waiting on an
+            // answer that will never come, and the asking task is let go below.
             var value: JSONValue?, mistake: String?
-            do { value = try await data.answer(ask.name, ask.options) } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { return }
+            do { value = try await data.answer(ask.name, ask.options) } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { }
             guard let self, !Task.isCancelled else { return }
             self.asking[ask.key] = nil
             self.waiting.append { try await $0.answered(ask, value: value, error: mistake) }
