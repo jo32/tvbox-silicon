@@ -104,5 +104,35 @@ import Testing
         try zip.run(); zip.waitUntilExit()
         #expect(try LayoutProject(zip: Data(contentsOf: folder.appending(path: "out.zip"))) == project)
     }
+
+    @Test func enforcesTheZippedProjectsFileLimitWithoutDroppingFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appending(path: "project"), withIntermediateDirectories: true)
+        let names = ["project/project.json", "project/player.js"]
+            + (2..<LayoutProject.mostFiles).map { "project/file\($0).js" }
+        let outside = "outside.js", overflow = "project/overflow.js"
+        for name in names + [outside, overflow] {
+            let text = name.hasSuffix("/project.json") ? #"{"pages":{"player":"player.js"}}"# : "// \(name)"
+            try Data(text.utf8).write(to: folder.appending(path: name))
+        }
+
+        func archive(_ name: String, _ entries: [String]) throws -> Data {
+            let zip = Process()
+            zip.executableURL = URL(filePath: "/usr/bin/zip"); zip.arguments = ["-q", name] + entries; zip.currentDirectoryURL = folder
+            try zip.run(); zip.waitUntilExit()
+            try #require(zip.terminationStatus == 0)
+            return try Data(contentsOf: folder.appending(path: name))
+        }
+
+        // Put an unrelated file before the last two project files so it can't consume a slot.
+        let entries = Array(names.dropLast(2)) + [outside] + Array(names.suffix(2))
+        let atLimit = try LayoutProject(zip: archive("fits.zip", entries))
+        #expect(atLimit.files.count == LayoutProject.mostFiles)
+        let tooMany = try archive("overflow.zip", entries + [overflow])
+        #expect(throws: LayoutProject.Problem(L10n.text("A layout project can have at most %d files.", LayoutProject.mostFiles))) {
+            try LayoutProject(zip: tooMany)
+        }
+    }
     #endif
 }
