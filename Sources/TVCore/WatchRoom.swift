@@ -304,7 +304,7 @@ public enum WatchRoomService {
     }
 
     public enum Failure: LocalizedError, Equatable {
-        case signedOut, full, removed, gone, tooMany, unavailable
+        case signedOut, full, removed, gone, tooMany, unavailable, replaced
         public var errorDescription: String? {
             switch self {
             case .signedOut: L10n.text("You've been signed out. Sign in again.")
@@ -312,6 +312,7 @@ public enum WatchRoomService {
             case .removed: L10n.text("The host removed you from this room.")
             case .gone: L10n.text("This room has closed. Ask for a new link, or start a room of your own.")
             case .tooMany: L10n.text("Too many tries. Wait a minute and try again.")
+            case .replaced: L10n.text("This seat is open in another window.")
             case .unavailable: L10n.text("Couldn't reach the room. Check your connection and try again.")
             }
         }
@@ -486,7 +487,7 @@ public enum WatchEntry: Sendable, Equatable {
         case 4003: return (talked, .removed)
         case 4004: return (talked, .gone)
         // The same account came in again from this device.
-        case 4000: return (talked, .unavailable)
+        case 4000: return (talked, .replaced)
         default: return (talked, talked ? nil : WatchRoomService.Failure(status: (socket.response as? HTTPURLResponse)?.statusCode))
         }
     }
