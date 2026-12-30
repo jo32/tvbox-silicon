@@ -332,6 +332,10 @@ private final class CloudFetch: NSObject, URLSessionDataDelegate, @unchecked Sen
         completionHandler(.allow)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) { sink.yield(.data(data)) }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        MediaServerRedirect.request(request, from: task.originalRequest)
+    }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         sink.yield(.done(error))
         sink.finish()

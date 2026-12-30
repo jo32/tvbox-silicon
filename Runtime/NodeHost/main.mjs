@@ -5,6 +5,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { inspect } from 'node:util';
@@ -186,6 +187,23 @@ async function makeRoom(slot) {
         await new Promise(resolve => setTimeout(resolve, 250));
     }
 }
+// A bundle writes its settings database in place, so an app ended in the middle of a write leaves half a file, or an
+// empty one, and every later start failed with "Can't Load Database" (#11090). Before a start, a database that reads is
+// copied beside itself, and one that doesn't gives way to that copy, or to a new one without it. Mirrored in ScriptHost/host.mjs.
+async function mendDatabases(profile) {
+    const reads = file => { try { JSON.parse(fs.readFileSync(file, 'utf8')); return true; } catch { return false; } };
+    let names = [];
+    try { names = fs.readdirSync(profile).filter(name => /(^|\.)db\.json$/.test(name)); } catch { }
+    for (const name of names) try {
+        const file = path.join(profile, name), copy = file + '.good';
+        // Read again after a moment: another worker of this bundle may be writing it now.
+        if (!reads(file)) await new Promise(resolve => setTimeout(resolve, 200));
+        if (reads(file)) { fs.copyFileSync(file, copy + '.new'); fs.renameSync(copy + '.new', copy); continue; }
+        const kept = reads(copy);
+        if (kept) fs.copyFileSync(copy, file); else fs.rmSync(file, { force: true });
+        log('CATPAW_DATABASE', name, kept ? 'was cut short: its last copy is back' : 'was cut short: started again');
+    } catch (error) { log('CATPAW_DATABASE', name, error.message); }
+}
 async function start({ bundle, api, profile, settings }, slot) {
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
     fs.mkdirSync(profile, { recursive: true });
@@ -203,6 +221,7 @@ async function start({ bundle, api, profile, settings }, slot) {
     } catch (error) { settingsFailed = true; log('CATPAW_CONFIG', error.message); }
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
     await makeRoom(slot);
+    await mendDatabases(profile);
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {
         workerData: { bundle, configFile, messagesPort: messages.address()?.port || 0, proxy },

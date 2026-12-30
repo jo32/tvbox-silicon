@@ -64,3 +64,14 @@ struct EmbyVersionsTests {
         #expect(Emby.subtitles(["Id": "m1"], id: "m1", server: server).isEmpty)
     }
 }
+
+/// A server that sends the player to another host keeps the account's token to itself.
+@Test func theTokenStaysWithTheServer() {
+    var original = URLRequest(url: URL(string: "http://emby.example:8096/Videos/1/stream")!)
+    original.setValue("secret", forHTTPHeaderField: "X-Emby-Token")
+    var moved = original
+    moved.url = URL(string: "https://cdn.example/file")
+    #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Emby-Token") == nil)
+    moved.url = URL(string: "https://emby.example/Videos/1/stream")
+    #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Emby-Token") == "secret")
+}

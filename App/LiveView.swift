@@ -120,7 +120,7 @@ struct LiveView: View {
             #if os(iOS)
             // Opens the playlists page Sources has, with its Add already up: no scrolling to its end (#10556).
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { LiveSourcesEditor(presented: false, adds: true) } label: { Image(systemName: "plus") }
+                RouteLink { LiveSourcesEditor(presented: false, adds: true) } label: { Label(L10n.text("Add Live Playlist"), systemImage: "plus") }
                     .accessibilityLabel(L10n.text("Add Live Playlist"))
                     .accessibilityIdentifier("live.addPlaylist")
             }
