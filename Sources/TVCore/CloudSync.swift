@@ -540,3 +540,30 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     public internal(set) var full = false
     nonisolated init() {}
 }
+
+extension CloudSync {
+    // One small KVS value per subscription. Read the account's copy directly so an empty
+    // account cannot inherit a previous viewer's local order. Only the phone writes.
+    private func driveOrderKey(_ origin: URL) -> String? {
+        guard isEnabled, !isSuspended, SourceSync.fetchable(origin) != nil else { return nil }
+        return "catpaw.order." + PluginChecksum.sha256(Data(origin.absoluteString.utf8))
+    }
+
+    public func saveDriveOrder(_ summary: String, origin: URL) {
+        guard let key = driveOrderKey(origin) else { return }
+        // An explicit 未配置 badge clears an earlier choice. A missing or changed panel does nothing.
+        if summary.isEmpty {
+            cloud.set(nil, forKey: key)
+            return
+        }
+        guard let order = SourceDriveOrder(summary),
+              cloud.data(forKey: key) != order.encoded else { return }
+        cloud.set(order.encoded, forKey: key)
+    }
+
+    public func driveOrder(origin: URL) -> SourceDriveOrder? {
+        guard let key = driveOrderKey(origin), let data = cloud.data(forKey: key), data.count <= 256,
+              let summary = String(data: data, encoding: .utf8) else { return nil }
+        return SourceDriveOrder(summary)
+    }
+}

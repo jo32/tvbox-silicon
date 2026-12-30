@@ -197,3 +197,47 @@ public enum PreferredCloudLine: String, CaseIterable, Sendable {
         }.map(\.element)
     }
 }
+
+/// The configured 网盘排序 summary in a CatPawOpen /website panel (#7563).
+/// Only known provider IDs can cross devices, never arbitrary page text.
+public struct SourceDriveOrder: Sendable {
+    private enum Drive: String {
+        case baidu = "百度", uc = "UC", quark = "夸克", pan115 = "115", pan123 = "123"
+        case tianyi = "天翼", mobile = "移动云盘", guangya = "光鸭", xunlei = "迅雷", direct = "Direct", aliyun = "阿里云"
+
+        static func line(_ flag: String) -> Self? {
+            if let known = PreferredCloudLine.provider(of: flag) {
+                switch known {
+                case .baidu: return .baidu
+                case .uc: return .uc
+                case .quark: return .quark
+                case .pan115: return .pan115
+                case .xunlei: return .xunlei
+                case .aliyun: return .aliyun
+                case .automatic: return nil
+                }
+            }
+            guard flag.utf8.count <= 512 else { return nil }
+            let extras: [Self] = [.pan115, .pan123, .tianyi, .mobile, .guangya, .direct]
+            return extras.first { flag.hasPrefix($0.rawValue) && flag.dropFirst($0.rawValue.count).first?.isNumber != true }
+        }
+    }
+
+    private let drives: [Drive]
+    init?(_ summary: String) {
+        guard summary.utf8.count <= 256 else { return nil }
+        let names = summary.components(separatedBy: ">").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let parsed = names.compactMap(Drive.init(rawValue:))
+        guard parsed.count >= 2, parsed.count == names.count, Set(parsed).count == parsed.count else { return nil }
+        drives = parsed
+    }
+
+    var encoded: Data { Data(drives.map(\.rawValue).joined(separator: ">").utf8) }
+
+    /// Stable within a drive and among unknown lines. No match leaves the app's normal policy in charge.
+    public func ordered(_ visible: [String]) -> [String]? {
+        let ranked = visible.map { flag in (flag, Drive.line(flag).flatMap { drives.firstIndex(of: $0) } ?? drives.count) }
+        guard ranked.contains(where: { $0.1 < drives.count }) else { return nil }
+        return ranked.sorted { $0.1 < $1.1 }.map(\.0)
+    }
+}

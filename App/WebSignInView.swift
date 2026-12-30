@@ -333,7 +333,14 @@ struct SaveCodeButton: View {
 /// it stopped answering as soon as iOS suspended the app (#311). `address` asks the source for it again: iOS takes back a
 /// suspended app's listening sockets, and a CatPawOpen bundle then answers on a new port.
 struct ConfigCenterView: View {
+    let onDriveOrder: ((String) -> Void)?
     let address: () async -> URL?
+
+    init(onDriveOrder: ((String) -> Void)? = nil, address: @escaping () async -> URL?) {
+        self.onDriveOrder = onDriveOrder
+        self.address = address
+    }
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -376,8 +383,39 @@ struct ConfigCenterView: View {
             }
         }
         .task { await open(reload: true) }
+        .onDisappear { readDriveOrder() }
         // Back from another app (copying a password, say): the page moves to the bundle's new port, if it has one.
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await open(reload: false) } } }
+    }
+
+    /// Read the saved summary on dismissal (including a swipe), outside the page's JS world.
+    /// Ignore sign-in redirects, unsaved editors and unrelated panels.
+    private func readDriveOrder() {
+        guard let onDriveOrder, let page, let url = webView.url,
+              page.scheme == "http", ["127.0.0.1", "localhost"].contains(page.host() ?? ""),
+              url.scheme == page.scheme, url.host() == page.host(), url.port == page.port,
+              ["/website", "/website/"].contains(url.path()) else { return }
+        let script = #"""
+        (() => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+            while (walker.nextNode()) {
+                if (walker.currentNode.data.trim() !== '网盘排序') continue
+                let card = walker.currentNode.parentElement
+                for (let i = 0; card && i < 5 && card !== document.body; i++, card = card.parentElement) {
+                    const text = card.innerText?.trim() || ''
+                    if (text.length > 256) break
+                    if (/^网盘排序\s*未配置$/.test(text)) return ''
+                    if (!text.includes('已配置')) continue
+                    const match = text.replace('已配置', '').match(/^网盘排序\s*(.+>.+)$/s)
+                    if (match) return match[1]
+                }
+            }
+            return null
+        })()
+        """#
+        webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+            if case .success(let value) = result, let summary = value as? String { onDriveOrder(summary) }
+        }
     }
 
     private func open(reload: Bool) async {

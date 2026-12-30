@@ -150,10 +150,11 @@ struct TVPlayerEpisodesPanel: View {
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
         let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
                                                            rawOrder: preferredCloudOrder)
-        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
+        let visible = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let source = catalog.client.site.isCatPawOpen ? store.cloudSync?.driveOrder(origin: catalog.client.origin) : nil
+        let flags = source?.ordered(visible) ?? PreferredCloudLine.ordered(visible, by: cloudOrder)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
-                                                    cloudOrder: cloudOrder) ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(flags, current: selectedFlag ?? current?.flag, hideFast: false) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let marks = watchMarks(items)

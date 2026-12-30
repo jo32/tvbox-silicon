@@ -264,3 +264,29 @@ import Testing
     phone.sync.receive(reason: NSUbiquitousKeyValueStoreQuotaViolationChange, keys: nil)
     #expect(phone.sync.status.full && phone.sync.room(for: "files") == nil)
 }
+
+@Test @MainActor func catPawOrderStaysWithSubscriptionAndCloudAccount() throws {
+    let cloud = MemoryCloud(), phone = Device(cloud)
+    let origin = URL(string: "https://example.org/sub?token=private")!
+    let flags = ["夸克4K", "未知", "UC1", "百度2", "百度1", "123云盘"]
+    #expect(phone.sync.driveOrder(origin: origin) == nil)
+    phone.sync.saveDriveOrder("百度 > UC > 夸克 > 115 > 123 > 天翼 > 移动云盘 > 光鸭 > 迅雷 > Direct", origin: origin)
+    phone.sync.saveDriveOrder("夸克 > Cookie=private", origin: origin)
+    #expect(cloud.values.count == 1)
+    #expect(!cloud.values.keys.contains { $0.contains("private") })
+    for _ in 0..<2 {
+        let tv = Device(cloud)
+        let order = try #require(tv.sync.driveOrder(origin: origin))
+        let shown = try #require(order.ordered(flags))
+        #expect(shown == ["百度2", "百度1", "UC1", "夸克4K", "123云盘", "未知"])
+        #expect(PlaybackLineFilter.preferredFlag(shown, current: nil, hideFast: false) == "百度2")
+        #expect(PlaybackLineFilter.preferredFlag(shown, current: "UC1", hideFast: false) == "UC1")
+        #expect(order.ordered(["线路1"]) == nil)
+        #expect(tv.sync.driveOrder(origin: URL(string: "https://example.org/other")!) == nil)
+        tv.sync.isSuspended = true
+        #expect(tv.sync.driveOrder(origin: origin) == nil)
+    }
+    #expect(Device(MemoryCloud()).sync.driveOrder(origin: origin) == nil)
+    phone.sync.saveDriveOrder("", origin: origin)
+    #expect(Device(cloud).sync.driveOrder(origin: origin) == nil)
+}

@@ -4502,8 +4502,19 @@ struct VideoDetailView: View {
         PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
                                           rawOrder: preferredCloudOrder)
     }
-    private var flags: [String] { PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder) }
-    private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
+    private var sourceFlags: [String]? {
+        #if os(tvOS)
+        if client.site.isCatPawOpen {
+            return store.cloudSync?.driveOrder(origin: client.origin)?
+                .ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines))
+        }
+        #endif
+        return nil
+    }
+    private var flags: [String] {
+        sourceFlags ?? PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
+    }
+    private var activeFlag: String { PlaybackLineFilter.preferredFlag(sourceFlags ?? allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
     /// in the filter it made each page update quadratic (4 lines of 1,000 episodes took seconds, and iOS killed the app).
     private var activeEpisodes: [Episode] {
@@ -4684,7 +4695,7 @@ struct VideoDetailView: View {
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS) || os(macOS)
-        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress(), origin: client.origin) } }) { configCenterSheet }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
         // sign in by themselves show their code while the request runs (PluginSignIn); the app's sign-ins stay in
@@ -5040,7 +5051,11 @@ struct VideoDetailView: View {
             if selectedFlag == nil {
                 if let existing = watchedFlag ?? seasonFlag { selectedFlag = existing }
                 else {
-                    if let matched = PreferredCloudLine.match(allFlags, hideFast: hideFastLines, order: cloudOrder) {
+                    if let first = sourceFlags?.first {
+                        preferenceChosenFlag = first
+                        // The source may need a separate sign-in even for a drive the app knows.
+                        preferenceNeedsManualPlay = true
+                    } else if let matched = PreferredCloudLine.match(allFlags, hideFast: hideFastLines, order: cloudOrder) {
                         preferenceChosenFlag = matched.flag
                         preferenceNeedsManualPlay = !CloudDrive.canAutoPlayPreferred(matched.provider)
                     } else {
@@ -5122,6 +5137,16 @@ struct VideoDetailView: View {
     }
     #endif
     #if os(iOS) || os(macOS)
+    private var configCenterSheet: some View {
+        #if os(iOS)
+        ConfigCenterView(onDriveOrder: client.site.isCatPawOpen ? { summary in
+            store.cloudSync?.saveDriveOrder(summary, origin: client.origin)
+        } : nil) { await configCenterAddress() }
+        #else
+        ConfigCenterView { await configCenterAddress() }
+        #endif
+    }
+
     /// The config center's address now. Asking the bundle again gives its current port, which changes when iOS took
     /// back its socket while the app was suspended; the page's details can be older than that, or cached.
     private func configCenterAddress() async -> URL? {
@@ -7285,7 +7310,7 @@ extension VideoDetailView {
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
         #if os(iOS) || os(macOS)
-        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress(), origin: client.origin) } }) { configCenterSheet }
         #endif
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
