@@ -150,6 +150,7 @@ import Testing
         #expect(!favorites.usesDatabase)
         favorites.toggle(.music(served))
         favorites.toggle(.music(catalog))
+        favorites.waitForPendingWrites()
         #expect(suite.defaults.data(forKey: "favoriteOwnSongs") != nil)
         #expect(Favorites(defaults: suite.defaults).musicTracks.map(\.title) == ["Catalog", "Served"])
     }
