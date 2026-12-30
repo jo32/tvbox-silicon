@@ -42,6 +42,17 @@ enum PackedLists {
 public extension UserDefaults {
     /// Compresses the long lists of keys an Apple TV saved in full (`PackedLists`).
     static func packLongListsAtLaunch() { PackedLists.pack(in: .standard) }
+
+    /// Saves `value` as JSON under `key`; false, and nothing written, when it can't be encoded.
+    /// `set(try? JSONEncoder().encode(value), forKey:)` writes nil on a failure, which removes the
+    /// key: one bad encode (a NaN, a value that grew a throwing `encode`) silently lost the saved
+    /// subscriptions, favorites or attempts instead of keeping the last good copy.
+    @discardableResult
+    func setEncoded<Value: Encodable>(_ value: Value, forKey key: String, encoder: JSONEncoder = JSONEncoder()) -> Bool {
+        guard let data = try? encoder.encode(value) else { return false }
+        set(data, forKey: key)
+        return true
+    }
 }
 
 extension UserDefaults {

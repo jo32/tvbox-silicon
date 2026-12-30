@@ -2241,7 +2241,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     private func saveSubscriptionList() {
         guard persistsChanges else { return }
-        defaults.set(try? JSONEncoder().encode(subscriptions), forKey: "subscriptions")
+        // A failed encode keeps the saved list, and tells sync nothing changed.
+        guard defaults.setEncoded(subscriptions, forKey: "subscriptions") else { return }
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
     }

@@ -342,6 +342,6 @@ public final class MemoryAppPasscodeStore: AppPasscodeStore, @unchecked Sendable
 
     private func saveAttempts() {
         if attempts == PasscodeAttempts() { defaults.removeObject(forKey: Self.attemptsKey) }
-        else { defaults.set(try? JSONEncoder().encode(attempts), forKey: Self.attemptsKey) }
+        else { defaults.setEncoded(attempts, forKey: Self.attemptsKey) }
     }
 }
