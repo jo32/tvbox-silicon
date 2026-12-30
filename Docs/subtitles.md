@@ -341,8 +341,6 @@ const subtitleSource = {
 - `SubtitleArchiveTests` (M1b) writes its archives in the test, hostile ones included: single and season archives,
   GB 18030 names, size, total, ratio and lying-directory bombs, entry count, path traversal (`..`, absolute, drive
   letters, backslashes), nested and encrypted entries, CRC and truncation, and a source's season ZIP.
-- `SubtitleHintTests` (M1b) covers the hash (known sums, wrap-around, disk vs repackager source vs two range
-  requests, streams), the TMDB match in the hint, and a Cloud Files folder's subtitle files.
 - `SubtitleProviderTests` (M2) covers:
   - manifest validation and domain matching
   - hints from catalog names and languages

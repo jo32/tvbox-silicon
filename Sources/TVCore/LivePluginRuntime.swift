@@ -150,7 +150,8 @@ public struct LivePluginStorage {
     init(id: String, defaults: UserDefaults = .standard, folder: URL? = nil) {
         self.defaults = defaults
         key = Self.prefix + id
-        self.folder = folder ?? LivePlugins.shared.folder.deletingLastPathComponent()
+        // The device's, whichever profile is open (#10320).
+        self.folder = folder ?? LivePlugins.main.folder.deletingLastPathComponent()
             .appending(path: "LivePluginStorage", directoryHint: .isDirectory).appending(path: id, directoryHint: .isDirectory)
     }
 

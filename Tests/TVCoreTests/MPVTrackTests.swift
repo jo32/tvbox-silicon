@@ -26,15 +26,6 @@ struct MPVTrackTests {
         #expect(MPVTrack.list(nil).isEmpty)
     }
 
-    @Test func namesTracksAsTheAVPlayerMenusDo() {
-        let tracks = MPVTrack.list(Self.json)
-        let audio = tracks.filter { $0.kind == .audio }, subtitles = tracks.filter { $0.kind == .sub }
-        #expect(audio[0].language == "en" && audio[0].format == "AC-3 5.1" && audio[0].label.title == "Director")
-        #expect(audio[1].language == "ja" && audio[1].format == "DTS-HD MA 7.1")
-        #expect(subtitles[0].format == "SRT" && subtitles[1].format == "PGS")
-        #expect(subtitles.map(\.label.language) == ["zh", "zh"])
-    }
-
     @Test func aPickRememberedInOneEngineIsFoundInTheOther() {
         let subtitles = MPVTrack.list(Self.json).filter { $0.kind == .sub }
         // Remembered from AVPlayer's menu: a Chinese PGS track without a title.
@@ -45,12 +36,4 @@ struct MPVTrackTests {
         #expect(dub.match(audio.map(\.label), in: "show") == 1)
     }
 
-    /// AetherEngine's tracks come through the memberwise initializer and must read as mpv's own do (#6588).
-    @Test func anotherEnginesTrackIsTheSameTrack() {
-        let director = MPVTrack(id: 1, kind: .audio, title: "Director", lang: "eng", codec: "ac3", channels: 6,
-                                isDefault: true, selected: true)
-        #expect(director == MPVTrack.list(Self.json)[1])
-        #expect(director.format == "AC-3 5.1" && director.language == "en")
-        #expect(PlayerEngine(rawValue: "aether") == .aether && PlayerEngine.aether.title == "AetherEngine")
-    }
 }

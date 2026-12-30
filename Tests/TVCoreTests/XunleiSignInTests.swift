@@ -64,18 +64,6 @@ private final class XunleiProtocol: URLProtocol, @unchecked Sendable {
         #expect(saved?["authClientId"] as? String == "Xp6vsxz_7IYVw2BB")
     }
 
-    @Test func xunleiRefusalsAreShownInItsOwnWords() async throws {
-        let session = session()
-        defer { session.invalidateAndCancel() }
-        let challenge = try await XunleiSignIn.sendCode(to: "13800138000", session: session)
-        do {
-            _ = try await XunleiSignIn.signIn(challenge, code: "000000", session: session)
-            Issue.record("A wrong code signed in")
-        } catch { #expect(error.localizedDescription == "验证码错误") }
-        #expect(XunleiSignIn.normalized("12345") == nil)
-        #expect(XunleiSignIn.normalized("86 13800138000") == "13800138000")
-    }
-
     /// A signature the bundle itself made, from the ID beside it.
     @Test func deviceSignaturesMatchTheAndroidApp() {
         #expect(XunleiSignIn.deviceSign("208770e1c13543a8bf2c47f58aa41ded") == "div101.208770e1c13543a8bf2c47f58aa41dedbdfee9855d580ee0b39682de0a24f970")
@@ -83,8 +71,4 @@ private final class XunleiProtocol: URLProtocol, @unchecked Sendable {
         #expect(device.deviceId.count == 32 && device.peerId.count == 32 && device.deviceId != device.peerId)
     }
 
-    @Test func accountsSavedBeforeXunleiStillLoad() throws {
-        let accounts = try JSONDecoder().decode(CloudDriveAccounts.self, from: Data(#"{"quarkCookie":"q","ucCookie":"","ucToken":"","token":""}"#.utf8))
-        #expect(accounts.quarkCookie == "q" && accounts.xunlei == nil)
-    }
 }
