@@ -304,3 +304,27 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "e2/0.ts").path))
 }
+
+/// Orphaned UUID folders left in the downloads root outside the index are swept on launch (#11055).
+@MainActor @Test func orphanedDownloadFoldersAreSweptOnLaunch() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "yx-orphans-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 1, api: "https://example.com/api", raw: [:])
+    let keptID = UUID().uuidString.lowercased(), orphanID = UUID().uuidString.lowercased()
+    let item = DownloadItem(id: keptID, title: "Show", episode: "E1", poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "show", episode: Episode(id: "1", name: "E1", address: "https://example.com/1.mp4", flag: "mp4")),
+                            created: Date(), status: .completed, media: "media.mp4")
+    let files = FileManager.default
+    try files.createDirectory(at: root.appending(path: keptID), withIntermediateDirectories: true)
+    try Data("ok".utf8).write(to: root.appending(path: "\(keptID)/media.mp4"))
+    try files.createDirectory(at: root.appending(path: "\(orphanID)/parts"), withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: root.appending(path: "\(orphanID)/parts/part.bin"))
+    try JSONEncoder().encode([item]).write(to: root.appending(path: "downloads.json"))
+    let library = DownloadLibrary(root: root)
+    #expect(library.items.map(\.id) == [keptID])
+    #expect(!files.fileExists(atPath: root.appending(path: orphanID).path))
+    func left() -> Int { (try? files.contentsOfDirectory(atPath: root.appending(path: "Removed").path).count) ?? 0 }
+    for _ in 0..<200 where left() > 0 { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(left() == 0)
+    #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
+}
