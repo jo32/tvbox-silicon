@@ -816,17 +816,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return false
         #endif
     }
+    #if os(tvOS)
+    private static let keepsFavoritesInDatabase = false
+    #else
+    private static let keepsFavoritesInDatabase = true
+    #endif
     /// Where a profile's library lives: the main defaults and the shared history for the main profile (QA's isolated
     /// data keeps the player's apart), the profile's own suite and folder for the others. Continue Watching, each
-    /// title's skip times and the favorites are rows of the profile's `UserDatabase` (`database`; nil for tests
-    /// and QA's isolated data, whose favorites stay in their defaults).
+    /// title's skip times and the favorites are rows of the profile's `UserDatabase` (`favorites` is where the favorites
+    /// are kept; nil for tests and QA's isolated data, whose favorites stay in their defaults, and on Apple TV: its
+    /// database is in Caches, which the system may empty, and favorites can't be fetched again).
     private static func library(for profile: Profile, base: UserDefaults)
-        -> (defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, folder: URL?, database: URL?) {
+        -> (defaults: UserDefaults, playback: UserDefaults, history: PlaybackHistory, folder: URL?, favorites: URL?) {
         if !profile.isMain, let folder = Profiles.shared.folder(for: profile) {
             let defaults = Profiles.shared.defaults(for: profile)
             let database = UserDatabase.url(folder: folder)
             EpisodeSkipSettings.keep(in: database, for: defaults)
-            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), database: database, defaults: defaults), folder, database)
+            return (defaults, defaults, PlaybackHistory(file: folder.appending(path: "playback-history-v1.json"), database: database, defaults: defaults), folder, keepsFavoritesInDatabase ? database : nil)
         }
         if isolated(base) {
             let player = UserDefaults(suiteName: "com.tvbox.yingxia.qa.player") ?? base
@@ -836,7 +842,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // Tests' own defaults keep their times in them.
         if base === UserDefaults.standard { EpisodeSkipSettings.keep(in: UserDatabase.mainURL, for: base) }
-        return (base, base, .shared, nil, base === UserDefaults.standard ? UserDatabase.mainURL : nil)
+        return (base, base, .shared, nil, keepsFavoritesInDatabase && base === UserDefaults.standard ? UserDatabase.mainURL : nil)
     }
     init(defaults: UserDefaults = .standard) {
         #if os(macOS)
@@ -897,7 +903,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         podcasts = PodcastLibrary(store: defaults === UserDefaults.standard && !Self.isolated(defaults) ? Self.openPodcastStore() : nil)
         let qaDefaults = Self.qaLibraryDefaults(base: defaults)
         let profileFavorites = Favorites(defaults: qaDefaults ?? library.defaults,
-                                         database: qaDefaults == nil ? library.database : nil)
+                                         database: qaDefaults == nil ? library.favorites : nil)
         favorites = profileFavorites
         MusicOwnModel.install(profileFavorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
@@ -1199,7 +1205,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceAliases = SourceAliases(defaults: library.playback)
         sourceLines = SourceLineRules(defaults: library.playback)
         let qaDefaults = Self.qaLibraryDefaults(base: baseDefaults)
-        favorites = Favorites(defaults: qaDefaults ?? library.defaults, database: qaDefaults == nil ? library.database : nil)
+        favorites = Favorites(defaults: qaDefaults ?? library.defaults, database: qaDefaults == nil ? library.favorites : nil)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
@@ -2721,7 +2727,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private func storedLibrary(_ profile: Profile) -> BackupLibrary {
         let library = Self.library(for: profile, base: baseDefaults)
         return BackupLibrary(defaults: library.defaults, playback: library.playback, history: library.history, legacy: baseDefaults,
-                             database: library.database)
+                             database: library.favorites)
     }
 
     /// A backup of every profile and of the sources and servers added for the whole app. The libraries are read here, on

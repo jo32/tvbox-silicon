@@ -1836,9 +1836,12 @@ private actor PosterLoader {
     static let shared = PosterLoader()
     /// NSCache is safe to use from any thread, which `cached` does.
     private nonisolated(unsafe) let cache = NSCache<NSString, PosterBitmap>()
+    /// The key each cover was last decoded under for a frame, by its key without one (`cachedAnySize`).
+    private nonisolated(unsafe) let sized = NSCache<NSString, NSString>()
     private var pending: [String: Task<PosterBitmap, Error>] = [:]
     private var revision = MediaCache.shared.revision
     init() {
+        sized.countLimit = 400
         cache.countLimit = 96; cache.totalCostLimit = 48 * 1024 * 1024
         #if DEBUG
         // `-qaPosterCacheLimit <n>`: a small memory cache, so covers leave it while their cards are still on screen (#6213).
@@ -1860,6 +1863,18 @@ private actor PosterLoader {
     nonisolated func cached(_ resource: PosterResource, pixels: Int = standardPixels, shape: CGFloat? = nil,
                             frame: CGSize? = nil, trim: Bool = false) -> PosterBitmap? {
         cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString)
+    }
+
+    /// The same cover decoded whole or for some frame, whichever is in memory: what a view whose own size isn't measured
+    /// yet, or isn't decoded yet, draws meanwhile. Without it a card made again showed its placeholder for a frame.
+    nonisolated func cachedAnySize(_ resource: PosterResource, pixels: Int, shape: CGFloat?, trim: Bool) -> PosterBitmap? {
+        let key = Self.key(resource, pixels, shape: shape, frame: nil, trim: trim) as NSString
+        return cache.object(forKey: key) ?? sized.object(forKey: key).flatMap { cache.object(forKey: $0) }
+    }
+
+    private func store(_ bitmap: PosterBitmap, _ key: NSString, plain: String, framed: Bool) {
+        cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height)
+        if framed { sized.setObject(key, forKey: plain as NSString) }
     }
 
     private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?,
@@ -1890,7 +1905,7 @@ private actor PosterLoader {
             // wide one as wide, not as the poster frame it was fitted into.
             return PosterBitmap(whole, aspect: plain.aspect)
         }.value
-        cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height)
+        store(bitmap, key, plain: Self.key(resource, pixels, shape: shape, frame: nil, trim: trim), framed: frame != nil)
         return bitmap
     }
 
@@ -1929,7 +1944,7 @@ private actor PosterLoader {
         do {
             let bitmap = try await task.value
             if pending[id] == task { pending[id] = nil }
-            if current == MediaCache.shared.revision { cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height) }
+            if current == MediaCache.shared.revision { store(bitmap, key, plain: Self.key(resource, pixels), framed: frame != nil) }
             return bitmap
         } catch {
             if pending[id] == task { pending[id] = nil }
@@ -2051,7 +2066,9 @@ struct PosterImage: View {
     /// The size this cover was laid out at, told once layout is done (`onGeometryChange`, as `TVCoverImage` measures
     /// itself): a `GeometryReader` around every card asked a lazy grid for its layout again and stopped the app on
     /// Apple TV (#10460, #10913), so the frame is measured after the fact and the decode waits for it (below).
-    @State private var measured: CGSize?
+    /// Only the size to decode for is kept, so a cover growing in a zoom isn't drawn again for every step of it.
+    @State private var measured: Measured?
+    private struct Measured: Equatable { let fill: Fill? }
     #endif
     private var resource: PosterResource? {
         _ = networkRound
@@ -2071,9 +2088,9 @@ struct PosterImage: View {
     private func shown(_ request: Request) -> PosterBitmap? {
         bitmap ?? kept.bitmap(for: request)
             ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) }
-            // The same cover decoded without a frame (preloaded, or shown larger before): drawn while the tiered
-            // decode for this frame is still on its way, instead of dropping back to the placeholder.
-            ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, trim: request.trim) }
+            // The same cover decoded without a frame or for another (preloaded, or shown before): drawn until this
+            // frame is measured and its own decode is there, instead of dropping back to the placeholder.
+            ?? resource.flatMap { PosterLoader.shared.cachedAnySize($0, pixels: pixels, shape: shape, trim: request.trim) }
             ?? kept.resized(for: request)
     }
     /// The frame in pixels, for a cover decoded to fill it.
@@ -2111,9 +2128,13 @@ struct PosterImage: View {
                           trim: trimsBorders, measured: true))
         }
         #else
-        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: tieredFill(measured),
+        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: measured?.fill,
                       trim: trimsBorders, measured: measured != nil))
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                guard size.width >= 1, size.height >= 1 else { return }
+                let now = Measured(fill: tieredFill(size))
+                if measured != now { measured = now }
+            }
         #endif
     }
 
@@ -2125,8 +2146,7 @@ struct PosterImage: View {
     /// Nil — decode at `pixels`, as before — when the frame already needs that much, or the caller asked for less
     /// than the smallest tier: a full-width backdrop and a Now Playing cover are unchanged, a grid card at
     /// 110x165 pt on a 3x phone decodes 512 instead of 720, and a 44x66 pt row thumbnail 256.
-    private func tieredFill(_ size: CGSize?) -> Fill? {
-        guard let size, size.width >= 1, size.height >= 1 else { return nil }
+    private func tieredFill(_ size: CGSize) -> Fill? {
         let needed = max(size.width, size.height) * displayScale
         guard let tier = [192, 256, 384, 512, 720, 960].first(where: { needed <= CGFloat($0) }), tier < pixels
         else { return nil }
@@ -2140,7 +2160,6 @@ struct PosterImage: View {
 
     private func cover(_ request: Request) -> some View {
         let drawn = shown(request)
-        let blank = drawn == nil
         #if os(macOS)
         coverPicture?.picture = drawn?.image
         #endif
@@ -2175,7 +2194,8 @@ struct PosterImage: View {
                 // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
                 // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
                 // this it kept the placeholder until it was scrolled far enough away to be made anew.
-                if blank { bitmap = cached }
+                // The same for one that came in after another size of it was drawn.
+                if drawn !== cached { bitmap = cached }
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }

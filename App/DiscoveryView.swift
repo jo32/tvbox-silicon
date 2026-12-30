@@ -75,7 +75,7 @@ private struct SearchSourceItem: Identifiable {
     private var validUntil: Date?
     private var value: [SearchSourceItem] = []
 
-    func items(key: Key, now: Date, build: () -> (items: [SearchSourceItem], validUntil: Date?)) -> [SearchSourceItem] {
+    fileprivate func items(key: Key, now: Date, build: () -> (items: [SearchSourceItem], validUntil: Date?)) -> [SearchSourceItem] {
         if self.key == key, validUntil.map({ now < $0 }) ?? true { return value }
         let built = build()
         self.key = key; validUntil = built.validUntil; value = built.items
