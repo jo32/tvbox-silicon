@@ -164,13 +164,42 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down))
     }
 
+    /// The songs of tracks the playlist does not hold yet, in order (#10899): a song already there under
+    /// another catalog entry is skipped too, whether the entries share a catalog ID or are the same recording
+    /// by title, version, artist and length. Grouped by title first, so a playlist of thousands stays cheap.
+    static func unique(_ tracks: [MusicTrack], excluding existing: [MusicTrack] = []) -> [MusicTrack] {
+        func identityKeys(_ track: MusicTrack) -> Set<String> {
+            var keys: Set<String> = [track.id]
+            for (platform, songID) in track.ids { keys.insert(platform.rawValue + ":" + songID) }
+            if let qqSongID = track.qqSongID { keys.insert("qqSongID:" + qqSongID) }
+            return keys
+        }
+        func songKey(_ track: MusicTrack) -> String {
+            MusicMatching.baseTitle(track.title) + "|" + track.tags.sorted().map(\.rawValue).joined(separator: ",")
+        }
+        var seen = Set(existing.flatMap(identityKeys))
+        var bySong: [String: [MusicTrack]] = [:]
+        for track in existing { bySong[songKey(track), default: []].append(track) }
+        var unique: [MusicTrack] = []
+        for track in tracks {
+            let keys = identityKeys(track)
+            if !keys.isDisjoint(with: seen) { continue }
+            if bySong[songKey(track), default: []].contains(where: { MusicMatching.sameRecording($0, track) != nil }) {
+                seen.formUnion(keys)
+                continue
+            }
+            unique.append(track)
+            seen.formUnion(keys)
+            bySong[songKey(track), default: []].append(track)
+        }
+        return unique
+    }
+
     /// A new playlist at the top. A blank name becomes `fallback`, numbered when that name is taken.
     @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = [], at date: Date = Date(),
                                           importedFrom: String? = nil) -> MusicPlaylist {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A set, not a scan: an imported playlist may bring thousands.
-        var seen = Set<String>()
-        let unique = tracks.filter { seen.insert($0.id).inserted }
+        let unique = Self.unique(tracks)
         let stamp = Self.stamp(date)
         let playlist = MusicPlaylist(name: typed.isEmpty ? unused(fallback) : typed, tracks: unique,
                                      added: Dictionary(unique.map { ($0.id, stamp) }, uniquingKeysWith: { first, _ in first }),
@@ -186,9 +215,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     @discardableResult public func add(_ tracks: [MusicTrack], to id: String, at date: Date = Date()) -> Int {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
         let stamp = Self.stamp(date)
-        // A set, not a scan: a playlist may hold thousands.
-        var seen = Set(playlists[index].tracks.map(\.id))
-        let new = tracks.filter { seen.insert($0.id).inserted }
+        let new = Self.unique(tracks, excluding: playlists[index].tracks)
         guard !new.isEmpty else { return 0 }
         playlists[index].tracks.insert(contentsOf: new, at: 0)
         for track in new { playlists[index].added[track.id] = stamp }
