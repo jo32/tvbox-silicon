@@ -50,6 +50,7 @@ struct NovelView: View {
                 VStack(spacing: 20) { sectionSwitch.zIndex(1); NovelListeningRow().padding(.horizontal, Layout.gutter).zIndex(1); parts }.padding(.top, 20).background { Backdrop() }
                 #else
                 parts
+                    .sectionSwipe(items: NovelSection.allCases, chosen: $chosen)
                 #endif
             }
         }
