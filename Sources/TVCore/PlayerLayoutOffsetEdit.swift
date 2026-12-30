@@ -1,20 +1,73 @@
 import Foundation
 
-/// Writing a dragged part's offset back into a player layout script (the editor's preview). Only the first call of the
-/// part is touched, and only a plain chain after it (or after a lowercase helper wrapping it, as the template's
-/// `icon(Back(), …).glass(…)`); anything it can't place returns nil and the script is left alone. Offsets written here
-/// carry a marker, so a later drag adds to them and Reset Offsets removes only them, never one written by hand.
+/// Writing a part's preview edits back into a player layout script (the editor's preview): a dragged or stepped
+/// offset, a stepped scale, hiding it. Only the first call of the part is touched, and only a plain chain after it
+/// (or after a lowercase helper wrapping it, as the template's `icon(Back(), …).glass(…)`); anything it can't place
+/// returns nil and the script is left alone. Edits written here carry a marker, so a later edit changes them and
+/// resetting removes only them, never a modifier written by hand (a marked scale or opacity multiplies a hand-written
+/// one, as the engine multiplies both).
 public enum PlayerLayoutOffsetEdit {
     private static let marker = "/* Yingxia preview */"
     /// A call's arguments, allowing two levels of nested calls (`SeekBar({…}).font(…)`, `.background(Gradient(…))`).
     private static let args = #"\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"#
-    /// Modifiers that take the room around the part: the offset goes before them, not after.
+    /// Modifiers that take the room around the part: the edit goes before them, not after.
     private static let around: Set<String> = ["align", "topBar", "hidesWhileScrubbing", "keepsPlace", "animation"]
 
     public static func applying(part: String, dx: Int, dy: Int, to source: String) -> String? {
-        guard !part.isEmpty, part.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
         let dx = min(2000, max(-2000, dx)), dy = min(2000, max(-2000, dy))
         if dx == 0, dy == 0 { return source }
+        guard let current = marked(part: part, in: source) else { return nil }
+        let x = current.x + dx, y = current.y + dy
+        return editing(part: part, word: "offset", value: x == 0 && y == 0 ? nil : "\(x), \(y)", in: source)
+    }
+    /// The marked scale in tenths, held to 0.5–2.0; back at 1.0 the marked scale is removed.
+    public static func settingScale(part: String, tenths: Int, to source: String) -> String? {
+        let tenths = min(20, max(5, tenths))
+        return editing(part: part, word: "scale", value: tenths == 10 ? nil : tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10).\(tenths % 10)", in: source)
+    }
+    /// Hiding writes a marked `.opacity(0)`; showing removes the marked opacity, whatever it says.
+    public static func settingHidden(part: String, _ hidden: Bool, to source: String) -> String? {
+        editing(part: part, word: "opacity", value: hidden ? "0" : nil, in: source)
+    }
+    /// What the preview has written for a part, for its inspector; nil when the part can't be placed.
+    public static func marked(part: String, in source: String) -> (x: Int, y: Int, scale: Double, hidden: Bool)? {
+        guard let chain = chain(part: part, in: source) else { return nil }
+        func numbers(_ word: String) -> [Double] {
+            guard let step = chain.steps.first(where: { $0.word == word && $0.markedEnd != nil }) else { return [] }
+            let text = slice(source, step.start, step.end)
+            return matches(#"-?\d+(?:\.\d+)?"#, in: text, NSRange(location: 0, length: step.end - step.start))
+                .map { Double(slice(text, $0.range.location, $0.range.upperBound)) ?? 0 }
+        }
+        let offset = numbers("offset"), scale = numbers("scale"), opacity = numbers("opacity")
+        return (Int(offset.first ?? 0), offset.count > 1 ? Int(offset[1]) : 0, scale.first ?? 1, opacity.first == 0)
+    }
+    /// The script with every marked edit of one part removed; nil when the part can't be placed.
+    public static func resetting(part: String, in source: String) -> String? {
+        guard chain(part: part, in: source) != nil else { return nil }
+        return ["offset", "scale", "opacity"].reduce(source) { editing(part: part, word: $1, value: nil, in: $0) ?? $0 }
+    }
+    public static func hasPreviewEdits(in source: String) -> Bool { resettingPreviewEdits(in: source) != source }
+    /// The script with every edit the preview wrote removed; hand-written modifiers stay.
+    public static func resettingPreviewEdits(in source: String) -> String {
+        let pattern = #"\.(?:offset\(\s*-?\d+\s*,\s*-?\d+\s*\)|scale\(\s*[\d.]+\s*\)|opacity\(\s*[\d.]+\s*\))\s*/\* Yingxia preview \*/"#
+        return (try? NSRegularExpression(pattern: pattern))?.stringByReplacingMatches(
+            in: source, range: NSRange(source.startIndex..., in: source), withTemplate: "") ?? source
+    }
+    /// Replaces, removes (value nil) or appends the marked `word` modifier in the part's chain.
+    private static func editing(part: String, word: String, value: String?, in source: String) -> String? {
+        guard let chain = chain(part: part, in: source) else { return nil }
+        let whole = NSRange(source.startIndex..., in: source).length
+        if let step = chain.steps.first(where: { $0.word == word && $0.markedEnd != nil }) {
+            return slice(source, 0, step.start) + (value.map { ".\(word)(\($0)) \(marker)" } ?? "") + slice(source, step.markedEnd!, whole)
+        }
+        guard let value else { return source }
+        return slice(source, 0, chain.insert) + ".\(word)(\(value)) \(marker)" + slice(source, chain.insert, whole)
+    }
+    private struct Step { let word: String, start: Int, end: Int, markedEnd: Int? }
+    /// The plain modifier chain after the part's first call, stopping before a modifier that takes the room around
+    /// it, and where a new marked modifier goes (after the chain, and after a trailing marker).
+    private static func chain(part: String, in source: String) -> (steps: [Step], insert: Int)? {
+        guard !part.isEmpty, part.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
         let whole = NSRange(source.startIndex..., in: source)
         guard let call = matches(#"(?<![\w$.])"# + part + #"\s*"# + args, in: source, whole)
             .first(where: { !insideText(source, $0.range.location) }) else { return nil }
@@ -25,25 +78,14 @@ public enum PlayerLayoutOffsetEdit {
         if matches(#"(?<![\w$])[a-z][\w$]*\s*\(\s*$"#, in: before, NSRange(before.startIndex..., in: before)).last != nil,
            let open = before.range(of: "(", options: .backwards),
            let wrapped = matchAt(args, in: source, NSRange(open, in: before).location) { end = wrapped.end }
-        var insert = end
+        var steps: [Step] = [], insert = end
         while let step = matchAt(#"\s*\.(\w+)\s*"# + args, in: source, insert, capture: 1) {
             if around.contains(step.word) { break }
-            if step.word == "offset", let marked = matchAt(#"\s*/\* Yingxia preview \*/"#, in: source, step.end) {
-                let old = matches(#"-?\d+"#, in: slice(source, insert, step.end), NSRange(location: 0, length: step.end - insert))
-                    .map { Int(slice(slice(source, insert, step.end), $0.range.location, $0.range.upperBound)) ?? 0 }
-                let x = (old.first ?? 0) + dx, y = (old.count > 1 ? old[1] : 0) + dy
-                return slice(source, 0, insert) + (x == 0 && y == 0 ? "" : ".offset(\(x), \(y)) \(marker)") + slice(source, marked.end, whole.length)
-            }
-            insert = step.end
+            let marked = matchAt(#"\s*/\* Yingxia preview \*/"#, in: source, step.end)
+            steps.append(Step(word: step.word, start: insert, end: step.end, markedEnd: marked?.end))
+            insert = marked?.end ?? step.end
         }
-        return slice(source, 0, insert) + ".offset(\(dx), \(dy)) \(marker)" + slice(source, insert, whole.length)
-    }
-    public static func hasPreviewOffsets(in source: String) -> Bool { resettingOffsets(in: source) != source }
-    /// The script with every offset the preview wrote removed; hand-written offsets stay.
-    public static func resettingOffsets(in source: String) -> String {
-        let pattern = #"\.offset\(\s*-?\d+\s*,\s*-?\d+\s*\)\s*/\* Yingxia preview \*/"#
-        return (try? NSRegularExpression(pattern: pattern))?.stringByReplacingMatches(
-            in: source, range: NSRange(source.startIndex..., in: source), withTemplate: "") ?? source
+        return (steps, insert)
     }
     private static func matches(_ pattern: String, in source: String, _ range: NSRange) -> [NSTextCheckingResult] {
         (try? NSRegularExpression(pattern: pattern))?.matches(in: source, range: range) ?? []

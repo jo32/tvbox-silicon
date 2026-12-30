@@ -5749,7 +5749,8 @@
 "Your source changed, so it isn't lent any more." = "Your source changed, so it isn't lent any more.";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ doesn't have this title. Choose their picture to lend your source.";/* Player layout preview editor */
 "Layout Preview" = "Layout Preview";
-"Reset Offsets" = "Reset Offsets";
+"Reset Preview Changes" = "Reset Preview Changes";
 "Restore Standard Layout" = "Restore Standard Layout";
-"Drag a part to move it. Its offset is written into the script." = "Drag a part to move it. Its offset is written into the script.";
-"Couldn't find %@ in the script, so nothing was changed. Add its offset by hand." = "Couldn't find %@ in the script, so nothing was changed. Add its offset by hand.";
+"Tap a part to select it, or drag it to move it. Changes are written into the script." = "Tap a part to select it, or drag it to move it. Changes are written into the script.";
+"Couldn't find %@ in the script, so nothing was changed. Edit it by hand." = "Couldn't find %@ in the script, so nothing was changed. Edit it by hand.";
+"Lock and SaveFrame fade on their own, so Hide and scale do nothing to them." = "Lock and SaveFrame fade on their own, so Hide and scale do nothing to them.";

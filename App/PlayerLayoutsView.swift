@@ -163,8 +163,9 @@ struct PlayerLayoutDraft: Identifiable {
 
 /// Where a layout is written, pasted or replaced from a file, with a preview of the draft beside the code:
 /// the player's real controls laid out by the script as it stands, each part boxed and named, and a part
-/// dragged to a new place has its offset written back into the script. Save tries it first; one that doesn't
-/// work stays here with what is wrong with it, and the player keeps the layout it has.
+/// dragged to a new place, or stepped, scaled or hidden in its inspector, has the edit written back into
+/// the script. Save tries it first; one that doesn't work stays here with what is wrong with it, and the
+/// player keeps the layout it has.
 private struct PlayerLayoutEditor: View {
     let draft: PlayerLayoutDraft
     @State private var text: String
@@ -177,6 +178,7 @@ private struct PlayerLayoutEditor: View {
     @State private var previewFailure: String?
     @State private var places: [String: CGRect] = [:]
     @State private var dragging: (part: String, by: CGSize)?
+    @State private var selected: String?
     @Environment(\.dismiss) private var dismiss
     init(draft: PlayerLayoutDraft) {
         self.draft = draft
@@ -215,9 +217,9 @@ private struct PlayerLayoutEditor: View {
                             Button { choosing = true } label: { Label(L10n.text("Choose File…"), menuIcon: "folder") }
                             Button { UIPasteboard.general.string = text } label: { Label(L10n.text("Copy"), menuIcon: "doc.on.doc") }.disabled(isEmpty)
                             Divider()
-                            Button { text = PlayerLayoutOffsetEdit.resettingOffsets(in: text); failure = nil } label: {
-                                Label(L10n.text("Reset Offsets"), menuIcon: "arrow.counterclockwise")
-                            }.disabled(!PlayerLayoutOffsetEdit.hasPreviewOffsets(in: text))
+                            Button { text = PlayerLayoutOffsetEdit.resettingPreviewEdits(in: text); failure = nil } label: {
+                                Label(L10n.text("Reset Preview Changes"), menuIcon: "arrow.counterclockwise")
+                            }.disabled(!PlayerLayoutOffsetEdit.hasPreviewEdits(in: text))
                             Button { text = PlayerLayoutLibrary.template; failure = nil } label: {
                                 Label(L10n.text("Restore Standard Layout"), menuIcon: "arrow.uturn.backward")
                             }
@@ -248,9 +250,54 @@ private struct PlayerLayoutEditor: View {
                 Text(L10n.text("Landscape")).tag("sideways"); Text(L10n.text("Portrait")).tag("upright"); Text(L10n.text("Live")).tag("live_sideways")
             }.pickerStyle(.segmented).padding(.horizontal, 12).accessibilityIdentifier("playerLayouts.scene")
             GeometryReader { geometry in canvas(geometry.size) }.padding(.horizontal, 12)
-            Text(L10n.text("Drag a part to move it. Its offset is written into the script."))
-                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 8)
+            if let selected { inspector(selected) } else {
+                Text(L10n.text("Tap a part to select it, or drag it to move it. Changes are written into the script."))
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.bottom, 8)
+            }
         }
+    }
+
+    /// The selected part's marked edits, stepped in place: offset by a point, scale by a tenth (held to
+    /// 0.5–2.0 by the write-back), hidden or shown, or all reset. Lock and SaveFrame fade on their own,
+    /// so hiding and scaling do nothing to them and are disabled there.
+    private func inspector(_ part: String) -> some View {
+        let marked = PlayerLayoutOffsetEdit.marked(part: part, in: text) ?? (x: 0, y: 0, scale: 1, hidden: false)
+        let fades = ["Lock", "SaveFrame"].contains(part), tenths = Int((marked.scale * 10).rounded())
+        return VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Text(part).fontWeight(.semibold).lineLimit(1)
+                Spacer(minLength: 0)
+                stepper("X", "\(marked.x)") { edit(PlayerLayoutOffsetEdit.applying(part: part, dx: $0, dy: 0, to: text), part) }
+                stepper("Y", "\(marked.y)") { edit(PlayerLayoutOffsetEdit.applying(part: part, dx: 0, dy: $0, to: text), part) }
+                Button(L10n.text("Reset")) { edit(PlayerLayoutOffsetEdit.resetting(part: part, in: text), part) }
+            }
+            HStack(spacing: 10) {
+                Toggle(L10n.text("Hide"), isOn: Binding(get: { marked.hidden },
+                    set: { edit(PlayerLayoutOffsetEdit.settingHidden(part: part, $0, to: text), part) })).fixedSize().disabled(fades)
+                stepper("×", "\(tenths / 10).\(tenths % 10)") {
+                    edit(PlayerLayoutOffsetEdit.settingScale(part: part, tenths: tenths + $0, to: text), part)
+                }.disabled(fades)
+                if fades {
+                    Text(L10n.text("Lock and SaveFrame fade on their own, so Hide and scale do nothing to them.")).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+        }.font(.footnote).padding(.horizontal, 12).padding(.bottom, 8)
+            .accessibilityIdentifier("playerLayouts.inspector")
+    }
+
+    private func stepper(_ label: String, _ value: String, _ change: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 2) {
+            Button { change(-1) } label: { Image(systemName: "minus.circle") }
+            Text("\(label) \(value)").monospacedDigit().frame(minWidth: 46)
+            Button { change(1) } label: { Image(systemName: "plus.circle") }
+        }.buttonStyle(.borderless)
+    }
+
+    /// A write-back that couldn't place the part changes nothing and says so.
+    private func edit(_ written: String?, _ part: String) {
+        if let written { text = written; failure = nil }
+        else { failure = L10n.text("Couldn't find %@ in the script, so nothing was changed. Edit it by hand.", part) }
     }
 
     private func canvas(_ size: CGSize) -> some View {
@@ -278,25 +325,22 @@ private struct PlayerLayoutEditor: View {
     private func box(_ part: String, _ frame: CGRect, scale: CGFloat, origin: CGPoint) -> some View {
         let by = dragging?.part == part ? dragging!.by : .zero
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 4).strokeBorder(.cyan, lineWidth: 1.5)
-                .background(RoundedRectangle(cornerRadius: 4).fill(.cyan.opacity(dragging?.part == part ? 0.25 : 0.08)))
+            RoundedRectangle(cornerRadius: 4).strokeBorder(selected == part ? Color.yellow : Color.cyan, lineWidth: selected == part ? 2.5 : 1.5)
+                .background(RoundedRectangle(cornerRadius: 4).fill((selected == part ? Color.yellow : .cyan).opacity(dragging?.part == part ? 0.25 : 0.08)))
             Text(part).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 3).padding(.vertical, 1).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3))
                 .fixedSize().offset(x: 2, y: 2)
         }
         .frame(width: max(frame.width * scale, 30), height: max(frame.height * scale, 30)).contentShape(Rectangle())
         .position(x: origin.x + frame.midX * scale + by.width, y: origin.y + frame.midY * scale + by.height)
+        .simultaneousGesture(TapGesture().onEnded { selected = part })
         .gesture(DragGesture(minimumDistance: 2)
-            .onChanged { dragging = (part, $0.translation) }
+            .onChanged { dragging = (part, $0.translation); selected = part }
             .onEnded { drag in
                 dragging = nil
                 let dx = Int((drag.translation.width / scale).rounded()), dy = Int((drag.translation.height / scale).rounded())
                 guard dx != 0 || dy != 0 else { return }
-                if let written = PlayerLayoutOffsetEdit.applying(part: part, dx: dx, dy: dy, to: text) {
-                    text = written; failure = nil
-                } else {
-                    failure = L10n.text("Couldn't find %@ in the script, so nothing was changed. Add its offset by hand.", part)
-                }
+                edit(PlayerLayoutOffsetEdit.applying(part: part, dx: dx, dy: dy, to: text), part)
             })
         .accessibilityLabel(part)
     }

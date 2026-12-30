@@ -5747,7 +5747,8 @@
 "Your source changed, so it isn't lent any more." = "你的片源已更换，不再借出。";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ 没有这部影片。选择对方的头像，可以借出你的片源。";/* Player layout preview editor */
 "Layout Preview" = "布局预览";
-"Reset Offsets" = "重置偏移";
+"Reset Preview Changes" = "重置预览改动";
 "Restore Standard Layout" = "恢复标准布局";
-"Drag a part to move it. Its offset is written into the script." = "拖动部件即可移动，它的偏移会写回脚本。";
-"Couldn't find %@ in the script, so nothing was changed. Add its offset by hand." = "在脚本中找不到 %@，未作任何更改。请手动添加它的偏移。";
+"Tap a part to select it, or drag it to move it. Changes are written into the script." = "点按部件即可选中，拖动即可移动；改动会写回脚本。";
+"Couldn't find %@ in the script, so nothing was changed. Edit it by hand." = "在脚本中找不到 %@，未作任何更改。请手动编辑。";
+"Lock and SaveFrame fade on their own, so Hide and scale do nothing to them." = "Lock 和 SaveFrame 会自行淡出，隐藏和缩放对它们不起作用。";
