@@ -5656,3 +5656,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "テンプレートは標準のレイアウトをスクリプトにしたものです。変更してWeb上に置き、そのアドレスをここに追加してください。";
 "The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
 "Button" = "ボタン";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "その他のドライブ";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "優先順にドライブを選択します。上位のドライブの回線が先頭に表示され、新しい動画で優先されます。";

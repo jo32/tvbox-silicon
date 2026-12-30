@@ -15,6 +15,7 @@ struct TVPlayerEpisodesPanel: View {
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
 
     private enum Focus: Hashable { case line(String), episode(Episode.ID) }
 
@@ -44,9 +45,11 @@ struct TVPlayerEpisodesPanel: View {
         let current = allItems.first { $0.id == playing.url.host() }
         var seen = Set<String>()
         let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
-        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                           rawOrder: preferredCloudOrder)
+        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines,
-                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
+                                                    cloudOrder: cloudOrder) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let title = current?.title ?? playing.name
@@ -145,10 +148,12 @@ struct TVPlayerEpisodesPanel: View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
         let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
-        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let cloudOrder = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                           rawOrder: preferredCloudOrder)
+        let flags = PreferredCloudLine.ordered(PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines), by: cloudOrder)
         let current = playing.historyContext?.episode(in: episodes)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines,
-                                                    cloud: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard) ?? ""
+                                                    cloudOrder: cloudOrder) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let marks = watchMarks(items)

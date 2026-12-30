@@ -5654,3 +5654,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "模板就是用脚本写成的标准布局。修改后把文件放到网上，再在这里添加它的地址。";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "其他网盘";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "按优先级排列网盘。靠前网盘的线路会排在前面，并在打开新影片时优先选用。";

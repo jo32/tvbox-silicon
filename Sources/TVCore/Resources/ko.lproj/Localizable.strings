@@ -5656,3 +5656,7 @@
 "The template is the standard layout as a script. Change it, put the file on a web address and add that address here." = "템플릿은 표준 레이아웃을 스크립트로 작성한 것입니다. 수정한 파일을 웹에 올리고 그 주소를 여기에 추가하세요.";
 "The layout wasn't added. %@" = "레이아웃을 추가하지 못했습니다. %@";
 "Button" = "버튼";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "기타 드라이브";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "우선순위대로 드라이브를 선택하세요. 앞선 드라이브의 회선이 먼저 표시되며 새 영상에서 우선 선택됩니다.";
