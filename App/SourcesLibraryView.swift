@@ -1682,14 +1682,17 @@ struct SourcesLibraryView: View {
         let removable = store.subscriptions.count + SubscriptionExtra.all(store).count
         return LibrarySection(id: "manage", title: L10n.text("Manage")) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
-                // A group of the viewer's own, named first, then chosen when adding a source or filled from its card.
-                Button { namingFolder = .new(nil) } label: {
-                    LibraryRow(symbol: "k-folder-blue", tint: .blue, title: L10n.text("New Group…"),
+                // The viewer's own groups, on a page of their own (#10954): a group's card only stands in the
+                // unfiltered, unselecting Subscriptions view, so its menu was the only way to rename or delete it and
+                // out of that view there was none. The page lists every group with the card menu's actions, and
+                // New Group, so this row always leads to them.
+                RouteLink { SourceGroupsView() } label: {
+                    LibraryRow(symbol: "k-folder-blue", tint: .blue, title: L10n.text("Groups"),
                                value: store.sourceFolders.isEmpty ? L10n.text("Your own group for sources")
                                    : L10n.text("%lld groups", store.sourceFolders.folders.count))
                 }
                 .tileButton()
-                .accessibilityIdentifier("sources.newGroup")
+                .accessibilityIdentifier("sources.groups")
                 if store.subscription != nil {
                     Button { hidingSources = true } label: {
                         LibraryRow(symbol: "k-eye-off-teal", tint: .teal, title: L10n.text("Hide or Show Sources"),
@@ -3937,6 +3940,120 @@ private struct LibraryEmptyCard: View {
         .frame(maxWidth: .infinity)
         .background { LibrarySurface(tint: Brand.indigo, focused: false, strength: 0.5) }
     }
+}
+
+/// The viewer's own groups (#10954), reached from Manage's Groups row: every group, empty ones too, whether or not
+/// its card shows among the subscriptions. A row opens the group's sources as its card does, and its menu is the
+/// card's (`SourceFolderActions`: add sources, hide or show, rename, reorder, delete); New Group ends the list.
+/// Apple TV gets no sheet and no alert on this pushed page (#272): adding sources stays off there, as on the card,
+/// and naming a group is a field in the page instead of the naming alert.
+private struct SourceGroupsView: View {
+    @Environment(Store.self) private var store
+    #if os(tvOS)
+    /// The group being renamed in the page, or a new one being named; the name being typed.
+    @State private var editingFolderID: String?
+    @State private var creatingGroup = false
+    @State private var draftName = ""
+    #else
+    @State private var namingFolder: SourceFolderNaming?
+    @State private var addingToFolder: SourceFolder?
+    #endif
+
+    var body: some View {
+        let groups = store.sourceGroups(includeHidden: false)
+        ScrollView {
+            VStack(alignment: .leading, spacing: LibraryMetrics.sectionSpacing) {
+                LibrarySection(id: "groups", title: L10n.text("Groups"), count: store.sourceFolders.folders.count,
+                               footer: store.sourceFolders.isEmpty ? L10n.text("Your own group for sources") : nil) {
+                    VStack(alignment: .leading, spacing: LibraryMetrics.gridSpacing) {
+                        LibraryGrid(minimum: LibraryMetrics.rowMin) {
+                            ForEach(store.sourceFolders.folders) { folder in
+                                // An empty group has no group of sources yet; its row still opens, as its card does.
+                                let group = groups.first { $0.folderID == folder.id }
+                                    ?? SourceGroup(kind: .folder(folder.id), title: folder.name, sites: [])
+                                RouteLink { SitesView(only: group.id) } label: {
+                                    LibraryRow(symbol: "k-folder-blue", tint: .blue, title: folder.name,
+                                               value: L10n.text("%lld sources", store.sourceCount(in: group)))
+                                }
+                                .tileButton()
+                                .contextMenu {
+                                    #if os(tvOS)
+                                    SourceFolderActions(folder: folder) { renameGroup($0) }
+                                    #else
+                                    SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { renameGroup($0) }
+                                    #endif
+                                }
+                                .accessibilityIdentifier("sources.group." + folder.id)
+                            }
+                            Button { newGroup() } label: {
+                                LibraryRow(symbol: "k-folder-blue", tint: .blue, title: L10n.text("New Group…"),
+                                           value: L10n.text("Your own group for sources"))
+                            }
+                            .tileButton()
+                            .accessibilityIdentifier("sources.newGroup")
+                        }
+                        #if os(tvOS)
+                        if creatingGroup {
+                            nameEditor(action: L10n.text("Create")) {
+                                store.newSourceFolder(named: draftName, with: nil)
+                                creatingGroup = false
+                            }
+                        } else if let folder = editingFolderID.flatMap(store.sourceFolders.folder(id:)) {
+                            nameEditor(action: L10n.text("Rename")) {
+                                store.sourceFolders.rename(folder.id, to: draftName)
+                                editingFolderID = nil
+                            }
+                        }
+                        #endif
+                    }
+                }
+            }
+            .pageContainer()
+        }
+        .screenBackdrop()
+        .screenTitle(L10n.text("Groups"))
+        #if !os(tvOS)
+        .sourceFolderNaming($namingFolder)
+        .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
+        #endif
+    }
+
+    private func newGroup() {
+        #if os(tvOS)
+        draftName = ""
+        editingFolderID = nil
+        creatingGroup = true
+        #else
+        namingFolder = .new(nil)
+        #endif
+    }
+
+    private func renameGroup(_ folder: SourceFolder) {
+        #if os(tvOS)
+        draftName = folder.name
+        creatingGroup = false
+        editingFolderID = folder.id
+        #else
+        namingFolder = .rename(folder)
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Naming a group in the page, where the alert can't go (#272).
+    @ViewBuilder private func nameEditor(action: String, commit: @escaping () -> Void) -> some View {
+        HStack(spacing: 16) {
+            TextField(L10n.text("Name"), text: $draftName)
+                .accessibilityIdentifier("sources.group.nameField")
+            Button(action, action: commit)
+                .accessibilityIdentifier("sources.group.nameCommit")
+            Button(L10n.text("Cancel")) {
+                editingFolderID = nil
+                creatingGroup = false
+            }
+            .accessibilityIdentifier("sources.group.nameCancel")
+        }
+    }
+    #endif
 }
 
 // MARK: Add a Source
