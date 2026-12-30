@@ -17,7 +17,7 @@ STAMP="${DERIVED_FILE_DIR:-$TARGET_TEMP_DIR}/embed-threert.stamp"
 if [ ! -f "$FRAMEWORK/ThreeRT" ] && [ "${CONFIGURATION:-}" != Release ]; then
   while IFS= read -r TREE; do
     OTHER="$TREE/build/ThreeRTFilm/$SLICE/ThreeRT.framework"
-    [ -f "$OTHER/ThreeRT" ] || continue
+    [ -f "$OTHER/ThreeRT" ] && [ -f "$OTHER/pages.js" ] || continue
     if [ ! -f "$FRAMEWORK/ThreeRT" ] || [ "$OTHER/ThreeRT" -nt "$FRAMEWORK/ThreeRT" ]; then FRAMEWORK=$OTHER; fi
   done < <(git -C "$SRCROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
   if [ -f "$FRAMEWORK/ThreeRT" ]; then echo "note: ThreeRT comes from $FRAMEWORK"; fi
@@ -26,6 +26,14 @@ if [ ! -f "$FRAMEWORK/ThreeRT" ]; then
   echo "warning: No ThreeRT in this build (Scripts/build-apple-threert.sh); recaps show the website's film and the store still pictures."
   rm -rf "$COPY" "$STAMP"
   exit 0
+fi
+# One made before layout projects has no pages.js: Watch Now and Explore could not be drawn by a script's scene.
+if [ ! -f "$FRAMEWORK/pages.js" ]; then
+  if [ "${CONFIGURATION:-}" = Release ]; then
+    echo "error: ThreeRT in $FRAMEWORK is too old (no pages.js). Run Scripts/build-apple-threert.sh --film."
+    exit 1
+  fi
+  echo "warning: ThreeRT in $FRAMEWORK is too old (no pages.js): 3D layout pages won't work. Run Scripts/build-apple-threert.sh --film."
 fi
 SIGN=
 if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then SIGN=yes; fi

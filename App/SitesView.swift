@@ -6607,27 +6607,7 @@ struct VideoDetailView: View {
                     if !splitsPage { watchEpisodes }
                 }
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(shownTitle(currentVideo().name)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                    watchFactsRow
-                    if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
-                    mediaBadgeRow()
-                }
-                sourceExtras
-                // Once the details are in, even with no episodes — and once they have failed, too: the heart
-                // and Change Source need none, as a Bilibili page already allows (#5490).
-                if detail != nil || error != nil { watchPlates }
-                playbackBanner
-                tmdbStatus
-                if let detail { watchSynopsis(detail) }
-                if detail != nil {
-                    if !splitsPage { watchEpisodes }
-                    tmdbExtras.padding(.top, 6)
-                } else if let error {
-                    errorCard(error)
-                } else {
-                    DetailSkeleton()
-                }
+                LayoutDetail(page: .watch, title: layoutTitle, part: layoutPart) { watchBlocks }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -6635,6 +6615,54 @@ struct VideoDetailView: View {
         .environment(\.glassControls, true)
         .animation(.smooth(duration: 0.45), value: tmdb.details)
         .animation(.smooth(duration: 0.3), value: tmdb.phase)
+    }
+
+    @ViewBuilder private var watchBlocks: some View {
+        watchHeading
+        sourceExtras
+        // Once the details are in, even with no episodes — and once they have failed, too: the heart
+        // and Change Source need none, as a Bilibili page already allows (#5490).
+        if detail != nil || error != nil { watchPlates }
+        playbackBanner
+        tmdbStatus
+        if let detail { watchSynopsis(detail) }
+        if detail != nil {
+            if !splitsPage { watchEpisodes }
+            tmdbExtras.padding(.top, 6)
+        } else if let error {
+            errorCard(error)
+        } else {
+            DetailSkeleton()
+        }
+    }
+    private var watchHeading: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(shownTitle(currentVideo().name)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+            watchFactsRow
+            if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
+            mediaBadgeRow()
+        }
+    }
+
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private var layoutTitle: PageData.Title {
+        let video = currentVideo()
+        return .init(name: shownTitle(video.name), overview: detail.map(synopsisText) ?? "", genres: tmdb.details?.genres.joined(separator: " / ") ?? "", source: SourceLabel(client.site.name).text,
+                     year: tmdb.details?.year ?? video.year.flatMap(Int.init), rating: tmdb.details?.rating, minutes: tmdb.details?.runtime.map { Double($0) },
+                     poster: tmdb.details?.poster ?? video.poster, backdrop: tmdb.details?.backdrop)
+    }
+    /// The page's blocks by the names a script has for them; they stand inside the page's margins.
+    private func layoutPart(_ name: String) -> AnyView? {
+        switch name {
+        case "Heading": AnyView(VStack(alignment: .leading, spacing: 20) { watchHeading; sourceExtras; playbackBanner; tmdbStatus }.frame(maxWidth: .infinity, alignment: .leading))
+        case "Actions": detail != nil || error != nil ? AnyView(watchPlates) : nil
+        case "Overview": detail.map { video in AnyView(VStack(alignment: .leading, spacing: 8) { watchSynopsis(video) }) }
+        case "Episodes":
+            if detail != nil { splitsPage ? nil : watchEpisodes } else if let error { AnyView(errorCard(error)) } else { AnyView(DetailSkeleton()) }
+        case "Related": detail == nil ? nil : AnyView(tmdbExtras)
+        default: nil
+        }
     }
 
     #if DEBUG
