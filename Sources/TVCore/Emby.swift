@@ -736,7 +736,7 @@ final class MediaServerRedirect: NSObject, URLSessionTaskDelegate, Sendable {
     static func request(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
         guard original?.url?.host()?.lowercased() != request.url?.host()?.lowercased() else { return request }
         var request = request
-        for name in ["X-Emby-Token", "X-Emby-Authorization", "Authorization"] { request.setValue(nil, forHTTPHeaderField: name) }
+        for name in ["X-Emby-Token", "X-Emby-Authorization", "Authorization", "X-Plex-Token"] { request.setValue(nil, forHTTPHeaderField: name) }
         return request
     }
 }
