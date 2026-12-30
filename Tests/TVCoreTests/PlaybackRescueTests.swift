@@ -197,6 +197,41 @@ struct PlaybackRescueTests {
         #expect(throws: TSLive.NotTS.self) { _ = try cutter.feed(Data(repeating: 0x3C, count: TSCutter.searchLimit + 1000)) }
     }
 
+    // MARK: The slow-connection line (#10912)
+
+    /// The rate the wait compares against: the lowest of the recent samples, so one low sample from a stream
+    /// still opening lets go instead of holding "needs" under what arrives for the whole play.
+    @Test func requiredRateLetsGoOfOneLowSample() {
+        var rate = RequiredRate()
+        // The report: 14 KB/s sampled once while opening, then the real rate, 65 KB/s arriving.
+        #expect(rate.update(14_000) == 14_000)
+        for _ in 0..<9 { #expect(rate.update(400_000) == 14_000) }
+        // The low sample has aged out of the window: what arrives (65 KB/s) is now under what is needed.
+        #expect(rate.update(400_000) == 400_000)
+        #expect(65_000 < rate.update(420_000)!)
+        // Mid-segment samples run high; the settled boundary sample is the answer while it is recent.
+        #expect(rate.update(900_000) == 400_000)
+        // No sample this second, and samples that are not rates, leave the recent ones standing.
+        #expect(rate.update(nil) == 400_000)
+        #expect(rate.update(0) == 400_000)
+        #expect(rate.update(.infinity) == 400_000)
+        rate.reset()
+        #expect(rate.update(nil) == nil)
+    }
+
+    /// A host worth naming on the wait screen (#10912): a bare hex identifier is not, a server's name is.
+    @Test func playbackServerNamesOnlyRecognisableHosts() {
+        #expect(!PlaybackServer.isDisplayable("5d39f042748542028584c000e640c8ff"))
+        #expect(!PlaybackServer.isDisplayable(nil))
+        #expect(!PlaybackServer.isDisplayable(""))
+        #expect(!PlaybackServer.isDisplayable("127.0.0.1"))
+        #expect(!PlaybackServer.isDisplayable("localhost"))
+        #expect(PlaybackServer.isDisplayable("cdn.example.com"))
+        #expect(PlaybackServer.isDisplayable("5d39f042.example.com"))
+        #expect(PlaybackServer.isDisplayable("192.168.1.10"))
+        #expect(PlaybackServer.isDisplayable("nas"))
+    }
+
     // MARK: Headers behind the ad-cutting loader
 
 }
