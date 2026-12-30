@@ -12182,7 +12182,7 @@
   ],
   "testflight": {
     "ios": {
-      "build": 109,
+      "build": 110,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
