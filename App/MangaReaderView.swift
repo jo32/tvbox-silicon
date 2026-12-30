@@ -100,6 +100,21 @@ import TVCore
     var hasNext: Bool { position.chapter + 1 < chapters.count }
     var hasPrevious: Bool { position.chapter > 0 }
 
+    /// Chapter-transition diagnostics for #10683 (page jumps, a flash and a sound on entering a new
+    /// chapter, after ten or twenty chapters): one line per transition, never per page, carrying the
+    /// loaded window and how many released rows still lack a known shape (their placeholder height is
+    /// then the 0.7 default, not the page's). No titles, addresses or source names.
+    private func traceChapter(_ event: String, _ detail: String = "") {
+        let released = loaded.filter(\.released)
+        let unknown = released.reduce(0) { $0 + $1.pages.filter { aspects[$0] == nil }.count }
+        Diagnostics.shared.record(.info, "manga.chapter",
+            "chapter-state \(event) \(detail) pos=\(position.chapter)/\(position.page) pages=\(currentPages.count) " +
+            "loaded=\(loaded.first?.index ?? -1)..\(loaded.last?.index ?? -1) count=\(loaded.count) " +
+            "rows=\(loaded.reduce(0) { $0 + $1.pages.count }) released=\(released.count) placeUnknown=\(unknown) " +
+            "gen=\(generation) mode=\(mode.rawValue) precache=\(MangaStore.shared.precacheNextChapter) " +
+            "target=\(target.map { "\($0.chapter)/\($0.page)" } ?? "none") opening=\(opening) loadingNext=\(loadingNext)")
+    }
+
     /// Opens `chapter` alone, at `page` (negative counts from the end).
     func open(_ chapter: Int, page: Int = 0) async {
         failure = nil
@@ -114,20 +129,23 @@ import TVCore
         nextAttempt = 0
         nextRetryAfter = 0
         defer { if mine == generation { opening = false } }
+        traceChapter("open-start", "chapter=\(chapter) page=\(page)")
         do {
             let pages = try await fetch(chapter)
-            guard mine == generation else { return }
+            guard mine == generation else { traceChapter("open-superseded", "chapter=\(chapter)"); return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
             position = Position(chapter: chapter, page: start)
             targetFromEnd = page < 0
             target = position
+            traceChapter("open-landed", "chapter=\(chapter) start=\(start)")
             save(force: true)
             prefetch()
             precacheNextChapter(after: chapter)
-        } catch is CancellationError { return }
+        } catch is CancellationError { traceChapter("open-cancelled", "chapter=\(chapter)"); return }
         catch {
-            guard mine == generation else { return }
+            guard mine == generation else { traceChapter("open-superseded", "chapter=\(chapter) failed=true"); return }
+            traceChapter("open-failed", "chapter=\(chapter)")
             failure = error.mangaMessage
             failedOpen = (chapter, page)
         }
@@ -147,22 +165,32 @@ import TVCore
 
     /// Appends the next chapter, for reading on without a break.
     func loadNext() async {
-        guard let last = loaded.last, last.index + 1 < chapters.count, !opening, !loadingNext else { return }
+        guard let last = loaded.last, last.index + 1 < chapters.count, !opening, !loadingNext else {
+            traceChapter("loadNext-ignored"); return
+        }
         let mine = generation
         loadingNext = true
         nextFailure = nil
         defer { if mine == generation { loadingNext = false } }
+        traceChapter("loadNext-start", "from=\(last.index) to=\(last.index + 1)")
         do {
             let pages = try await fetch(last.index + 1)
-            guard mine == generation, loaded.last?.index == last.index else { return }
+            guard mine == generation, loaded.last?.index == last.index else {
+                traceChapter("loadNext-superseded", "to=\(last.index + 1)"); return
+            }
             nextAttempt = 0
             nextRetryAfter = 0
             loaded.append(Chapter(index: last.index + 1, pages: pages))
+            traceChapter("loadNext-landed", "chapter=\(last.index + 1) pages=\(pages.count)")
             release()
             precacheNextChapter(after: last.index + 1)
         } catch is CancellationError {
+            traceChapter("loadNext-cancelled", "to=\(last.index + 1)")
         } catch {
-            guard mine == generation, loaded.last?.index == last.index else { return }
+            guard mine == generation, loaded.last?.index == last.index else {
+                traceChapter("loadNext-superseded", "to=\(last.index + 1) failed=true"); return
+            }
+            traceChapter("loadNext-failed", "to=\(last.index + 1)")
             nextFailure = error.mangaMessage
         }
     }
@@ -195,6 +223,7 @@ import TVCore
         if (loaded.last?.index ?? -1) > (before ?? -1) { return }
         nextAttempt += 1
         let delay = MangaChapterContinuation.retryDelay(attempt: nextAttempt)
+        traceChapter("next-retry", "attempt=\(nextAttempt) delay=\(delay)")
         nextRetryAfter = ProcessInfo.processInfo.systemUptime + delay
         guard nextAttempt < MangaChapterContinuation.maxAttempts else { return }
         Task { [weak self] in
@@ -216,7 +245,8 @@ import TVCore
               chapters.indices.contains(chapter + 1), ComicDownloadSupport.allows(comic) else { return }
         let next = chapters[chapter + 1]
         guard ComicDownloadLibrary.shared.item(comic, chapter: next.id) == nil else { return }
-        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters, automatic: true)
+        traceChapter("precache-queued", "chapter=\(chapter + 1)")
+        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters)
         #endif
     }
 
@@ -229,7 +259,9 @@ import TVCore
         await MangaRuntime.shared.forgetPages(comic.sourceKey, comic: comic.id, chapter: chapters[chapter].id)
         guard let pages = try? await fetch(chapter),
               let at = loaded.firstIndex(where: { $0.index == chapter }) else { return }
+        let before = loaded[at].pages.count
         loaded[at] = Chapter(index: chapter, pages: pages, released: loaded[at].released)
+        traceChapter("refresh-pages", "chapter=\(chapter) pages=\(before)->\(pages.count)")
     }
 
     /// Long reads keep the pictures of a few chapters, not of the whole comic: the chapter being read and the two
@@ -237,12 +269,15 @@ import TVCore
     /// a chapter out of the column instead moved every later page up by its height, and the reader, near the end of
     /// a chapter, was suddenly a chapter or more ahead (#879).
     private func release() {
+        var changed: [Int] = []
         for at in loaded.indices {
             let old = loaded[at].index < position.chapter - 2
             guard loaded[at].released != old else { continue }
             loaded[at].released = old
+            changed.append(loaded[at].index)
             if old { released = Date() }
         }
+        if !changed.isEmpty { traceChapter("release", "changed=\(changed)") }
     }
 
     /// A released chapter scrolled back into view takes its pictures back. Not right after a release: a row swapped
@@ -250,6 +285,7 @@ import TVCore
     func restore(_ chapter: Int) {
         guard Date().timeIntervalSince(released) > 1, let at = loaded.firstIndex(where: { $0.index == chapter && $0.released }) else { return }
         loaded[at].released = false
+        traceChapter("restore", "chapter=\(chapter)")
     }
 
     private func fetch(_ chapter: Int) async throws -> [String] {
@@ -269,8 +305,12 @@ import TVCore
     func seen(_ position: Position) {
         guard position != self.position else { return }
         let turned = position.chapter != self.position.chapter
+        let from = self.position
         self.position = position
-        if turned { release() }
+        if turned {
+            traceChapter("seen-chapter", "from=\(from.chapter)/\(from.page) to=\(position.chapter)/\(position.page) delta=\(position.chapter - from.chapter)")
+            release()
+        }
         save(force: false)
         prefetch()
         translation.readerMoved()
