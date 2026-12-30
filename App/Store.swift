@@ -1682,7 +1682,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @discardableResult
     func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
         guard !files.isEmpty else { return .cancelled }
-        guard let pick = await ImportedFiles.resolve(files, ask: { plan in
+        let others = usesProfiles ? Profiles.shared.subscriptionAddresses(besides: profile) : []
+        guard let pick = await ImportedFiles.resolve(files, own: subscriptions.map(\.address), others: others, ask: { plan in
             await askImportConflict(plan, presenter: presenter)
         }) else { return .cancelled }
         let (books, rest, plan, choice) = pick
