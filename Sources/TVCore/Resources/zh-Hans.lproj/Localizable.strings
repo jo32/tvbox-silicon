@@ -5788,3 +5788,5 @@
 "Use App Settings" = "使用 App 设置";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "关闭后可单独设置这个源的网盘顺序，并通过 iCloud 同步到你的其他设备。";
 "Select a drive to put it first." = "选择一个网盘即可排到最前。";
+"%lld sources will be deleted with their subscriptions." = "%lld 个源将随其订阅一起删除。";
+"%lld sources can't be deleted on their own — their subscriptions have other sources, or they're built in — so they'll be hidden instead." = "%lld 个源无法单独删除（其订阅还有其他源，或为内置源），将改为隐藏。";

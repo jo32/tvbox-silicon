@@ -63,6 +63,8 @@ struct SitesView: View {
     /// Choosing a group for the batch-selected sources (#9248).
     @State private var choosingGroupForSelected = false
     @State private var pendingGroupSites: [Site] = []
+    /// Deleting the batch-selected sources, asked about first (#10996).
+    @State private var pendingDeletion: SourceDeletionPlan?
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
     /// How tall the health summary above the list is, and for which group (`KeepsScrollPosition`, #5440).
@@ -328,6 +330,13 @@ struct SitesView: View {
                     Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
                     Button(L10n.text("Cancel"), role: .cancel) {}
                 } message: { Text(removalMessage($0)) }
+                .alert(L10n.text("Remove %lld Subscriptions", pendingDeletion?.addresses.count ?? 0),
+                       isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+                       presenting: pendingDeletion) { plan in
+                    Button(L10n.text("Delete"), role: .destructive) { deleteChosen(plan) }
+                        .accessibilityIdentifier("sources.selected.delete.confirm")
+                    Button(L10n.text("Cancel"), role: .cancel) {}
+                } message: { Text(deletionMessage($0)) }
                 #endif
                 .tvFullScreen(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if !os(tvOS)
@@ -862,12 +871,65 @@ struct SitesView: View {
         }
     }
 
-    /// Search On, Search Off and Hide (Show, when every chosen source is hidden) for the chosen sources. Searching
-    /// only a few for a while is turning the rest off (#6827); Sources to Search shows the same ticks.
+    /// What deleting the chosen sources would do (#10996). A source belongs to its subscription, so it can
+    /// only be deleted with it, and only when every source that subscription carries is chosen — deleting
+    /// a subscription for one dead source must not take its working neighbours with it. The rest (a
+    /// subscription with unchosen sources, a built-in) can only be hidden, and the confirmation says so.
+    /// The common case this serves is a subscription per source — a folder of plugin files, each its own
+    /// subscription — where choosing the dead ones and deleting removes exactly those files.
+    private struct SourceDeletionPlan {
+        var addresses: Set<String> = []
+        var deletedSources = 0
+        var hideOnly: [Site] = []
+        var livePlaylists = 0
+    }
+
+    private func deletionPlan(for sites: [Site], chosen: Set<String>) -> SourceDeletionPlan {
+        var plan = SourceDeletionPlan()
+        var bySubscription: [String: [Site]] = [:]
+        for site in sites {
+            if let entry = store.subscriptionEntry(of: site) { bySubscription[entry.address, default: []].append(site) }
+            else { plan.hideOnly.append(site) }
+        }
+        for (address, group) in bySubscription {
+            guard let document = store.documents[address], document.sites.allSatisfy({ chosen.contains($0.key) }) else {
+                plan.hideOnly += group
+                continue
+            }
+            plan.addresses.insert(address)
+            plan.deletedSources += document.sites.count
+            plan.livePlaylists += document.lives.count
+        }
+        return plan
+    }
+
+    private func deletionMessage(_ plan: SourceDeletionPlan) -> String {
+        var lines = [L10n.text("%lld sources will be deleted with their subscriptions.", plan.deletedSources)]
+        if plan.livePlaylists > 0 { lines.append(L10n.text("Its live playlists are removed with it.")) }
+        if !plan.hideOnly.isEmpty {
+            lines.append(L10n.text("%lld sources can't be deleted on their own — their subscriptions have other sources, or they're built in — so they'll be hidden instead.", plan.hideOnly.count))
+        }
+        return lines.joined(separator: "\n\n")
+    }
+
+    private func deleteChosen(_ plan: SourceDeletionPlan) {
+        if let origin = store.subscription?.origin, !plan.hideOnly.isEmpty {
+            store.hiddenSources.setHidden(plan.hideOnly, origin: origin, hidden: true)
+        }
+        store.removeSubscriptions(plan.addresses)
+        pendingDeletion = nil
+        withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
+    }
+
+    /// Search On, Search Off, Hide (Show, when every chosen source is hidden), Group and Delete for the
+    /// chosen sources. Searching only a few for a while is turning the rest off (#6827); Sources to Search
+    /// shows the same ticks. Delete (#10996) is off while nothing chosen can be deleted with its
+    /// subscription, so it never promises a deletion Hide already does.
     private func sourceSelectionBar(_ chosen: Set<String>) -> some View {
         let config = store.subscription
         let sites = config.map { config in config.sites.filter { chosen.contains($0.key) } } ?? []
         let allHidden = !sites.isEmpty && config.map { config in sites.allSatisfy { store.hiddenSources.contains($0, origin: config.origin) } } == true
+        let plan = deletionPlan(for: sites, chosen: chosen)
         return SelectionActionBar(actions: [
             .init(title: L10n.text("Search On"), identifier: "sources.selected.searchOn") {
                 if let origin = config?.origin { store.searchSources.set(sites, origin: origin, included: true) }
@@ -884,6 +946,10 @@ struct SitesView: View {
             .init(title: L10n.text("Group"), identifier: "sources.selected.group") {
                 pendingGroupSites = sites
                 choosingGroupForSelected = true
+            },
+            .init(title: L10n.text("Delete"), destructive: true, disabled: plan.addresses.isEmpty,
+                  identifier: "sources.selected.delete") {
+                pendingDeletion = plan
             },
         ], disabled: sites.isEmpty)
     }

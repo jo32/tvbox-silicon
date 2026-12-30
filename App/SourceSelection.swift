@@ -25,6 +25,9 @@ struct SelectionActionBar: View {
         let title: String
         var prominent = false
         var destructive = false
+        /// This action alone is off (Delete with nothing deletable chosen, #10996); the bar's own
+        /// `disabled` still takes every action with it.
+        var disabled = false
         let identifier: String
         let perform: () -> Void
         var id: String { identifier }
@@ -41,7 +44,7 @@ struct SelectionActionBar: View {
                             .foregroundStyle(action.destructive ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.primary))
                     }
                     .controlButton(prominent: action.prominent)
-                    .disabled(disabled)
+                    .disabled(disabled || action.disabled)
                     .accessibilityIdentifier(action.identifier)
                 }
             }
