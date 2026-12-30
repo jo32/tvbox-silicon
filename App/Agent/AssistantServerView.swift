@@ -15,6 +15,7 @@ struct AssistantServerView: View {
         Binding(get: { server.isOn }, set: { on in withAnimation(ContinuousMotion.settle) { server.turn(on) } })
     }
     private var asks: Binding<Bool> { Binding(get: { server.asks }, set: { server.asks = $0 }) }
+    private var readOnly: Binding<Bool> { Binding(get: { server.readOnly }, set: { server.readOnly = $0 }) }
 
     private var needsSignIn: Bool { server.needsSignIn }
     private var fromAnywhere: Binding<Bool> {
@@ -27,6 +28,9 @@ struct AssistantServerView: View {
 
     private static var about: String {
         L10n.text("Claude Code, Codex, Cursor and other agents can control Yingxia on this device: search, play, change settings and manage sources. They need no model set up here.")
+    }
+    private static var readOnlyNote: String {
+        L10n.text("Agents can search, open and play, but can't change or remove anything: the tools that would aren't offered to them at all.")
     }
     private static var asksNote: String {
         L10n.text("An agent's changes are asked about on this device. When this is off, they aren't until Yingxia closes; removing things and overwriting scripts always is.")
@@ -92,8 +96,9 @@ struct AssistantServerView: View {
                 TVSettingsSection(title: L10n.text("Activity")) {
                     AssistantServerLatest().padding(.horizontal, 28)
                 }
-                TVSettingsSection(footer: Self.asksNote) {
-                    TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: asks)
+                TVSettingsSection(footer: server.readOnly ? Self.readOnlyNote : Self.asksNote) {
+                    TVSettingsToggle(title: L10n.text("Read-Only Mode"), isOn: readOnly)
+                    if !server.readOnly { TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: asks) }
                 }
                 TVSettingsSection(title: L10n.text("MCP Server"), footer: reach + "\n" + networkNote) {
                     TVSettingsToggle(title: L10n.text("Connect from Anywhere"), isOn: fromAnywhere)
@@ -129,10 +134,15 @@ struct AssistantServerView: View {
                     FormLink(symbol: "clock.arrow.circlepath", tint: .orange, title: L10n.text("All Activity")) { AssistantServerActivityView() }
                         .accessibilityIdentifier("assistant.server.activity")
                 }
-                SettingsGroup(footer: Self.asksNote) {
-                    Toggle(isOn: asks) { FormLabel(symbol: "hand.raised.fill", tint: .orange, title: L10n.text("Ask Before Changes")) }
+                SettingsGroup(footer: server.readOnly ? Self.readOnlyNote : Self.asksNote) {
+                    Toggle(isOn: readOnly) { FormLabel(symbol: "lock.fill", tint: .orange, title: L10n.text("Read-Only Mode")) }
                         .settingsSwitch()
-                        .accessibilityIdentifier("assistant.server.asks")
+                        .accessibilityIdentifier("assistant.server.readOnly")
+                    if !server.readOnly {
+                        Toggle(isOn: asks) { FormLabel(symbol: "hand.raised.fill", tint: .orange, title: L10n.text("Ask Before Changes")) }
+                            .settingsSwitch()
+                            .accessibilityIdentifier("assistant.server.asks")
+                    }
                 }
                 SettingsGroup(footer: networkNote) {
                     Toggle(isOn: fromAnywhere) { FormLabel(symbol: "globe", tint: .blue, title: L10n.text("Connect from Anywhere"), subtitle: reach) }

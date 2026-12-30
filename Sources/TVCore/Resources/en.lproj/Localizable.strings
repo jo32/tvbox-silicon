@@ -3049,6 +3049,8 @@
 "Test Connection" = "Test Connection";
 "Model" = "Model";
 "Ask Before Changes" = "Ask Before Changes";
+"Read-Only Mode" = "Read-Only Mode";
+"Agents can search, open and play, but can't change or remove anything: the tools that would aren't offered to them at all." = "Agents can search, open and play, but can't change or remove anything: the tools that would aren't offered to them at all.";
 "ChatGPT" = "ChatGPT";
 "Connect With" = "Connect With";
 "Connection" = "Connection";

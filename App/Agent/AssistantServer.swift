@@ -15,7 +15,7 @@ import UserNotifications
 /// What reads, opens or plays runs at once; a change asks on this device first, and removing or overwriting always does.
 @MainActor @Observable final class AssistantServer {
     static let shared = AssistantServer()
-    private static let onKey = "assistant.server", wifiKey = "assistant.server.keyOnWiFi", relayKey = "assistant.server.relay", tunnelKey = "assistant.server.tunnel", secret = "server key"
+    private static let onKey = "assistant.server", wifiKey = "assistant.server.keyOnWiFi", relayKey = "assistant.server.relay", tunnelKey = "assistant.server.tunnel", readOnlyKey = "assistant.server.readOnly", secret = "server key"
 
     private(set) var isOn = UserDefaults.standard.bool(forKey: AssistantServer.onKey)
     private(set) var state = AgentServer.State.off
@@ -61,6 +61,14 @@ import UserNotifications
     var isReady: Bool { if case .ready = state { true } else { isFarReady } }
     /// Whether a change asks first. Off only until the app closes or the server is turned off.
     var asks = true
+    /// Whether agents get only the tools that read, open or play: nothing they can call changes or removes
+    /// anything. Turning it on also puts asking back, so "allow all changes" doesn't outlive it.
+    var readOnly = UserDefaults.standard.bool(forKey: AssistantServer.readOnlyKey) {
+        didSet {
+            UserDefaults.standard.set(readOnly, forKey: Self.readOnlyKey)
+            if readOnly { asks = true }
+        }
+    }
 
     /// What agents did lately, newest first.
     struct Visit: Identifiable {
@@ -274,7 +282,10 @@ import UserNotifications
     // MARK: Calls
 
     /// What is on offer now: sections can appear or hide while an agent is connected.
-    private var tools: [any AgentTool] { context.map(AppAgentTools.all) ?? [] }
+    private var tools: [any AgentTool] {
+        let all = context.map(AppAgentTools.all) ?? []
+        return readOnly ? all.filter { $0.spec.effect == .read } : all
+    }
 
     private func run(_ name: String, _ arguments: [String: JSONValue]) async -> AgentServer.Answer {
         guard isOn, let tool = tools.first(where: { $0.spec.name == name }) else { return .init("This isn't available in Yingxia now.", isError: true) }
@@ -300,6 +311,10 @@ import UserNotifications
 
     private func answer(_ tool: any AgentTool, _ arguments: [String: JSONValue]) async -> AgentServer.Answer {
         let effect = tool.spec.effect
+        // Read-only may have been turned on while this call was on its way in.
+        if readOnly, effect != .read {
+            return .init("Read-only mode is on in Yingxia, so nothing can be changed or removed. Ask the person to turn it off there if this is wanted.", isError: true)
+        }
         if effect == .destructive || (effect == .change && asks), let refusal = await ask(tool, arguments) {
             if let index = visits.firstIndex(where: { !$0.ended }) { visits[index].refused = true }
             return .init(refusal, isError: true)

@@ -219,6 +219,10 @@ with the assistant itself off. The design follows TikPiko's phone server.
 - **The script:** lists the tools, calls one, or is an MCP server on standard input and output
   (`claude mcp add yingxia -- python3 /path/yingxia.py stdio`). It tries the Wi-Fi addresses, for an
   iPhone or iPad the cable, then the tunnel or the relay.
+- **Read-only mode** (on the Connect Agents page, off by default, kept between launches): agents are offered only
+  the `read` tools, so nothing they can call changes or removes anything; `tools/list`, `tools/call` and the run
+  itself all read the same filtered list in `AssistantServer`. Turning it on also puts Ask Before Changes back on,
+  so an earlier "allow all changes" doesn't outlive it. Searching, opening and playing still run at once.
 - **Asking:** `read` tools (which also open and play) run at once. A `change` asks in a system alert on the device,
   over the player and sheets too, unless Ask Before Changes is off there, which lasts until the app closes; a
   `destructive` tool always asks. No answer in two minutes (less through the tunnel) is a no. With another app in front, an iPhone

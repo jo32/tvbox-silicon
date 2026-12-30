@@ -3049,6 +3049,8 @@
 "Test Connection" = "测试连接";
 "Model" = "模型";
 "Ask Before Changes" = "更改前先询问";
+"Read-Only Mode" = "只读模式";
+"Agents can search, open and play, but can't change or remove anything: the tools that would aren't offered to them at all." = "智能体可以搜索、打开和播放，但不能更改或删除任何内容：这类工具根本不会提供给它们。";
 "ChatGPT" = "ChatGPT";
 "Connect With" = "连接方式";
 "Connection" = "连接";

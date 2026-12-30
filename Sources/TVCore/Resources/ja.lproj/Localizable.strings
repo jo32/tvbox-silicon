@@ -3046,6 +3046,8 @@
 "Test Connection" = "接続をテスト";
 "Model" = "モデル";
 "Ask Before Changes" = "変更前に確認";
+"Read-Only Mode" = "読み取り専用モード";
+"Agents can search, open and play, but can't change or remove anything: the tools that would aren't offered to them at all." = "エージェントは検索・表示・再生はできますが、変更や削除はできません。そのためのツール自体が提供されません。";
 "ChatGPT" = "ChatGPT";
 "Connect With" = "接続方法";
 "Connection" = "接続";
