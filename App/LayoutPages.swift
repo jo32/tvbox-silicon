@@ -141,7 +141,9 @@ private struct LayoutBlocks: View {
     private(set) var answer: PlayerLayoutScript.Answer?
     @ObservationIgnored private var script: PlayerLayoutScript?
     @ObservationIgnored private var work: Task<Void, Never>?
-    @ObservationIgnored private var waiting: [(PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer] = []
+    /// What waits its turn: a touch (`call`) or an answer. Answers are never dropped; a touch past the cap
+    /// lets the oldest waiting touch go, so the latest touch is the one that runs.
+    @ObservationIgnored private var waiting: [(call: Bool, run: (PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer)] = []
     @ObservationIgnored private var asking: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var data: PageData?
     @ObservationIgnored private var page = LayoutProject.Page.explore
@@ -162,8 +164,8 @@ private struct LayoutBlocks: View {
     func update() { stale = true; advance() }
     func call(_ handler: Int) {
         let run = answer?.run ?? 0
-        guard waiting.count < 10 else { return }
-        waiting.append { try await $0.call(handler, of: run) }
+        if waiting.count >= 10, let oldest = waiting.firstIndex(where: { $0.call }) { waiting.remove(at: oldest) }
+        waiting.append((call: true, run: { try await $0.call(handler, of: run) }))
         advance()
     }
 
@@ -173,7 +175,7 @@ private struct LayoutBlocks: View {
         var known = data.value.object ?? [:]
         known["dark"] = .bool(dark)
         let value = JSONValue.object(known), next: (PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer
-        if stale { stale = false; next = { try await $0.render(page: value) } } else { next = waiting.removeFirst() }
+        if stale { stale = false; next = { try await $0.render(page: value) } } else { next = waiting.removeFirst().run }
         work = Task { [weak self] in
             do {
                 let answer = try await next(script)
@@ -193,7 +195,7 @@ private struct LayoutBlocks: View {
             do { value = try await data.answer(ask.name, ask.options) } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.asking[ask.key] = nil
-            self.waiting.append { try await $0.answered(ask, value: value, error: mistake) }
+            self.waiting.append((call: false, run: { try await $0.answered(ask, value: value, error: mistake) }))
             self.advance()
         }
     }
