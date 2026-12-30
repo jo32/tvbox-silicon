@@ -617,16 +617,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleHistory` and `visibleFavorites` as the last read left them, with what they were worked out from: the pages
     /// read them many times while drawing one frame, and each read walked every history entry against every source.
     /// Not observed, like the rows above: a write here would draw every reader again.
-    @ObservationIgnored private var visibleHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
-    @ObservationIgnored private var unmergedHistoryCache: (stamp: VisibleStamp, entries: [PlaybackHistoryEntry])?
-    @ObservationIgnored private var visibleFavoritesCache: (stamp: VisibleStamp, items: [FavoriteItem])?
+    @ObservationIgnored private var visibleHistoryCache: (stamp: HistoryStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var unmergedHistoryCache: (stamp: HistoryStamp, entries: [PlaybackHistoryEntry])?
+    @ObservationIgnored private var visibleFavoritesCache: (stamp: FavoritesStamp, items: [FavoriteItem])?
     /// The subscription's sources as `origin|sourceKey`, with the revision they were read at: the history entries and
     /// favorites that name a source are looked up in it, instead of walking every source for each of them.
     @ObservationIgnored private var presentSources: (revision: Int, keys: Set<String>, named: [String: Int])?
-    /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
-    /// to either's inputs rebuilds both: cheap next to what they cost to work out.
-    private struct VisibleStamp: Equatable {
-        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
+    /// What a cached `visibleHistory` was worked out from: only its own inputs. It shared one stamp with
+    /// `visibleFavorites`, so a favorite changing rebuilt the history list and — the costly direction — the
+    /// position a player saves every few seconds (`PlaybackHistory.record`) rebuilt the favorites list,
+    /// walking every favorite against every source, all through a film.
+    private struct HistoryStamp: Equatable {
+        let history: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
+    }
+    /// What a cached `visibleFavorites` was worked out from: the favorites and the subscription that says
+    /// which of their sources are here. Nothing of the history's.
+    private struct FavoritesStamp: Equatable {
+        let favorites: Int, subscription: Int
     }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
@@ -656,7 +663,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Playback history whose source is not hidden.
     var visibleHistory: [PlaybackHistoryEntry] {
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let stamp = HistoryStamp(history: playbackHistory.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                  subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
@@ -668,7 +675,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleHistory` with every show still under each source it was watched on, for looking at one source (#10816).
     var unmergedHistory: [PlaybackHistoryEntry] {
         guard mergesHistorySources else { return visibleHistory }
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let stamp = HistoryStamp(history: playbackHistory.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                  subscription: subscriptionRevision, mergesSources: false)
         if let cached = unmergedHistoryCache, cached.stamp == stamp { return cached.entries }
@@ -716,9 +723,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
     /// source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
-        let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
-                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
+        let stamp = FavoritesStamp(favorites: favorites.revision, subscription: subscriptionRevision)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard let subscription else { return favorites.items }
@@ -745,6 +750,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
+    /// Favorites `visibleFavorites` hides because their source is off or gone (#10240, #10031): kept, not
+    /// deleted, so the Favorites page can still show them under Source Unavailable and search the current
+    /// sources by title. Empty before a subscription loads, when nothing is hidden either.
+    var unavailableFavorites: [FavoriteItem] {
+        let visible = Set(visibleFavorites.map(\.key))
+        return favorites.items.filter { !visible.contains($0.key) }
+    }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825), and favorite
     /// channels in Live TV's Favorite Channels, so neither shows here (#10541).
     /// Of the folder chosen for the row, when one is (#8396).
@@ -985,13 +997,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let legacyAddress = rawList == nil && profile.isMain ? defaults.string(forKey: "subscriptionAddress") : nil
         let legacyFileData = legacyAddress == nil ? nil : try? Data(contentsOf: Self.legacyFile)
         let legacy = legacyAddress == nil ? nil : legacyFileData ?? defaults.data(forKey: "subscription")
+        var legacyWasSetAside = false
         if let legacyAddress {
             entries = [SubscriptionEntry(address: legacyAddress)]
             copies[legacyAddress] = legacy.flatMap { try? JSONDecoder().decode(Subscription.self, from: $0) }
             if let legacy, !legacy.isEmpty, copies[legacyAddress] == nil, persistsChanges {
                 // Set aside, not deleted below: the refetch writes a fresh copy, the damaged bytes stay.
-                if legacyFileData != nil { DamagedFile.setAside(Self.legacyFile) }
-                else { DamagedFile.preserve(legacy, as: "subscription-legacy", in: Self.subscriptionDirectory) }
+                if legacyFileData != nil { legacyWasSetAside = DamagedFile.setAside(Self.legacyFile) != nil }
+                else { legacyWasSetAside = DamagedFile.preserve(legacy, as: "subscription-legacy", in: Self.subscriptionDirectory) != nil }
                 Diagnostics.shared.record(.warning, "subscriptions", "legacy copy can't be decoded; set aside")
             }
         }
@@ -1000,12 +1013,34 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
+            // The old copy goes only once the new one is saved and reads back as what was
+            // migrated: a failed save used to delete the only copy of the subscription, and
+            // saving the list first would leave nothing to retry from on the next launch.
+            // A legacy copy that does not decode is kept for the same reason — set aside
+            // above (`DamagedFile`), which also lets the migration finish instead of
+            // setting the same bytes aside at every launch; the address alone is
+            // refetched this launch (`restoreSubscription`).
+            let copyKept: Bool
             if let legacy, copies[legacyAddress] != nil {
-                try? Self.save(legacy, to: file(for: entries[0]))
-                try? FileManager.default.removeItem(at: Self.legacyFile)
-                defaults.removeObject(forKey: "subscription")
+                let destination = file(for: entries[0])
+                copyKept = (try? Self.save(legacy, to: destination)) != nil
+                    && (try? Data(contentsOf: destination)) == legacy
+            } else {
+                copyKept = legacyWasSetAside
+                    || (legacy == nil
+                        && !FileManager.default.fileExists(atPath: Self.legacyFile.path)
+                        && defaults.data(forKey: "subscription") == nil)
             }
-            saveSubscriptionList()
+            if copyKept {
+                saveSubscriptionList()
+                let listKept = defaults.data(forKey: "subscriptions")
+                    .flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }?
+                    .map(\.address) == entries.map(\.address)
+                if listKept {
+                    try? FileManager.default.removeItem(at: Self.legacyFile)
+                    defaults.removeObject(forKey: "subscription")
+                }
+            }
         }
         rebuildSubscription(resetting: resetting)
     }
@@ -2254,7 +2289,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Never an empty list over a damaged one: that would finish the loss the set-aside copy was kept from,
         // and sync the empty list to the viewer's other devices. A list with something in it saves as usual.
         guard !subscriptionListWasDamaged || !subscriptions.isEmpty else { return }
-        defaults.set(try? JSONEncoder().encode(subscriptions), forKey: "subscriptions")
+        // A failed encode keeps the saved list, and tells sync nothing changed.
+        guard defaults.setEncoded(subscriptions, forKey: "subscriptions") else { return }
         if !subscriptions.isEmpty { subscriptionListWasDamaged = false }
         cloudSync?.changed("subscriptions")
         cloudSync?.changed("importedFiles")
@@ -3069,7 +3105,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return groups
     }
 
-    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: VisibleStamp, groups: [SourceGroup])?
+    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: HistoryStamp, groups: [SourceGroup])?
 
     /// The groups the Sources page lists: with Recently Watched First on (#10932), each group's latest watched sources
     /// lead. Only that page: the source Watch Now opens on and the order of searches stay as they are.
@@ -3077,7 +3113,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let groups = sourceGroups(includeHidden: false)
         guard sourceOrder.recentFirst, !sourceOrder.enabled, let config = subscription else { return groups }
         let stamp = currentSiteListStamp()
-        let history = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+        let history = HistoryStamp(history: playbackHistory.revision,
                                    hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
                                    subscription: subscriptionRevision, mergesSources: false)
         if let cached = recentGroupsCache, cached.stamp == stamp, cached.history == history { return cached.groups }
