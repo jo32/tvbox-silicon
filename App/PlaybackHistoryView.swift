@@ -1,7 +1,7 @@
 import SwiftUI
 import TVCore
 
-/// Watched titles, newest first: resume where you left off, or select titles to remove.
+/// Watched titles, newest first, with actions to open, resume, or remove them.
 struct PlaybackHistoryView: View {
     @Environment(Store.self) private var store
     @State private var query = ""
@@ -570,15 +570,14 @@ struct HistoryCard: View {
         true
         #endif
     }
-    /// Touch has no hover either, so the ⓘ that opens the title's page instead of resuming stays
-    /// available there (#11002); only a pointer reveals it on Mac, and the remote uses the menu.
+    /// On touch, only the Continue Watching shelf needs a separate ⓘ. History grid cards open details directly.
     private var detailsRevealed: Bool {
         #if os(macOS)
         hovering
         #elseif os(tvOS)
         false
         #else
-        true
+        !details
         #endif
     }
     var body: some View {
@@ -676,10 +675,15 @@ struct HistoryCard: View {
     private var posterButton: some View {
         Group {
             #if os(iOS)
-            // On an iPhone the title's watch page opens and resumes it at the top (`VideoDetailView`).
-            // A listening source's episode resumes in the music player instead, with no page under it (#3407).
-            if action == nil, WatchPage.applies(horizontalSizeClass, verticalSizeClass), let client = store.historyClient(entry),
-               !store.resumesInMusicPlayer(entry, client: client) {
+            // The grid opens details; an iPhone shelf card opens the watch page and resumes at the top.
+            if details, action == nil {
+                Button {
+                    guard drag?.active != true, let route = detailsRoute else { return }
+                    openDetails?(route)
+                } label: { cardLabel }
+                    .cardButton()
+            } else if action == nil, WatchPage.applies(horizontalSizeClass, verticalSizeClass), let client = store.historyClient(entry),
+                      !store.resumesInMusicPlayer(entry, client: client) {
                 RouteLink { VideoDetailView(video: entry.listVideo, client: client, resume: entry) } label: { cardLabel }
                     .cardButton()
             } else {
@@ -817,6 +821,13 @@ struct HistoryCard: View {
     }
 
     @ViewBuilder private var menu: some View {
+        #if os(iOS)
+        if details, action == nil {
+            // Keep an explicit way to resume, including for files without a title page.
+            Button(L10n.text("Resume"), menuIcon: "play.fill") { store.resume(entry) }
+                .accessibilityIdentifier("history.menu.resume")
+        }
+        #endif
         if let details = detailsRoute {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails?(details) }
         }

@@ -25,8 +25,8 @@ final class LibraryUITests: XCTestCase {
                                                        "-watchPage.autoPlay", "1", "-watchPage.autoPlaySeries", "1"])
         let card = app.buttons["history.resume.1"]
         XCTAssertTrue(card.waitForExistence(timeout: 30))
-        card.press(forDuration: 1.2)
-        verifyShowDetailsWaitsForPlay(app)
+        card.tap()
+        verifyDetailsWaitsForPlay(app)
     }
 
     @MainActor func testShowUpNextDetailsWaitsForPlayOnIPhone() throws {
@@ -39,13 +39,13 @@ final class LibraryUITests: XCTestCase {
         // The cover, not the separate Resume button, owns the long-press menu.
         resume.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
             .withOffset(CGVector(dx: 0, dy: -55)).press(forDuration: 1.2)
-        verifyShowDetailsWaitsForPlay(app)
-    }
-
-    @MainActor private func verifyShowDetailsWaitsForPlay(_ app: XCUIApplication) {
         let details = app.buttons["查看详情"]
         XCTAssertTrue(details.waitForExistence(timeout: 5))
         details.tap()
+        verifyDetailsWaitsForPlay(app)
+    }
+
+    @MainActor private func verifyDetailsWaitsForPlay(_ app: XCUIApplication) {
         let play = app.buttons["watch.play"]
         XCTAssertTrue(play.waitForExistence(timeout: 30), "Show Details must wait for Play even when series auto-play is enabled")
         let position = app.staticTexts["player.qa.position"]
@@ -225,8 +225,16 @@ final class LibraryUITests: XCTestCase {
         let app = launch(extra: ["-qaResetHistory", "1", "-qaResetPlayerSettings", "1", "-qaStartAt", "35"])
         wait(app.staticTexts["player.qa.position"], "value.doubleValue >= %@.doubleValue", "35")
         close(app)
-        XCTAssertTrue(app.buttons["history.resume.1"].waitForExistence(timeout: 15))
-        app.buttons["history.resume.1"].tap()
+        let card = app.buttons["history.resume.1"]
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+        #if os(iOS)
+        card.press(forDuration: 1.2)
+        let resume = app.buttons["history.menu.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        #else
+        card.tap()
+        #endif
         wait(app.staticTexts["player.qa.position"], "value.doubleValue >= %@.doubleValue", "35")
         XCTAssertEqual(app.alerts.count, 0)
     }
