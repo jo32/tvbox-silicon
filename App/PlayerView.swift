@@ -222,6 +222,12 @@ struct PlaybackView: View {
     /// Up and Down Switch Episodes (#10846).
     @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     private var backArmed: Bool { transportBar.backDeadline != nil }
+    /// Whether the on-screen ±N seconds shortcuts belong on the picture (#11176): only while AVKit's transport bar
+    /// is up, and only when this item can actually seek. The step follows Settings › Playback › Skip Interval.
+    private var showsTVSkipButtons: Bool {
+        transportBar.visible && session.showsPicture && session.error == nil
+            && ((session.hasTimeline && !session.isBroadcast) || session.canSeekReplay)
+    }
     #endif
     #if os(macOS)
     @State private var importsSubtitleFile = false
@@ -302,6 +308,7 @@ struct PlaybackView: View {
                                  replaySeekSession: session.canSeekReplay ? session : nil,
                                  syncSession: session.isLive ? nil : session, syncOffered: SyncPanel.offered(session),
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
+                                 skipRow: showsTVSkipButtons ? AnyView(TVSkipButtonsView(session: session)) : nil,
                                  findDanmaku: danmakuFinder, viewers: session.viewerDanmaku, sendsDanmaku: session.viewerDanmaku.sends, position: { session.currentSeconds },
                                  onReadyForDisplay: { session.setDisplayReady($0) },
                                  mpvLayer: session.mpv?.layer, mpvEngineView: session.mpv?.engineView, mpvAudio: session.mpv?.audioTracks ?? [],
@@ -1623,6 +1630,8 @@ private struct PlayerSurface: NSViewRepresentable {
 private final class TitleSafePlayerController: AVPlayerViewController {
     private static let titleSafe = UIEdgeInsets(top: 60, left: 80, bottom: 60, right: 80)
     var onAppearInWindow: (@MainActor () -> Void)?
+    /// The on-screen skip shortcuts, owned by the controller so Picture in Picture's parked controller keeps them.
+    var skipHost: UIHostingController<AnyView>?
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
@@ -1789,6 +1798,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var syncOffered = false
     /// The title's logo and the video's tags, over the transport bar while it shows (#758).
     var titleRow: AnyView? = nil
+    /// The clickable ±N seconds shortcuts above the transport bar (#11176), in their own interactive host.
+    var skipRow: AnyView? = nil
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
     var findDanmaku: (() -> AnyView)? = nil
     var viewers: ViewerDanmakuModel? = nil
@@ -1812,6 +1823,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var onWillStartPictureInPicture: (@MainActor (AVPlayerViewController, Coordinator) -> Void)? = nil
     final class Coordinator: NSObject, UIGestureRecognizerDelegate, @preconcurrency AVPlayerViewControllerDelegate {
         var host: UIHostingController<AnyView>?; var listed = ""; var criteria: DisplayCriteriaKeeper?
+        var skipHost: UIHostingController<AnyView>?; var skipShown = false
         /// mpv's picture, at the bottom of the content overlay (`NativePlayerView.mpvLayer`).
         var mpvView: MPVLayerView?
         weak var controller: AVPlayerViewController?
@@ -2080,6 +2092,46 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             NSLayoutConstraint.activate([host.view.leadingAnchor.constraint(equalTo: container.leadingAnchor), host.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
                                          host.view.topAnchor.constraint(equalTo: container.topAnchor), host.view.bottomAnchor.constraint(equalTo: container.bottomAnchor)])
             host.didMove(toParent: controller)
+            // The skip shortcuts get their own host: the overlay above is non-interactive, and this strip sits
+            // above AVKit's transport bar so it never takes a press meant for the scrubber or its menus.
+            let skipHost: UIHostingController<AnyView>
+            if let existing = controller.skipHost {
+                skipHost = existing
+                // Picture in Picture removes the parked controller's overlays; put this one back on restore.
+                if existing.view.superview !== container {
+                    if existing.parent !== controller { controller.addChild(existing) }
+                    existing.view.translatesAutoresizingMaskIntoConstraints = false
+                    container.addSubview(existing.view)
+                    NSLayoutConstraint.activate([
+                        existing.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                        existing.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                        existing.view.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -360),
+                        existing.view.heightAnchor.constraint(equalToConstant: 120),
+                    ])
+                    existing.view.isHidden = true
+                    existing.view.isUserInteractionEnabled = false
+                    existing.didMove(toParent: controller)
+                }
+            } else {
+                skipHost = UIHostingController(rootView: AnyView(EmptyView()))
+                skipHost.view.backgroundColor = .clear
+                skipHost.safeAreaRegions = []
+                controller.addChild(skipHost)
+                skipHost.view.translatesAutoresizingMaskIntoConstraints = false
+                container.addSubview(skipHost.view)
+                NSLayoutConstraint.activate([
+                    skipHost.view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                    skipHost.view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                    skipHost.view.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -360),
+                    skipHost.view.heightAnchor.constraint(equalToConstant: 120),
+                ])
+                skipHost.view.isHidden = true
+                skipHost.view.isUserInteractionEnabled = false
+                skipHost.didMove(toParent: controller)
+                controller.skipHost = skipHost
+            }
+            coordinator.skipHost = skipHost
+            coordinator.skipShown = !skipHost.view.isHidden
         }
         context.coordinator.host = host
         coordinator.remote.bar = transportBar
@@ -2130,6 +2182,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.presentation = presentation
         context.coordinator.updateAspectSurface()
         context.coordinator.host?.rootView = overlay
+        // Only rebuild the skip strip when it appears or leaves, so focus on its buttons survives other updates.
+        if let skipHost = controller.skipHost, coordinator.skipShown != (skipRow != nil) {
+            coordinator.skipShown = skipRow != nil
+            skipHost.rootView = skipRow ?? AnyView(EmptyView())
+            skipHost.view.isHidden = skipRow == nil
+            skipHost.view.isUserInteractionEnabled = skipRow != nil
+        }
         context.coordinator.showWait(waiting, in: controller)
         context.coordinator.onReadyForDisplay = onReadyForDisplay
         context.coordinator.onWillStartPictureInPicture = onWillStartPictureInPicture
@@ -2479,6 +2538,14 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 host.view.removeFromSuperview()
                 host.removeFromParent()
                 coordinator.host = nil
+            }
+            if let skipHost = coordinator.skipHost {
+                skipHost.view.isHidden = true
+                skipHost.view.isUserInteractionEnabled = false
+                skipHost.willMove(toParent: nil)
+                skipHost.view.removeFromSuperview()
+                skipHost.removeFromParent()
+                coordinator.skipHost = nil
             }
             coordinator.aspectSurface.removeFromSuperview()
             coordinator.mpvView?.removeFromSuperview()
@@ -5431,6 +5498,36 @@ struct PlayerTitleLogo: View {
         }
         backDeadline = now.advanced(by: .seconds(TVBack.twiceWindow))
         return false
+    }
+}
+
+/// Clickable ±N seconds shortcuts on Apple TV (#11176): AVKit's transport bar offers no on-screen skip button, and
+/// holding a side of the Siri Remote's touch surface is imprecise. The step follows Settings › Playback › Skip
+/// Interval — the same value the remote's skip commands and iPhone, iPad and Mac buttons use.
+struct TVSkipButtonsView: View {
+    let session: PlaybackSession
+    @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+
+    var body: some View {
+        let step = SkipInterval.seconds(skipInterval)
+        HStack(spacing: 44) {
+            button(forward: false, step: step)
+            button(forward: true, step: step)
+        }
+    }
+
+    @ViewBuilder private func button(forward: Bool, step: Double) -> some View {
+        Button { session.skip(forward ? step : -step) } label: {
+            PlayerIcon.image(SkipInterval.symbol(forward: forward, seconds: step))
+                .font(.system(size: 34))
+                .frame(width: 72, height: 72)
+                .background(Circle().fill(.black.opacity(0.55)))
+                .overlay(Circle().stroke(.white.opacity(0.4), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.text(forward ? "Forward %@ seconds" : "Back %@ seconds", String(Int(step))))
+        .accessibilityIdentifier(forward ? "player.skipForward" : "player.skipBackward")
     }
 }
 
