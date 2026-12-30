@@ -78,7 +78,13 @@ import UniformTypeIdentifiers
                 let name = MediaName(context.videoName, isFile: false)
                 if name.isTitle { poster = await CloudPosters.shared.work(for: name)?.poster }
             }
-            let image = await save(poster, headers: context.posterHeaders ?? [:], in: storage)
+            var image = await save(poster, headers: context.posterHeaders ?? [:], in: storage)
+            // The card in the app falls back to the library's cover when the source's poster is missing or won't
+            // load (#5042); without the same fallback the Top Shelf kept a blank tile for a title whose poster
+            // shows fine in the app (#11263). The known match only, never a new search, as the card does.
+            if image == nil, let found = await WatchNowHeroState.knownDetails(context) {
+                image = await save(found.poster ?? found.heroPoster ?? found.backdrop, headers: [:], in: storage)
+            }
             // Select and Play both resume it, as its card in the app does.
             watching.append(TopShelfItem(id: entry.id, title: context.videoName, subtitle: context.episodeName,
                                          progress: entry.completed ? nil : entry.progress, image: image,
