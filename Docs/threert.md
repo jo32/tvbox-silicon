@@ -26,3 +26,9 @@ Settings > Store (`App/StoreView.swift`) is a second scene, `store.js`, from `we
 - The shirt's prints are `shirt-front.webp` and `shirt-back.webp`, cut to their edges and made small (640 and 1280 wide); `art.ts` says where they go and what colour the cloth is.
 - After any change: `Scripts/build-apple-threert.sh --film` for the iPhone and iPad app, `node Scripts/build-store-page.mjs` for the Mac, and `node Scripts/store-stills.mjs` (needs Google Chrome) for the pictures.
 - Names and prices are in `StoreItem`. In Debug builds `-qaSection settings -qaStore 1` opens the store.
+
+## Pages of layout projects
+
+A layout project's 3D pages (Watch Now, Explore) are the third scene, `pages.js`, from `website/src/pages`. `native.ts` is what a script gets (`page`), `App/PageScene.swift` the other side, and `Sources/TVCore/ScriptAssets/layouts/guide.md` the guide for writing one. ThreeRT only runs classic scripts, so `link.ts` joins a project's modules itself, with acorn. It also counts loops, so that an endless one ends, and hides the globals a script has no use for. Pictures are asked of the app at `https://layout.local/`, which answers only for covers it named and the project's own files.
+
+After a change: `node Scripts/test-page-link.mjs` and `Scripts/build-apple-threert.sh --film`. In Debug builds `-qaLayoutProject <folder>` uses a project from a folder.

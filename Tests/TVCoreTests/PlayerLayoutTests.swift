@@ -53,6 +53,13 @@ private let base = PlayerLayoutScript.samples[0]
         for text in ["import x from 'https://example.com/a.js'; export default () => Back()", "import x from 'assets://tvbox/prelude.js'; export default () => Back()"] {
             await #expect(throws: PlayerLayoutError.self) { _ = try await PlayerLayoutScript.load(text) }
         }
+        // The files of its own project, and none beside them.
+        func project(_ files: [String: String]) throws -> LayoutProject { try LayoutProject(files: files.merging(["project.json": #"{"pages":{"player":"pages/player.js"}}"#]) { $1 }) }
+        let own = try project(["pages/player.js": "import { word } from '../shared/words.js'; export default () => HStack(Back(), Text(word))", "shared/words.js": "export { word } from './deep.js'", "shared/deep.js": "export const word = 'found'"])
+        #expect(try await PlayerLayoutScript.load(own).render(base).view.children.last?.options["text"] == .string("found"))
+        for name in ["../../out.js", "./gone.js", "shared/deep.js", "layout://main"] {
+            await #expect(throws: PlayerLayoutError.self, "\(name)") { _ = try await PlayerLayoutScript.load(project(["pages/player.js": "import '\(name)'; export default () => Back()", "shared/deep.js": ""])) }
+        }
         // Loaded later, too.
         let late = try await PlayerLayoutScript.load("let got = 'nothing'; import('layout://other').then(() => got = 'loaded', () => {}); export default () => HStack(Back(), Text(got))")
         _ = try await late.render(base)
@@ -231,12 +238,12 @@ private let base = PlayerLayoutScript.samples[0]
         let mine = try await library.keep(first)
         library.choose(mine.id)
         #expect(try await library.keep(second, as: mine.id).id == mine.id)
-        #expect(library.items.count == 1 && library.script == second && library.versions(of: mine.id) == [first])
+        #expect(library.items.count == 1 && library.script == second && library.versions(of: mine.id) == [["player.js": first]])
         // What doesn't work changes nothing.
         await #expect(throws: PlayerLayoutError.self) { try await library.keep("export default () => 5", as: mine.id) }
         #expect(library.script == second)
-        try await library.keep(library.versions(of: mine.id)[0], as: mine.id)
-        #expect(library.script == first && library.versions(of: mine.id) == [second, first])
+        try await library.keep(PlayerLayoutLibrary.project(library.versions(of: mine.id)[0]), as: mine.id)
+        #expect(library.script == first && library.versions(of: mine.id) == [["player.js": second], ["player.js": first]])
         // One added by address keeps following it: a change becomes a copy.
         let added = try await library.add("https://example.com/a.js")
         let copy = try await library.keep(first, as: added.id)

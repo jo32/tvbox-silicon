@@ -2413,7 +2413,7 @@ enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
         case .manga: L10n.text("Manga")
         case .novels: L10n.text("Novels")
         case .rss: L10n.text("RSS")
-        case .layouts: L10n.text("Player Layouts")
+        case .layouts: L10n.text("Layouts")
         case .manage: L10n.text("Manage")
         }
     }

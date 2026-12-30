@@ -3,7 +3,7 @@ import SwiftUI
 import TVCore
 import UIKit
 
-/// Arranges the player's controls as a layout script says (Sources › Player Layouts) in place of
+/// Arranges the player's controls as a layout script says (Sources › Layouts) in place of
 /// `PlayerControlsController`'s own arrangement. The controller's buttons stay the ones used, with what they do; this
 /// places them, and draws the shapes, texts and buttons the layout adds. The script runs on its own thread, only when
 /// what it can see changes; turning the phone arranges its last answer again at once.
@@ -45,7 +45,7 @@ import UIKit
     var ready: Bool { answer != nil }
     private(set) var topBar: CGFloat?
 
-    init(source: String, revision: Int, chrome: UIView, shades: (top: UIView, bottom: UIView), clock: PlayerClock, hooks: Hooks) {
+    init(source: LayoutProject, revision: Int, chrome: UIView, shades: (top: UIView, bottom: UIView), clock: PlayerClock, hooks: Hooks) {
         self.revision = revision; self.chrome = chrome; self.shades = shades; self.clock = clock; self.hooks = hooks
         work = Task { [weak self] in
             do {

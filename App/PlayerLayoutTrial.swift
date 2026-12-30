@@ -47,12 +47,12 @@ import UIKit
     }
 
     /// `only`: that scene, with every part's place; otherwise all of them and only what looks wrong.
-    static func report(_ source: String, only: String? = nil) async throws -> [String: JSONValue?] {
+    static func report(_ source: LayoutProject, only: String? = nil) async throws -> [String: JSONValue?] {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
             return ["not_tested": .str("Yingxia has no window now, so where things go wasn't tested; the script itself runs.")]
         }
         var problems: [String] = [], hidden: [String: JSONValue] = [:], places: JSONValue?
-        if let failed = try await PlayerLayoutScript.failingTouch(source) { problems.append("A button or gesture fails when it is touched: \(failed.localizedDescription)") }
+        if let failed = try await PlayerLayoutScript.failingTouch(source, page: .player) { problems.append("A button or gesture fails when it is touched: \(failed.localizedDescription)") }
         for scene in scenes where only == nil || scene.name == only {
             let found = try await parts(scene, source, in: window), usual = try await parts(scene, nil, in: window)
             let bounds = CGRect(origin: .zero, size: scene.size), usually = overlaps(usual)
@@ -84,7 +84,7 @@ import UIKit
     }
 
     /// Where a script, or with nil the standard arrangement, puts the parts of a scene.
-    private static func parts(_ scene: Scene, _ source: String?, in window: UIWindow) async throws -> [String: CGRect] {
+    private static func parts(_ scene: Scene, _ source: LayoutProject?, in window: UIWindow) async throws -> [String: CGRect] {
         let controller = PlayerControlsController(clock: PlayerClock())
         controller.usesLayouts = source != nil
         controller.trying = source

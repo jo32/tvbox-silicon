@@ -352,6 +352,24 @@ enum DiscoverPreload {
     }
 }
 
+#if os(iOS)
+/// Explore's lists for a layout project's script (PageData): the same ones, loaded and kept as the page's own are.
+struct LayoutPageFeed: ViewModifier {
+    let page: LayoutProject.Page
+    let data: PageData
+    private var model: DiscoverModel { .shared }
+    private static let lists: [(TMDBCatalog.Feed, DiscoverSection?)] = [(.featured, .hero), (.trending, .trending), (.nowPlaying, .nowPlaying), (.onTheAir, .onTheAir), (.animation, .animation), (.topMovies, nil), (.topTelevision, nil), (.netflix, nil), (.disney, nil), (.appleTV, nil), (.hbo, nil)]
+    @ViewBuilder func body(content: Content) -> some View {
+        if page == .explore {
+            content.task { await model.restore(); await model.load() }
+                .onChange(of: Self.lists.map { model.items($0.0).map(\.key) }, initial: true) {
+                    data.explore(Self.lists.map { feed, section in (feed.rawValue, section?.title ?? feed.title, feed == .featured ? model.featured : model.items(feed)) })
+                }
+        } else { content }
+    }
+}
+#endif
+
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {

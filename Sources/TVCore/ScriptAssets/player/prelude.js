@@ -10,7 +10,8 @@
   let handlers = [], commands = [], states = [], cursor = 0, main = null, counted = 0, run_ = 0;
   // The handlers of the last answers: a tap can come while the next one is on its way.
   const kept = new Map();
-  const LIMIT = 600;
+  // A page of covers has more than a player.
+  let limit = 600;
 
   const plain = value => value && typeof value === "object" && !Array.isArray(value) && !(value instanceof View) && !(value instanceof Live);
   const flat = list => list.flat(Infinity).filter(item => item !== null && item !== undefined && item !== false && item !== true && item !== "");
@@ -42,7 +43,7 @@
 
   class View {
     constructor(kind, options, children) {
-      if (++counted > LIMIT) throw new RangeError("A layout can have at most " + LIMIT + " views");
+      if (++counted > limit) throw new RangeError("A layout can have at most " + limit + " views");
       this.k = kind; this.o = options || {}; this.c = children || []; this.m = [];
     }
     with(name, value) { this.m.push([name, value === undefined ? {} : value]); return this; }
@@ -143,6 +144,17 @@
     "Unmute", "Danmaku", "Subtitles", "Speed", "Rotate", "FullScreen", "Lock", "SaveFrame", "SeekBar", "ReplayBar", "LiveBadge", "Logo", "Tags"]) {
     views[name] = options => new View("part", { ...(options || {}), name });
   }
+  // For the app's pages (ScriptAssets/layouts/guide.md): a row that scrolls sideways, a cover, and the detail page's own blocks.
+  Object.assign(views, {
+    Rail: stack("rail"),
+    /// A cover of an item of the data, or its wide picture with `{ wide: true }`. It fills the width it gets.
+    Cover: (item, options) => new View("cover", { address: String((options?.wide ? item?.backdrop || item?.poster : item?.poster) || ""),
+      ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()") }),
+  });
+  /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
+  views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });
+  for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related"])
+    views[name] = options => new View("part", { ...(options || {}), name });
   for (const [name, make] of Object.entries(views)) Object.defineProperty(globalThis, name, { value: make });
 
   // A value kept from one run to the next, by the order of the calls.
@@ -164,26 +176,40 @@
   const live = {};
   for (const name of ["progress", "buffered", "time", "duration", "remaining"]) live[name] = new Live(name);
 
-  let last = {};
+  // What a page asked the app for, by question. `undefined` until the answer is there, which runs the script again.
+  const answers = new Map();
+  let asks = [];
+  const load = (name, options = {}) => {
+    const key = JSON.stringify([String(name), options]);
+    if (!answers.has(key)) { if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at most"); answers.set(key, {}); asks.push({ key, name: String(name), options }); }
+    const found = answers.get(key);
+    if (found.error) throw new Error(found.error);
+    return found.value;
+  };
+  const open = item => { commands.push({ name: "open", text: String(typeof item === "string" ? item : item?.id ?? "") }); };
+
+  let last = {}, onPage = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
-    const view = main({ player: Object.freeze({ ...last, ...live, ...actions }), state });
+    const view = onPage ? main({ page: Object.freeze({ ...last, load, open }), state }) : main({ player: Object.freeze({ ...last, ...live, ...actions }), state });
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);
     kept.delete(run_ - 5);
     return view;
   };
-  const answer = view => { const out = { view, commands, run: run_, handlers: handlers.length }; commands = []; return out; };
+  const answer = view => { const out = { view, commands, asks, run: run_, handlers: handlers.length }; commands = []; asks = []; return out; };
 
   Object.defineProperty(globalThis, "__layout", { value: Object.freeze({
     use(module) {
-      if (typeof module.default !== "function") throw new TypeError("A layout file needs `export default ({ player, state }) => …`");
+      if (typeof module.default !== "function") throw new TypeError("A layout file needs `export default ({ player, state }) => …`, or ({ page, state }) for a page");
       main = module.default;
       const text = value => typeof value === "string" ? value.slice(0, 200) : "";
       globalThis.__layoutInfo = { name: text(module.name), author: text(module.author), version: text(module.version) };
     },
     // Only a touch asks the player for something: asked while drawing, each answer would ask again.
-    render(player) { last = player; const view = render(); commands = []; return answer(view); },
+    render(player) { last = player; onPage = false; const view = render(); commands = []; return answer(view); },
+    page(data) { last = data; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
+    answered(key, value, error) { answers.set(key, { value, error }); const view = render(); commands = []; return answer(view); },
     call(index, value, run) {
       const action = kept.get(run)?.[index];
       if (action) action(value);
