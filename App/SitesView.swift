@@ -215,7 +215,11 @@ struct SitesView: View {
                         // chips live in the pinned top bar (#2364), not here: inside this stack they scrolled
                         // away with the site list, so a long group left no way back to the other subscriptions.
                         // A search finds sources by name; the first row looks for the videos instead (#974).
-                        if pick == nil, !query.isEmpty { SearchVideosRow(query: query) }
+                        if pick == nil, !query.isEmpty {
+                            // On one subscription's page, its own sources first (#10843).
+                            if let only, let scope = store.searchScope(ofGroup: only) { SearchVideosRow(query: query, scope: scope) }
+                            SearchVideosRow(query: query)
+                        }
                         #endif
                         // A group of the viewer's own with nothing in it yet: it stays until deleted, so say how to fill it.
                         if pick == nil, query.isEmpty, let folder = openFolder, visibleGroups.isEmpty {
@@ -1274,6 +1278,7 @@ struct ReorderAutoscroll: UIViewRepresentable {
 /// Search, which looks through every source for the video (#974).
 private struct SearchVideosRow: View {
     let query: String
+    var scope: SubscriptionSearchScope? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismissSearch) private var dismissSearch
     var body: some View {
@@ -1283,13 +1288,13 @@ private struct SearchVideosRow: View {
             // Cancel (#2792).
             let words = query
             dismissSearch()
-            store.searchVideos(words)
+            store.searchVideos(words, within: scope)
         } label: {
             HStack(spacing: 14) {
                 IconTile(symbol: "magnifyingglass", tint: Brand.accent, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L10n.text("Search for \u{201C}%@\u{201D}", query)).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                    Text(L10n.text("Videos from every source")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(L10n.text(scope == nil ? "Videos from every source" : "Videos from this subscription only")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -1299,7 +1304,7 @@ private struct SearchVideosRow: View {
         }
         .buttonStyle(.plain)
         .contentPanel(cornerRadius: 22)
-        .accessibilityIdentifier("sources.searchVideos")
+        .accessibilityIdentifier(scope == nil ? "sources.searchVideos" : "sources.searchVideos.subscription")
     }
 }
 

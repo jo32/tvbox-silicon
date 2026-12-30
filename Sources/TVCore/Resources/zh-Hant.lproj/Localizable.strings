@@ -5672,3 +5672,5 @@
 "Show on Discover" = "在「探索」中顯示";
 "Remove from Discover" = "從「探索」中移除";
 "Rows from Your Sources" = "來自你的隨選來源";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "只在此訂閱中找影片";

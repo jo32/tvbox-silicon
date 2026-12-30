@@ -5674,3 +5674,5 @@
 "Show on Discover" = "「見つける」に表示";
 "Remove from Discover" = "「見つける」から外す";
 "Rows from Your Sources" = "自分のソースの行";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "この配信設定内だけで動画を探す";

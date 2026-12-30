@@ -5674,3 +5674,5 @@
 "Show on Discover" = "Show on Discover";
 "Remove from Discover" = "Remove from Discover";
 "Rows from Your Sources" = "Rows from Your Sources";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "Videos from this subscription only";
