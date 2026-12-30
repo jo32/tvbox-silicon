@@ -31,7 +31,7 @@ struct PlayerPanelStripPlace: ViewModifier {
 /// A page of the player panel (`PlayerPanel`): what one of its root rows or tiles opens. One level under the root, never
 /// deeper; a choice on a page is a list on that page, not another menu.
 enum PlayerPanelPage: Hashable {
-    case source, audio, subtitles, danmaku, picture, size, skip, episodes, engine, info, speed, sleep
+    case source, audio, subtitles, danmaku, picture, size, skip, episodes, engine, info, speed, sleep, playlists
 
     var title: String {
         switch self {
@@ -47,6 +47,7 @@ enum PlayerPanelPage: Hashable {
         case .info: L10n.text("On-Screen Info")
         case .speed: L10n.text("Playback Speed")
         case .sleep: L10n.text("Sleep Timer")
+        case .playlists: L10n.text("Add to Video Playlist")
         }
     }
 }
@@ -173,7 +174,7 @@ struct PlayerPanel: View {
     }
 
     private func headerGlyph(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+        PlayerIcon.image(symbol).font(.system(size: 14, weight: .semibold))
             .frame(width: 30, height: 30)
             .background(.white.opacity(0.14), in: Circle())
             .contentShape(Circle())
@@ -218,6 +219,13 @@ struct PlayerPanel: View {
             page = .size
         }
         .accessibilityIdentifier("player.panel.aspect")
+        if WatchTogether.shared.offers(channel, store: store) || WatchTogether.shared.covers(channel) {
+            PlayerPanelTile(symbol: watchTogetherSymbol, tint: .pink, title: L10n.text("Watch Together"), on: WatchTogether.shared.covers(channel)) {
+                close()
+                WatchTogether.shared.open(playing: channel, at: session.currentSeconds, store: store)
+            }
+            .accessibilityIdentifier("player.watchTogether")
+        }
         sleepTimerTile
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
@@ -237,12 +245,14 @@ struct PlayerPanel: View {
             PlayerPanelTile(symbol: "arrow.clockwise", tint: .green, title: L10n.text("Refresh")) { session.refreshLive() }
                 .disabled(session.loading)
                 .accessibilityIdentifier("player.liveRefresh")
-            let on = store.isFavorite(channel)
-            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
-                store.toggleFavorite(channel)
+            if !WatchTogether.shared.isLent(channel) {
+                let on = store.isFavorite(channel)
+                PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
+                    store.toggleFavorite(channel)
+                }
+                .accessibilityIdentifier("player.favoriteOption")
             }
-            .accessibilityIdentifier("player.favoriteOption")
-        } else if !inline, let context = channel.historyContext {
+        } else if !inline, let context = channel.historyContext, !LentSubscriptions.shared.contains(context.origin) {
             // The title's own Like (#6428), as the history row saves it.
             let item = context.favoriteItem()
             let on = store.favorites.contains(item)
@@ -283,12 +293,17 @@ struct PlayerPanel: View {
         }
         if PlayerAudioPicker.offered(session) { panelRow(symbol: "speaker.wave.2", tint: .pink, page: .audio) }
         panelRow(symbol: "captions.bubble", tint: .orange, page: .subtitles, value: L10n.text(subtitlesShowing ? "On" : "Off"))
-        panelRow(symbol: "text.bubble", tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
+        panelRow(symbol: DanmakuPreference.symbol, tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
         panelRow(symbol: "photo", tint: .blue, page: .picture, value: videoFill.title)
         if session.canSkip && !session.isLive {
             panelRow(symbol: "arrow.right.to.line", tint: .mint, page: .skip, value: session.skipSettings.summary)
         }
         if episodesOffered { panelRow(symbol: "list.bullet", tint: .blue, page: .episodes) }
+        // Add to Video Playlist for what plays (#10261), which the Mac's menu has had since #6024.
+        if let item = playlistItem {
+            let holding = store.videoPlaylists.holding(item).map(\.name)
+            panelRow(symbol: "text.badge.plus", tint: .teal, page: .playlists, value: holding.isEmpty ? nil : holding.joined(separator: ", "))
+        }
         if !session.isLive { panelRow(symbol: "cpu", tint: .teal, page: .engine, value: PlayerEngine.chosen.title) }
         panelRow(symbol: "slider.horizontal.below.rectangle", tint: .indigo, page: .info)
         // With a seek bar the speed has its own button beside it.
@@ -302,6 +317,13 @@ struct PlayerPanel: View {
             PlayerPanelRow(symbol: symbol, tint: tint, title: target.title, value: value)
         }
         .accessibilityIdentifier("player.panel.\(target)")
+    }
+
+    /// What the Like tile saves, when a video playlist takes it: a Cloud Files file or a whole title. Offered where
+    /// that tile is; a watch page has the title's own buttons.
+    private var playlistItem: FavoriteItem? {
+        guard !session.isLive, !inline, let item = channel.historyContext?.favoriteItem(), VideoPlaylists.accepts(item) else { return nil }
+        return item
     }
 
     private var sourceOffered: Bool {
@@ -340,6 +362,8 @@ struct PlayerPanel: View {
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
         case .info: infoPage
         case .speed: speedPage
+        case .playlists:
+            if let item = playlistItem { form { PlayerPanelPlaylists(item: item) } }
         case .sleep:
             form {
                 VideoSleepTimerCountdown()
@@ -432,7 +456,7 @@ struct PlayerPanel: View {
     private var danmakuPage: some View {
         form {
             Section {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
                 SendDanmakuButton(model: session.viewerDanmaku) { perform(.sendDanmaku) }
@@ -595,6 +619,50 @@ struct PlayerPanel: View {
     }
 }
 
+/// The player panel's Add to Video Playlist page: a switch per playlist and a new one holding `item`, as
+/// `VideoPlaylistMenuItems` offers in a menu. Why one couldn't be saved is said here, since an alert from the store
+/// would come up behind the player.
+private struct PlayerPanelPlaylists: View {
+    let item: FavoriteItem
+    @Environment(Store.self) private var store
+    @State private var failure: String?
+
+    var body: some View {
+        let lists = store.videoPlaylists
+        if !lists.playlists.isEmpty {
+            Section {
+                ForEach(lists.playlists) { playlist in
+                    Toggle(isOn: Binding(get: { lists.contains(item, in: playlist.id) }, set: { on in
+                        failure = nil
+                        guard on else { lists.remove(item.key, from: playlist.id); return }
+                        switch lists.add(item, to: playlist.id) {
+                        case .added, .alreadyThere, .unsupported: break
+                        case .full: failure = L10n.text("This video playlist is full.")
+                        case .notSaved: failure = notSaved
+                        }
+                    })) { Label(playlist.name, menuIcon: "list.bullet.rectangle") }
+                    .settingsSwitch()
+                }
+            }
+        }
+        Section {
+            Button {
+                failure = nil
+                guard lists.playlists.count < VideoPlaylists.maxPlaylists else {
+                    failure = L10n.text("You can have up to %d video playlists.", VideoPlaylists.maxPlaylists)
+                    return
+                }
+                if lists.create(named: "", fallback: L10n.text("Video Playlist"), with: [item]) == nil { failure = notSaved }
+            } label: { Label(L10n.text("New Video Playlist"), menuIcon: "plus") }
+            .accessibilityIdentifier("player.panel.newPlaylist")
+        } footer: {
+            if let failure { Text(failure).foregroundStyle(Brand.rose) }
+        }
+    }
+
+    private var notSaved: String { store.videoPlaylists.persistenceError ?? L10n.text("The playlist is too large to save.") }
+}
+
 /// A quick setting at the top of the player panel, Control Center style: an icon over one line, every tile the same
 /// size with its icon and label in the same place. A toggle that is on, or a choice away from its default, has a bright
 /// plate; the rest a dim one. A choice's label is its current value (Fill, 16:9, 30 Minutes); VoiceOver hears its name
@@ -666,7 +734,7 @@ struct PlayerPanelRow: View {
             FormLabel(symbol: symbol, tint: tint, title: title).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             if let value, !value.isEmpty { Text(value).lineLimit(1).foregroundStyle(.secondary) }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            PlayerIcon.image("chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .foregroundStyle(.primary)
         .contentShape(Rectangle())
@@ -790,7 +858,7 @@ struct PlayerFineSpeedSlider: View {
                     Rectangle().fill(.white).frame(height: length * CGFloat(FineSpeedSlider.fraction(for: shown)))
                 }
                 .overlay(alignment: .bottom) {
-                    Image(systemName: "speedometer")
+                    PlayerIcon.image("speedometer")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.black.opacity(0.55))
                         .padding(.bottom, 14)

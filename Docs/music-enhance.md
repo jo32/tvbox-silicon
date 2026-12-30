@@ -12,7 +12,6 @@ The model is on the CDN since 2026-12-27, listed in `models.json` as `music-enha
 - `Sources/TVCore/MusicEnhancer.swift`: when it may run, one song at a time.
 - `Sources/TVCore/MusicSongCache.swift`: keeps each copy beside its song, counts it in the cache's size and deletes it with the song.
 - `Scripts/music-enhance/convert.py`: makes the Core ML package and its entry for `models.json`.
-- `Tests/TVCoreTests/MusicEnhanceTests.swift`: with `MUSIC_ENHANCE_MODEL` and `MUSIC_ENHANCE_SONGS` set, also runs the real network.
 
 ## How it works
 
