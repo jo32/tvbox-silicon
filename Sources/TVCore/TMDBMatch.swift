@@ -331,6 +331,46 @@ public enum TMDBMatch {
         throw Failure(code: "incomplete", message: "The lookup ended without an answer.")
     }
 
+    /// A work named by hand (#10882): its type, TMDB's ID for it, and the season a link named, if any.
+    public struct Reference: Hashable, Sendable {
+        public let mediaType: MediaType
+        public let id: Int
+        public let season: Int?
+        public init(mediaType: MediaType, id: Int, season: Int? = nil) {
+            self.mediaType = mediaType; self.id = id; self.season = season
+        }
+    }
+
+    /// The work a pasted TMDB link names: themoviedb.org/movie/123-slug, …/tv/123/season/2, with a
+    /// language in front (…/en/movie/123) or none, and the same without the host (movie/123,
+    /// tmdb:tv:123). A bare number names nothing here: a movie, a series and a Douban subject can all
+    /// carry it, so the caller asks which it is. Anything else — another site's link, a person's page,
+    /// an ID of 0 — is nil, never a guess.
+    public static func reference(_ input: String) -> Reference? {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        let parts: [String]
+        if let url = URL(string: value), let scheme = url.scheme, scheme == "https" || scheme == "http" {
+            guard let host = url.host(), host == "themoviedb.org" || host.hasSuffix(".themoviedb.org") else { return nil }
+            parts = url.pathComponents.filter { $0 != "/" }
+        } else {
+            parts = value.split(whereSeparator: { "/:".contains($0) }).map(String.init)
+        }
+        guard let kind = parts.firstIndex(where: { $0 == "movie" || $0 == "tv" }),
+              kind + 1 < parts.count else { return nil }
+        let digits = parts[kind + 1].prefix(while: { $0.isNumber })
+        guard !digits.isEmpty, digits.count <= 10, let id = Int(digits), id > 0 else { return nil }
+        // The slug after the ID is the title's; anything but a season after it is another page.
+        var season: Int?
+        let rest = Array(parts.dropFirst(kind + 2))
+        if rest.count >= 2, rest[0] == "season" {
+            guard let number = Int(rest[1]), (0...9999).contains(number) else { return nil }
+            season = number
+        }
+        return Reference(mediaType: parts[kind] == "tv" ? .tv : .movie, id: id,
+                         season: parts[kind] == "tv" ? season : nil)
+    }
+
     /// One work's details: a candidate the viewer picked.
     public static func details(_ type: MediaType, id: Int, season: Int?, language: String = TMDBMatch.language, session: URLSession = .shared) async throws -> Details {
         var parts = URLComponents(url: base.appending(path: "details"), resolvingAgainstBaseURL: false)!

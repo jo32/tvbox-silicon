@@ -5790,3 +5790,10 @@
 "Use App Settings" = "Use App Settings";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices.";
 "Select a drive to put it first." = "Select a drive to put it first.";
+"Match by Link or ID" = "Match by Link or ID";
+"TMDB or Douban link or ID" = "TMDB or Douban link or ID";
+"A bare ID is" = "A bare ID is";
+"Paste a TMDB or Douban link, or an ID. A Douban title is looked up on TMDB for you to confirm." = "Paste a TMDB or Douban link, or an ID. A Douban title is looked up on TMDB for you to confirm.";
+"Could not find that title. Check the link or ID." = "Could not find that title. Check the link or ID.";
+"This title isn't matched to TMDB yet." = "This title isn't matched to TMDB yet.";
+"TMDB — %@ on Douban" = "TMDB — %@ on Douban";
