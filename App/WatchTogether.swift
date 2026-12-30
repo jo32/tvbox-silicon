@@ -279,7 +279,7 @@ struct WatchStation {
         opening?.cancel(); search?.cancel(); starting?.cancel()
         connection?.leave(); connection = nil
         sources?.stop(); sources = nil
-        WatchSharePlay.shared.end(everyone: isHost)
+        WatchSharePlay.shared.end(everyone: isHost && others.isEmpty)
         if closing { hide() }
         stage = .none; room = nil; you = ""; copy = nil; station = nil; from = 0; wanted = nil; entry = nil; countdown = nil; reconnecting = false
         lines = []; fresh = []; waves = []; arrivals = []; muted = []; unread = 0; chatOpen = false; playError = nil; notice = nil

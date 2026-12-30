@@ -204,3 +204,18 @@ test("only the people in the room hear of the host's source", async () => {
   const cy: any = await enter(code, headers("Cy"));
   assert.equal((await cy.next("hello")).room.shared, undefined);
 });
+
+test("a vacant host seat follows the first return, without stealing a reconnecting host's seat", () => {
+  const room = filled("a", "b", "c");
+  drop(room, "b", 1);
+  act(room, "a", { type: "host", person: "b" }, 2);
+  assert.equal(room.host, "a");
+  drop(room, "c", 3);
+  leave(room, "a");
+  join(room, who("c"), 4);
+  join(room, who("b"), 5);
+  join(room, who("a"), 6);
+  assert.equal(room.host, "c");
+  act(room, "a", { type: "lock", locked: true }, 7);
+  assert.equal(room.locked, false);
+});
