@@ -302,6 +302,10 @@ struct MobilePlayerView: View {
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454), or by
     /// locking the device with Pause When Locked on (#8520): coming back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
+    /// Audio Only for this sitting (`AudioOnlyPlayback`): the picture is put away and only the sound
+    /// plays, here, locked and with the app left. Not a setting and not kept: the next video, and a
+    /// player screen made again, starts with its picture.
+    @State private var audioOnly = false
     @State private var level: (volume: Bool, start: Double, value: Double)?
     @State private var leveling = false
     @State private var levelTask: Task<Void, Never>?
@@ -352,25 +356,43 @@ struct MobilePlayerView: View {
                 // Picture in Picture shows only the player's layer, so AVPlayer draws the subtitles there and the
                 // ML enhancer steps aside while PiP runs.
                 .onChange(of: pip.active) { _, active in session.subtitles.native = active }
-                // Nor while only the sound plays in the background (#2968): there is no screen to draw on.
-                .onChange(of: pip.active || scenePhase == .background) { _, away in session.enhancer.suspended = away }
+                // Nor while only the sound plays in the background (#2968), or in Audio Only: there is
+                // no screen to draw on.
+                .onChange(of: pip.active || scenePhase == .background || audioOnly) { _, away in session.enhancer.suspended = away }
                 // Playing in its window or on another device: the seek bar's preview opens no second reader (#1600).
                 .onChange(of: pip.active || playingOn != nil, initial: true) { _, away in clock.streamPreviews = !away }
                 .onChange(of: scrubThumbnails, initial: true) { _, on in clock.makesPreviews = on }
-                .onChange(of: allowsPictureInPicture && !playsSoundInBackground, initial: true) { _, starts in pip.startsWhenLeaving = starts }
+                .onChange(of: AudioOnlyPlayback.startsPictureInPictureWhenLeaving(allowed: allowsPictureInPicture,
+                                                                                   backgroundSound: playsSoundInBackground,
+                                                                                   audioOnly: audioOnly), initial: true) { _, starts in
+                    pip.startsWhenLeaving = starts
+                }
                 // A video player's sound stops with the app unless asked to go on; the picture's layer stays, so it
-                // is there again on return.
-                .onChange(of: playsSoundInBackground, initial: true) { _, on in
+                // is there again on return. Audio Only asks for this video alone, without the setting.
+                .onChange(of: AudioOnlyPlayback.keepsSoundInBackground(backgroundSound: playsSoundInBackground, audioOnly: audioOnly),
+                          initial: true) { _, on in
                     session.player.audiovisualBackgroundPlaybackPolicy = on ? .continuesIfPossible : .automatic
                 }
-                // With both off, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
+                // Audio Only and the floating window are two answers to leaving: choosing the sound
+                // closes the window, and the window's button goes away while the sound alone plays.
+                // mpv drops its video track (`MPVPlayback.setAudioOnly`); AVPlayer's layer stays under
+                // the placeholder, so the picture is there at once when Audio Only goes off.
+                .onChange(of: audioOnly) { _, on in
+                    if on, pip.active { pip.toggle() }
+                    session.mpv?.setAudioOnly(on)
+                    Diagnostics.shared.record(.info, "player", "Audio Only \(on ? "on" : "off") engine=\(session.mpv?.engine.rawValue ?? "avplayer")")
+                }
+                // With none of them on, leaving the app or locking the phone pauses the video (#6454): `.automatic` alone
                 // let it play on as background sound, Dynamic Island and all. A floating window, a cast or AirPlay
                 // carries on, and a video the viewer had already paused stays paused on return. Through
                 // `pausePlayback`, so the mpv engine pauses too, not only AVPlayer.
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
-                        guard !allowsPictureInPicture, !playsSoundInBackground, !pip.active, playingOn == nil,
-                              !session.player.isExternalPlaybackActive, !session.paused else { return }
+                        guard AudioOnlyPlayback.pausesWhenLeaving(pictureInPictureAllowed: allowsPictureInPicture,
+                                                                  backgroundSound: playsSoundInBackground, audioOnly: audioOnly,
+                                                                  pictureInPictureActive: pip.active,
+                                                                  playingElsewhere: playingOn != nil || session.player.isExternalPlaybackActive,
+                                                                  paused: session.paused) else { return }
                         pausedWhenLeft = true
                         session.pausePlayback()
                     } else if phase == .active, pausedWhenLeft {
@@ -382,6 +404,9 @@ struct MobilePlayerView: View {
                 // iOS says so only as protected data going away (a device with a passcode, a moment after the screen
                 // goes dark). Paused by leaving the app already, there's nothing to do.
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+                    // Audio Only was chosen for listening with the screen locked: it stands over
+                    // Pause When Locked for this video, or locking would end what it was turned on for.
+                    guard !audioOnly else { return }
                     let moment = LockPause.Moment(isOn: pausesOnLock, playing: !session.paused, away: scenePhase != .active,
                                                   playingElsewhere: playingOn != nil || session.player.isExternalPlaybackActive)
                     guard case .pauses = LockPause.outcome(moment) else { return }
@@ -429,6 +454,7 @@ struct MobilePlayerView: View {
                 }
             }
             if pip.active { pipPlaceholder }
+            if audioOnly, !pip.active { audioOnlyPlaceholder }
             if playingOn != nil { Color.black.playerBleed(!inline) }
             // A tap on the picture shows or hides the controls; a tap on a control keeps them up (see `rows`).
             // Two taps on a side skip, touching and holding plays faster, and sliding sideways seeks.
@@ -605,6 +631,8 @@ struct MobilePlayerView: View {
         // The seek bar follows whichever engine plays (`MPVPlayback`).
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
             if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
+            // The next episode may play in another engine: Audio Only, chosen for the sitting, follows it.
+            if audioOnly { session.mpv?.setAudioOnly(true) }
         }
         .onAppear { loadTitlePicture() }
         .onChange(of: channel.skipScope) { _, _ in loadTitlePicture() }
@@ -641,6 +669,12 @@ struct MobilePlayerView: View {
             // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
             // stops it when the window closes); closing the screen alone must not take the Lock Screen away.
             nowPlaying.release(session, keepsPlaying: FloatingPlayback.shared.holds(session))
+            // Audio Only ends with the screen: the engine gets its picture back and AVPlayer goes
+            // back to what the setting says, so a session kept for Picture in Picture is as it was.
+            if audioOnly {
+                session.mpv?.setAudioOnly(false)
+                session.player.audiovisualBackgroundPlaybackPolicy = playsSoundInBackground ? .continuesIfPossible : .automatic
+            }
             tvBrowser.stop(); CastController.shared.detach()
             // After the cast detach above, which restores the idle timer it saved (#7481).
             UIApplication.shared.isIdleTimerDisabled = false
@@ -652,7 +686,8 @@ struct MobilePlayerView: View {
         pictureView
         // The picture plays in a layer of our own, so nothing holds auto-lock off while it plays
         // (#7481): hold it while playing or loading, let it go on pause or failure.
-        .onChange(of: !session.paused && session.error == nil, initial: true) { _, playing in
+        // In Audio Only the screen may lock as a music app's does: the sound carries on locked.
+        .onChange(of: !session.paused && session.error == nil && !audioOnly, initial: true) { _, playing in
             UIApplication.shared.isIdleTimerDisabled = playing
         }
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
@@ -1877,7 +1912,7 @@ struct MobilePlayerView: View {
                 .accessibilityIdentifier("player.favorite")
                 .accessibilityAddTraits(store.isFavorite(channel) ? [.isSelected] : [])
             }
-            if pip.supported && allowsPictureInPicture {
+            if pip.supported && allowsPictureInPicture && !audioOnly {
                 Button { pip.toggle() } label: {
                     PlayerIcon.image(pip.active ? "pip.exit" : "pip.enter").font(.playerGlyph).frame(width: 24, height: 24)
                 }
@@ -1977,6 +2012,7 @@ struct MobilePlayerView: View {
         }
         if session.isLive && showsFavoriteButton && !WatchTogether.shared.isLent(channel) { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        if audioOnly { state.pip = nil }
         state.source = offersSourceButton
         state.skipSettings = offersSkipButton
         state.audio = offersAudioButton
@@ -2239,7 +2275,9 @@ struct MobilePlayerView: View {
 
     private func panel(docked: Bool) -> some View {
         PlayerPanel(channel: channel, session: session, inline: inline, docked: docked, start: panelStart,
-                    showsDanmaku: $showsDanmaku, smoothsVideo: $smoothsVideo, videoFill: videoFillBinding, pictureAspect: pictureAspectBinding, frames: frames, canSaveFrame: playingOn == nil,
+                    showsDanmaku: $showsDanmaku, smoothsVideo: $smoothsVideo, audioOnly: $audioOnly,
+                    videoFill: videoFillBinding, pictureAspect: pictureAspectBinding, frames: frames,
+                    canSaveFrame: playingOn == nil && !audioOnly, canAudioOnly: playingOn == nil,
                     setSpeed: { endBoost(); session.setSpeed($0) }, perform: performPanel, close: closePanel)
     }
 
@@ -2523,6 +2561,22 @@ struct MobilePlayerView: View {
     private func sought() {
         keepChrome()
         nowPlaying.update(title: channel.name, session: session)
+    }
+
+    /// Audio Only: no picture, and no black void either — what is playing, and that the picture
+    /// comes back when Audio Only goes off in the panel. Taps pass through to the controls.
+    private var audioOnlyPlaceholder: some View {
+        VStack(spacing: 14) {
+            PlayerIcon.image("headphones").font(.system(size: 48, weight: .light))
+            Text(channel.name).font(.callout).lineLimit(2).multilineTextAlignment(.center)
+            Text(L10n.text("Audio Only")).font(.footnote)
+        }
+        .foregroundStyle(.white.opacity(0.6))
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+        .playerBleed(!inline)
+        .allowsHitTesting(false)
     }
 
     private var pipPlaceholder: some View {

@@ -77,9 +77,13 @@ struct PlayerPanel: View {
     let docked: Bool
     @Binding var showsDanmaku: Bool
     @Binding var smoothsVideo: Bool
+    /// Audio Only for this sitting (`AudioOnlyPlayback`), owned by the player screen.
+    @Binding var audioOnly: Bool
     let frames: FrameSaver
-    /// Playing here rather than on another device: there is a frame to save.
+    /// Playing here rather than on another device, with its picture up: there is a frame to save.
     let canSaveFrame: Bool
+    /// Playing here rather than on another device: its sound can be kept on its own.
+    let canAudioOnly: Bool
     /// Picks a speed, ending a kept hold speed as the speed button does.
     let setSpeed: (Float) -> Void
     let perform: (PlayerPanelAction) -> Void
@@ -112,7 +116,7 @@ struct PlayerPanel: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
-         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool,
+         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, audioOnly: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool, canAudioOnly: Bool,
          setSpeed: @escaping (Float) -> Void, perform: @escaping (PlayerPanelAction) -> Void, close: @escaping () -> Void) {
         self.channel = channel
         self.session = session
@@ -120,10 +124,12 @@ struct PlayerPanel: View {
         self.docked = docked
         _showsDanmaku = showsDanmaku
         _smoothsVideo = smoothsVideo
+        _audioOnly = audioOnly
         _videoFill = videoFill
         _pictureAspect = pictureAspect
         self.frames = frames
         self.canSaveFrame = canSaveFrame
+        self.canAudioOnly = canAudioOnly
         self.setSpeed = setSpeed
         self.perform = perform
         self.close = close
@@ -227,6 +233,13 @@ struct PlayerPanel: View {
             .accessibilityIdentifier("player.watchTogether")
         }
         sleepTimerTile
+        // Only the sound, here, locked and with the app left, for this video alone: Play Sound in
+        // Background as a sitting's choice, not a setting for every video (`AudioOnlyPlayback`).
+        PlayerPanelTile(symbol: "headphones", tint: .purple, title: L10n.text("Audio Only"), toggle: audioOnly) {
+            audioOnly.toggle()
+        }
+        .disabled(!canAudioOnly)
+        .accessibilityIdentifier("player.panel.audioOnly")
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
                 smoothsVideo.toggle()
