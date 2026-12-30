@@ -128,6 +128,38 @@ public enum PictureShift {
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
     case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
     public static let key = "player.pictureAspect"
+    /// Remember a ratio for landscape videos and another for portrait ones (#10776): a short drama cut for an
+    /// upright phone and a film want different shapes, and one shared choice had to be picked again at every
+    /// switch. On unless turned off; the old single value is where both start, so nothing changes until the
+    /// viewer picks a different ratio for one shape of video.
+    public static let byOrientationKey = "player.pictureAspect.byOrientation"
+
+    public static func byOrientation(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: byOrientationKey) as? Bool ?? false
+    }
+
+    /// The old single choice, which both shapes start from and the last pick keeps current.
+    public static func shared(_ defaults: UserDefaults = .standard) -> PictureAspect {
+        defaults.string(forKey: key).flatMap(PictureAspect.init(rawValue:)) ?? .original
+    }
+
+    /// The ratio remembered for this shape of video: its own once picked, else the old single choice (the
+    /// migration), else Original.
+    public static func remembered(for orientation: PictureOrientation, defaults: UserDefaults = .standard) -> PictureAspect {
+        defaults.string(forKey: orientation.key).flatMap(PictureAspect.init(rawValue:)) ?? shared(defaults)
+    }
+
+    /// Picks a ratio for this shape of video. The other shape keeps the old single choice, seeded here the
+    /// first time so it isn't lost when the shared value moves on; the shared value itself follows the last
+    /// pick, so turning the switch off keeps what was last chosen.
+    public static func remember(_ aspect: PictureAspect, for orientation: PictureOrientation, defaults: UserDefaults = .standard) {
+        if defaults.string(forKey: orientation.other.key) == nil,
+           let legacy = defaults.string(forKey: key), PictureAspect(rawValue: legacy) != nil {
+            defaults.set(legacy, forKey: orientation.other.key)
+        }
+        defaults.set(aspect.rawValue, forKey: orientation.key)
+        defaults.set(aspect.rawValue, forKey: key)
+    }
 
     public var ratio: CGFloat? {
         switch self {
@@ -139,6 +171,55 @@ public enum PictureAspect: String, CaseIterable, Codable, Sendable {
         case .eighteenNine: 18.0 / 9.0
         }
     }
+}
+
+/// Which way a video's picture lies, for the ratio remembered per shape (#10776). Square counts as landscape:
+/// it fills an upright phone no better than a wide picture does.
+public enum PictureOrientation: String, Sendable {
+    case landscape, portrait
+
+    public init?(size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return nil }
+        self = size.width >= size.height ? .landscape : .portrait
+    }
+
+    public var key: String { PictureAspect.key + "." + rawValue }
+    public var other: PictureOrientation { self == .landscape ? .portrait : .landscape }
+}
+
+/// One video's orientation bucket (#10776). The first size with both sides known locks it, so a size that
+/// settles late (a track change, a rotated stream) can't flip the ratio back and forth; a ratio the viewer
+/// picks by hand before that size arrives is kept and remembered for the bucket instead of being replaced
+/// by it. Reset for the next video, whose shape may differ.
+public struct AspectOrientationLock: Equatable, Sendable {
+    public enum Event: Equatable, Sendable {
+        /// Apply the ratio remembered for this shape.
+        case apply(PictureOrientation)
+        /// The viewer already picked: remember that pick for this shape, apply nothing.
+        case remember(PictureOrientation, PictureAspect)
+    }
+
+    public private(set) var orientation: PictureOrientation?
+    private var picked: PictureAspect?
+    private var suppressed = false
+
+    public init() {}
+
+    /// A ratio with its own claim on this video (a title's remembered picture): the bucket must not replace
+    /// it, nor learn from it.
+    public mutating func suppress() { suppressed = true }
+
+    public mutating func pickedByHand(_ aspect: PictureAspect) { picked = aspect }
+
+    public mutating func sizeArrived(_ size: CGSize) -> Event? {
+        guard orientation == nil, let shape = PictureOrientation(size: size) else { return nil }
+        orientation = shape
+        if suppressed { return nil }
+        if let picked { return .remember(shape, picked) }
+        return .apply(shape)
+    }
+
+    public mutating func reset() { self = AspectOrientationLock() }
 }
 
 /// What two taps on the picture do (#3360). Play or pause unless chosen otherwise: skipping by accident was the
@@ -224,6 +305,33 @@ public enum BackgroundSound {
     public static let key = "player.backgroundSound"
 
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
+}
+
+/// Audio Only for the video playing now: the picture is put away and only its sound plays, in the
+/// foreground, with the screen locked and with the app left, as a music app would. It is the viewer's
+/// choice for this sitting, not a setting: nothing is stored, the next video starts with its picture,
+/// and turning it off brings the picture back where the sound has reached. It stands in for Play Sound
+/// in Background (`BackgroundSound`) for this video alone, so nobody has to turn that on for every
+/// video to listen to one; while it is on, leaving the app does not float the picture either.
+public enum AudioOnlyPlayback {
+    /// Whether leaving the app keeps the sound playing: the setting, or Audio Only for this video.
+    public static func keepsSoundInBackground(backgroundSound: Bool, audioOnly: Bool) -> Bool {
+        backgroundSound || audioOnly
+    }
+
+    /// Whether leaving the app floats the picture: never while only the sound is wanted.
+    public static func startsPictureInPictureWhenLeaving(allowed: Bool, backgroundSound: Bool, audioOnly: Bool) -> Bool {
+        allowed && !keepsSoundInBackground(backgroundSound: backgroundSound, audioOnly: audioOnly)
+    }
+
+    /// Whether leaving the app pauses the video (`MobilePlayerView`): only when nothing carries it on
+    /// away from the screen — no floating window, no sound kept playing, not cast or AirPlayed, and
+    /// not already paused by the viewer.
+    public static func pausesWhenLeaving(pictureInPictureAllowed: Bool, backgroundSound: Bool, audioOnly: Bool,
+                                         pictureInPictureActive: Bool, playingElsewhere: Bool, paused: Bool) -> Bool {
+        !pictureInPictureAllowed && !keepsSoundInBackground(backgroundSound: backgroundSound, audioOnly: audioOnly)
+            && !pictureInPictureActive && !playingElsewhere && !paused
+    }
 }
 
 /// The edge the full-screen lock button sits on: the left, as in Bilibili, or the right, for the thumb of a hand that

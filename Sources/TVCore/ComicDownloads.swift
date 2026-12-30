@@ -91,16 +91,26 @@ public enum ComicDownloadPaths {
     /// What is cached, as saved: both lists' rows, read together (copied from the JSON files the first time), else
     /// those files. `database` is nil without the index file.
     static func stored(_ root: URL, chapters: DownloadIndex.List<ComicDownload>, comics: DownloadIndex.List<ComicDownloadedComic>)
-        -> (database: Database?, chapters: [ComicDownload], comics: [ComicDownloadedComic]) {
+        -> (database: Database?, chapters: [ComicDownload], comics: [ComicDownloadedComic], chaptersDamaged: Bool, comicsDamaged: Bool) {
         if let database = DownloadIndex.open(root: root), let rows = try? database.write({ db in
             (try chapters.load(db, importing: Self.chapters(root)), try comics.load(db, importing: Self.comics(root)))
         }) {
-            return (database, rows.0, rows.1)
+            return (database, rows.0, rows.1, false, false)
         }
-        let decoder = JSONDecoder()
-        let items = (try? Data(contentsOf: Self.chapters(root))).flatMap { try? decoder.decode([ComicDownload].self, from: $0) } ?? []
-        let list = (try? Data(contentsOf: Self.comics(root))).flatMap { try? decoder.decode([ComicDownloadedComic].self, from: $0) } ?? []
-        return (nil, items, list)
+        // A list that can't be decoded is set aside (`DamagedFile`) and reported damaged, so an empty list is
+        // not written back over where it lived; a missing file with a set-aside copy beside it counts too.
+        func read<Item: Decodable>(_ file: URL, as type: [Item].Type) -> ([Item], Bool) {
+            guard let data = try? Data(contentsOf: file) else { return ([], DamagedFile.exists(beside: file)) }
+            guard let decoded = try? JSONDecoder().decode(type, from: data) else {
+                DamagedFile.setAside(file)
+                Diagnostics.shared.record(.warning, "download", "\(file.lastPathComponent) can't be decoded; set aside")
+                return ([], true)
+            }
+            return (decoded, false)
+        }
+        let items = read(Self.chapters(root), as: [ComicDownload].self)
+        let list = read(Self.comics(root), as: [ComicDownloadedComic].self)
+        return (nil, items.0, list.0, items.1, list.1)
     }
 }
 
@@ -316,6 +326,10 @@ public enum ComicDownloadRetry {
     @ObservationIgnored private var savedAt = Date.distantPast
     /// The chapters' and comics' rows (`DownloadIndex`), saved in one transaction; nil keeps them in their JSON files.
     @ObservationIgnored private var indexFile: Database?
+    /// A JSON list that couldn't be decoded at load and was set aside (`DamagedFile`): an empty list is not
+    /// written back over where it lived until the library holds something again.
+    @ObservationIgnored private var chaptersWereDamaged = false
+    @ObservationIgnored private var comicsWereDamaged = false
     @ObservationIgnored private let chapterRows = ComicDownloadPaths.chapterRows()
     @ObservationIgnored private let comicRows = ComicDownloadPaths.comicRows()
 
@@ -377,10 +391,15 @@ public enum ComicDownloadRetry {
 
     // MARK: Queue
 
+    /// Chapters queued by the reader itself. They don't start the system's progress for downloads a person started, which
+    /// came up at the top of the screen, with a sound at times, on every new chapter (#10683).
+    @ObservationIgnored public private(set) var automatic: Set<String> = []
+
     /// Queues `chapters` of `comic` that aren't cached or on their way, in reading order; failed and paused ones go on.
     /// `all` is the comic's whole chapter list, kept for reading offline. No chapters, and none in `all`: a one-shot
     /// comic, cached whole.
-    public func download(_ chapters: [MangaChapter], of comic: MangaComic, in all: [MangaChapter]) {
+    /// `automatic`: nobody asked for these just now (Pre-cache Next Chapter); see `automatic`.
+    public func download(_ chapters: [MangaChapter], of comic: MangaComic, in all: [MangaChapter], automatic: Bool = false) {
         let identity = comic.identity
         if let at = comics.firstIndex(where: { $0.id == identity }) {
             comics[at].comic = comic
@@ -394,6 +413,7 @@ public enum ComicDownloadRetry {
                 .sorted { $0.index < $1.index }
         for chapter in wanted {
             let id = ComicDownload.id(comic: identity, chapter: chapter.id)
+            if automatic { self.automatic.insert(id) } else { self.automatic.remove(id) }
             if let existing = item(id: id) {
                 if existing.status == .failed || existing.status == .paused { update(id) { $0.status = .queued; $0.failure = nil } }
                 continue
@@ -712,6 +732,8 @@ public enum ComicDownloadRetry {
     private func load() {
         let saved = ComicDownloadPaths.stored(root, chapters: chapterRows, comics: comicRows)
         indexFile = saved.database
+        chaptersWereDamaged = saved.chaptersDamaged
+        comicsWereDamaged = saved.comicsDamaged
         let stored = saved.chapters, list = saved.comics
         let manager = FileManager.default
         items = stored.compactMap { item in
@@ -742,7 +764,13 @@ public enum ComicDownloadRetry {
         let encoder = JSONEncoder()
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        if let data = try? encoder.encode(items) { try? data.write(to: ComicDownloadPaths.chapters(root), options: .atomic) }
-        if let data = try? encoder.encode(comics) { try? data.write(to: ComicDownloadPaths.comics(root), options: .atomic) }
+        if !chaptersWereDamaged || !items.isEmpty, let data = try? encoder.encode(items) {
+            try? data.write(to: ComicDownloadPaths.chapters(root), options: .atomic)
+            if !items.isEmpty { chaptersWereDamaged = false }
+        }
+        if !comicsWereDamaged || !comics.isEmpty, let data = try? encoder.encode(comics) {
+            try? data.write(to: ComicDownloadPaths.comics(root), options: .atomic)
+            if !comics.isEmpty { comicsWereDamaged = false }
+        }
     }
 }

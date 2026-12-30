@@ -27,12 +27,7 @@ actor Pan115Files {
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
          wait: (@Sendable (Double) async throws -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).pan115Cookie ?? "" }
         self.wait = wait ?? { try await Task.sleep(for: .seconds($0)) }
     }

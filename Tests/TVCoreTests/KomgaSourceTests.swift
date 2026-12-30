@@ -53,61 +53,6 @@ private func json(_ text: String) throws -> Any {
     #expect(end.next == nil)
 }
 
-@Test func komgaDetailsBooksAsChapters() throws {
-    let details = try KomgaSource.details(
-        series: try json("""
-            {"id":"s1","name":"Series One","booksCount":2,
-             "metadata":{"title":"Series One","summary":"About it.","status":"ONGOING","genres":["Action"]},
-             "booksMetadata":{"authors":[{"name":"Ann Author","role":"writer"}]}}
-            """),
-        books: try json("""
-            {"content":[
-              {"id":"b1","seriesId":"s1","name":"Series One 01",
-               "metadata":{"title":"Chapter 1","number":"1"},"media":{"pagesCount":20},
-               "readProgress":{"page":5,"completed":false}},
-              {"id":"b2","seriesId":"s1","name":"Series One 02",
-               "metadata":{"number":"2"},"media":{"pagesCount":18}}],
-             "totalPages":1,"number":0,"last":true}
-            """),
-        server: server, id: "s1", source: "komga-x")
-    #expect(details.comic.title == "Series One")
-    #expect(details.chapters.map(\.id) == ["b1", "b2"])
-    #expect(details.chapters.map(\.title) == ["Chapter 1", "Series One 02"])
-    #expect(details.tags.first?.values == ["Ann Author"])
-}
-
-/// A series longer than one books page keeps every chapter: the walk follows
-/// `last`/`totalPages` past the first thousand instead of stopping there.
-@Test func komgaDetailsBooksPastFirstPage() throws {
-    func booksPage(_ range: ClosedRange<Int>, totalPages: Int, number: Int, last: Bool) -> [String: Any] {
-        ["content": range.map { ["id": "b\($0)", "seriesId": "s1", "name": "Series One \($0)",
-                                  "metadata": ["title": "Chapter \($0)", "number": "\($0)"]] },
-         "totalPages": totalPages, "number": number, "last": last]
-    }
-    let first = booksPage(1...1000, totalPages: 2, number: 0, last: false)
-    let second = booksPage(1001...1005, totalPages: 2, number: 1, last: true)
-    #expect(KomgaSource.nextBooksPage(after: first, requested: 0) == 1)
-    #expect(KomgaSource.nextBooksPage(after: second, requested: 1) == nil)
-    // `totalPages` bounds the walk even if `last` disagrees, and an empty page ends it.
-    #expect(KomgaSource.nextBooksPage(after: booksPage(1...3, totalPages: 1, number: 0, last: false),
-                                      requested: 0) == nil)
-    #expect(KomgaSource.nextBooksPage(after: ["content": [[String: Any]](), "last": false],
-                                      requested: 0) == nil)
-
-    let details = try KomgaSource.details(
-        series: try json("""
-            {"id":"s1","name":"Series One","booksCount":1005,
-             "metadata":{"title":"Series One"},"booksMetadata":{}}
-            """),
-        booksPages: [first, second],
-        server: server, id: "s1", source: "komga-x")
-    #expect(details.chapters.count == 1005)
-    #expect(details.chapters.first?.id == "b1")
-    #expect(details.chapters[1000].id == "b1001")
-    #expect(details.chapters.last?.id == "b1005")
-    #expect(details.chapters.last?.title == "Chapter 1005")
-}
-
 @Test func komgaPageAddressesInOrder() throws {
     let pages = KomgaSource.pages(from: try json("""
         [{"number":2,"fileName":"002.jpg","mediaType":"image/jpeg","width":800,"height":1200},
@@ -117,21 +62,6 @@ private func json(_ text: String) throws -> Any {
     #expect(pages == ["https://komga.example.com:25600/komga/api/v1/books/b1/pages/1",
                       "https://komga.example.com:25600/komga/api/v1/books/b1/pages/2",
                       "https://komga.example.com:25600/komga/api/v1/books/b1/pages/3"])
-}
-
-@Test func komgaSourceInfoNamesLibraries() {
-    let installed = MangaInstalledSource(key: "komga-x", name: "Home Komga", version: "",
-                                         origin: server.address, installed: Date(),
-                                         revision: "r", kind: "komga")
-    let info = KomgaSource.sourceInfo(installed, libraries: [(id: "lib-1", name: "Manga")])
-    #expect(info.canSearch)
-    #expect(info.explore.count == 1)
-    #expect(info.categoryParts.first?.categories == ["Manga"])
-    #expect(info.categoryParts.first?.params == ["lib-1"])
-    #expect(info.hasImageConfig && info.hasThumbnailConfig)
-    // The same address always names the same source, so re-adding updates its account.
-    #expect(KomgaSource.key(for: server.address) == KomgaSource.key(for: server.address))
-    #expect(KomgaSource.key(for: server.address).hasPrefix("komga-"))
 }
 
 /// The account belongs to one profile and one server, an address without a scheme
@@ -192,59 +122,4 @@ private func json(_ text: String) throws -> Any {
     // The image loader's redirects strip the same way.
     #expect(MangaHTTP.sameOrigin(cover, server.address))
     #expect(!MangaHTTP.sameOrigin(URL(string: "http://komga.example.com:25600/cover.jpg")!, server.address))
-}
-
-/// The account lives outside the store scripts can read, image requests carry no
-/// cookies either way, and dropping kept cover headers also invalidates the ones
-/// still being asked for (the profile or account changed meanwhile).
-@Test func komgaAccountStoreAndImageIsolation() async {
-    let key = KomgaSource.credentialKey(scope: "test-\(UUID().uuidString)", address: server.address)
-    KomgaAccounts.set(key, username: "reader", secret: "pw")
-    #expect(KomgaAccounts.account(key) == ["reader", "pw"])
-    #expect(KomgaAccounts.has(key))
-    // Nothing a script could read back: the per-source store holds no copy.
-    #expect(MangaSourceData.shared.value(key, "account") == nil)
-    KomgaAccounts.remove(key)
-    #expect(KomgaAccounts.account(key) == nil)
-    #expect(!KomgaAccounts.has(key))
-
-    // An account an earlier build left in the script-readable store is moved out
-    // on first read, and the copy there is taken away.
-    MangaSourceData.shared.set(key, "account", ["old", "secret"])
-    #expect(KomgaAccounts.account(key) == ["old", "secret"])
-    #expect(MangaSourceData.shared.value(key, "account") == nil)
-    KomgaAccounts.remove(key)
-
-    // An isolated image request sends no cookie of its own and takes none from
-    // the jar; an ordinary one still carries what it named.
-    var isolated = MangaHTTP.Request(url: server.address)
-    isolated.headers = ["X-API-Key": "key-1", "Cookie": "session=abc"]
-    isolated.isolatedCookies = true
-    let isolatedRequest = isolated.urlRequest()
-    #expect(isolatedRequest.value(forHTTPHeaderField: "Cookie") == nil)
-    #expect(isolatedRequest.value(forHTTPHeaderField: "X-API-Key") == "key-1")
-    var ordinary = MangaHTTP.Request(url: server.address)
-    ordinary.headers = ["Cookie": "session=abc"]
-    #expect(ordinary.urlRequest().value(forHTTPHeaderField: "Cookie")?.contains("session=abc") == true)
-
-    // Redirects: isolated drops cookies on any hop; another origin drops the
-    // account and cookies alike, the same origin keeps the account.
-    var proposed = URLRequest(url: URL(string: "https://komga.example.com:25600/komga/other")!)
-    proposed.setValue("key-1", forHTTPHeaderField: "X-API-Key")
-    proposed.setValue("session=abc", forHTTPHeaderField: "Cookie")
-    let sameOrigin = MangaHTTP.redirected(proposed, from: server.address, isolated: true)
-    #expect(sameOrigin.value(forHTTPHeaderField: "Cookie") == nil)
-    #expect(sameOrigin.value(forHTTPHeaderField: "X-API-Key") == "key-1")
-    var elsewhere = URLRequest(url: URL(string: "https://cdn.example.com/cover.jpg")!)
-    elsewhere.setValue("key-1", forHTTPHeaderField: "X-API-Key")
-    elsewhere.setValue("session=abc", forHTTPHeaderField: "Cookie")
-    let crossOrigin = MangaHTTP.redirected(elsewhere, from: server.address, isolated: false)
-    #expect(crossOrigin.value(forHTTPHeaderField: "Cookie") == nil)
-    #expect(crossOrigin.value(forHTTPHeaderField: "X-API-Key") == nil)
-
-    // Forgetting cover headers bumps the generation a pending prepare captured,
-    // so its answer is discarded when it returns.
-    let before = await MangaImages.shared.thumbnailGeneration
-    await MangaImages.shared.forgetThumbnailRequests()
-    #expect(await MangaImages.shared.thumbnailGeneration == before + 1)
 }

@@ -35,11 +35,26 @@ import Observation
     /// A record nobody updated for a week says nothing about the source today.
     static let expiry: TimeInterval = 7 * 86400
 
-    private(set) var records: [String: Record] = [:]
+    /// Not observed: it changes with every answer a source gives, and a view reading one source's status was drawn
+    /// again at each of the hundreds of answers a search or a check brings. Views watch `statusChanges` /
+    /// `coolingChanges` instead, which move only when a status or a cooldown actually changes.
+    @ObservationIgnored private(set) var records: [String: Record] = [:]
     /// Counts the times sources started or ended a cooldown, at most twice a second. `records` changes with every
     /// answer a source gives, and the Sources page's "not responding" counts, which watch this instead, were drawn
     /// again for every subscription at each of the hundreds of answers a search or a check brings (#7428).
     private(set) var coolingChanges = 0
+    /// The same, for a source's `Status` (or its cooldown's end) changing: what `status`, `pausedUntil` and
+    /// `failedRepeatedly` are read against, so an answer that only refreshes a latency or a success time — most
+    /// answers — redraws nothing that shows a status.
+    public private(set) var statusChanges = 0
+    /// Bumps at once (not throttled) when what the search page's chips show changes: a source entering or leaving
+    /// the warning states (`unstable`/`failing`), or its cooldown's end moving. A first success
+    /// (`unknown` -> `healthy`) shows no chip change and does not bump it. The chips' cache keys on this
+    /// (`SearchSourceItemsCache`), so it must be exact where `statusChanges` may lag half a second.
+    @ObservationIgnored public private(set) var revision = 0
+    /// Which of the throttled counts a pending flush owes.
+    @ObservationIgnored private var pendingCooling = false
+    @ObservationIgnored private var pendingStatus = false
     /// When each source in a cooldown may be asked again, by key; read by `failing`.
     @ObservationIgnored private var cooldowns: [String: Date] = [:]
     @ObservationIgnored private var coolingTask: Task<Void, Never>?
@@ -75,7 +90,12 @@ import Observation
     nonisolated static func key(_ site: Site, origin: URL) -> String { key(origin: site.origin(or: origin), sourceKey: site.sourceKey) }
 
     public func status(_ site: Site, origin: URL, now: Date = Date()) -> Status {
-        guard let record = records[Self.key(site, origin: origin)] else { return .unknown }
+        _ = statusChanges
+        return status(of: records[Self.key(site, origin: origin)], now: now)
+    }
+
+    private func status(of record: Record?, now: Date) -> Status {
+        guard let record else { return .unknown }
         if let until = record.cooldownUntil, until > now { return .failing }
         if let last = [record.lastSuccess, record.lastFailure].compactMap({ $0 }).max(), now.timeIntervalSince(last) > Self.expiry { return .unknown }
         if record.failures > 0 || (record.latency ?? 0) > Self.slowAnswer { return .unstable }
@@ -110,14 +130,18 @@ import Observation
         pausedUntil(site, origin: origin, now: now) != nil
     }
 
-    /// When a paused source joins search again; nil when it is not paused.
+    /// When a paused source joins search again; nil when it is not paused. Read against `statusChanges`, which a
+    /// cooldown starting, ending or being extended moves.
     public func pausedUntil(_ site: Site, origin: URL, now: Date = Date()) -> Date? {
-        records[Self.key(site, origin: origin)]?.cooldownUntil.flatMap { $0 > now ? $0 : nil }
+        _ = statusChanges
+        return records[Self.key(site, origin: origin)]?.cooldownUntil.flatMap { $0 > now ? $0 : nil }
     }
 
-    /// Whether the source's latest answers were failures, at least two in a row, cooldown over or not.
+    /// Whether the source's latest answers were failures, at least two in a row, cooldown over or not. Crossing
+    /// two starts a cooldown, so `statusChanges` covers it.
     public func failedRepeatedly(_ site: Site, origin: URL) -> Bool {
-        (records[Self.key(site, origin: origin)]?.failures ?? 0) >= 2
+        _ = statusChanges
+        return (records[Self.key(site, origin: origin)]?.failures ?? 0) >= 2
     }
 
     /// Records one answer from a source: `error` nil for success. Cancellations, and failures that
@@ -125,7 +149,7 @@ import Observation
     public func record(_ site: Site, origin: URL, seconds: Double, error: Error?, now: Date = Date()) {
         let key = Self.key(site, origin: origin)
         guard let error else {
-            update(key) { record in
+            update(key, now: now) { record in
                 record.failures = 0; record.cooldownUntil = nil; record.lastSuccess = now
                 // A plugin's first answer includes preparing its runtime, minutes on a cold JVM:
                 // it counts as merely slow, and no single answer outweighs the history.
@@ -139,7 +163,7 @@ import Observation
 
     /// A failure found after the source answered, such as a stream that will not play.
     public func recordFailure(key: String, now: Date = Date()) {
-        update(key) { record in
+        update(key, now: now) { record in
             record.failures += 1; record.lastFailure = now
             if record.failures >= 2 {
                 let delay = min(Self.longestCooldown, Self.firstCooldown * pow(2, Double(record.failures - 2)))
@@ -168,6 +192,8 @@ import Observation
             if records[target] == nil { records[target] = record; changed.insert(target) }
         }
         syncCooldowns()
+        revision &+= 1
+        statusChanges &+= 1
         scheduleSave()
     }
 
@@ -176,9 +202,12 @@ import Observation
         coolingChanges += 1
     }
 
-    /// Counts a cooldown starting or ending in `coolingChanges` after a short pause, so a search where many sources
-    /// fail draws the counts a few times, not once per source.
-    private func noteCoolingChange() {
+    /// Counts a cooldown or status change after a short pause, so a search where many sources answer draws the
+    /// counts and dots a few times, not once per source.
+    private func noteChange(cooling: Bool, status: Bool) {
+        guard cooling || status else { return }
+        pendingCooling = pendingCooling || cooling
+        pendingStatus = pendingStatus || status
         guard coolingTask == nil else { return }
         coolingTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
@@ -186,22 +215,33 @@ import Observation
         }
     }
 
-    /// Counts a pending cooldown change now (tests).
+    /// Counts pending cooldown/status changes now (tests).
     func flushCoolingChanges() {
         guard let task = coolingTask else { return }
         task.cancel()
         coolingTask = nil
-        coolingChanges += 1
+        if pendingCooling { coolingChanges += 1 }
+        if pendingStatus { statusChanges += 1 }
+        pendingCooling = false; pendingStatus = false
     }
 
-    private func update(_ key: String, _ change: (inout Record) -> Void) {
-        var record = records[key] ?? Record()
+    private func update(_ key: String, now: Date = Date(), _ change: (inout Record) -> Void) {
+        let before = records[key]
+        var record = before ?? Record()
         change(&record)
         records[key] = record
-        let now = Date(), was = cooldowns[key].map { $0 > now } ?? false, cools = record.cooldownUntil.map { $0 > now } ?? false
+        let was = cooldowns[key].map { $0 > now } ?? false, cools = record.cooldownUntil.map { $0 > now } ?? false
         cooldowns[key] = record.cooldownUntil
         // A cooldown starting again after one that ran out counts as a change too.
-        if was != cools { noteCoolingChange() }
+        let statusBefore = status(of: before, now: now), statusAfter = status(of: record, now: now)
+        noteChange(cooling: was != cools,
+                   status: statusBefore != statusAfter || before?.cooldownUntil != record.cooldownUntil)
+        // The chips show a warning dot for `unstable`/`failing` and leave a paused source out; only a change
+        // to that, or to when the pause ends, is a new revision for their cache.
+        func warned(_ status: Status) -> Bool { status == .unstable || status == .failing }
+        if warned(statusBefore) != warned(statusAfter) || before?.cooldownUntil != record.cooldownUntil {
+            revision &+= 1
+        }
         changed.insert(key)
         scheduleSave()
     }
