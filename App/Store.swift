@@ -2996,6 +2996,23 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return groups
     }
 
+    @ObservationIgnored private var recentGroupsCache: (stamp: String, history: VisibleStamp, groups: [SourceGroup])?
+
+    /// The groups the Sources page lists: with Recently Watched First on (#10932), each group's latest watched sources
+    /// lead. Only that page: the source Watch Now opens on and the order of searches stay as they are.
+    func listedSourceGroups() -> [SourceGroup] {
+        let groups = sourceGroups(includeHidden: false)
+        guard sourceOrder.recentFirst, !sourceOrder.enabled, let config = subscription else { return groups }
+        let stamp = currentSiteListStamp()
+        let history = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
+                                   hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
+                                   subscription: subscriptionRevision, mergesSources: false)
+        if let cached = recentGroupsCache, cached.stamp == stamp, cached.history == history { return cached.groups }
+        let arranged = RecentSourceOrder(unmergedHistory).arrange(groups, origin: config.origin)
+        recentGroupsCache = (stamp, history, arranged)
+        return arranged
+    }
+
     func catalogChannel(_ resolved: Channel, video: Video, episode: Episode, client: CatalogClient,
                         resumePosition: Double? = nil) -> Channel {
         let saved = DownloadLibrary.shared.item(for: DownloadSource(site: client.site, videoID: video.id, episode: episode))
