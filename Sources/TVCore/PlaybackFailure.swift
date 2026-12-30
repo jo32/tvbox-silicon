@@ -18,34 +18,75 @@ public struct PlaybackFailure: Equatable, Sendable {
     public var allowsAutomaticLineSwitch: Bool { kind != .offline }
 
     /// Whether `url` is a loopback HTTP address whose connection was refused or dropped (e.g. a plugin's
-    /// own local playback server after iOS background suspension, #1642).
+    /// own local playback server after iOS background suspension, #1642). IPv6 `[::1]` is included.
     public static func isLoopbackRefusal(_ url: URL, errorCode: Int?) -> Bool {
         guard let errorCode, [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost].contains(errorCode),
               let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
-              let host = url.host()?.lowercased(), ["127.0.0.1", "localhost"].contains(host) else { return false }
+              let host = url.host()?.lowercased(), isLoopbackHost(host) else { return false }
         return true
     }
 
+    private static let loopbackHosts: Set<String> = ["127.0.0.1", "localhost", "::1"]
+
+    private static func isLoopbackHost(_ host: String) -> Bool { loopbackHosts.contains(host) }
+
     /// Whether nothing listens on the loopback port of `url` right now: a connection to it is refused at once. False for
     /// any other address, and when the port answers or can't be asked. A source's renewed link that still names such a
-    /// port is the same dead server (#5538, #5047).
+    /// port is the same dead server (#5538, #5047). `localhost` is checked on both address families so a server bound
+    /// only to `::1` is not mistaken for a dead port.
     public static func loopbackPortRefuses(_ url: URL) async -> Bool {
         guard isLoopbackRefusal(url, errorCode: NSURLErrorCannotConnectToHost),
-              let number = in_port_t(exactly: url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)) else { return false }
+              let number = in_port_t(exactly: url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)),
+              let host = url.host()?.lowercased() else { return false }
+        let probeIPv4 = host != "::1"
+        let probeIPv6 = host != "127.0.0.1"
         return await Task.detached {
-            let descriptor = socket(AF_INET, SOCK_STREAM, 0)
-            guard descriptor >= 0 else { return false }
-            defer { close(descriptor) }
-            var address = sockaddr_in()
-            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            address.sin_family = sa_family_t(AF_INET)
-            address.sin_port = number.bigEndian
-            address.sin_addr.s_addr = inet_addr("127.0.0.1")
-            let result = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+            var probes = 0
+            var refusals = 0
+            if probeIPv4, let refused = loopbackRefuses(port: number, ipv6: false) {
+                probes += 1
+                if refused { refusals += 1 }
             }
-            return result != 0 && errno == ECONNREFUSED
+            if probeIPv6, let refused = loopbackRefuses(port: number, ipv6: true) {
+                probes += 1
+                if refused { refusals += 1 }
+            }
+            return probes > 0 && refusals == probes
         }.value
+    }
+
+    /// `true` when the connection is explicitly refused, `false` when the port answers, and `nil` when the probe is
+    /// inconclusive (socket unavailable, unreachable). Inconclusive probes never mark a port as dead.
+    private static func loopbackRefuses(port number: in_port_t, ipv6: Bool) -> Bool? {
+        let descriptor = socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        if ipv6 {
+            var address = sockaddr_in6()
+            address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            address.sin6_family = sa_family_t(AF_INET6)
+            address.sin6_port = number.bigEndian
+            guard inet_pton(AF_INET6, "::1", &address.sin6_addr) == 1 else { return nil }
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                }
+            }
+            if result == 0 { return false }
+            return errno == ECONNREFUSED ? true : nil
+        }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = number.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        if result == 0 { return false }
+        return errno == ECONNREFUSED ? true : nil
     }
 
     public init(kind: Kind, message: String, details: String? = nil, symbol: String = "play.slash.fill") {
@@ -179,7 +220,7 @@ public struct PlaybackFailure: Equatable, Sendable {
 
     private static func technicalDetails(error: Error?, status: Int?, host: String?, upstream: String?) -> String? {
         var header: [String] = []
-        if let host, !host.isEmpty, !["127.0.0.1", "localhost", "-"].contains(host) { header.append(host) }
+        if let host, !host.isEmpty, !["127.0.0.1", "localhost", "::1", "-"].contains(host) { header.append(host) }
         if let status { header.append("HTTP \(status)") }
         if let chain = codeChain(error) { header.append(chain) }
         var lines: [String] = []
