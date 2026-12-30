@@ -5670,3 +5670,7 @@
 /* Recently watched sources first (#10932) */
 "Recently Watched First" = "Recently Watched First";
 "In each group, the sources you watched last come first, going by Playback History." = "In each group, the sources you watched last come first, going by Playback History.";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "Show on Discover";
+"Remove from Discover" = "Remove from Discover";
+"Rows from Your Sources" = "Rows from Your Sources";

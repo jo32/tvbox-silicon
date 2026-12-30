@@ -5670,3 +5670,7 @@
 /* Recently watched sources first (#10932) */
 "Recently Watched First" = "最近視聴したソースを先頭に";
 "In each group, the sources you watched last come first, going by Playback History." = "各グループ内で、再生履歴をもとに最近視聴したソースを先頭に表示します。";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "「見つける」に表示";
+"Remove from Discover" = "「見つける」から外す";
+"Rows from Your Sources" = "自分のソースの行";

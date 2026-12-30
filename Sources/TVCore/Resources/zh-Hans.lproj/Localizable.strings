@@ -5668,3 +5668,7 @@
 /* Recently watched sources first (#10932) */
 "Recently Watched First" = "最近观看的源优先";
 "In each group, the sources you watched last come first, going by Playback History." = "在每个分组内，按播放历史把最近观看的源排在前面。";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "在“发现”中显示";
+"Remove from Discover" = "从“发现”中移除";
+"Rows from Your Sources" = "来自你的点播源";

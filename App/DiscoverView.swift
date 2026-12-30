@@ -456,6 +456,10 @@ struct DiscoverView: View {
                             // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
                             if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
                             DiscoverRows {
+                                #if !os(tvOS)
+                                // The sources the viewer added (#10953).
+                                if !waiting { DiscoverSourceRows() }
+                                #endif
                                 ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
                                     DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }
                                 }
@@ -3105,6 +3109,9 @@ private struct DiscoverLayoutEditor: View {
     @StoredSetting("discover.autoSearchSources") private var autoSearchesSources = true
     /// Whether the movies starred here also show on the Favorites page (#6854); off by default.
     @StoredSetting("favorites.discoverMovies") private var moviesInFavorites = false
+    #if !os(tvOS)
+    @State private var addsSource = false
+    #endif
     var body: some View {
         let shelves = DiscoverSection.ordered(order).filter { $0 != .hero }
         let save: ([String]) -> Void = { order = $0.joined(separator: ",") }
@@ -3140,6 +3147,9 @@ private struct DiscoverLayoutEditor: View {
             } footer: {
                 Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
             }
+            #if !os(tvOS)
+            DiscoverSourceRowsEditor(adding: $addsSource)
+            #endif
             Section {
                 ForEach(shelves) { section in
                     toggle(section).contextMenu {
@@ -3176,6 +3186,9 @@ private struct DiscoverLayoutEditor: View {
         #if os(iOS)
         // The drag handles from the start: this page is only for arranging.
         .environment(\.editMode, .constant(.active))
+        #endif
+        #if !os(tvOS)
+        .sheet(isPresented: $addsSource) { DiscoverSourceRowPicker() }
         #endif
     }
 
