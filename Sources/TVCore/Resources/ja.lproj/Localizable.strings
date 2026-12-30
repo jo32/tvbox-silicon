@@ -5664,3 +5664,5 @@
 /* Buffer Ahead storage limit (#11014) */
 "Buffer Storage Limit" = "先読みバッファの容量上限";
 "Default (%@)" = "デフォルト（%@）";
+"Player Clock" = "プレーヤーの時計";
+"With Controls" = "コントロールと一緒に";

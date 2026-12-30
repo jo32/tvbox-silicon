@@ -5664,3 +5664,5 @@
 /* Buffer Ahead storage limit (#11014) */
 "Buffer Storage Limit" = "미리 버퍼링 저장 공간 한도";
 "Default (%@)" = "기본(%@)";
+"Player Clock" = "플레이어 시계";
+"With Controls" = "컨트롤과 함께";

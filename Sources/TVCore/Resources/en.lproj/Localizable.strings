@@ -5664,3 +5664,5 @@
 /* Buffer Ahead storage limit (#11014) */
 "Buffer Storage Limit" = "Buffer Storage Limit";
 "Default (%@)" = "Default (%@)";
+"Player Clock" = "Player Clock";
+"With Controls" = "With Controls";

@@ -5662,3 +5662,5 @@
 /* Buffer Ahead storage limit (#11014) */
 "Buffer Storage Limit" = "预缓冲空间上限";
 "Default (%@)" = "默认（%@）";
+"Player Clock" = "播放器时钟";
+"With Controls" = "跟随控制列";
