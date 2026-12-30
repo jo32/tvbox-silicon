@@ -5748,3 +5748,6 @@
 "%@ can use your source while you're here." = "あなたがルームにいる間、%@ さんはあなたのソースを使えます。";
 "Your source changed, so it isn't lent any more." = "ソースが変わったため、貸し出しを終了しました。";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ さんはこの作品を持っていません。相手の写真を選ぶとソースを貸せます。";
+
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld 件のソース";

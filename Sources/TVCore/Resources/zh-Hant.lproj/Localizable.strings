@@ -5746,3 +5746,6 @@
 "%@ can use your source while you're here." = "你在房間時，%@ 可以使用你的片源。";
 "Your source changed, so it isn't lent any more." = "你的片源已更換，不再借出。";
 "%@ doesn't have this title. Choose their picture to lend your source." = "%@ 沒有這部影片。選擇對方的頭像，可以借出你的片源。";
+
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld 個來源";
