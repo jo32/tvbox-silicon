@@ -368,11 +368,12 @@ struct WatchLobby: View {
             // Who the host would leave behind by starting now.
             // Its line is always kept, so Play stays where it is as people come.
             if together.isHost, together.room?.started == false {
-                Text(waiting.isEmpty ? " " : waiting.map { person in
+                let blockers = together.checkedSources ? together.people.filter { $0.isAway || $0.status != .ready } : waiting
+                Text(blockers.isEmpty ? " " : blockers.map { person in
                     let reason = person.isAway ? L10n.text("Reconnecting\u{2026}") : WatchFace.words(person.status)
                     return "\(WatchTogether.name(person)) · \(reason)"
                 }.joined(separator: "  •  "))
-                    .font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.6)).contentTransition(.opacity).accessibilityHidden(waiting.isEmpty)
+                    .font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.6)).contentTransition(.opacity).accessibilityHidden(blockers.isEmpty)
             }
         }
         .animation(ContinuousMotion.settle, value: together.finding)
@@ -382,7 +383,7 @@ struct WatchLobby: View {
     }
     /// The title is in none of this viewer's own sources.
     private var notHere: Bool { together.finding == .missing || together.finding == .noSources }
-    private var waiting: [WatchPerson] { together.people.filter { $0.isAway || $0.status != .ready } }
+    private var waiting: [WatchPerson] { together.others.filter { !$0.isAway && [.choosing, .finding, .missing].contains($0.status) } }
     #if os(tvOS)
     private let bigHeight: CGFloat = 82
     #elseif os(macOS)

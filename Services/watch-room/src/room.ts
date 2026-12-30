@@ -152,13 +152,14 @@ export function snapshot(room: Room, id: string, now: number): Record<string, un
 export function join(room: Room, who: { id: string; name: string; avatar?: string }, now: number): Out[] | "full" | "removed" {
   if (room.removed.includes(who.id)) return "removed";
   const outs = prune(room, now);
-  delete room.check;
   const seated = room.people.find((person) => person.id === who.id);
   if (seated) {
+    delete room.check;
     delete seated.away;
     seated.name = who.name; seated.avatar = who.avatar;
   } else {
     if (room.people.length >= SEATS) return "full";
+    delete room.check;
     room.people.push({ ...who, status: "choosing", joined: now });
   }
   return [people(room), ...outs.filter((out) => out.message.type !== "people")];
@@ -224,7 +225,8 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       return [people(room), ...rest(room, now)];
     }
     case "check": {
-      if (!isHost || room.started || room.people.some((person) => person.away !== undefined)) return [people(room)];
+      if (!isHost || room.started) return [];
+      if (room.people.some((person) => person.away !== undefined)) return [people(room)];
       const round = room.next++;
       room.check = { round, host: id, position: position(message.position) ?? 0, until: now + 45_000, pending: room.people.map(person => person.id) };
       for (const person of room.people) person.status = "finding";
