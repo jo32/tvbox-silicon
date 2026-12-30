@@ -453,6 +453,17 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track {
                 FavoriteHeartButton(item: .music(track), name: track.title, iconSize: compact ? 22 : 24)
             }
+            if let video, let track = music.track {
+                Button { store.playMusicVideo(video, for: track) } label: {
+                    Text("MV").font(.system(size: compact ? 12 : 13, weight: .bold))
+                        .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .help(L10n.text("Play Music Video"))
+                .accessibilityLabel(L10n.text("Play Music Video"))
+                .accessibilityIdentifier("music.nowPlaying.mv")
+            }
             moreMenu(music) {
                 Image(systemName: "ellipsis").font(.system(size: compact ? 20 : 22, weight: .bold))
                     .frame(width: 40, height: 40).background(.white.opacity(0.16), in: Circle())
