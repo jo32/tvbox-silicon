@@ -1760,7 +1760,9 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("settings.autoUpdateSubscriptions")
                     .accessibilityValue(mode.title)
                 }
-                if removable > 1 {
+                // Even one subscription needs a visible way out (#10900, #10908): with the row hidden at one,
+                // only the card's long-press menu and its own page could remove it, and neither was found.
+                if removable >= 1 {
                     RouteLink {
                         #if os(tvOS)
                         TVRemoveSubscriptionsPage()
@@ -1769,7 +1771,7 @@ struct SourcesLibraryView: View {
                         #endif
                     } label: {
                         LibraryRow(symbol: "k-trash-red", tint: .red, title: L10n.text("Remove Subscriptions"),
-                                   value: L10n.text("Several at once"))
+                                   value: removable > 1 ? L10n.text("Several at once") : nil)
                     }
                     .tileButton()
                     .accessibilityIdentifier("sources.removeSubscriptions")

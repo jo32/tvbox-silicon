@@ -2974,7 +2974,7 @@ private extension FormSettingsView {
             add(.arrangeSubscriptions, title: L10n.text("Arrange Subscriptions"), section: secSubs,
                 keywords: ["arrange", "reorder", "sort", "排序", "订阅"])
         }
-        if store.subscriptions.count + SubscriptionExtra.all(store).count > 1 {
+        if store.subscriptions.count + SubscriptionExtra.all(store).count >= 1 {
             add(.removeSubscriptions, title: L10n.text("Remove Subscriptions"), section: secSubs,
                 keywords: ["remove", "delete", "删除", "移除", "订阅"])
         }
