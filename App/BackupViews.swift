@@ -138,7 +138,7 @@ struct BackupSettingsView: View {
         "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
         "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
         "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
-        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden",
+        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden", "player.titleArtworkAlways",
     ]
 
     /// The settings a backup carries and the player's own, less what isn't a matter of taste: the words the viewer blocked,

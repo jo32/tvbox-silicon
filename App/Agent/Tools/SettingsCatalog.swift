@@ -223,11 +223,14 @@ import TVCore
             id: "launch_page", key: nil, title: { L10n.text("Launch Page") }, titleKey: "Launch Page", page: general, kind: .choice,
             choices: {
                 let hidden = store?.hiddenSections ?? []
-                return AppSection.launchChoices.filter { !hidden.contains($0) }.map { .init(value: .string(AgentNavigator.name($0)), label: $0.title) }
+                var choices = AppSection.launchChoices.filter { !hidden.contains($0) }.map { AgentSetting.Choice(value: .string(AgentNavigator.name($0)), label: $0.title) }
+                choices.append(.init(value: .string(LastOpenedPage.value), label: L10n.text("Last Opened Page")))
+                return choices
             }, keywords: ["start page", "startup", "启动页"], anchor: "launchPage",
-            read: { store in .string(AgentNavigator.name(store.launchSection ?? .home)) },
+            read: { store in .string(store.launchesOnLastPage ? LastOpenedPage.value : AgentNavigator.name(store.launchSection ?? .home)) },
             write: { store, value in
-                if let name = value.string, let section = AgentNavigator.section(named: name) { store.launchSection = section }
+                if value.string == LastOpenedPage.value { store.launchOnLastPage() }
+                else if let name = value.string, let section = AgentNavigator.section(named: name) { store.launchSection = section }
             }))
         list.append(flag("source_text_script", ContentText.key, "Show Source Text in the App's Script", page: general, standard: false,
                          anchor: "contentScript", keywords: ["simplified", "traditional", "script", "简体", "繁体", "繁體", "简繁", "转换"],
@@ -293,7 +296,8 @@ import TVCore
                 id: "watch_now_" + section.rawValue.snakeCased, key: nil, title: { section.title },
                 titleKey: ["upNext": "Up Next", "continueWatching": "Continue Watching", "pinnedSources": "Pinned Sources",
                            "recommendations": "Recommendations", "favorites": "Favorites", "liveTV": "Live TV",
-                           "mangaFavorites": "Favorite Comics", "novelFavorites": "Favorite Novels"][section.rawValue], page: watchNow,
+                           "mangaFavorites": "Favorite Comics", "novelFavorites": "Favorite Novels",
+                           "mangaRecent": "Recently Read Comics", "novelRecent": "Recently Read Novels"][section.rawValue], page: watchNow,
                 kind: .bool, keywords: ["watch now", "home", "首页"], anchor: "watchNow",
                 read: { store in .bool(store.watchNowLayout.shows(section.rawValue)) },
                 write: { store, value in store.watchNowLayout.setShows(section.rawValue, AgentArguments.flag(value) ?? true) }))
@@ -464,6 +468,8 @@ import TVCore
         #endif
         #if os(iOS)
         list.append(flag("show_video_tags", PlaybackTags.key, "Show Video Tags", page: playback, standard: true, anchor: "playback"))
+        list.append(flag("always_show_title_artwork", TitleArtwork.alwaysKey, "Always Show Title Artwork", page: playback, standard: false, anchor: "playback",
+                         keywords: ["title", "artwork", "logo", "always", "艺术剧名", "剧名", "始终显示"]))
         list.append(flag("picture_in_picture", PictureInPicturePreference.key, "Picture in Picture", page: controls, standard: true,
                          anchor: "playback", keywords: ["pip", "画中画"]))
         #if os(iOS)

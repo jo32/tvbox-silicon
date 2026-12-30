@@ -23,6 +23,17 @@ public enum TVPlayerClock {
     }
 }
 
+/// The title's artwork (its logo) at the bottom left of the picture (#11037): with the controls as it always
+/// has, or kept there while they are hidden when Always Show Title Artwork is on. Off unless chosen, so the
+/// picture stays bare by default.
+public enum TitleArtwork {
+    public static let alwaysKey = "player.titleArtworkAlways"
+
+    /// Whether the artwork is kept on the bare picture: only when chosen, and only while the controls are
+    /// hidden, since their row over the seek bar carries it while they show, so there are never two.
+    public static func showsOnBarePicture(always: Bool, controls: Bool) -> Bool { always && !controls }
+}
+
 /// The clock shown by itself on the hour (#7925): the corner readout (or the TV's clock) comes up for the first minute of each
 /// hour and then goes again, for viewers who don't want it kept on the picture. A whole minute, so the clock still redraws only
 /// as the minute turns. Off unless chosen; Always Show still keeps it there the whole time.
