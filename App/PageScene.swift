@@ -13,23 +13,25 @@ struct PageScene: UIViewRepresentable {
     let safe: EdgeInsets
     /// It has to be made anew: another scene was in its place.
     let freed: @MainActor () -> Void
+    /// Whether the page painted itself dark or light; nil when it leaves the app's own background.
+    let night: @MainActor (Bool?) -> Void
     let ready: @MainActor () -> Void
     let failed: @MainActor (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var still
 
-    func makeUIView(context: Context) -> SceneView { SceneView(project: project, entry: entry, source: source, freed: freed, ready: ready, failed: failed) }
+    func makeUIView(context: Context) -> SceneView { SceneView(project: project, entry: entry, source: source, freed: freed, night: night, ready: ready, failed: failed) }
     func updateUIView(_ view: SceneView, context: Context) { view.show(data: source.value, dark: dark, still: still, safe: safe) }
     static func dismantleUIView(_ view: SceneView, coordinator: ()) { view.close() }
 
     final class SceneView: UIView {
         private let film = RecapFilmView(), project: LayoutProject, entry: String, source: PageData
-        private let failed: @MainActor (String) -> Void
+        private let failed: @MainActor (String) -> Void, night: @MainActor (Bool?) -> Void
         private var data: JSONValue?, look: Look?, opened = false, over = false
         private var asking: [Int: Task<Void, Never>] = [:]
         private struct Look: Equatable { var dark: Bool, still: Bool, safe: EdgeInsets }
 
-        init(project: LayoutProject, entry: String, source: PageData, freed: @escaping @MainActor () -> Void = {}, ready: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
-            self.project = project; self.entry = entry; self.source = source; self.failed = failed
+        init(project: LayoutProject, entry: String, source: PageData, freed: @escaping @MainActor () -> Void = {}, night: @escaping @MainActor (Bool?) -> Void = { _ in }, ready: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
+            self.project = project; self.entry = entry; self.source = source; self.failed = failed; self.night = night
             super.init(frame: .zero)
             isMultipleTouchEnabled = false
             film.isUserInteractionEnabled = false
@@ -108,6 +110,7 @@ struct PageScene: UIViewRepresentable {
             if said["haptic"] != nil { UISelectionFeedbackGenerator().selectionChanged() }
             if let list = said["targets"]?.array { describe(list) }
             if let kept = said["kept"] { source.kept = kept }
+            if let dark = said["night"] { night(dark == .bool(true) ? true : dark == .bool(false) ? false : nil) }
             #if DEBUG
             if let words = said["log"]?.string { NSLog("PageScene: %@", words) }
             #endif

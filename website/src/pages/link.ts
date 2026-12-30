@@ -24,7 +24,7 @@ const Make = Function; // native.ts takes it away from everyone else
 
 /** `./cards.js` as `pages/explore.js` means it: `pages/cards.js`. */
 export function resolve(name: string, from: string): string {
-  if (!/^\.{1,2}\//.test(name)) throw new Error(`${from}: import "${name}" isn't there. Files of the project start with ./ or ../; besides them there are "three", "three/webgpu" and "three/tsl"`);
+  if (!/^\.{1,2}\//.test(name)) throw new Error(`${from}: import "${name}" isn't there. Files of the project start with ./ or ../; besides them there are "three", "three/webgpu", "three/tsl" and the addons of the guide`);
   const parts = from.split("/").slice(0, -1);
   for (const part of name.split("/")) {
     if (part === ".") continue;

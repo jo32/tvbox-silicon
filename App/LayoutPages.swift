@@ -28,6 +28,7 @@ private struct LayoutPageScreen: View {
     /// ThreeRT runs one page at a time: this one only while it is on screen.
     @State private var onScreen = false
     @State private var searches = false
+    @State private var night: Bool?
     @State private var starts = 0
     @State private var runner = LayoutRunner()
 
@@ -46,7 +47,7 @@ private struct LayoutPageScreen: View {
                     ZStack {
                         Backdrop()
                         if onScreen {
-                            PageScene(project: project, entry: entry.file, source: data, dark: scheme == .dark, safe: room.safeAreaInsets, freed: { ready = false; Task { await PageSceneTrial.over(); starts += 1 } },
+                            PageScene(project: project, entry: entry.file, source: data, dark: scheme == .dark, safe: room.safeAreaInsets, freed: { ready = false; Task { await PageSceneTrial.over(); starts += 1 } }, night: { night = $0 },
                                       ready: { withAnimation(.easeOut(duration: 0.3)) { ready = true } }, failed: { PlayerLayoutLibrary.shared.failed(page, $0) })
                                 .id(starts).opacity(ready ? 1 : 0)
                         }
@@ -58,6 +59,7 @@ private struct LayoutPageScreen: View {
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .barsColorScheme(night.map { $0 ? .dark : .light })
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(action: search) { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }.accessibilityLabel(L10n.text("Search"))

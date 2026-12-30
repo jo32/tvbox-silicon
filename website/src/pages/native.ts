@@ -4,6 +4,11 @@
 // which gives only the ones it named itself.
 import * as THREE from "three/webgpu";
 import * as TSL from "three/tsl";
+import * as RoomEnvironment from "three/addons/environments/RoomEnvironment.js";
+import * as RoundedBoxGeometry from "three/addons/geometries/RoundedBoxGeometry.js";
+import * as BloomNode from "three/addons/tsl/display/BloomNode.js";
+import * as BufferGeometryUtils from "three/addons/utils/BufferGeometryUtils.js";
+import { prepareMaterials } from "threert/materials";
 import { allow, link } from "./link";
 
 // Scripts by people nobody knows run here: code made from text would get around the names link.ts hides and its count.
@@ -17,7 +22,7 @@ type Kept = { x: number; y: number; saved: Record<string, unknown> };
 type Open = Look & { files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
 type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; answer?: { id: number; value?: unknown; error?: string } };
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
-type Target = { id: number; object: THREE.Object3D; action: () => void; label: string };
+type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
 
 const host = globalThis as unknown as { __shellEvent: (event: Event) => void; __androidPost: (message: string) => void };
 const post = host.__androidPost.bind(host), say = (message: object) => post(JSON.stringify({ type: "page", ...message }));
@@ -29,7 +34,22 @@ class Scroll {
   at = 0; max = 0; speed = 0; held = false;
   /** Stops only at multiples of this. */
   step = 0;
-  private goal: number | null = null;
+  /** How many steps a throw may carry it. */
+  far = 1;
+  /** Or it stops at these places, in order; `seconds` is how long the way there from the one before takes. */
+  stops: (number | { at: number; seconds?: number })[] = [];
+  private goal: number | null = null; private rate = 12; private from = 0; private aim: number | null = null;
+  private glide: { from: number; to: number; time: number; passed: number } | null = null;
+  hold() { this.held = true; this.from = this.at; this.aim = this.glide?.to ?? null; this.glide = this.goal = null; }
+  private stop(moved: number) {
+    const stops = this.stops.map((one) => typeof one === "number" ? { at: one, seconds: undefined } : one), here = this.at;
+    const nearest = stops.reduce((a, b) => Math.abs(b.at - here) < Math.abs(a.at - here) ? b : a), way = Math.abs(this.speed) > 250 ? Math.sign(this.speed) : Math.abs(moved) > 60 ? Math.sign(moved) : 0;
+    // Swiped on during a long way: there sooner, instead of leaving it out.
+    const aim = this.aim, hurry = aim !== null && way !== 0 && (aim - here) * way > innerHeight * 1.2, base = aim ?? this.from;
+    let next = hurry ? { at: aim, seconds: undefined } : !way ? (aim === null ? nearest : { at: aim, seconds: undefined }) : (way > 0 ? stops.find((one) => one.at > base + 8) : stops.findLast((one) => one.at < base - 8)) ?? nearest;
+    if (way && (nearest.at - next.at) * way > 0) next = nearest;
+    this.to(next.at, false, way > 0 && !hurry ? next.seconds : undefined);
+  }
   drag(by: number, passed: number) {
     const past = this.at < 0 || this.at > this.max;
     this.at -= past ? by * 0.45 : by;
@@ -37,19 +57,38 @@ class Scroll {
     this.goal = null;
   }
   let() {
-    this.held = false;
-    if (this.step > 0) this.goal = clamp(Math.round((this.at + clamp(this.speed * 0.25, -this.step, this.step)) / this.step) * this.step, 0, this.max);
+    this.held = false; this.rate = 12;
+    if (this.stops.length) return this.stop(this.at - this.from);
+    if (this.step <= 0) return;
+    const most = this.step * this.far, thrown = clamp(this.speed * (this.far > 1 ? 0.45 : 0.25), -most, most);
+    this.goal = clamp(Math.round((this.at + thrown) / this.step) * this.step, 0, this.max);
+    // Slows down onto it from the finger's own speed.
+    if (this.far > 1) this.rate = clamp(Math.abs(this.speed) / Math.max(1, Math.abs(this.goal - this.at)), 3, 12);
   }
-  to(at: number, jump = false) { this.goal = clamp(at, 0, this.max); if (jump) { this.at = this.goal; this.speed = 0; this.goal = null; } wake(); }
+  to(at: number, jump = false, seconds?: number) {
+    const end = clamp(at, 0, this.max);
+    this.glide = null; this.goal = null; this.rate = 12;
+    if (jump || look.still) { this.at = end; this.speed = 0; }
+    else if (seconds || this.stops.length) this.glide = { from: this.at, to: end, time: seconds || clamp(0.42 + (Math.abs(end - this.at) / innerHeight) * 0.52, 0.42, 2.4), passed: 0 };
+    else this.goal = end;
+    wake();
+  }
   /** Whether it still moves. */
   run(passed: number): boolean {
     if (this.held) return true;
+    if (this.glide) {
+      const { from, to, time } = this.glide, k = clamp((this.glide.passed += passed) / time, 0, 1), before = this.at;
+      this.at = from + (to - from) * (time > 2.5 ? (1 - Math.cos(k * Math.PI)) / 2 : 1 - (1 - k) ** 3);
+      this.speed = k < 1 ? (this.at - before) / passed : 0;
+      if (k === 1) this.glide = null;
+      return true;
+    }
     const end = this.goal ?? (this.at < 0 ? 0 : this.at > this.max ? this.max : null);
     if (end !== null) {
       // A spring that doesn't swing.
-      const away = this.at - end, push = this.speed + 12 * away, less = Math.exp(-12 * passed);
+      const away = this.at - end, rate = this.goal === null ? 12 : this.rate, push = this.speed + rate * away, less = Math.exp(-rate * passed);
       this.at = end + (away + push * passed) * less;
-      this.speed = (this.speed - 12 * push * passed) * less;
+      this.speed = (this.speed - rate * push * passed) * less;
       if (Math.abs(this.at - end) < 0.2 && Math.abs(this.speed) < 4) { this.at = end; this.speed = 0; this.goal = null; return false; }
       return true;
     }
@@ -113,6 +152,37 @@ function text(value: string, { size = 17, weight = 600, color = "#fff", width = 
   mesh.userData.width = wide; mesh.userData.height = tall;
   return mesh;
 }
+/** A scene of the script's own under `page.scene`, with its camera, and `finish`: what its picture goes through (bloom, grain, a
+ * lens), as a TSL node made from the picture's. Without one it is toned as film is. */
+type Stage = { scene: THREE.Scene; camera: THREE.Camera; pipeline: THREE.RenderPipeline; warm: () => Promise<unknown> };
+const fade = TSL.uniform(1), stages = new Set<Stage>();
+let staged: Stage | null = null, over: ReturnType<typeof TSL.pass> | null = null;
+function stage(under: THREE.Scene, eye: THREE.Camera, finish: (picture: any) => any = (picture) => TSL.renderOutput(picture, THREE.ACESFilmicToneMapping).rgb): Stage {
+  if (stages.size >= 8) throw new Error("A page can have 8 stages; let go of one with page.show(null) and stage.dispose()");
+  const pipeline = new THREE.RenderPipeline(renderer), picture = TSL.pass(under, eye, { samples: 4 });
+  pipeline.outputColorTransform = false;
+  // `page.scene` lies over it: drawn apart on nothing, as a second `render` would begin with an empty picture.
+  const words = (over ??= TSL.pass(scene, camera, { samples: 4 })).getTextureNode(), flat = TSL.renderOutput(TSL.vec4(words.rgb.div(TSL.max(words.a, 0.001)), 1), THREE.NoToneMapping).rgb;
+  pipeline.outputNode = TSL.vec4(TSL.mix(finish(picture.getTextureNode()).mul(fade), flat, words.a), 1);
+  const made = { scene: under, camera: eye, pipeline, warm: () => picture.compileAsync(renderer), dispose() { stages.delete(made); if (staged === made) staged = null; picture.dispose(); pipeline.dispose(); } };
+  stages.add(made);
+  return made;
+}
+/** Which stage is drawn under `page.scene`, and how bright (0-1). */
+function show(one: Stage | null, light = 1) { staged = one; fade.value = light; }
+/** Something to draw on in two dimensions, and that as a picture for a shape. */
+function canvas(width: number, height: number) {
+  const made = document.createElement("canvas");
+  made.width = clamp(Math.round(width), 1, 4096); made.height = clamp(Math.round(height), 1, 4096);
+  return made;
+}
+function draw() {
+  if (!staged) return renderer.render(scene, camera);
+  const { background } = scene;
+  scene.background = null;
+  staged.pipeline.render();
+  scene.background = background;
+}
 /** Lets go of a shape's memory, with everything in it but the covers, which `drop` lets go of. */
 function remove(object: THREE.Object3D) {
   object.removeFromParent();
@@ -132,16 +202,19 @@ function ask(name: string, options: object = {}): Promise<unknown> {
 }
 
 const page = {
-  scene, camera, image, drop, text, remove, wake, scroll: y, slide: x,
+  scene, camera, image, drop, text, remove, wake, scroll: y, slide: x, stage, show, canvas,
+  texture: (from: HTMLCanvasElement) => sharp(new THREE.CanvasTexture(from)),
+  /** Soft light from all around, for what shines: `scene.environment = page.room(0.03)`. */
+  room(blur = 0.03) { const maker = new THREE.PMREMGenerator(renderer), made = maker.fromScene(new RoomEnvironment.RoomEnvironment(), blur).texture; maker.dispose(); return made; },
   /** A data question of the guide's list: `await page.fetch("explore.list", { list: "trending", page: 2 })`. */
   fetch: ask,
   /** Opens what an item of the data stands for, or a page of the app by name. */
-  open: (item: { id?: string } | string) => say({ open: typeof item === "string" ? item : item?.id ?? "" }),
+  open: (item: { id?: string } | string) => { keep(); say({ open: typeof item === "string" ? item : item?.id ?? "" }); },
   haptic: () => say({ haptic: true }),
   /** `label` is what VoiceOver says; without one it can't be found by those who don't see it. */
-  onTap(object: THREE.Object3D, action: () => void, { label = "" } = {}) {
+  onTap(object: THREE.Object3D, action: () => void, { label = "" }: { label?: string | (() => string) } = {}) {
     if (typeof action !== "function") throw new TypeError("onTap needs a function");
-    targets.push({ id: ++ids, object, action, label: String(label) }); told = false;
+    targets.push({ id: ++ids, object, action, label: () => String((typeof label === "function" ? label() : label) ?? "") }); told = false;
     return object;
   },
   /** The script's own notes, as JSON: they are there again when the page is, as `scroll` and `slide` are. */
@@ -173,7 +246,8 @@ function tell() {
   told = true;
   const box = new THREE.Box3(), corner = new THREE.Vector3(), list: object[] = [];
   for (const { id, object, label } of targets) {
-    if (!label || !object.visible) continue;
+    const words = object.visible ? label() : "";
+    if (!words) continue;
     box.setFromObject(object);
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
     for (let i = 0; i < 8; i++) {
@@ -181,21 +255,37 @@ function tell() {
       const px = ((corner.x + 1) / 2) * innerWidth, py = ((1 - corner.y) / 2) * innerHeight;
       l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py);
     }
-    if (r > 0 && b > 0 && l < innerWidth && t < innerHeight) list.push({ id, label: label.slice(0, 200), frame: [l, t, r - l, b - t].map(Math.round) });
+    if (r > 0 && b > 0 && l < innerWidth && t < innerHeight) list.push({ id, label: words.slice(0, 200), frame: [l, t, r - l, b - t].map(Math.round) });
     if (list.length >= 80) break;
   }
-  const saved = JSON.stringify(page.saved) ?? "{}";
-  say({ targets: list, kept: { x: x.at, y: y.at, saved: saved.length < 20000 ? JSON.parse(saved) : {} } });
+  say({ targets: list });
+  keep();
+}
+/** How the page is left, for when it comes back; and whether it is a dark one, for the buttons over it. */
+let kept = "", keptAt = 0;
+function keep() {
+  const saved = JSON.stringify(page.saved) ?? "{}", color = scene.background as THREE.Color | null, light = color?.isColor ? 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b : null;
+  const now = { kept: { x: x.at, y: y.at, saved: saved.length < 20000 ? JSON.parse(saved) : {} }, night: light === null ? null : light < 0.18 }, words = JSON.stringify(now);
+  keptAt = performance.now();
+  if (words !== kept) { kept = words; say(now); }
 }
 
 async function open(event: Open) {
   look = event; shown = event.data;
   renderer = new THREE.WebGPURenderer({ antialias: true });
+  // Shaders written for browsers are put in ThreeRT's terms.
+  prepareMaterials(renderer, null);
   await renderer.init();
+  renderer.shadowMap.enabled = true;
+  renderer.setClearColor(0x000000, 0);
   frame();
   const log = (kind: string) => (...list: unknown[]) => say({ log: `${kind}: ${list.map((one) => { try { return typeof one === "string" ? one : JSON.stringify(one) ?? String(one); } catch { return String(one); } }).join(" ").slice(0, 500)}` });
   allow(true);
-  const module = link(event.files, event.entry, { three: THREE, "three/webgpu": THREE, "three/tsl": TSL }, { log: log("log"), info: log("log"), debug: log("log"), warn: log("warn"), error: log("error") });
+  const module = link(event.files, event.entry, {
+    three: THREE, "three/webgpu": THREE, "three/tsl": TSL,
+    "three/addons/environments/RoomEnvironment.js": RoomEnvironment, "three/addons/geometries/RoundedBoxGeometry.js": RoundedBoxGeometry,
+    "three/addons/tsl/display/BloomNode.js": BloomNode, "three/addons/utils/BufferGeometryUtils.js": BufferGeometryUtils,
+  }, { log: log("log"), info: log("log"), debug: log("log"), warn: log("warn"), error: log("error") });
   if (typeof module.default !== "function") throw new Error(`${event.entry} needs \`export default (page) => ({ update(seconds) { … } })\``);
   allow(true);
   missed = false;
@@ -220,8 +310,10 @@ function tick(now: number) {
     const moves = [x.run(passed), y.run(passed)].some(Boolean);
     allow();
     if (made?.update?.(passed) === true || moves) wake();
-    renderer.render(scene, camera);
+    draw();
     if (first) { first = false; post(JSON.stringify({ type: "film", ready: true })); }
+    // A page that sways never rests.
+    if (now - keptAt > 1000) keep();
   } catch (problem) { fail(problem); }
 }
 
@@ -245,7 +337,7 @@ host.__shellEvent = (event) => {
     }
     if (event.move && touch) {
       const [px, py] = event.move, dx = px - touch.x, dy = py - touch.y;
-      if (!touch.moved && Math.hypot(dx, dy) > 8) { touch.moved = true; touch.way = Math.abs(dx) > Math.abs(dy) ? x : y; if (touch.way.max <= 0) touch.way = null; if (touch.way) touch.way.held = true; }
+      if (!touch.moved && Math.hypot(dx, dy) > 8) { touch.moved = true; touch.way = Math.abs(dx) > Math.abs(dy) ? x : y; if (touch.way.max <= 0) touch.way = null; touch.way?.hold(); }
       if (touch.moved) touch.way?.drag(touch.way === x ? px - touch.px : py - touch.py, (now - touch.at) / 1000);
       touch.px = px; touch.py = py; touch.at = now;
     }
