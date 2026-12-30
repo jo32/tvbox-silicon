@@ -288,8 +288,22 @@ final class PlayerButton: UIButton {
         }
     }
 
+    /// The round shape declared for a menu button, once (`layoutSubviews`).
+    private var menuShaped = false
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        // A menu grows out of its button and shrinks back into it. A grouped button is a transparent
+        // square inside the group's capsule, so the danmaku menu's glass collapsed to a square outline
+        // over the picture (#11236); declaring the round shape it sits in lets it collapse into the
+        // button itself, as the subtitles button beside it (a panel, no menu) never showed a box.
+        if showsMenuAsPrimaryAction {
+            layer.cornerRadius = bounds.height / 2
+            if !menuShaped {
+                menuShaped = true
+                if #available(iOS 26, *) { cornerConfiguration = .capsule() }
+            }
+        }
         face.bounds = CGRect(origin: .zero, size: bounds.size)
         face.center = CGPoint(x: bounds.midX, y: bounds.midY)
         surface?.frame = bounds
