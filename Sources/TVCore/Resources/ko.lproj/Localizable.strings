@@ -5705,3 +5705,8 @@
 "Up and Down Switch Episodes" = "위아래 버튼으로 회차 전환";
 "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "컨트롤이 숨겨진 채 동영상이 재생될 때 리모컨의 위 버튼은 이전 회차, 아래 버튼은 다음 회차를 재생합니다.";
 "This seat is open in another window." = "다른 창에서 이 자리를 사용 중입니다.";
+"Move “%@” Up" = "“%@” 위로 이동";
+"Arrange Playlists" = "재생목록 순서 변경";
+"Arrange Stations" = "방송국 순서 변경";
+"Arrange Favorites" = "즐겨찾기 순서 변경";
+"Drag stations to reorder them. New favorites go at the end." = "방송국을 드래그하여 순서를 변경하세요. 새 즐겨찾기는 맨 끝에 들어갑니다.";

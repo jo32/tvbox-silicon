@@ -5703,3 +5703,8 @@
 /* Apple TV remote episode switching (#10846) */
 "Up and Down Switch Episodes" = "上下键切换剧集";
 "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "视频播放且控制栏隐藏时，按遥控器上键播放上一集，按下键播放下一集。";
+"Move “%@” Up" = "上移“%@”";
+"Arrange Playlists" = "调整列表顺序";
+"Arrange Stations" = "调整电台顺序";
+"Arrange Favorites" = "调整收藏顺序";
+"Drag stations to reorder them. New favorites go at the end." = "拖动电台即可调整顺序。新收藏的电台会排在最后。";

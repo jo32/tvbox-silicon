@@ -5703,3 +5703,8 @@
 "Up and Down Switch Episodes" = "上下鍵切換集數";
 "While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "影片播放且控制列隱藏時，按遙控器上鍵播放上一集，按下鍵播放下一集。";
 "This seat is open in another window." = "另一個視窗已接管此席位。";
+"Move “%@” Up" = "上移「%@」";
+"Arrange Playlists" = "調整清單順序";
+"Arrange Stations" = "調整電台順序";
+"Arrange Favorites" = "調整收藏順序";
+"Drag stations to reorder them. New favorites go at the end." = "拖曳電台即可調整順序。新收藏的電台會排在最後。";
