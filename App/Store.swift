@@ -2800,11 +2800,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         guard let subscription, subscription.sites.filter(\.isCloudFiles) != CloudFilesSource.sites() else { return }
         rebuildSubscription()
     }
-    func searchVideos(_ title: String) {
+    /// `scope` keeps the search to one subscription (#10843); without it every source is asked.
+    func searchVideos(_ title: String, within scope: SubscriptionSearchScope? = nil) {
         guard let config = subscription else { return }
         let keyword = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return }
         rememberVideoSearch(keyword)
+        searchModel.limit(to: scope)
         searchModel.search(keyword, config: config) { [weak self] site in
             self?.leftOutOfSearch(site, origin: config.origin) ?? false
         }
@@ -2815,6 +2817,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// Global Search with its field, for a button on another page; Back returns to `origin` (#2830).
     func openSearch(from origin: AppSection) {
+        // Asked for Global Search itself, so an earlier search's one subscription doesn't carry over.
+        if searchModel.scope != nil { searchModel.reset() }
         sectionBeforeSearch = origin
         videoSearches += 1
         section = .search
@@ -2962,6 +2966,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source a search doesn't ask: hidden, or left out of search only (`SearchSources`).
     func leftOutOfSearch(_ site: Site, origin: URL) -> Bool {
         hiddenSources.contains(site, origin: origin) || !searchSources.includes(site, origin: origin)
+    }
+
+    /// The scope for searching only the subscription whose page `group` is, when it has a source to ask.
+    func searchScope(ofGroup group: String) -> SubscriptionSearchScope? {
+        guard let config = subscription, let entry = subscriptions.first(where: { $0.address == group }),
+              let origin = documents[group]?.origin else { return nil }
+        let scope = SubscriptionSearchScope(origin: origin, title: entry.title)
+        let asks = config.sites.contains { scope.contains($0) && $0.searchable && $0.canBrowse(jarURL: config.spiderURL) && !leftOutOfSearch($0, origin: config.origin) }
+        return asks ? scope : nil
     }
 
     // Resolve all folders once per merge or membership change, even when all subscriptions are off.
