@@ -971,10 +971,31 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         for copy in copies.values { DeveloperServer.shared.follow(copy) }
         subscriptionErrors = [:]
         if persistsChanges, let legacyAddress {
-            if let legacy, copies[legacyAddress] != nil { try? Self.save(legacy, to: file(for: entries[0])) }
-            saveSubscriptionList()
-            try? FileManager.default.removeItem(at: Self.legacyFile)
-            defaults.removeObject(forKey: "subscription")
+            // The old copy goes only once the new one is saved and reads back as what was
+            // migrated: a failed save used to delete the only copy of the subscription, and
+            // saving the list first would leave nothing to retry from on the next launch.
+            // A legacy copy that does not decode is kept for the same reason; the address
+            // alone is refetched this launch (`restoreSubscription`).
+            let copyKept: Bool
+            if let legacy, copies[legacyAddress] != nil {
+                let destination = file(for: entries[0])
+                copyKept = (try? Self.save(legacy, to: destination)) != nil
+                    && (try? Data(contentsOf: destination)) == legacy
+            } else {
+                copyKept = legacy == nil
+                    && !FileManager.default.fileExists(atPath: Self.legacyFile.path)
+                    && defaults.data(forKey: "subscription") == nil
+            }
+            if copyKept {
+                saveSubscriptionList()
+                let listKept = defaults.data(forKey: "subscriptions")
+                    .flatMap { try? JSONDecoder().decode([SubscriptionEntry].self, from: $0) }?
+                    .map(\.address) == entries.map(\.address)
+                if listKept {
+                    try? FileManager.default.removeItem(at: Self.legacyFile)
+                    defaults.removeObject(forKey: "subscription")
+                }
+            }
         }
         rebuildSubscription(resetting: resetting)
     }
