@@ -114,7 +114,7 @@ struct RootView: View {
     #endif
     /// Navigation paths live here rather than in each tab's `@State`: `TabView` rebuilds its pages (iOS 17's
     /// `.id(tabs)`, and a tab whose identity changes), which dropped the stack and sent the viewer back to the
-    /// first page after playing a video and switching tabs. RootView lives for the app's whole time in memory.
+    /// first page after playing a video and switching tabs. On Mac each library window has its own RootView.
     @State private var sectionPaths = SectionPaths()
     /// The More tab's stack, untyped so it can hold both More sections and `Route` pages, with one stable
     /// `openRoute` for its life (#272).
@@ -135,6 +135,9 @@ struct RootView: View {
     @AppStorage(TabLongPressActions.key) private var storedTabActions = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
+    /// iPad: remember the last placement or always start in the sidebar or top tab bar (#10919).
+    @AppStorage(IPadSidebarPlacement.key) private var sidebarPlacementRaw = IPadSidebarPlacement.standard.rawValue
+    @State private var appliedLaunchPlacement = false
     /// iPad: what the viewer changed in the top bar with iPadOS's own customization (`IPadTopBar`, #4116).
     @AppStorage(IPadTopBar.storageKey) private var storedTopBar = ""
     /// The window's width, for how many tabs the iPad's top bar has room for.
@@ -286,10 +289,18 @@ struct RootView: View {
             }
             // Now Playing fades in over the window while the bar's cover grows into its place.
             .macCrossfade(nowPlayingShown)
+            .overlay { WatchLobbyOverlay() }
             .overlay { MacFlightLayer().ignoresSafeArea() }
-            .background { NowPlayingWindowChrome(active: hidesToolbar, store: store) }
+            .background { NowPlayingWindowChrome(active: hidesToolbar || store.watchLobbyPresented, store: store) }
             .background { MusicMiniPlayerTrigger() }
-            .onChange(of: store.music.presentsPlayer && store.music.track != nil) { _, show in
+            .onChange(of: store.music.presentsPlayer && store.music.track != nil, initial: true) { before, show in
+                // The song and panel outlive the window (#10792). On reopening there is no bar to
+                // animate from, and the first click must act on the panel the listener actually sees.
+                if before == show {
+                    nowPlayingShown = show
+                    hidesToolbar = show
+                    return
+                }
                 // Hiding the toolbar moves the page under it. The player covers the window first and
                 // the toolbar goes then; closing brings the toolbar back before the player goes.
                 if show {
@@ -319,10 +330,32 @@ struct RootView: View {
         // running, and so does this view's own state — the sections' stacks above all, which put the viewer back on the
         // page they were on, the settings page they chose the language on included, drawn again in the new language.
         .id(languageWatch.language)
-        .onChange(of: store.section) { _, section in
+        #if os(macOS)
+        .background {
+            MacWindowCloseObserver(navigation: store.windowNavigation) { [sectionPaths, section = store.section, detailPath] in
+                sectionPaths.snapshot(showing: section, detailPath: detailPath)
+            }
+        }
+        .onAppear {
+            guard let paths = store.windowNavigation.take() else { return }
+            detailPath = sectionPaths.restore(paths, showing: store.section)
+        }
+        #endif
+        .onChange(of: store.section) { previous, section in
             // Leaving Global Search for another tab ends the search instead of pausing it to carry on later (#10614):
-            // what came in stays, and Continue search asks the rest if the viewer wants it.
-            if section != .search { store.searchModel.leave() }
+            // what came in stays, and Continue search asks the rest if the viewer wants it. But a search with no tab
+            // of its own is hosted as it opens: in More (`openInMore` makes the section `.more`), or over the page
+            // it came from (`opensOverPage`). That bounce is the search arriving, not the viewer leaving it, and
+            // ending it there left the page it had just opened on "Search paused" with no results and only
+            // Continue search to start it again — `leave()` clears `suspended`, so the page's own
+            // `resumeSuspended` on appearing did nothing. Leaving the tab that hosts it still ends it below.
+            #if os(macOS)
+            // The Mac shows the section itself; there is no hosting bounce to spare.
+            let hosting = false
+            #else
+            let hosting = previous == .search && (section == .more && moreSection == .search || opensOverPage(.search))
+            #endif
+            if section != .search && !hosting { store.searchModel.leave() }
         }
         // The holiday ended, or Holiday Page moved it out of the tabs, while its tab was open.
         .onChange(of: Festivals.shared.tab) { _, tab in
@@ -343,6 +376,17 @@ struct RootView: View {
         // doesn't stay over the video and every page after it (#289); where it was stays saved, and
         // Music's Continue Playing picks it up.
         .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
+        .task {
+            WatchSharePlay.shared.listen(store)
+            #if DEBUG
+            await WatchTogether.shared.launchForQA(store)
+            #endif
+        }
+        #if !os(tvOS)
+        .overlay(alignment: .bottomTrailing) {
+            WatchTogetherPill().padding(.trailing, 16).padding(.bottom, store.music.track == nil ? 66 : 126)
+        }
+        #endif
         .modifier(NovelListeningHost(covers: covers))
         .modifier(PlayerPresentation(playing: $store.playing))
         #if os(tvOS) || os(macOS)
@@ -405,7 +449,7 @@ struct RootView: View {
     }
     #endif
     private var platformTabs: some View {
-        rootTabs
+        trailedTabs
             // Incognito is a switch, not a page: choosing it in the tab bar or the sidebar turns it on or off, and the
             // viewer stays where they were, as with Now Playing on Apple TV.
             .onChange(of: store.section) { previous, section in
@@ -500,12 +544,24 @@ struct RootView: View {
             #endif
     }
 
+    /// Its own property: in `platformTabs` the compiler gave up on the chain.
+    private var trailedTabs: some View {
+        rootTabs
+            // The settings-return trail (#10119, #9693; see `noteSettingsReturn`): every section change that
+            // touches Settings, Watch Now or More, in the order the handlers below then correct it, plus the
+            // tab set and More's section changing under them — editing the tab bar or hiding a section is
+            // done in Settings, and the tab view is rebuilt for a new tab set (`.id(tabs)`).
+            .onChange(of: store.section) { previous, section in noteSectionTrail(previous, section) }
+            .onChange(of: tabs) { before, after in noteTabsTrail(before, after) }
+            .onChange(of: moreSection) { before, after in noteMoreTrail(before, after) }
+    }
+
     /// On Apple TV, Back on the sidebar leaves the app, which is easy to do by mistake (#499). From any other section it
     /// goes to Watch Now first, and only Back on Watch Now's sidebar leaves. With Back Stays in the App on, Back on the
     /// sidebar goes to the launch page and never leaves; the TV button still does.
     /// `onExitCommand` on the tab view hears Back only while the sidebar has focus: pages, pushed pages, sheets and the
     /// player handle their own, and Back from a page still moves to the sidebar (#404). An empty handler would keep the
-    /// press too, so on Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
+    /// press too, so at the root of Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
     /// in an `if`: swapping views would rebuild the tab view and every section's state with it when moving to or from
     /// Watch Now. tvOS 17 and 18 have UIKit's tab bar along the top instead, and Back with focus on it never reaches
     /// `onExitCommand`: it left the app from any section, even right after choosing one there (tg 37641). `TopTabBarBack`
@@ -521,28 +577,23 @@ struct RootView: View {
     }
     #if os(tvOS)
     @StoredSetting(TVBack.staysInAppKey) private var backStaysInApp = false
-    /// What Back on the sidebar does; nil lets it leave the app. Over a page pushed on the section's stack, Back first
-    /// returns to the page under it: going to Watch Now instead left no way back to the section's own first page, since
-    /// choosing the section again shows the pushed page again (Discover's title page, 1.8.47). The stack is read when
-    /// Back comes, not here, so a push or pop doesn't redraw the root.
+    /// Only the exit decision needs to observe the path. Even on Watch Now, focus can move to the
+    /// sidebar while a detail is still up. With no handler there, Back leaves instead of popping it.
     private var sidebarBack: (() -> Void)? { tvMore.isEmpty ? tabsBack : nil }
     /// `sidebarBack` with More in the tab bar too, for `TopTabBarBack`.
     private var tabsBack: (() -> Void)? {
         let paths = sectionPaths
-        if backStaysInApp {
-            let launch = store.openingSection
-            return {
-                let stack = paths.path(for: store.section)
-                if !stack.path.isEmpty { stack.path.removeLast() } else if store.section != launch { store.section = launch }
-            }
-        }
-        // Watch Now, or where the app opens once Watch Now is switched off in Settings › Sidebar.
         let home = sections.contains(.home) ? AppSection.home : store.openingSection
-        // A section in the top bar's More shows as More: with Watch Now moved in there, Back could never leave.
-        guard !tvMore.contains(home) else { return nil }
-        return store.section == home ? nil : {
+        let destination = backStaysInApp ? store.openingSection : home
+        // A home section inside More has no tab of its own. Keep the classic bar's exit at the
+        // root, but let Back unwind More's stack (including Settings) before handing it to tvOS.
+        let canExit = !backStaysInApp && (store.section == home || tvMore.contains(home))
+        if canExit && paths.path(for: store.section).path.isEmpty { return nil }
+        return {
+            // Read again at the press, since a previous Back may already have removed a page.
             let stack = paths.path(for: store.section)
-            if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = home }
+            if !stack.path.isEmpty { stack.path.removeLast() }
+            else if !canExit && store.section != destination { store.section = destination }
         }
     }
     #endif
@@ -572,6 +623,15 @@ struct RootView: View {
         ForEach(tabs) { item in
             Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
         }
+    }
+    #endif
+
+    #if os(iOS)
+    private var ipadPlacement: IPadSidebarPlacement {
+        IPadSidebarPlacement(rawValue: sidebarPlacementRaw) ?? .standard
+    }
+    private var effectiveStartsInTopBar: Bool {
+        ipadPlacement.startsInTopBar(remembered: startsInTopBar)
     }
     #endif
 
@@ -615,12 +675,25 @@ struct RootView: View {
             .id(UIDevice.current.userInterfaceIdiom == .phone ? tabs : [])
             .tabViewCustomization(topBarCustomization)
             .modifier(TabBarTint())
-            // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
-            // the choice, the tab bar controller under it can: record it whenever the app leaves the foreground and
-            // open the same way next time. Phones ignore the placement and have no sidebar to record.
-            .defaultAdaptableTabBarPlacement(startsInTopBar ? .tabBar : .automatic)
+            // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117, #10919). Record
+            // the choice when leaving the foreground or terminating, apply it to UITabBarController on launch as well
+            // as through defaultAdaptableTabBarPlacement, and honor an explicit Settings › Appearance override.
+            .defaultAdaptableTabBarPlacement(effectiveStartsInTopBar ? .tabBar : (ipadPlacement == .sidebar ? .sidebar : .automatic))
+            .onAppear {
+                guard !appliedLaunchPlacement else { return }
+                appliedLaunchPlacement = true
+                let topBar = effectiveStartsInTopBar
+                guard ipadPlacement != .remember || topBar else { return }
+                DispatchQueue.main.async { AdaptableTabPlacement.apply(topBar: topBar) }
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase != .active, let topBar = AdaptableTabPlacement.showsTopBar() { startsInTopBar = topBar }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                if let topBar = AdaptableTabPlacement.showsTopBar() { startsInTopBar = topBar }
+            }
+            .onChange(of: sidebarPlacementRaw) { _, _ in
+                AdaptableTabPlacement.apply(topBar: effectiveStartsInTopBar)
             }
             #endif
         } else {
@@ -669,13 +742,28 @@ struct RootView: View {
                             // Global Search still noted from before, the next search kept that section up (#8549).
                             moreSection = section
                             ScreenTrail.inMore(section)
+                            // A stack kept under another tab is not the page open now (#10550).
+                            if store.section == .more { store.noteOpenedPage(section) }
+                            if section == .settings || section == .home { noteSettingsReturn("morePage \(section) appear") }
+                        }
+                        .onDisappear {
+                            if section == .settings || section == .home { noteSettingsReturn("morePage \(section) disappear") }
                         }
                     }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
-            .onAppear { moreShown = true }
-            .onChange(of: moreStack.path.isEmpty) { _, empty in if empty { ScreenTrail.inMore(nil) } }
+            .onAppear {
+                moreShown = true
+                // Back on More with a page still up there, which a detail page over it may keep from appearing.
+                if store.section == .more, !moreStack.path.isEmpty { store.noteOpenedPage(moreSection) }
+            }
+            .onChange(of: moreStack.path.count) { before, after in
+                if after == 0 { ScreenTrail.inMore(nil) }
+                if moreSection == .settings || moreSection == .home {
+                    noteSettingsReturn("moreStack \(before)->\(after)")
+                }
+            }
         } else { RouteStack(section: item, stack: sectionPaths.path(for: item)) { content(item).tvDefaultControls() } }
     }
 
@@ -688,6 +776,39 @@ struct RootView: View {
         #else
         []
         #endif
+    }
+
+    private func noteSectionTrail(_ previous: AppSection, _ section: AppSection) {
+        let trailed: Set<AppSection> = [.settings, .home, .more]
+        if trailed.contains(previous) || trailed.contains(section) { noteSettingsReturn("section \(previous)->\(section)") }
+    }
+    private func noteTabsTrail(_ before: [AppSection], _ after: [AppSection]) {
+        let old = before.map(\.rawValue).joined(separator: ","), new = after.map(\.rawValue).joined(separator: ",")
+        noteSettingsReturn("tabs \(old)->\(new)")
+    }
+    private func noteMoreTrail(_ before: AppSection, _ after: AppSection) {
+        let trailed: Set<AppSection> = [.settings, .home]
+        if trailed.contains(before) || trailed.contains(after) { noteSettingsReturn("moreSection \(before)->\(after)") }
+    }
+
+    /// One line of the settings-return trail. #10119 (Apple TV: Back from Settings and the top row of
+    /// section buttons is gone until the app is quit) and #9693 (iPhone: Watch Now blank after returning
+    /// from Settings, until a restart) were each tried once by the maintainer without reproducing, and
+    /// neither diagnostic log held an error, so the next report has to say where navigation stood when it
+    /// happened. The two symptoms differ by platform and are not proven to share a cause; the trail is
+    /// one mechanism with two faces, and either face can be dropped on its own. Page kinds only: section
+    /// and tab names and stack depths, never a setting's value or what a page shows. `resolved` is what
+    /// `tabSelection` hands the tab view, which differs from `section` when the section has no tab of its
+    /// own — that difference, a stack left deep, a More stack whose section disagrees with its page, a
+    /// tab set that changed in Settings, and a root page that never appears again each point at a
+    /// different layer, and the log held none of them.
+    private func noteSettingsReturn(_ event: String) {
+        let depths = "settings=\(sectionPaths.path(for: .settings).path.count)"
+            + " home=\(sectionPaths.path(for: .home).path.count) more=\(moreStack.path.count)"
+        Diagnostics.shared.record(.info, "nav", "settings-return \(event) section=\(store.section)"
+            + " resolved=\(tabSelection.wrappedValue) moreSection=\(moreSection)"
+            + " tabs=\(tabs.map { "\($0)" }.joined(separator: ","))"
+            + " inMore=\(inMoreTab.map { "\($0)" }.joined(separator: ",")) depths \(depths)")
     }
 
     /// Whether `section` is a page with neither a tab nor a place in More.
@@ -709,6 +830,7 @@ struct RootView: View {
         #endif
         if moreSection == section, !moreStack.path.isEmpty {
             store.section = .more
+            store.noteOpenedPage(section)
             return
         }
         moreSection = section
@@ -839,6 +961,17 @@ struct RootView: View {
             #endif
         } else {
             SectionPage(section: section)
+            #if !os(macOS)
+                // The settings-return trail's other end: a Settings or Watch Now root showing or leaving,
+                // with the stack depth at that moment — a page pushed over it, Back popping to it, and
+                // leaving the section altogether read differently there (see `noteSettingsReturn`).
+                .onAppear {
+                    if section == .settings || section == .home { noteSettingsReturn("root \(section) appear") }
+                }
+                .onDisappear {
+                    if section == .settings || section == .home { noteSettingsReturn("root \(section) disappear") }
+                }
+            #endif
         }
     }
 }
@@ -861,7 +994,12 @@ struct SectionPage: View {
     @ViewBuilder private var page: some View {
         switch section {
         case .home: HomeView()
-        case .discover: DiscoverView()
+        case .discover:
+            #if os(iOS)
+            LayoutPage(page: .explore) { DiscoverView() }
+            #else
+            DiscoverView()
+            #endif
         case .search: GlobalSearchView()
         case .live: LiveView()
         case .music: MusicView()
@@ -920,6 +1058,30 @@ private struct TVMoreView: View {
         .frame(maxWidth: .infinity)
         .background { Backdrop() }
         .navigationTitle(AppSection.more.title)
+    }
+}
+
+/// A pushed page with no focusable content cannot receive Back. Supply a focus target only
+/// when the focus engine found nothing after the push, so normal pages keep their focus order.
+private struct TVEmptyPageBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var pageFocused: Bool
+    @State private var needed = false
+    @State private var receivedFocus = false
+
+    func body(content: Content) -> some View {
+        // A line along the top, not the whole page: content that arrives later is then below it and takes focus as usual.
+        content.focused($pageFocused).background(alignment: .top) {
+            if needed {
+                Color.clear.frame(height: 1).loadingFocus(takeFocus: true) { dismiss() }
+            }
+        }.task {
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            // UIKit can still report the button on the previous page as focused. Check the
+            // destination itself, and leave a viewer who already moved to the sidebar alone.
+            needed = !receivedFocus && !pageFocused
+        }
+        .onChange(of: pageFocused) { if pageFocused { receivedFocus = true; needed = false } }
     }
 }
 
@@ -1642,8 +1804,21 @@ private struct RouteStack<Root: View>: View {
 /// Every section's navigation path, kept in RootView so switching tabs does not throw away the pages left on
 /// another tab. `NavigationPath` carries `Route` closures, so this is memory-only: restarting starts at the root.
 /// A plain class: only `RoutePath.path` is observed, and looking up a section here never triggers a view update.
-@MainActor private final class SectionPaths {
+@MainActor final class SectionPaths {
     private var stored: [AppSection: RoutePath] = [:]
+    #if os(macOS)
+    func snapshot(showing section: AppSection, detailPath: NavigationPath) -> MacWindowNavigation.Paths {
+        // The active stack only moves into stored when the viewer switches sections.
+        var paths = stored.mapValues(\.path)
+        paths[section] = detailPath
+        return paths
+    }
+
+    func restore(_ paths: MacWindowNavigation.Paths, showing section: AppSection) -> NavigationPath {
+        for (key, path) in paths { self.path(for: key).path = path }
+        return path(for: section).path
+    }
+    #endif
     func path(for section: AppSection) -> RoutePath {
         if let existing = stored[section] { return existing }
         let path = RoutePath()
@@ -1651,6 +1826,64 @@ private struct RouteStack<Root: View>: View {
         return path
     }
 }
+
+#if os(macOS)
+/// A window opened alongside another (even a minimized one) starts with its own stacks. Once
+/// the last one closes, keep just its paths until a library window reopens (#10792). The video
+/// player and the mini player are separate windows and never register here.
+@MainActor final class MacWindowNavigation {
+    typealias Paths = [AppSection: NavigationPath]
+    private let windows = NSHashTable<NSWindow>.weakObjects()
+    private var saved: Paths?
+
+    fileprivate func opened(_ window: NSWindow) { windows.add(window) }
+
+    fileprivate func closing(_ window: NSWindow, paths: () -> Paths) {
+        guard windows.contains(window) else { return }
+        windows.remove(window)
+        // Switching profiles can rebuild the content of a window AppKit already closed.
+        // It has an observer again, but only an open or minimized window keeps its place.
+        guard !windows.allObjects.contains(where: { $0.isVisible || $0.isMiniaturized }) else { return }
+        saved = paths()
+    }
+
+    func take() -> Paths? {
+        defer { saved = nil }
+        return saved
+    }
+}
+
+/// Observe the actual window closing, before SwiftUI tears down its navigation stack.
+struct MacWindowCloseObserver: NSViewRepresentable {
+    let navigation: MacWindowNavigation
+    let paths: () -> MacWindowNavigation.Paths
+
+    func makeNSView(context: Context) -> Observer {
+        let view = Observer()
+        view.owner = self
+        return view
+    }
+    func updateNSView(_ view: Observer, context: Context) { view.owner = self }
+
+    final class Observer: NSView {
+        var owner: MacWindowCloseObserver?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
+            guard let window else { return }
+            owner?.navigation.opened(window)
+            center.addObserver(self, selector: #selector(closing), name: NSWindow.willCloseNotification, object: window)
+        }
+
+        @objc private func closing(_ notification: Notification) {
+            guard let window = notification.object as? NSWindow, let owner else { return }
+            owner.navigation.closing(window, paths: owner.paths)
+        }
+    }
+}
+#endif
 
 /// Pushes a page onto a stack's path (`openRoute`). An object rather than a closure: SwiftUI can't compare closures,
 /// so one in the environment was a new value on every update and every pushed page updated with it. On tvOS 27 an
@@ -1709,7 +1942,8 @@ private struct MacRouteDestinations: ViewModifier {
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).onAppear { ScreenTrail.page(route.name) }
+            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id)
+                .modifier(TVEmptyPageBack()).onAppear { ScreenTrail.page(route.name) }
         }
         #endif
     }
@@ -1910,6 +2144,19 @@ enum IPadTopBar {
             }
         }
         return nil
+    }
+
+    /// Explicitly sets the iPad tab bar controller's sidebar visibility (#10919).
+    static func apply(topBar: Bool) {
+        guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return }
+        sidebarSteppedAside = false
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                guard let tabs = tabBarController(in: window.rootViewController),
+                      tabs.traitCollection.horizontalSizeClass == .regular, tabs.mode != .tabBar else { continue }
+                tabs.sidebar.isHidden = topBar
+            }
+        }
     }
 
     private static func tabBarController(in controller: UIViewController?) -> UITabBarController? {

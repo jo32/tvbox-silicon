@@ -924,11 +924,16 @@ struct MusicLevelGlyph: View {
         var sources = MusicSearchOrder.providers(in: .current).filter(Self.exists)
         for (candidate, _) in states where !sources.contains(candidate.provider) { sources.append(candidate.provider) }
         let preferences = music.preferences, hasSong = music.track != nil || current != nil
+        let searching = current == nil && music.failure == nil && music.busy
         var rows: [Row] = sources.compactMap { source in
             let mine = states.filter { $0.0.provider == source }
             let served = MusicPlatform.allCases.filter { platform in routes.contains { $0.provider == source && $0.platform == platform } }
             guard !mine.isEmpty else {
                 guard hasSong else { return nil }
+                // Still looking: no source has answered yet, which isn't the same as having no version (#10753).
+                if searching, !served.isEmpty, !Self.isOff(source, preferences: preferences) {
+                    return Row(source: source, candidate: nil, state: .untried, isCurrent: false, catalogs: served)
+                }
                 return Row(source: source, candidate: nil, state: .unavailable(Self.reason(source, catalogs: served, preferences: preferences)),
                            isCurrent: false, catalogs: served)
             }
@@ -973,17 +978,17 @@ struct MusicLevelGlyph: View {
         return CloudMusic.current?.channel(source) != nil
     }
 
+    private static func isOff(_ source: MusicProviderID, preferences: MusicPreferences) -> Bool {
+        if let id = source.lxSourceID {
+            return !preferences.enabled(.lx) || LXSourceLibrary.shared.sources.first { $0.id == id }?.enabled != true
+        }
+        if source.isSpider { return !preferences.enabled(.spider) || !preferences.enabled(source) }
+        return !preferences.enabled(source)
+    }
+
     /// Why a source has no part in this song.
     private static func reason(_ source: MusicProviderID, catalogs: [MusicPlatform], preferences: MusicPreferences) -> String {
-        let off: Bool
-        if let id = source.lxSourceID {
-            off = !preferences.enabled(.lx) || LXSourceLibrary.shared.sources.first { $0.id == id }?.enabled != true
-        } else if source.isSpider {
-            off = !preferences.enabled(.spider) || !preferences.enabled(source)
-        } else {
-            off = !preferences.enabled(source)
-        }
-        if off { return L10n.text("Turned off in Play Order.") }
+        if isOff(source, preferences: preferences) { return L10n.text("Turned off in Play Order.") }
         // A source marked music or a server finds the song by name: it has no catalog of its own to name.
         let named = catalogs.filter { $0 != .spider && $0 != .server }.map(\.name)
         if named.isEmpty { return L10n.text("This source doesn't have this song.") }

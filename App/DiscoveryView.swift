@@ -50,6 +50,39 @@ private struct SearchSourceItem: Identifiable {
     }
 }
 
+/// The search page's source chips (`GlobalSearchView.sourceItems`), kept until what they are worked out from
+/// changes (not observed, as `SearchableSitesCache`). Building them walks every searchable source — a health
+/// lookup, a search-scope key and an owner for each, then two sorts — and the page is drawn again each time a
+/// source answers, several readings per drawing: with a few thousand sources that was the page's main cost
+/// while a search ran. The key is the revisions of everything the chips read, so a hit is the same list a
+/// rebuild would make; `validUntil` is when the earliest paused source's cooldown ends, after which its chip
+/// comes back even though no revision moved.
+@MainActor final class SearchSourceItemsCache {
+    struct Key: Equatable {
+        /// The merged subscription, as `SearchableSitesCache` keys it, plus the entries the owners come from.
+        let origin: URL?, importedAt: Date?, spider: URL?, count: Int, merged: Int
+        let entries: [SubscriptionEntry]
+        let hidden: Int, hiddenStore: ObjectIdentifier
+        let scope: Int, scopeStore: ObjectIdentifier
+        let order: Int, orderStore: ObjectIdentifier, orderOn: Bool
+        /// `SearchModel.revision`: the answers, their counts and their order.
+        let model: Int, modelStore: ObjectIdentifier
+        /// `SourceHealth.revision`: warning dots and paused sources.
+        let health: Int
+        let locale: String
+    }
+    private var key: Key?
+    private var validUntil: Date?
+    private var value: [SearchSourceItem] = []
+
+    fileprivate func items(key: Key, now: Date, build: () -> (items: [SearchSourceItem], validUntil: Date?)) -> [SearchSourceItem] {
+        if self.key == key, validUntil.map({ now < $0 }) ?? true { return value }
+        let built = build()
+        self.key = key; validUntil = built.validUntil; value = built.items
+        return value
+    }
+}
+
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
 /// answered and jumped back to its top, so a source lower down could not be picked while a search ran (#3759, #3570).
 /// On iPhone and iPad it is UIKit's menu, built as it opens and left alone while it is open.
@@ -163,6 +196,260 @@ private struct SourceMenuButton: UIViewRepresentable {
 }
 #endif
 
+#if !os(tvOS)
+/// View Options menu for Global Search. Isolated as an equatable view so streaming search results don't rebuild an open
+/// menu and reset its scroll position back to the top (#10944).
+private struct SearchViewOptionsMenu: View, Equatable {
+    let showsList: Bool
+    let bySource: Bool
+    let canShowSourceSidebar: Bool
+    let sourcesOnLeft: Bool
+    let exactTitles: Bool
+    let sortsByQuality: Bool
+    let merged: Bool
+    let bestCopyOnly: Bool
+    let setShowsList: (Bool) -> Void
+    let setBySource: (Bool) -> Void
+    let setSourcesOnLeft: (Bool) -> Void
+    let setExactTitles: (Bool) -> Void
+    let setSortsByQuality: (Bool) -> Void
+    let setBestCopyOnly: (Bool) -> Void
+    let openSearchSources: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.showsList == rhs.showsList &&
+        lhs.bySource == rhs.bySource &&
+        lhs.canShowSourceSidebar == rhs.canShowSourceSidebar &&
+        lhs.sourcesOnLeft == rhs.sourcesOnLeft &&
+        lhs.exactTitles == rhs.exactTitles &&
+        lhs.sortsByQuality == rhs.sortsByQuality &&
+        lhs.merged == rhs.merged &&
+        lhs.bestCopyOnly == rhs.bestCopyOnly
+    }
+
+    var body: some View {
+        let viewTitle = L10n.text("View Options")
+        #if os(iOS)
+        // The pill as drawn; the UIKit button over it takes the taps so streaming search updates never reset an open menu (#10944).
+        Button {} label: { icon }
+            .searchAction()
+            .fixedSize()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .overlay {
+                ViewOptionsMenuButton(
+                    showsList: showsList,
+                    bySource: bySource,
+                    canShowSourceSidebar: canShowSourceSidebar,
+                    sourcesOnLeft: sourcesOnLeft,
+                    exactTitles: exactTitles,
+                    sortsByQuality: sortsByQuality,
+                    merged: merged,
+                    bestCopyOnly: bestCopyOnly,
+                    setShowsList: setShowsList,
+                    setBySource: setBySource,
+                    setSourcesOnLeft: setSourcesOnLeft,
+                    setExactTitles: setExactTitles,
+                    setSortsByQuality: setSortsByQuality,
+                    setBestCopyOnly: setBestCopyOnly,
+                    openSearchSources: openSearchSources,
+                    title: viewTitle
+                )
+            }
+        #else
+        Menu {
+            Picker(selection: Binding(get: { showsList }, set: setShowsList)) {
+                Label(L10n.text("Show as Grid"), menuIcon: "square.grid.2x2").tag(false)
+                Label(L10n.text("Show as List"), menuIcon: "list.bullet").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            Picker(selection: Binding(get: { bySource }, set: setBySource)) {
+                Label(L10n.text("By Title"), menuIcon: "square.stack").tag(false)
+                Label(L10n.text("By Source"), menuIcon: "server.rack").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            if bySource, canShowSourceSidebar {
+                Picker(selection: Binding(get: { sourcesOnLeft }, set: setSourcesOnLeft)) {
+                    Label(L10n.text("Sources on Top"), menuIcon: "rectangle.tophalf.inset.filled").tag(false)
+                    Label(L10n.text("Sources on the Left"), menuIcon: "rectangle.split.2x1").tag(true)
+                } label: { EmptyView() }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("search.sources.position")
+            }
+            Picker(selection: Binding(get: { exactTitles }, set: setExactTitles)) {
+                Label(L10n.text("Fuzzy Match"), menuIcon: "text.magnifyingglass").tag(false)
+                Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
+            } label: { EmptyView() }
+            .pickerStyle(.inline)
+            // A submenu that shows the order in use, as Sort By does in Files.
+            Picker(selection: Binding(get: { sortsByQuality }, set: setSortsByQuality)) {
+                Label(L10n.text("Default"), menuIcon: "list.number").tag(false)
+                Label(L10n.text("Quality"), menuIcon: "tv").tag(true)
+            } label: {
+                Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("search.sort")
+            // One source's own results have no other copies to leave out.
+            if merged {
+                Picker(selection: Binding(get: { bestCopyOnly }, set: setBestCopyOnly)) {
+                    Label(L10n.text("All Copies"), menuIcon: "list.bullet.rectangle").tag(false)
+                    Label(L10n.text("Best Copy Only"), menuIcon: "sparkles").tag(true)
+                } label: { EmptyView() }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("search.copies")
+            }
+            Divider()
+            Button { openSearchSources() } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
+                .accessibilityIdentifier("search.sources.open")
+            SearchWidthMenu()
+        } label: { icon }
+        .menuStyle(.button).menuIndicator(.hidden)
+        .searchAction()
+        .fixedSize()
+        .accessibilityLabel(viewTitle).help(viewTitle)
+        .accessibilityIdentifier("search.layout")
+        #endif
+    }
+
+    private var icon: some View {
+        HStack(spacing: 4) {
+            Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
+                .font(.footnote.weight(.semibold))
+                .contentTransition(.symbolEffect(.replace))
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+        }
+        .frame(minWidth: 16)
+    }
+}
+
+#if os(iOS)
+/// `SearchViewOptionsMenu`'s button: its menu is built only when opened, so incoming search results and header
+/// relayouts never touch or scroll-reset an open menu (#10944).
+private struct ViewOptionsMenuButton: UIViewRepresentable {
+    let showsList: Bool
+    let bySource: Bool
+    let canShowSourceSidebar: Bool
+    let sourcesOnLeft: Bool
+    let exactTitles: Bool
+    let sortsByQuality: Bool
+    let merged: Bool
+    let bestCopyOnly: Bool
+    let setShowsList: (Bool) -> Void
+    let setBySource: (Bool) -> Void
+    let setSourcesOnLeft: (Bool) -> Void
+    let setExactTitles: (Bool) -> Void
+    let setSortsByQuality: (Bool) -> Void
+    let setBestCopyOnly: (Bool) -> Void
+    let openSearchSources: () -> Void
+    let title: String
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .custom)
+        button.showsMenuAsPrimaryAction = true
+        let coordinator = context.coordinator
+        button.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak coordinator] done in
+            MainActor.assumeIsolated { done(coordinator?.items() ?? []) }
+        }])
+        button.accessibilityIdentifier = "search.layout"
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        let c = context.coordinator
+        c.showsList = showsList
+        c.bySource = bySource
+        c.canShowSourceSidebar = canShowSourceSidebar
+        c.sourcesOnLeft = sourcesOnLeft
+        c.exactTitles = exactTitles
+        c.sortsByQuality = sortsByQuality
+        c.merged = merged
+        c.bestCopyOnly = bestCopyOnly
+        c.setShowsList = setShowsList
+        c.setBySource = setBySource
+        c.setSourcesOnLeft = setSourcesOnLeft
+        c.setExactTitles = setExactTitles
+        c.setSortsByQuality = setSortsByQuality
+        c.setBestCopyOnly = setBestCopyOnly
+        c.openSearchSources = openSearchSources
+        button.accessibilityLabel = title
+    }
+
+    @MainActor final class Coordinator {
+        var showsList = false
+        var bySource = false
+        var canShowSourceSidebar = false
+        var sourcesOnLeft = false
+        var exactTitles = false
+        var sortsByQuality = false
+        var merged = false
+        var bestCopyOnly = false
+        var setShowsList: (Bool) -> Void = { _ in }
+        var setBySource: (Bool) -> Void = { _ in }
+        var setSourcesOnLeft: (Bool) -> Void = { _ in }
+        var setExactTitles: (Bool) -> Void = { _ in }
+        var setSortsByQuality: (Bool) -> Void = { _ in }
+        var setBestCopyOnly: (Bool) -> Void = { _ in }
+        var openSearchSources: () -> Void = {}
+
+        func items() -> [UIMenuElement] {
+            var sections: [UIMenuElement] = [
+                UIMenu(options: .displayInline, children: [
+                    UIAction(title: L10n.text("Show as Grid"), image: MenuIcon.uiImage("square.grid.2x2"), state: showsList ? .off : .on) { [setShowsList] _ in setShowsList(false) },
+                    UIAction(title: L10n.text("Show as List"), image: MenuIcon.uiImage("list.bullet"), state: showsList ? .on : .off) { [setShowsList] _ in setShowsList(true) }
+                ]),
+                UIMenu(options: .displayInline, children: [
+                    UIAction(title: L10n.text("By Title"), image: MenuIcon.uiImage("square.stack"), state: bySource ? .off : .on) { [setBySource] _ in setBySource(false) },
+                    UIAction(title: L10n.text("By Source"), image: MenuIcon.uiImage("server.rack"), state: bySource ? .on : .off) { [setBySource] _ in setBySource(true) }
+                ])
+            ]
+            if bySource, canShowSourceSidebar {
+                sections.append(UIMenu(options: .displayInline, children: [
+                    UIAction(title: L10n.text("Sources on Top"), image: MenuIcon.uiImage("rectangle.tophalf.inset.filled"), state: sourcesOnLeft ? .off : .on) { [setSourcesOnLeft] _ in setSourcesOnLeft(false) },
+                    UIAction(title: L10n.text("Sources on the Left"), image: MenuIcon.uiImage("rectangle.split.2x1"), state: sourcesOnLeft ? .on : .off) { [setSourcesOnLeft] _ in setSourcesOnLeft(true) }
+                ]))
+            }
+            sections.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: L10n.text("Fuzzy Match"), image: MenuIcon.uiImage("text.magnifyingglass"), state: exactTitles ? .off : .on) { [setExactTitles] _ in setExactTitles(false) },
+                UIAction(title: L10n.text("Exact Titles"), image: MenuIcon.uiImage("equal.circle"), state: exactTitles ? .on : .off) { [setExactTitles] _ in setExactTitles(true) }
+            ]))
+            sections.append(UIMenu(title: L10n.text("Sort By"), image: MenuIcon.uiImage("arrow.up.arrow.down"), children: [
+                UIAction(title: L10n.text("Default"), image: MenuIcon.uiImage("list.number"), state: sortsByQuality ? .off : .on) { [setSortsByQuality] _ in setSortsByQuality(false) },
+                UIAction(title: L10n.text("Quality"), image: MenuIcon.uiImage("tv"), state: sortsByQuality ? .on : .off) { [setSortsByQuality] _ in setSortsByQuality(true) }
+            ]))
+            if merged {
+                sections.append(UIMenu(options: .displayInline, children: [
+                    UIAction(title: L10n.text("All Copies"), image: MenuIcon.uiImage("list.bullet.rectangle"), state: bestCopyOnly ? .off : .on) { [setBestCopyOnly] _ in setBestCopyOnly(false) },
+                    UIAction(title: L10n.text("Best Copy Only"), image: MenuIcon.uiImage("sparkles"), state: bestCopyOnly ? .on : .off) { [setBestCopyOnly] _ in setBestCopyOnly(true) }
+                ]))
+            }
+            let widthLanes: [UIMenuElement] = SearchWidths.Lane.allCases.map { lane in
+                let current = SearchWidths.width(lane)
+                let choices = SearchWidths.choices.map { width in
+                    let label = width == SearchWidths.defaultWidth(lane) ? L10n.text("%@ (Default)", "\(width)") : "\(width)"
+                    return UIAction(title: label, state: current == width ? .on : .off) { _ in SearchWidths.set(width, for: lane) }
+                }
+                return UIMenu(title: lane.title, subtitle: "\(current)", children: choices)
+            }
+            let isDefaultWidth = SearchWidths.Lane.allCases.allSatisfy { SearchWidths.width($0) == SearchWidths.defaultWidth($0) }
+            let restoreWidths = UIAction(title: L10n.text("Restore Defaults"), attributes: isDefaultWidth ? .disabled : []) { _ in
+                for lane in SearchWidths.Lane.allCases { SearchWidths.set(nil, for: lane) }
+            }
+            let widthMenu = UIMenu(title: L10n.text("Simultaneous Searches"), image: MenuIcon.uiImage("square.stack.3d.down.right"),
+                                   children: widthLanes + [UIMenu(options: .displayInline, children: [restoreWidths])])
+            sections.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: L10n.text("Sources to Search"), image: MenuIcon.uiImage("checklist")) { [openSearchSources] _ in openSearchSources() },
+                widthMenu
+            ]))
+            return sections
+        }
+    }
+}
+#endif
+#endif
+
 struct SearchPoster: Identifiable, Sendable {
     let site: Site
     let video: Video
@@ -248,6 +535,7 @@ struct GlobalSearchView: View {
     /// Which subscription each source came from (#7895), worked out once per change of the subscriptions.
     @State private var ownersCache = SubscriptionOwnersCache()
     @State private var searchableSites = SearchableSitesCache()
+    @State private var sourceItemsCache = SearchSourceItemsCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
     /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
@@ -411,27 +699,48 @@ struct GlobalSearchView: View {
     /// it gets no chip: kept, it sat in the row with no count, as if still being searched, on every later search
     /// (#6705). Only an answer it gave before it was left out keeps its chip, as its results stay on the page.
     private var sourceItems: [SearchSourceItem] {
-        let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
-        guard let config = store.subscription else { return [all] }
-        let answered = Set(model.results.map(\.id))
+        // Read what the cache key only counts, so the page is drawn again when they change: the answers
+        // (`model.revision` itself is not observed) and the health dots/pauses (`SourceHealth.revision`
+        // likewise; `statusChanges` moves, throttled, when one of them does).
+        _ = model.results; _ = model.videoCount; _ = SourceHealth.shared.statusChanges
+        let config = store.subscription
+        let key = SearchSourceItemsCache.Key(
+            origin: config?.origin, importedAt: config?.importedAt, spider: config?.spiderURL,
+            count: config?.sites.count ?? 0, merged: store.subscriptionRevision, entries: store.subscriptions,
+            hidden: store.hiddenSources.revision, hiddenStore: ObjectIdentifier(store.hiddenSources),
+            scope: store.searchSources.revision, scopeStore: ObjectIdentifier(store.searchSources),
+            order: store.sourceOrder.revision, orderStore: ObjectIdentifier(store.sourceOrder),
+            orderOn: store.sourceOrder.enabled,
+            model: model.revision, modelStore: ObjectIdentifier(model),
+            health: SourceHealth.shared.revision, locale: L10n.locale.identifier)
         let now = Date()
-        let sites = searchableSites.sites(config, store: store).filter {
-            !SourceHealth.shared.paused($0, origin: config.origin, now: now)
-                && (answered.contains($0.id) || store.searchSources.includes($0, origin: config.origin))
+        return sourceItemsCache.items(key: key, now: now) {
+            let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
+            guard let config else { return ([all], nil) }
+            let answered = Set(model.results.map(\.id))
+            // A paused source gets no chip; when the first pause ends the list is worked out again.
+            var validUntil: Date?
+            let sites = searchableSites.sites(config, store: store).filter { site in
+                if let until = SourceHealth.shared.pausedUntil(site, origin: config.origin, now: now) {
+                    validUntil = min(validUntil ?? until, until)
+                    return false
+                }
+                return answered.contains(site.id) || store.searchSources.includes(site, origin: config.origin)
+            }
+            // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
+            // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
+            let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
+                : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
+            // Without an order of the viewer's own, sources that answered with results come first (#6214), most results
+            // first; ties keep the order above. The viewer's own order stays as arranged (#8787). All Sources stays first.
+            let owners = ownersCache.owners(store)
+            let items = ordered.map { site in
+                SearchSourceItem(id: site.id, name: site.name,
+                                 count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
+                                 dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
+            }
+            return ([all] + (store.sourceOrder.enabled ? items : SearchSources.byResultCount(items) { $0.count }), validUntil)
         }
-        // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
-        // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
-        let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
-            : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
-        // Without an order of the viewer's own, sources that answered with results come first (#6214), most results
-        // first; ties keep the order above. The viewer's own order stays as arranged (#8787). All Sources stays first.
-        let owners = ownersCache.owners(store)
-        let items = ordered.map { site in
-            SearchSourceItem(id: site.id, name: site.name,
-                             count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
-                             dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
-        }
-        return [all] + (store.sourceOrder.enabled ? items : SearchSources.byResultCount(items) { $0.count })
     }
 
     /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —
@@ -914,6 +1223,18 @@ struct GlobalSearchView: View {
                 // the source chips below, so the remote passed them by. As a section, moving onto the row lands on them.
                 .focusSection()
                 #endif
+                if let scope = model.scope {
+                    HStack(spacing: 12) {
+                        Text(L10n.text("Asking only %@", scope.title)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Button {
+                            model.limit(to: nil)
+                            resubmitAfterScopeChange()
+                        } label: { searchActionLabel(L10n.text("Search Every Source"), symbol: "magnifyingglass") }
+                        .searchAction()
+                        .fixedSize()
+                        .accessibilityIdentifier("search.scope.clear")
+                    }
+                }
                 if let message = model.resultLimitMessage {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -1277,69 +1598,26 @@ struct GlobalSearchView: View {
     }
 
     /// View Options, as in Files and Photos: grid or list, and one card per work or each source's own results.
-    /// The symbol shows the layout in use.
+    /// Its own equatable view so incoming search results don't rebuild an open menu and jump it back to the top (#10944).
     private var viewOptions: some View {
-        let viewTitle = L10n.text("View Options")
-        return Menu {
-            Picker(selection: Binding(get: { showsList }, set: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } })) {
-                Label(L10n.text("Show as Grid"), menuIcon: "square.grid.2x2").tag(false)
-                Label(L10n.text("Show as List"), menuIcon: "list.bullet").tag(true)
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
-            Picker(selection: Binding(get: { bySource }, set: showBySource)) {
-                Label(L10n.text("By Title"), menuIcon: "square.stack").tag(false)
-                Label(L10n.text("By Source"), menuIcon: "server.rack").tag(true)
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
-            if bySource, canShowSourceSidebar {
-                Picker(selection: $sourcesOnLeft) {
-                    Label(L10n.text("Sources on Top"), menuIcon: "rectangle.tophalf.inset.filled").tag(false)
-                    Label(L10n.text("Sources on the Left"), menuIcon: "rectangle.split.2x1").tag(true)
-                } label: { EmptyView() }
-                .pickerStyle(.inline)
-                .accessibilityIdentifier("search.sources.position")
-            }
-            Picker(selection: $exactTitles) {
-                Label(L10n.text("Fuzzy Match"), menuIcon: "text.magnifyingglass").tag(false)
-                Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
-            } label: { EmptyView() }
-            .pickerStyle(.inline)
-            // A submenu that shows the order in use, as Sort By does in Files.
-            Picker(selection: $sortsByQuality) {
-                Label(L10n.text("Default"), menuIcon: "list.number").tag(false)
-                Label(L10n.text("Quality"), menuIcon: "tv").tag(true)
-            } label: {
-                Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
-            }
-            .pickerStyle(.menu)
-            .accessibilityIdentifier("search.sort")
-            // One source's own results have no other copies to leave out.
-            if merged {
-                Picker(selection: $bestCopyOnly) {
-                    Label(L10n.text("All Copies"), menuIcon: "list.bullet.rectangle").tag(false)
-                    Label(L10n.text("Best Copy Only"), menuIcon: "sparkles").tag(true)
-                } label: { EmptyView() }
-                .pickerStyle(.inline)
-                .accessibilityIdentifier("search.copies")
-            }
-            Divider()
-            Button { editingSearchSources = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
-                .accessibilityIdentifier("search.sources.open")
-            SearchWidthMenu()
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: showsList ? "list.bullet" : "square.grid.2x2")
-                    .font(.footnote.weight(.semibold))
-                    .contentTransition(.symbolEffect(.replace))
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
-            }
-            .frame(minWidth: 16)
-        }
-        .menuStyle(.button).menuIndicator(.hidden)
-        .searchAction()
-        .fixedSize()
-        .accessibilityLabel(viewTitle).help(viewTitle)
-        .accessibilityIdentifier("search.layout")
+        SearchViewOptionsMenu(
+            showsList: showsList,
+            bySource: bySource,
+            canShowSourceSidebar: canShowSourceSidebar,
+            sourcesOnLeft: sourcesOnLeft,
+            exactTitles: exactTitles,
+            sortsByQuality: sortsByQuality,
+            merged: merged,
+            bestCopyOnly: bestCopyOnly,
+            setShowsList: { list in withAnimation(.smooth(duration: 0.35)) { showsList = list } },
+            setBySource: showBySource,
+            setSourcesOnLeft: { sourcesOnLeft = $0 },
+            setExactTitles: { exactTitles = $0 },
+            setSortsByQuality: { sortsByQuality = $0 },
+            setBestCopyOnly: { bestCopyOnly = $0 },
+            openSearchSources: { editingSearchSources = true }
+        )
+        .equatable()
     }
     #endif
 
@@ -2451,7 +2729,7 @@ struct RecommendationsView: View {
                     Text(L10n.text("This source has no recommendations. Choose another source or use Global Search."))
                         .foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
-                ForEach(model.categories.prefix(4)) { item in
+                ForEach(railCategories(client)) { item in
                     WatchNowTVCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
 
@@ -2519,7 +2797,7 @@ struct RecommendationsView: View {
                     Text(L10n.text("This source has no recommendations. Choose another source or use Global Search."))
                         .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
-                ForEach(model.categories.prefix(4)) { item in
+                ForEach(railCategories(client)) { item in
                     WatchNowPhoneCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
             } else if model.busy {
@@ -2528,6 +2806,23 @@ struct RecommendationsView: View {
         }
     }
     #endif
+
+    /// The source's first four categories as Watch Now rows, without one that only repeats a row above it: a source's
+    /// picks and its first category often hold the very same titles, so the page showed the row twice (#8361), as the
+    /// Music page's shelves did before they dropped the repeat. Only an exact repeat of what is shown goes — the picks
+    /// as shown, a category's first twenty — so a row with anything of its own stays. A category still loading keeps
+    /// its skeleton row and goes once its titles land as a repeat. Picks that name no title (an index source's
+    /// searches) cannot be compared, so every category stays.
+    private func railCategories(_ client: CatalogClient) -> [TVCore.Category] {
+        let categories = Array(model.categories.prefix(4))
+        let picks = model.items.compactMap { item -> String? in if case .detail(let video) = item.destination { video.id } else { nil } }
+        guard picks.count == model.items.count else { return categories }
+        let rows = [picks] + categories.map { category in
+            store.watchNowLayout.categoryRows.rows[WatchNowRows.key(category: category, client: client, profile: store.profile.id)]?.videos.prefix(20).map(\.id) ?? []
+        }
+        let keep = Set(DuplicateRows.keepingFirst(rows))
+        return categories.enumerated().compactMap { keep.contains($0.offset + 1) ? $0.element : nil }
+    }
 
     /// A long press on a source (a right click on Mac): hide it, open its page to search only that source, as the
     /// Sources page does, or go to the Sources page to manage them all. `leave` runs the two that leave Watch Now;

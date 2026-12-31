@@ -115,7 +115,7 @@ The spider libraries are pinned in `Runtime/PythonHost/requirements.txt`. Each o
 
 ## Yearly recap 3D scenes (ThreeRT)
 
-[ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT, Meshy LLC) draws the yearly recap's 3D scenes in the iPhone and iPad app where a build includes it ([threert.md](threert.md)). It contains three.js (MIT), wgpu (MIT or Apache-2.0) and the other libraries whose licenses ship in `ThreeRT.framework/licenses`.
+[ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT, Meshy LLC) draws the yearly recap's 3D scenes in the iPhone and iPad app where a build includes it ([threert.md](threert.md)). It contains three.js (MIT), wgpu (MIT or Apache-2.0) and the other libraries whose licenses ship in `ThreeRT.framework/licenses`. [acorn](https://github.com/acornjs/acorn) (MIT) reads the scripts of 3D layout pages; its license is there too.
 
 ## Rating logos
 

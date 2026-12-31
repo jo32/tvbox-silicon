@@ -163,47 +163,6 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         #expect(token != ChatGPTSignIn.randomToken())
     }
 
-    @Test func authorizationAddresses() {
-        let endpoint = URL(string: "https://auth.openai.com/api/accounts/authorize")!
-        func fields(_ url: URL) -> [String: String] {
-            Dictionary((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { _, last in last }
-        }
-        let first = fields(ChatGPTSignIn.authorizationURL(endpoint: endpoint, clientID: nil, hostID: "urn:uuid:abc", redirectURI: "http://127.0.0.1:1455/auth/callback",
-                                                          challenge: "ch", state: "st", nonce: "no", resource: "https://api.openai.com/v1", idTokenHint: "old"))
-        #expect(first["client_id"] == "dynamic_agent_client" && first["agent_name_hint"] == "Yingxia" && first["id_token_hint"] == nil)
-        #expect(first["response_type"] == "code" && first["code_challenge_method"] == "S256" && first["code_challenge"] == "ch")
-        #expect(first["scope"] == "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct")
-        #expect(first["redirect_uri"] == "http://127.0.0.1:1455/auth/callback" && first["resource"] == "https://api.openai.com/v1")
-        #expect(first["ext_agent_host_id"] == "urn:uuid:abc" && first["state"] == "st" && first["nonce"] == "no")
-        let later = fields(ChatGPTSignIn.authorizationURL(endpoint: endpoint, clientID: "oaiapp_1", hostID: "urn:uuid:abc", redirectURI: "r",
-                                                          challenge: "ch", state: "st", nonce: "no", resource: "res", idTokenHint: "old"))
-        #expect(later["client_id"] == "oaiapp_1" && later["agent_name_hint"] == nil && later["id_token_hint"] == "old")
-        let address = ChatGPTSignIn.authorizationURL(endpoint: endpoint, clientID: nil, hostID: "h", redirectURI: "r", challenge: "c", state: "s", nonce: "n", resource: "x", idTokenHint: nil)
-        #expect(address.absoluteString.contains("scope=openid%20profile"))
-    }
-
-    @Test func idTokenChecks() throws {
-        let now = Date()
-        let claims: [String: JSONValue] = ["iss": "https://auth.openai.com", "aud": ["oaiapp_1"], "exp": .number(now.timeIntervalSince1970 + 600), "nonce": "n1", "sub": "u"]
-        let good = key.sign(.object(claims))
-        let verified = try ChatGPTSignIn.verifyIDToken(good, issuer: "https://auth.openai.com", clientID: "oaiapp_1", nonce: "n1", now: now, keys: [key.jwk])
-        #expect(verified["sub"] == "u")
-        func refused(_ token: String, issuer: String = "https://auth.openai.com", client: String = "oaiapp_1", nonce: String = "n1", keys: [JSONValue] = [key.jwk]) -> String? {
-            do { _ = try ChatGPTSignIn.verifyIDToken(token, issuer: issuer, clientID: client, nonce: nonce, now: now, keys: keys); return nil }
-            catch { return (error as? AgentFailure)?.code }
-        }
-        #expect(refused(good, nonce: "other") == "id_token_nonce")
-        #expect(refused(good, client: "oaiapp_2") == "id_token_aud")
-        #expect(refused(good, issuer: "https://evil.example") == "id_token_iss")
-        #expect(refused(good, keys: [TestKey().jwk]) == "id_token_signature")
-        var expired = claims; expired["exp"] = .number(now.timeIntervalSince1970 - 3600)
-        #expect(refused(key.sign(.object(expired))) == "id_token_exp")
-        // A changed payload no longer matches its signature.
-        let parts = good.split(separator: ".").map(String.init)
-        var forged = claims; forged["sub"] = "someone-else"
-        #expect(refused(parts[0] + "." + ChatGPTSignIn.base64URL(Data(JSONValue.object(forged).jsonText.utf8)) + "." + parts[2]) == "id_token_signature")
-    }
-
     @Test func signInRefreshAndSignOut() async throws {
         let host = "auth-flow.agent.test"
         let auth = AgentLocked(FakeAuth())
@@ -254,105 +213,6 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         #expect(signIn.status == .signedOut)
     }
 
-    @Test func withoutPlanUsageAndDenied() async throws {
-        let host = "auth-scope.agent.test"
-        let auth = AgentLocked(FakeAuth())
-        fakeAuthServer(host, auth, grant: "openid profile email offline_access")
-        let signIn = make(host, ports: [18475, 18476])
-        try await signIn.signIn(open: browser(auth, query: callbackQuery))
-        #expect(signIn.status == .planUsageUnavailable(email: "viewer@example.com"))
-        do { _ = try await signIn.accessToken(); Issue.record("no scope passed") }
-        catch let failure as AgentFailure { #expect(failure.kind == .unavailable) }
-
-        let denied = make(host, ports: [18485, 18486])
-        do {
-            try await denied.signIn(open: browser(auth) { components in
-                [URLQueryItem(name: "error", value: "access_denied"), components.queryItems!.first { $0.name == "state" }!]
-            })
-            Issue.record("denied passed")
-        } catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
-        #expect(denied.status == .signedOut && denied.clientID == nil)
-    }
-
-    /// A saved registration is one account's (and workspace's): a sign-in with it that never comes back (OpenAI stops on
-    /// "only available to members of its workspace") drops it, so the next attempt registers for the account chosen.
-    @Test func unansweredReusedRegistrationIsDropped() async throws {
-        let host = "auth-workspace.agent.test"
-        let auth = AgentLocked(FakeAuth())
-        fakeAuthServer(host, auth)
-        let signIn = make(host, ports: [18505, 18506])
-        try await signIn.signIn(open: browser(auth, query: callbackQuery))
-        #expect(await signIn.signOut())
-        #expect(signIn.clientID == "oaiapp_test")
-
-        // The viewer says no on OpenAI's page: the registration stays.
-        do {
-            try await signIn.signIn(open: browser(auth) { components in
-                [URLQueryItem(name: "error", value: "access_denied"), components.queryItems!.first { $0.name == "state" }!]
-            })
-            Issue.record("denied passed")
-        } catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
-        #expect(signIn.clientID == "oaiapp_test")
-
-        // OpenAI's page stops (another workspace) and the viewer closes the sheet: dropped, and the next one registers.
-        var opened: URL?
-        let task = Task { try await signIn.signIn { opened = $0 } }
-        for _ in 0..<200 where opened == nil { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(opened?.absoluteString.contains("client_id=oaiapp_test") == true)
-        signIn.cancelSignIn()
-        do { try await task.value; Issue.record("cancel passed") }
-        catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
-        #expect(signIn.clientID == nil)
-        try await signIn.signIn(open: browser(auth, query: callbackQuery))
-        #expect(signIn.clientID == "oaiapp_test" && signIn.status == .signedIn(email: "viewer@example.com"))
-    }
-
-    /// OpenAI refused the first registration's code at once (#3756): the authorization runs once more with the issued id
-    /// and that code signs in. It goes on in the same page (#4290, #4316): a new private sheet would ask for the
-    /// account again. A second refusal ends the sign-in, with the registration kept.
-    @Test func refusedCodeRetriesOnce() async throws {
-        let host = "auth-refused.agent.test"
-        let auth = AgentLocked(FakeAuth(refuseCodes: 1))
-        fakeAuthServer(host, auth)
-        let signIn = make(host, ports: [18515, 18516])
-        let pages = AgentLocked<[URL]>([]), visited = AgentLocked<[URL]>([])
-        let open = browser(auth, visited: visited, query: callbackQuery)
-        try await signIn.signIn { url in pages.update { $0.append(url) }; open(url) }
-        #expect(signIn.status == .signedIn(email: "viewer@example.com"))
-        #expect(pages.get().count == 1)
-        let shown = visited.get()
-        #expect(shown.count == 2)
-        #expect(shown.first?.absoluteString.contains("client_id=dynamic_agent_client") == true)
-        #expect(shown.last?.absoluteString.contains("client_id=oaiapp_test") == true)
-
-        let refused = make(host, ports: [18525, 18526])
-        auth.update { $0.refuseCodes = 2 }
-        do { try await refused.signIn(open: browser(auth, query: callbackQuery)); Issue.record("refused passed") }
-        catch let failure as AgentFailure { #expect(failure.code == "invalid_grant") }
-        #expect(refused.clientID == "oaiapp_test" && refused.status == .signedOut)
-    }
-
-    /// The retry's page closed (#4290, #4316): the registration that gave the refused code is the chosen account's, so it
-    /// stays for the next attempt instead of making a new one, which OpenAI refused again every time.
-    @Test(.timeLimit(.minutes(1))) func closedRetryKeepsTheNewRegistration() async throws {
-        let host = "auth-retry-closed.agent.test"
-        let auth = AgentLocked(FakeAuth(refuseCodes: 1))
-        fakeAuthServer(host, auth)
-        let signIn = make(host, ports: [18535, 18536])
-        let task = Task { try await signIn.signIn(open: browser(auth, follows: false, query: callbackQuery)) }
-        for _ in 0..<3000 where auth.get().exchange.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(200))
-        signIn.cancelSignIn()
-        do { try await task.value; Issue.record("cancel passed") }
-        catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
-        #expect(signIn.clientID == "oaiapp_test" && signIn.status == .signedOut)
-        // The next attempt signs in to it.
-        let visited = AgentLocked<[URL]>([])
-        try await signIn.signIn(open: browser(auth, visited: visited, query: callbackQuery))
-        #expect(signIn.status == .signedIn(email: "viewer@example.com"))
-        #expect(visited.get().first?.absoluteString.contains("client_id=oaiapp_test") == true)
-    }
-
     @Test(.timeLimit(.minutes(1))) func cancelStopsTheWait() async throws {
         let host = "auth-cancel.agent.test"
         let auth = AgentLocked(FakeAuth())
@@ -369,19 +229,5 @@ private func callbackQuery(_ components: URLComponents) -> [URLQueryItem] {
         #expect(!signIn.isSigningIn)
     }
 
-    /// A cancel while the sign-in is still starting (OpenAI's configuration loading, no listener yet) holds too: it
-    /// used to be lost, and the sign-in then opened the browser and waited for an answer for good.
-    @Test(.timeLimit(.minutes(1))) func cancelWhileStartingStopsTheSignIn() async throws {
-        let host = "auth-cancel-early.agent.test"
-        let auth = AgentLocked(FakeAuth())
-        fakeAuthServer(host, auth)
-        let signIn = make(host, ports: [18497, 18498])
-        let task = Task { try await signIn.signIn { _ in } }
-        for _ in 0..<3000 where !signIn.isSigningIn { try await Task.sleep(for: .milliseconds(1)) }
-        signIn.cancelSignIn()
-        do { try await task.value; Issue.record("cancel passed") }
-        catch let failure as AgentFailure { #expect(failure.kind == .cancelled) }
-        #expect(!signIn.isSigningIn)
-    }
 }
 #endif

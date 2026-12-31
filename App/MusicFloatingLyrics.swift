@@ -328,7 +328,8 @@ private struct MusicFloatingScrollingText: View {
         observe()
     }
 
-    @objc private func preferenceChanged() {
+    /// Posted on whichever thread wrote the setting.
+    @objc nonisolated private func preferenceChanged() {
         Task { @MainActor [weak self] in self?.update() }
     }
 

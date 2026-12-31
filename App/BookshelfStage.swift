@@ -506,12 +506,87 @@ private struct MangaBookPreview<Items: View>: View {
         .onExitCommand(perform: putBack)
         #endif
         .accessibilityAction(.escape, putBack)
+        #if os(iOS)
+        // The preview is an overlay on the shelf, not a pushed page: Back (and the edge swipe) must put
+        // the book back on the shelf, not leave the shelf altogether (#11078).
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: putBack) {
+                    Image(systemName: "chevron.left").font(.headline)
+                }
+                .accessibilityLabel(L10n.text("Back"))
+                .accessibilityIdentifier("manga.preview.back")
+            }
+        }
+        .background(PreviewSwipeBack(putBack: putBack))
+        #endif
     }
 
     private func putBack() {
         withAnimation(ContinuousMotion.settle) { landed = false } completion: { gone() }
     }
 }
+
+#if os(iOS)
+/// While a book preview is up, swiping back puts the book back on the shelf, the same one step back as on
+/// any pushed page: the preview is an overlay, so the navigation controller's own pop would leave the shelf
+/// altogether. Its pop gestures are held off and a swipe from the left edge
+/// calls `putBack` instead (#11078); anywhere else a finger turns the book.
+private struct PreviewSwipeBack: UIViewControllerRepresentable {
+    var putBack: @MainActor () -> Void
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.putBack = putBack }
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
+
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        var putBack: @MainActor () -> Void = {}
+        private var swipes: [UIPanGestureRecognizer] = []
+        private var put = false
+        /// Kept: by the time the view is taken apart, `navigationController` is gone and its swipes would stay off.
+        private weak var stack: UINavigationController?
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            guard let stack = navigationController else { return }
+            self.stack = stack
+            stack.interactivePopGestureRecognizer?.isEnabled = false
+            if #available(iOS 26.0, *) { stack.interactiveContentPopGestureRecognizer?.isEnabled = false }
+            guard swipes.isEmpty else { return }
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            edge.edges = .left; edge.delegate = self
+            stack.view.addGestureRecognizer(edge); swipes.append(edge)
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            handBack()
+        }
+
+        /// The next page gets the system's own swipes back.
+        func handBack() {
+            for swipe in swipes { swipe.view?.removeGestureRecognizer(swipe) }
+            swipes = []
+            stack?.interactivePopGestureRecognizer?.isEnabled = true
+            if #available(iOS 26.0, *) { stack?.interactiveContentPopGestureRecognizer?.isEnabled = true }
+            stack = nil
+        }
+
+        @objc private func swiped(_ swipe: UIPanGestureRecognizer) {
+            guard swipe.state == .ended, !put, let view = swipe.view else { return }
+            let distance = swipe.translation(in: view).x, speed = swipe.velocity(in: view).x
+            guard distance > 80 || (distance > 20 && speed > 400) else { return }
+            put = true
+            putBack()
+        }
+
+        /// The edge's swipe comes first, as the system's does.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            gestureRecognizer is UIScreenEdgePanGestureRecognizer && other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer)
+        }
+    }
+}
+#endif
 #endif
 
 #if os(iOS)
