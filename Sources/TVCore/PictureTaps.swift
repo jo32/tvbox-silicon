@@ -483,18 +483,32 @@ public enum PictureSeek {
 /// What sliding up or down the picture does: the brightness and the volume (`PictureLevel`), or, as short-video apps
 /// have it, the next and the previous episode (#7095, #8722). A video with neither keeps the brightness and the volume.
 public enum PictureSlide: String, CaseIterable, Sendable {
-    case levels, episodes, rightEpisodes, off
+    case levels, episodes, rightEpisodes, middleEpisodes, off
     public static let episodesKey = "player.slidesEpisodes"
     public static let rightEpisodesKey = "player.slideRightEpisodes"
+    public static let middleEpisodesKey = "player.slideMiddleEpisodes"
 
-    public init(levels: Bool, episodes: Bool, rightEpisodes: Bool = false) {
-        self = episodes ? .episodes : rightEpisodes ? .rightEpisodes : levels ? .levels : .off
+    public init(levels: Bool, episodes: Bool, rightEpisodes: Bool = false, middleEpisodes: Bool = false) {
+        self = episodes ? .episodes : middleEpisodes ? .middleEpisodes : rightEpisodes ? .rightEpisodes : levels ? .levels : .off
     }
     /// What the settings hold for this choice. `rightEpisodes` keeps the left side's brightness and
-    /// gives the right side to episodes instead of volume (#9109, short dramas).
+    /// gives the right side to episodes instead of volume (#9109, short dramas); `middleEpisodes`
+    /// keeps brightness on the left and volume on the right while switching episodes in the middle (#11166).
     public var setsLevels: Bool { self != .off }
     public var switchesEpisodes: Bool { self == .episodes }
     public var switchesRightEpisodes: Bool { self == .rightEpisodes }
+    public var switchesMiddleEpisodes: Bool { self == .middleEpisodes }
+
+    /// Whether a vertical slide starting at `x` across a picture `width` wide switches episodes.
+    public func switchesEpisode(atX x: Double, width: Double) -> Bool {
+        guard width > 0, x.isFinite else { return self == .episodes }
+        switch self {
+        case .episodes: return true
+        case .rightEpisodes: return x >= width / 2
+        case .middleEpisodes: return x >= width / 3 && x < width * 2 / 3
+        case .levels, .off: return false
+        }
+    }
 
     /// The episode a slide `y` points down (negative: up) goes to if it ends now, at `velocity` points per second: up is
     /// the next one (false), down the one before (true). Nil when it is too short, or on its way back.

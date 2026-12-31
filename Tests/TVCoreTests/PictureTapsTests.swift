@@ -53,3 +53,16 @@ import Testing
     #expect(titled.sizeArrived(CGSize(width: 1080, height: 1920)) == nil)
     #expect(titled.orientation == .portrait)
 }
+
+@Test func middleEpisodesVerticalSlidePreservesLeftBrightnessAndRightVolume() {
+    let mode = PictureSlide(levels: true, episodes: false, rightEpisodes: false, middleEpisodes: true)
+    #expect(mode == .middleEpisodes)
+    #expect(mode.setsLevels)
+    #expect(mode.switchesMiddleEpisodes)
+    #expect(!mode.switchesEpisode(atX: 50, width: 300))
+    #expect(mode.switchesEpisode(atX: 150, width: 300))
+    #expect(!mode.switchesEpisode(atX: 250, width: 300))
+    // Right-half mode remains unchanged.
+    #expect(!PictureSlide.rightEpisodes.switchesEpisode(atX: 149, width: 300))
+    #expect(PictureSlide.rightEpisodes.switchesEpisode(atX: 150, width: 300))
+}
