@@ -341,7 +341,9 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
         #if os(iOS)
         .onChange(of: director.lyrics) { _, _ in wakeLyrics() }
         .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
-        .onChange(of: music.lyrics?.lines.count) { _, _ in wakeLyrics() }
+        // The lyrics themselves, not only their line count (#11177), as the standard player does.
+        .onChange(of: music.lyrics) { _, _ in wakeLyrics() }
+        .onChange(of: music.track?.id) { _, _ in wakeLyrics() }
         .onChange(of: lyricsAutoHide) { _, _ in wakeLyrics() }
         .onDisappear { lyricsIdle?.cancel() }
         #endif
