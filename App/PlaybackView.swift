@@ -3697,8 +3697,12 @@ import CoreAudio
             // segments, #8096), and a server that limits requests refused the repackaging after it (HTTP 429).
             let known = RepackagedServers.contains(channel.url)
             if !known { guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return } }
+            // Whether frames draw, not `showsPicture`: a queued episode takes the session over with that flag
+            // still true from the finished one, so it can't tell whether this one's picture shows (#11415).
+            // Frames drawn are the same evidence `checkSegmentedPicture` ends on.
             guard let self, self.generation == active, self.item === item, self.player.currentItem === item,
-                  !self.showsPicture, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
+                  !item.tracks.contains(where: { $0.assetTrack?.mediaType == .video && $0.isEnabled && $0.currentVideoFrameRate > 0 }),
+                  !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
             self.repackageAhead(item, channel: channel, url: url, upstream: upstream, generation: active)
         }
     }
@@ -5350,6 +5354,10 @@ extension PlaybackSession {
         qualities = DashStreams.qualities(for: upcoming.prepared.url)
         quality = upcoming.quality
         watch(upcoming.item, channel: channel, url: upcoming.url, generation: activeGeneration)
+        // The queued episode gets the ahead-of-playback picture check an opened one gets (`attach`): on a
+        // server whose playlists carry HEVC in MPEG-TS a fresh open was repackaged before its picture showed,
+        // while the queued episode played its raw stream, sound alone over a black screen (#11415).
+        checkPictureAhead(upcoming.item, channel: channel, url: upcoming.url, generation: activeGeneration)
         #if os(iOS)
         airPlayRelay?.cancel(); airPlayRelay = nil
         airPlayRestore?.cancel(); airPlayRestore = nil; airPlayRestoreID = nil
