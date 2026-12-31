@@ -3068,8 +3068,7 @@ private struct SiteContentView: View {
                 .browseSearchable(text: Binding(get: { query }, set: { value in
                     query = value
                     if value.isEmpty && !browser.query.isEmpty { startRequest { await home() } }
-                }), prompt: L10n.text("Search videos"), endsWhenIdle: true)
-                .onSearchSubmit { submitSearch() }
+                }), prompt: L10n.text("Search videos"), endsWhenIdle: true, onSubmit: { submitSearch() })
                 #if os(macOS)
                 .searchFieldFocused($searchFocused)
                 #endif
