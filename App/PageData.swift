@@ -106,13 +106,24 @@ import TVCore
              "playing": .bool(now.playing), "busy": .bool(now.busy), "order": .string(now.order), "repeats": .bool(now.repeats), "podcast": .bool(now.podcast),
              "panel": now.panel.map(JSONValue.string) ?? .null, "sideways": .bool(now.sideways), "wide": .bool(now.wide)])
     }
+    /// Reads on, or from the start.
+    @ObservationIgnored var read: () -> Void = {}
+    /// The video player's own way to do what a scene asks for.
+    @ObservationIgnored var playerRun: ((PlayerLayoutScript.Command) -> Void)?
+    /// The video player as its script knows it, and whether the controls show.
+    func player(_ now: PlayerLayoutContext, visible: Bool) {
+        guard let known = (try? JSONEncoder().encode(now)).flatMap({ try? JSONDecoder().decode(JSONValue.self, from: $0) })?.object else { return }
+        set(known.merging(["visible": .bool(visible)]) { $1 })
+    }
     @ObservationIgnored var showPanel: (String?) -> Void = { _ in }
     /// Something a script's button asks for.
     func run(_ command: PlayerLayoutScript.Command) {
+        if let playerRun { return playerRun(command) }
         guard let music = store?.music else { return }
         switch command.name {
         case "open": open(command.text ?? "")
         case "show": showPanel(command.text.flatMap { $0.isEmpty ? nil : $0 })
+        case "read": read()
         case "playPause" where music.track != nil: music.toggle()
         case "next" where music.canAdvance: music.next()
         case "previous" where music.track != nil: music.previous()
@@ -124,8 +135,8 @@ import TVCore
         }
     }
 
-    func show(_ title: Title, items: [Row] = [], wide: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
-        set(["items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
+    func show(_ title: Title, items: [Row] = [], wide: Bool = false, playing: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
+        set(["playing": .bool(playing), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
                                "tags": .array(title.tags.map(JSONValue.string)), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
                                "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.map(JSONValue.number) ?? .null, "minutes": title.minutes.map(JSONValue.number) ?? .null,
                                "poster": named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
@@ -143,6 +154,12 @@ import TVCore
     }
     /// Made-up titles, for a trial.
     func sample() {
+        if page == .player { return player(.init(), visible: true) }
+        if page != .explore, page != .watchNow {
+            let rows = (1...8).map { Row(name: "Part \($0)", artist: "Someone", album: "An Album", duration: 200, read: $0 < 3, current: $0 == 3) }
+            guard page == .musicPlayer else { return show(.init(name: "A Title", overview: "What it is about.", kind: page.rawValue, author: "Someone", count: 8, tags: ["Drama"]), items: rows, playing: true) }
+            return play(.init(song: rows[2], upNext: Array(rows.dropFirst(3)), first: 3, playing: true))
+        }
         let titles = (1...8).map { JSONValue.object(["id": .string("sample/\($0)"), "name": .string("Title \($0)"), "overview": .string("What it is about."), "kind": .string("movie"), "year": .number(2026), "rating": .number(7.5),
                                                        "genres": .string("Drama"), "episode": .string("Episode \($0)"), "source": .string("A Source"), "progress": .number(0.4), "position": .number(600), "duration": .number(1500), "poster": .null, "backdrop": .null]) }
         set(["lists": .array((page == .explore ? ["featured", "trending"] : ["continue", "favorites"]).map { list($0, "A List", titles) })])

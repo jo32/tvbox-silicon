@@ -5693,7 +5693,7 @@
 "The page “%@” shows the standard layout. %@" = "The page “%@” shows the standard layout. %@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for.";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows.";
-"The template is the standard player as a script. New Project starts from an example with Watch Now and Discover in 3D. The guides explain both; or tell the assistant what you want and it writes the layout." = "The template is the standard player as a script. New Project starts from an example with Watch Now and Discover in 3D. The guides explain both; or tell the assistant what you want and it writes the layout.";
+"The template is the standard player as a script. New Project starts from an example whose pages, books and music player are in 3D. The guides explain both; or tell the assistant what you want and it writes the layout." = "The template is the standard player as a script. New Project starts from an example whose pages, books and music player are in 3D. The guides explain both; or tell the assistant what you want and it writes the layout.";
 "The layout's script failed: %@" = "The layout's script failed: %@";
 "The layout's script took too long." = "The layout's script took too long.";
 "The layout has no Back button." = "The layout has no Back button.";

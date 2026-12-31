@@ -21,12 +21,21 @@ public struct LayoutProject: Equatable, Sendable {
             case .musicPlayer: ["Transport", "PlayPause"]
             }
         }
-        /// What can draw it: the detail page and the player hold the video, which no 3D scene can.
+        /// What can draw all of it. Every page can also have a 3D scene with its views (`Entry.scene`): the other pages hold what only
+        /// the app has, the video, the episodes, the lyrics, which no scene can.
         public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; default: [.views] } }
     }
     /// Views the app draws natively, or a 3D scene (three.js, drawn by ThreeRT).
     public enum Draw: String, Sendable { case views, scene }
-    public struct Entry: Equatable, Sendable { public let file: String, draw: Draw }
+    public struct Entry: Equatable, Sendable {
+        public let file: String, draw: Draw
+        /// The file of the 3D scene behind the page's views, or over the video under the player's.
+        public var scene: String?
+        /// The page is dark in the light appearance too.
+        public var dark = false
+        /// What ThreeRT runs for the page.
+        public var drawnInSpace: String? { draw == .scene ? file : scene }
+    }
     public struct Problem: LocalizedError, Equatable {
         public let message: String
         public var errorDescription: String? { message }
@@ -71,7 +80,13 @@ public struct LayoutProject: Equatable, Sendable {
             guard let draw = asked.map(Draw.init(rawValue:)) ?? .views, page.draws.contains(draw) else {
                 throw Problem(L10n.text("project.json: the page “%@” can't be drawn as “%@”.", name, asked ?? ""))
             }
-            pages[page] = Entry(file: file, draw: draw)
+            // { "file": "album.js", "scene": "record.js", "dark": true }: views with a scene behind them.
+            let behind = value.object?["scene"]?.string
+            if let behind {
+                guard draw == .views else { throw Problem(L10n.text("project.json: the page “%@” can't be drawn as “%@”.", name, "scene")) }
+                guard files[behind] != nil else { throw Problem(L10n.text("project.json: the file of the page “%@” isn't there.", name)) }
+            }
+            pages[page] = Entry(file: file, draw: draw, scene: behind, dark: value.object?["dark"] == .bool(true))
         }
         guard !pages.isEmpty else { throw Problem(L10n.text("project.json names no pages.")) }
     }

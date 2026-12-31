@@ -41,7 +41,8 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     /// Something the script asked the player to do.
     public struct Command: Equatable, Sendable { public let name: String; public let value: Double?
         /// What `open` is for.
-        public var text: String? = nil }
+        public var text: String? = nil
+        public init(name: String, value: Double?, text: String? = nil) { self.name = name; self.value = value; self.text = text } }
     /// Something a page asked the app for (`page.load`); `answered` takes the answer.
     public struct Ask: Equatable, Sendable { public let key: String, name: String, options: [String: JSONValue] }
     public struct Answer: Equatable, Sendable { public let view: PlayerLayoutNode; public let commands: [Command]; public let asks: [Ask]; public let run: Int

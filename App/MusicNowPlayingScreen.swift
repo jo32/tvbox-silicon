@@ -245,6 +245,7 @@ struct MusicNowPlayingScreen: View {
                 .animation(.spring(response: 0.5, dampingFraction: 0.72), value: music.isPlaying)
                 .accessibilityHidden(true))
         case "Heading": return AnyView(header(music, compact: false))
+        case "Format": return MusicSkinParts.format(music).map { AnyView(audioFormat($0, music: music)) }
         case "Scrubber": return AnyView(MusicScrubber())
         case "Status": return AnyView(playbackStatus(music))
         case "Transport": return AnyView(transport(music))

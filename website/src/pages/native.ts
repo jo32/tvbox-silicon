@@ -20,8 +20,8 @@ for (const kind of [function () {}, async function () {}, function* () {}, async
 type Place = { top: number; bottom: number; left: number; right: number };
 type Look = { dark: boolean; still: boolean; safe: Place };
 type Kept = { x: number; y: number; rails?: Record<string, number>; saved: Record<string, unknown> };
-type Open = Look & { files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
-type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; /** When the finger did it, by its own clock: several can arrive at once after a frame. */ time?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
+type Open = Look & { /** The room a page of views leaves for the scene behind it, and where the song is. */ place?: number[]; moment?: number[]; files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
+type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; place?: number[]; moment?: number[]; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; /** When the finger did it, by its own clock: several can arrive at once after a frame. */ time?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
 type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
 
@@ -30,7 +30,7 @@ const post = host.__androidPost.bind(host), say = (message: object) => post(JSON
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const words = (problem: unknown) => problem instanceof Error ? problem.message : String(problem);
 
-let renderer: THREE.WebGPURenderer, made: Made | null = null, awake = 3, last = 0, broken = false, told = true;
+let renderer: THREE.WebGPURenderer, made: Made | null = null, awake = 3, last = 0, broken = false, told = true, place = [0, 0, 0, 0], moment = [0, 0], finger: { x: number; y: number } | null = null;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000), ground = { still: () => look.still, height: () => innerHeight, wake: () => wake() }, x = new Scroll(ground), y = new Scroll(ground);
 const targets: Target[] = [], waiting = new Map<number, [(value: unknown) => void, (problem: Error) => void]>(), pictures = new Map<string, Promise<THREE.Texture>>();
 let asks = 0, ids = 0, look: Look = { dark: true, still: false, safe: { top: 0, bottom: 0, left: 0, right: 0 } }, shown: unknown = null;
@@ -161,6 +161,8 @@ const page = {
   fetch: ask,
   /** Opens what an item of the data stands for, or a page of the app by name. */
   open: (item: { id?: string } | string) => { keep(); say({ open: typeof item === "string" ? item : item?.id ?? "" }); },
+  /** What a button of the music player does, `playPause` or `next`; `read` on a book's page. */
+  run: (name: string, value?: number) => say({ run: String(name), value }),
   haptic: () => say({ haptic: true }),
   /** `label` is what VoiceOver says; without one it can't be found by those who don't see it. */
   onTap(object: THREE.Object3D, action: () => void, { label = "" }: { label?: string | (() => string) } = {}) {
@@ -172,6 +174,12 @@ const page = {
   saved: {} as Record<string, unknown>,
   /** What a finger is on, until it moves or leaves. */
   get pressed() { return pressed; },
+  /** Where a finger is, while there is one. */
+  get finger() { return finger; },
+  /** Behind a page of views: the room `SceneSpace()` leaves on the screen, which moves as the page scrolls. */
+  get place() { return { x: place[0], y: place[1], width: place[2], height: place[3] }; },
+  /** Where the song is and how long it is, in seconds; told every few seconds. */
+  get moment() { return { position: moment[0], duration: moment[1] }; },
   get data() { return shown; }, get width() { return innerWidth; }, get height() { return innerHeight; },
   get dark() { return look.dark; }, get still() { return look.still; }, get safe() { return look.safe; },
 };
@@ -224,7 +232,7 @@ function keep() {
 }
 
 async function open(event: Open) {
-  look = event; shown = event.data;
+  look = event; shown = event.data; place = event.place ?? place; moment = event.moment ?? moment;
   renderer = new THREE.WebGPURenderer({ antialias: true });
   // Shaders written for browsers are put in ThreeRT's terms.
   prepareMaterials(renderer, null);
@@ -277,12 +285,21 @@ host.__shellEvent = (event) => {
   if (event.type !== "film") return;
   if (event.open) { open(event.open).catch(fail); return; }
   // While the script starts: what it finds when it asks, and what it is told once it is there.
-  if (!made || broken) { if (event.data !== undefined) { shown = event.data; missed = true; } if (event.look) { look = event.look; missed = true; } return; }
+  if (!made || broken) { if (event.data !== undefined) { shown = event.data; missed = true; } if (event.look) { look = event.look; missed = true; } place = event.place ?? place; moment = event.moment ?? moment; return; }
   try {
     const now = event.time ?? performance.now();
     if (event.look) { look = event.look; allow(true); made.data?.(shown); }
     if (event.data !== undefined) { shown = event.data; allow(true); made.data?.(shown); }
     if (event.answer) { const { id, value, error } = event.answer, one = waiting.get(id); waiting.delete(id); allow(true); if (error === undefined) one?.[0](value); else one?.[1](new Error(error)); }
+    if (event.moment) moment = event.moment;
+    if (event.place) {
+      // Scrolled away it costs nothing.
+      const seen = ([, top, , height]: number[]) => top + height > -80 && top < innerHeight + 80, before = seen(place);
+      place = event.place;
+      if (!before && !seen(place)) return;
+    }
+    if (event.down ?? event.move) { const [x, y] = (event.down ?? event.move)!; finger = { x, y }; }
+    if (event.up || event.cancel) finger = null;
     if (event.down) {
       const [px, py] = event.down, all = [x, y, ...rails.values()], caught = all.some((one) => Math.abs(one.speed) > 40);
       for (const one of all) one.speed = 0;

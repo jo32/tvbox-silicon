@@ -10,6 +10,11 @@ import Testing
         let project = try LayoutProject(files: Self.files)
         #expect(project.info == .init(name: "Mine", author: "Me", version: "2"))
         #expect(project.pages == [.player: .init(file: "player.js", draw: .views), .explore: .init(file: "pages/explore.js", draw: .scene)])
+        // Every page can have a scene with its views.
+        for page in LayoutProject.Page.allCases {
+            let made = try LayoutProject(files: Self.files.merging(["project.json": #"{"pages":{"\#(page.rawValue)":{"file":"player.js","scene":"shared/a.js","dark":true}}}"#]) { $1 })
+            #expect(made.pages[page]?.drawnInSpace == "shared/a.js" && made.pages[page]?.dark == true)
+        }
         #expect(LayoutProject(player: "x").pages[.player]?.file == "player.js")
     }
 
@@ -26,6 +31,7 @@ import Testing
         refused(#"{"pages":{"player":"gone.js"}}"#)
         // The player holds the video.
         refused(#"{"pages":{"player":{"file":"player.js","draw":"scene"}}}"#)
+        refused(#"{"pages":{"player":{"file":"player.js","scene":"gone.js"}}}"#)
         for path in ["../out.js", "/etc/a.js", "a//b.js", ".git/a.js", "a.sh", "c:a.js"] { refused(Self.manifest, [path: ""]) }
         refused(Self.manifest, ["big.js": String(repeating: "a", count: LayoutProject.mostCode)])
         #expect(throws: LayoutProject.Problem.self) { try LayoutProject(files: Self.files).with("player.js", nil) }

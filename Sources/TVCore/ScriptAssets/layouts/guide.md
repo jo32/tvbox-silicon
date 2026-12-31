@@ -25,18 +25,25 @@ pictures/shelf.webp     png, jpg or webp
 }
 ```
 
-| Page | What it is | `views` | `scene` |
+| Page | What it is | Views | 3D |
 |---|---|---|---|
-| `player` | the video player's controls (its own guide: `ScriptAssets/player/guide.md`) | yes | |
-| `watch-now` | Watch Now, on iPhone | yes | yes |
-| `explore` | the Discover tab | yes | yes |
-| `detail` | a title's page, opened from Explore | yes | |
-| `watch` | a source's video, under its player | yes | |
-| `album`, `artist` | an album or a playlist; an artist | yes | |
-| `book`, `comic` | a novel or audiobook; a comic | yes | |
-| `music-player` | what is playing, over the whole screen; it goes before the style in Music Settings | yes | |
+| `player` | the video player's controls (its own guide: `ScriptAssets/player/guide.md`) | yes | over the video, under the controls |
+| `watch-now` | Watch Now, on iPhone | yes | the whole page, or behind views |
+| `explore` | the Discover tab | yes | the whole page, or behind views |
+| `detail` | a title's page, opened from Explore | yes | behind the views |
+| `watch` | a source's video, under its player | yes | behind the views |
+| `album`, `artist` | an album or a playlist; an artist | yes | behind the views |
+| `book`, `comic` | a novel or audiobook; a comic | yes | behind the views |
+| `music-player` | what is playing, over the whole screen; it goes before the style in Music Settings | yes | behind the views |
 
-`views` (the default) are drawn natively by the app. A `scene` is three.js, drawn by ThreeRT on Metal.
+Views are drawn natively by the app (SwiftUI, from a script that QuickJS runs). 3D is three.js, drawn by ThreeRT on Metal. Every
+page can have both: `"scene"` names the file of the 3D scene that goes with the page's views (see "Views and a scene
+together"), `"dark": true` makes such a page dark in the light appearance too. `"draw": "scene"` gives a scene the whole page,
+on Watch Now and Explore; the other pages hold what only the app has, such as the video, the episodes or the lyrics.
+
+```json
+"album": { "file": "pages/album.js", "scene": "scenes/album.js", "dark": true }
+```
 
 Scripts are ES modules. They import only files of the project, by relative path (`import { look } from "../shared/look.js"`,
 also `.json`), and a scene also `three`, `three/tsl` and a few addons. Files can't import each other in a circle. At most 200 files, 2 MB
@@ -121,7 +128,7 @@ part's width in points: `Artwork({ size: 240 })`. What couldn't load, and trying
 
 - `album`: `Artwork, Heading, Actions, Songs, About, Related` (more by the artist). `Actions` or `Songs` has to be there.
 - `artist`: `Artwork, Heading, Actions, Songs, Albums, About`. `Actions` or `Songs` has to be there.
-- `book`: `Book` (the volume in 3D), `Heading, Actions, Tags, Overview, Contents` (a row that opens the chapters)`, Source, Chapters`
+- `book`: `Book` (the volume, turning in space), `Heading, Actions, Tags, Overview, Contents` (a row that opens the chapters)`, Source, Chapters`
   (all of them). `Actions`, `Contents` or `Chapters` has to be there.
 - `comic`: `Book, Heading, Actions, Facts, Tags, Overview, Bookmarks, Chapters, Related`. `Actions` or `Chapters` has to be there.
 
@@ -131,7 +138,7 @@ part's width in points: `Artwork({ size: 240 })`. What couldn't load, and trying
 cover, blurred, unless the outermost view has a `background`. The way to close it stays the app's.
 
 - Parts: `Artwork` (as large as its room, or `{ size }`), `Heading` (song, artist, heart and menu), `Scrubber, Status`
-  (what went wrong, sleep timer, speed)`, Transport` (previous, play, next)`, Options` (the row of shuffle, lyrics, AirPlay, queue,
+  (what went wrong, sleep timer, speed)`, Format` (the sound's format)`, Transport` (previous, play, next)`, Options` (the row of shuffle, lyrics, AirPlay, queue,
   repeat)`, LyricLine` (the lines being sung, for songs that have them timed)`, Lyrics` and `Queue` (they fill their room). One by one:
   `Previous, PlayPause, Next, Shuffle, Repeat, AirPlay, Favorite, Menu`. `Transport` or `PlayPause` has to be there.
 - `page.show("lyrics")`, `page.show("queue")` and `page.show(null)` change `page.panel`, as the buttons of `Options` do: put `Lyrics()`
@@ -139,6 +146,38 @@ cover, blurred, unless the outermost view has a `background`. The way to close i
 - `page.playPause()`, `next()`, `previous()`, `seek(seconds)`, `shuffle()`, `repeat()` and `close()` are for buttons of your own.
   `page.open(page.upNext[2])` plays that song.
 - `sideways`: an iPhone on its side, with little height. The script isn't told the time; `Scrubber` and `Lyrics` follow it.
+
+## Views and a scene together
+
+`SceneSpace()` is the room the views leave for the scene: `SceneSpace().height(360)`. The scene is drawn behind the whole of what
+is seen of the page and stands still while the views scroll over it; `page.place` says where that room is now, so that
+what stands in it moves along. Taps and sideways drags in the room are the scene's, up and down scrolls the page.
+
+```js
+// pages/album.js: buttons and songs are the app's own parts
+export default ({ page }) => VStack({ spacing: 20 },
+  page.scene ? SceneSpace().height(330) : Artwork({ size: 236 }),   // false where 3D can't be drawn, or when the scene failed
+  Heading(), Actions(), Songs());
+
+// scenes/album.js
+export default (page) => ({ update(seconds) {
+  const { x, y, width, height } = page.place;                       // in points, from the top left of the screen
+  record.position.set(x + width / 2, -(y + height / 2), 0);
+  return page.data.playing && y + height > 0;                       // draws on only while it turns and is seen
+} });
+```
+
+It gets the same data as the views, and is written as a page that is all scene (below). More for it:
+
+- `page.place`: `{ x, y, width, height }`. `page.finger`: `{ x, y }` while a finger is on it, or null; for turning things.
+- `page.run(name)`: `playPause`, `next`, `previous`, `shuffle`, `repeat`, `close` for the music, `read` on a book's or a comic's page (reads on where
+  one stopped), `seek` with seconds as its second value. `page.open(song)` as everywhere.
+- `page.moment`: `{ position, duration }` of the song or the video in seconds, told every few seconds: count on between.
+- `album` and `artist` have `playing` in their data: whether the music plays (`current` says which song).
+- `player`: the scene lies over the video, seen through wherever nothing is drawn, and comes and goes with the controls; only while
+  the player fills the screen. `data` is what the player's script finds in `player`, and `visible`. Draw in `page.scene`; a `stage` would hide
+  the video. It isn't touched: buttons are the views'. `page.run` takes the player's actions (`playPause`, `skip` with seconds…).
+- One scene runs at a time; one that was covered starts again when it is back.
 
 ## Pages as a scene
 
@@ -190,6 +229,7 @@ the safe area changed, `resize(width, height)`. One unit is one point at z = 0, 
 | `room(blur)` | soft light all around, for glass and metal: `scene.environment = page.room(0.03)` |
 | `onTap(object, action, { label })` | `label` is what VoiceOver says, words or a function that gives them; always give one |
 | `open(item)`, `haptic()` | |
+| `run(name, value)`, `place`, `finger`, `moment` | with views, above |
 | `remove(object)` | takes it away and frees its memory; use it instead of `scene.remove` |
 
 ### Scenes with a camera of their own
@@ -218,6 +258,9 @@ Gallery, which New Project starts from, has Explore and Watch Now as pages that 
 - `shared/cards.js`: the kinds of cards (`poster`, `ranked`, `wide`, `story`, `watching`). Another kind is another function.
 - `shared/column.js`: `column` puts blocks under each other and makes only those near the screen; `row` is a heading with cards.
 - `shared/draw.js`: the rounded shape everything is drawn with, covers, text at a place, fading in.
+- `scenes/turntable.js`: the music player's record, in its stand or on the turntable (`shared/vinyl.js`, `shared/deck.js`); `scenes/album.js` and
+  `scenes/artist.js` use the same records. `scenes/book.js`: a novel or a comic as a bound book that opens (`shared/book.js`).
+- `shared/room.js`: their camera, which keeps what it looks at in `page.place`, the glow, and the colours taken from a cover.
 - `shared/blocks.js`: the light, the plates and the pills of the album, artist, book and comic pages.
 - `pages/explore.js`: the featured titles on top, and `ROWS`, how the rows look in turn. `pages/watch-now.js`: what comes in which order.
 

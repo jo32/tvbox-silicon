@@ -7,10 +7,10 @@
     "watch-now": { "file": "pages/watch-now.js", "draw": "scene" },
     "detail": "pages/detail.js",
     "watch": "pages/watch.js",
-    "album": "pages/album.js",
-    "artist": "pages/artist.js",
-    "book": "pages/book.js",
-    "comic": "pages/comic.js",
-    "music-player": "pages/music-player.js"
+    "album": { "file": "pages/album.js", "scene": "scenes/album.js", "dark": true },
+    "artist": { "file": "pages/artist.js", "scene": "scenes/artist.js", "dark": true },
+    "book": { "file": "pages/book.js", "scene": "scenes/book.js" },
+    "comic": { "file": "pages/comic.js", "scene": "scenes/book.js" },
+    "music-player": { "file": "pages/music-player.js", "scene": "scenes/turntable.js", "dark": true }
   }
 }
