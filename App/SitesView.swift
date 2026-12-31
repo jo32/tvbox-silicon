@@ -2709,6 +2709,10 @@ struct SiteView: View {
     var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
+    #if !os(tvOS)
+    /// Only the source opened from its subscription's card gets that subscription's settings.
+    var subscriptionEntry: SubscriptionEntry? = nil
+    #endif
     @State private var switched: Site?
     @State private var choosingSource = false
 
@@ -2720,16 +2724,17 @@ struct SiteView: View {
             if let switched, let config = store.subscription {
                 SiteContentView(site: switched, origin: config.origin, jarURL: config.spiderURL, switchAction: { choosingSource = true }).id(switched.id)
             } else {
-                original(switchAction: opensSwitcher ? { choosingSource = true } : nil)
+                original(switchAction: opensSwitcher ? { choosingSource = true } : nil, fromSubscriptionCard: subscriptionEntry != nil)
             }
         }
+        .subscriptionSettings((switched ?? site).key == site.key ? subscriptionEntry : nil)
         .sheet(isPresented: $choosingSource) { picker }
         #endif
     }
 
-    private func original(switchAction: (() -> Void)?) -> some View {
+    private func original(switchAction: (() -> Void)?, fromSubscriptionCard: Bool = false) -> some View {
         SiteContentView(site: site, origin: origin, jarURL: jarURL, initialQuery: initialQuery, folder: folder,
-                        preview: preview, category: category, switchAction: switchAction)
+                        preview: preview, category: category, switchAction: switchAction, fromSubscriptionCard: fromSubscriptionCard)
     }
 
     #if !os(tvOS)
@@ -2817,6 +2822,7 @@ private struct SiteContentView: View {
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
     var switchAction: (() -> Void)? = nil
+    var fromSubscriptionCard = false
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
@@ -2878,6 +2884,10 @@ private struct SiteContentView: View {
     @ViewBuilder private var page: some View {
         if let musicSource {
             MusicSourcePage(source: musicSource)
+                #if !os(tvOS)
+                // A direct opening skips both the subscription's sources page and videoBody.
+                .onAppear { if fromSubscriptionCard { SubscriptionUse.note(site.origin(or: origin)) } }
+                #endif
         } else {
             videoBody
         }

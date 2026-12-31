@@ -534,6 +534,9 @@ private struct ChannelGroups {
 
 struct ChannelListView: View {
     let source: LiveSource
+    #if !os(tvOS)
+    var subscriptionAddress: String? = nil
+    #endif
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var channels: [Channel] = []
@@ -594,7 +597,7 @@ struct ChannelListView: View {
                         // A dead playlist can be removed right here (#3120), but only when it was added as its
                         // own subscription: built-in platforms and subscription-member playlists can only be
                         // hidden, not deleted, so the button is hidden (not a Hide action) otherwise.
-                        alternate: store.playlistSubscription(source).map { entry in
+                        alternate: store.playlistSubscription(source, address: subscriptionAddress).map { entry in
                             (L10n.text("Remove Playlist"), "trash", { store.removeSubscription(entry); dismiss() })
                         },
                         goBack: { dismiss() },
