@@ -5808,3 +5808,6 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "選んだ漫画の全話がキャッシュ待ちに追加されます。すでにキャッシュ済みの話はスキップされます。";
 "%lld comics queued for caching." = "%lld 件の漫画をキャッシュ待ちに追加しました。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 件の漫画をキャッシュ待ちに追加できませんでした。ソースを確認して再試行してください。";
+
+/* #11221 */
+"After %d Chapters" = "%d チャプターの後";
