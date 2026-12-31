@@ -5822,3 +5822,7 @@
 "Downloaded Packages" = "Downloaded Packages";
 "Script Module Cache" = "Script Module Cache";
 "Plugin Host Sessions" = "Plugin Host Sessions";
+/* #11007 */
+"Create the script “%@”?" = "Create the script “%@”?";
+"Set source variable “%@”?" = "Set source variable “%@”?";
+"Remove source variable “%@”?" = "Remove source variable “%@”?";

@@ -5822,3 +5822,7 @@
 "Downloaded Packages" = "다운로드된 패키지";
 "Script Module Cache" = "스크립트 모듈 캐시";
 "Plugin Host Sessions" = "플러그인 호스트 세션";
+/* #11007 */
+"Create the script “%@”?" = "스크립트 “%@”을(를) 생성할까요?";
+"Set source variable “%@”?" = "소스 변수 “%@”을(를) 설정할까요?";
+"Remove source variable “%@”?" = "소스 변수 “%@”을(를) 삭제할까요?";

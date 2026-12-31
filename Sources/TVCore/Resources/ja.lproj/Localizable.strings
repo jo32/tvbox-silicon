@@ -5822,3 +5822,7 @@
 "Downloaded Packages" = "ダウンロード済みパッケージ";
 "Script Module Cache" = "スクリプトモジュールキャッシュ";
 "Plugin Host Sessions" = "プラグインホストセッション";
+/* #11007 */
+"Create the script “%@”?" = "スクリプト「%@」を作成しますか？";
+"Set source variable “%@”?" = "ソース変数「%@」を設定しますか？";
+"Remove source variable “%@”?" = "ソース変数「%@」を削除しますか？";

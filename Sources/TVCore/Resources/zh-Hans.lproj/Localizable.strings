@@ -5820,3 +5820,7 @@
 "Downloaded Packages" = "已下载插件包";
 "Script Module Cache" = "脚本模块缓存";
 "Plugin Host Sessions" = "插件宿主会话";
+/* #11007 */
+"Create the script “%@”?" = "要新建脚本“%@”吗？";
+"Set source variable “%@”?" = "要设置源变量“%@”吗？";
+"Remove source variable “%@”?" = "要移除源变量“%@”吗？";

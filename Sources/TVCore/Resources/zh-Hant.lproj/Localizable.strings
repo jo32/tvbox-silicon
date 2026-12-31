@@ -5820,3 +5820,7 @@
 "Downloaded Packages" = "已下載外掛套件";
 "Script Module Cache" = "腳本模組快取";
 "Plugin Host Sessions" = "外掛主機工作階段";
+/* #11007 */
+"Create the script “%@”?" = "要新增腳本「%@」嗎？";
+"Set source variable “%@”?" = "要設定來源變數「%@」嗎？";
+"Remove source variable “%@”?" = "要移除來源變數「%@」嗎？";
