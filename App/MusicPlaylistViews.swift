@@ -88,8 +88,8 @@ struct MusicPlaylistMenu: View {
 
     private func add(_ tracks: [MusicTrack], to playlist: MusicPlaylist?) {
         guard let playlist else {
-            store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
             done?()
+            store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
             return
         }
         if let moving {
@@ -129,24 +129,29 @@ private struct MusicPlaylistPromptHost: ViewModifier {
     @Environment(Store.self) private var store
     let active: Bool
     @State private var name = ""
+    @State private var pending: MusicPlaylistPrompt?
 
     func body(content: Content) -> some View {
         let prompt = active ? store.playlistPrompt : nil
-        let renaming: Bool = if case .rename = prompt?.kind { true } else { false }
+        let shown = prompt ?? pending
+        let renaming: Bool = if case .rename = shown?.kind { true } else { false }
         content
             .alert(L10n.text(renaming ? "Rename" : "New Playlist"), isPresented: Binding(get: { prompt != nil }, set: { if !$0 { store.playlistPrompt = nil } })) {
                 TextField(L10n.text("Playlist Name"), text: $name)
-                Button(L10n.text(renaming ? "Rename" : "Create")) { commit() }
-                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text(renaming ? "Rename" : "Create")) { commit(shown) }
+                Button(L10n.text("Cancel"), role: .cancel) { pending = nil }
             }
             .onChange(of: prompt?.id, initial: true) {
                 guard let prompt else { return }
+                pending = prompt
                 if case .rename(let id) = prompt.kind { name = store.playlists.playlist(id)?.name ?? "" } else { name = "" }
             }
     }
 
-    private func commit() {
-        guard let prompt = store.playlistPrompt else { return }
+    private func commit(_ prompt: MusicPlaylistPrompt?) {
+        guard let prompt else { return }
+        pending = nil
+        store.playlistPrompt = nil
         switch prompt.kind {
         case .create(let tracks, let source):
             let created = store.playlists.create(name: name, fallback: L10n.text("Untitled Playlist"), tracks: tracks)
