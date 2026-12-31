@@ -79,6 +79,13 @@ public struct Recommendation: Identifiable, Hashable, Sendable, Codable {
     public enum Destination: Hashable, Sendable, Codable {
         case search(String)
         case detail(Video)
+
+        fileprivate var id: String {
+            switch self {
+            case .search(let keyword): "search:" + keyword
+            case .detail(let video): "video:" + video.id
+            }
+        }
     }
     public let id: String
     public let name: String
@@ -97,10 +104,11 @@ public struct Recommendation: Identifiable, Hashable, Sendable, Codable {
         remarks = json["vod_remarks"]?.string ?? ""
         // An index source's titles are searched for across sources; its lists (folders) still open (#3739).
         if let video, !isIndex || video.isFolder {
-            id = "video:" + video.id; destination = .detail(video)
+            destination = .detail(video)
         } else {
-            id = "search:" + title; destination = .search(title)
+            destination = .search(title)
         }
+        id = destination.id
     }
 }
 
@@ -118,11 +126,23 @@ public struct RecommendationHome: Codable, Sendable {
 /// repeating an earlier one. Only an exact repeat goes: a row holding anything of its own, or only part of an
 /// earlier row, stays, and an empty row (still loading, or nothing to show) is left to its own empty handling.
 public enum DuplicateRows {
-    /// The indices of `rows` to keep, in order: the first of each set of title IDs, and every empty row.
+    /// An index source's picks and category covers search for the same titles even when their video IDs differ
+    /// (#11328). Folders and plugin settings still open by ID, as do an ordinary source's videos.
+    public static func keepingCategories(picks: [Recommendation], categories: [[Video]], isIndex: Bool) -> [Int] {
+        let rows = categories.map { videos in
+            videos.prefix(20).map { video in
+                let destination: Recommendation.Destination = isIndex && video.namesTitle ? .search(video.name) : .detail(video)
+                return destination.id
+            }
+        }
+        return keepingFirst([picks.map(\.id)] + rows).dropFirst().map { $0 - 1 }
+    }
+
+    /// The indices of `rows` to keep, in order. Count each cover: two films can share a search term.
     public static func keepingFirst(_ rows: [[String]]) -> [Int] {
-        var shown: [Set<String>] = []
+        var shown: [[String: Int]] = []
         return rows.enumerated().compactMap { index, row in
-            let ids = Set(row)
+            let ids = row.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
             guard !ids.isEmpty else { return index }
             defer { shown.append(ids) }
             return shown.contains(ids) ? nil : index
