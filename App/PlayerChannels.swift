@@ -58,11 +58,11 @@ struct PlayerChannelsSheet: View {
 
     static let symbol = "list.bullet.rectangle"
 
-    /// A channel picked from a list of several, or one of several lines.
+    /// A channel with other channels, lists or lines to switch to.
     @MainActor static func offered(for channel: Channel, session: PlaybackSession, in store: Store) -> Bool {
         store.lineup(for: channel) != nil || session.lines.count > 1 || store.replayLineup(for: channel) != nil
-            // The one favorite there is plays: the list it was reached from is still a tap away (#10109).
-            || store.liveShelf != nil && store.liveBase != nil && store.openLineup(for: channel) != nil
+            // Even a single favorite or room can lead to the other shelf or another source (#10961).
+            || (store.liveShelf != nil || store.liveLineup?.isRooms == true) && store.openLineup(for: channel) != nil
     }
 
     /// The channel playing now.
@@ -75,10 +75,17 @@ struct PlayerChannelsSheet: View {
         guard store.openLineup(for: playing) != nil || store.liveBase != nil else { return [] }
         return Store.LiveShelf.allCases.filter { $0 == store.liveShelf || !store.channels(on: $0).isEmpty }
     }
-    /// The other lists in the row at the top: the rooms or the search the channel came from, then the playlists (#9182).
-    private var lists: [SourceStrip.Item] {
+    /// From a shelf, just the shelves. From an area, its rooms beside them. Other sources stay in the
+    /// Switch Source menu (#10961). Playlists keep their row of sources (#9182).
+    private var lists: (row: [SourceStrip.Item], others: [LiveSource]) {
+        let sources = store.liveSources
+        if let base = store.liveBase, base.lineup.isRooms {
+            let id = base.source?.id ?? Self.baseID
+            return ([.init(id: id, name: base.lineup.title)], sources.filter { $0.id != id })
+        }
+        if store.liveBase == nil, store.liveShelf != nil { return ([], sources) }
         let base = store.liveBase.flatMap { $0.source == nil ? SourceStrip.Item(id: Self.baseID, name: $0.lineup.title) : nil }
-        return (base.map { [$0] } ?? []) + store.liveSources.map { .init(id: $0.id, name: $0.name) }
+        return ((base.map { [$0] } ?? []) + sources.map { .init(id: $0.id, name: $0.name) }, [])
     }
     private static let baseID = "list:base"
     private static func id(of shelf: Store.LiveShelf) -> String { "list:" + shelf.rawValue }
@@ -162,15 +169,19 @@ struct PlayerChannelsSheet: View {
             // player, opening the other source and picking a channel there. Browsing one here loads
             // its channels into this list; the playing channel keeps playing until one is picked,
             // and a source that fails to load leaves the list as it was.
-            if shelves.count + lists.count > 1 {
+            if shelves.count + lists.row.count > 1 || !lists.others.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
                         // They keep their place: in the row of playlists they slid out of sight as it opened on the playing one.
                         ForEach(shelves) { shelf in shelfButton(shelf, selected: loadingSource == nil && shownList == Self.id(of: shelf)) }
-                        if !lists.isEmpty {
-                            SourceStrip(items: lists, selection: loadingSource ?? shownList) { id in browse(id) }
-                                .contentMargins(.trailing, 16, for: .scrollContent)
-                                .padding(.trailing, -16)
+                        if !lists.row.isEmpty {
+                            SourceStrip(items: lists.row, selection: loadingSource ?? shownList) { id in browse(id) }
+                                .contentMargins(.trailing, lists.others.isEmpty ? 16 : 0, for: .scrollContent)
+                                .padding(.trailing, lists.others.isEmpty ? -16 : 0)
+                        }
+                        if !lists.others.isEmpty {
+                            Spacer(minLength: 0)
+                            sourceMenu(lists.others, selection: loadingSource ?? shownList)
                         }
                     }
                     if loadingSource != nil {
@@ -338,6 +349,21 @@ struct PlayerChannelsSheet: View {
         } else if let base = store.liveBase {
             show(base.lineup, source: base.source, guide: base.guide)
         }
+    }
+
+    private func sourceMenu(_ sources: [LiveSource], selection: String) -> some View {
+        Menu {
+            ForEach(sources) { source in
+                Button(source.name) { browse(source.id) }
+            }
+        } label: {
+            PlayerIcon.image("arrow.triangle.branch").frame(minWidth: 20)
+        }
+        .menuStyle(.button).menuIndicator(.hidden)
+        .buttonStyle(FilterChipStyle(selected: sources.contains { $0.id == selection }))
+        .help(L10n.text("Switch Source"))
+        .accessibilityLabel(L10n.text("Switch Source"))
+        .accessibilityIdentifier("player.channels.sources")
     }
 
     private func shelfButton(_ shelf: Store.LiveShelf, selected: Bool) -> some View {

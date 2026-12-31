@@ -165,7 +165,7 @@ extension LiveView {
 
     /// Plays the channel watched last, from its playlist as it loads now, so Previous/Next Channel and the channel list
     /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, the
-    /// playlist is gone or hidden, or the playlist no longer lists the channel. A playlist that can't be loaded right now
+    /// playlist is gone or hidden, or an ordinary playlist no longer lists the channel. A playlist that can't load
     /// still gets its channel tried, alone. With Start Without Waiting on, so does one still loading after four seconds,
     /// and the player gets the rest of its channels when they arrive (#11004).
     private func resumeLastChannel() async {
@@ -188,17 +188,12 @@ extension LiveView {
             playlist = await loading.value
         }
         guard !Task.isCancelled, store.playing == nil else { return loading.cancel() }
-        guard let playlist else {
-            store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
-            guard !waited else { return }
-            // Not this view's task: the player covers the page, and the list is for the player.
-            Task { [store] in
-                if let late = await loading.value { store.fillLineup(of: last.channel, from: late, source: source) }
-            }
-            return
+        store.resumeLastChannel(last, from: playlist, of: source)
+        guard !waited else { return }
+        // Not this view's task: the player covers the page, and the list is for the player.
+        Task { [store] in
+            if let late = await loading.value { store.fillLineup(of: last.channel, from: late, source: source) }
         }
-        guard let found = last.match(in: playlist.channels) else { return }
-        store.watch(found, from: playlist, of: source)
     }
 }
 
@@ -206,6 +201,18 @@ extension LiveView {
 typealias LivePlaylist = (channels: [Channel], guide: String?)
 
 extension Store {
+    /// A room on a home banner may be missing from the list, or share its name with another room (#10961).
+    /// Its saved address still opens it.
+    func resumeLastChannel(_ last: LastLiveChannel, from playlist: LivePlaylist?, of source: LiveSource) {
+        if let playlist {
+            let isRoom = LiveCatalog.isRoomAddress(last.channel.url)
+            let found = isRoom ? playlist.channels.first { $0.url == last.channel.url } : last.match(in: playlist.channels)
+            if let found { return watch(found, from: playlist, of: source) }
+            guard isRoom else { return }
+        }
+        watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
+    }
+
     /// Plays a playlist's channel as its channel list does, with the rest of the playlist and its guide.
     func watch(_ channel: Channel, from playlist: LivePlaylist, of source: LiveSource) {
         watch(channel, in: LiveLineup(title: source.name, channels: playlist.channels),
@@ -269,7 +276,7 @@ struct RecentLiveRow: View {
 
     private func open(_ recent: LastLiveChannel) {
         task?.cancel()
-        guard let source = store.liveSources.first(where: { $0.id == recent.source }) else { opening = nil; return store.watch(recent.channel, on: .recents) }
+        guard let source = store.liveSources.first(where: { $0.id == recent.source }) else { opening = nil; return store.watchRecent(recent.channel) }
         opening = recent.channel.id
         task = Task {
             let playlist = await Self.playlist(source, within: .seconds(4))
@@ -279,7 +286,7 @@ struct RecentLiveRow: View {
             if let playlist, let found = recent.match(in: playlist.channels) {
                 store.watch(found, from: playlist, of: source)
             } else {
-                store.watch(recent.channel, on: .recents)
+                store.watchRecent(recent.channel)
             }
         }
     }

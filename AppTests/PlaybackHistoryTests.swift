@@ -7,6 +7,91 @@ import XCTest
 /// movie and isolated history. The same tests run on Mac, iPhone, iPad and Apple TV; no iCloud account is used.
 final class PlaybackHistoryTests: XCTestCase {
     #if !os(tvOS)
+    private var pluginPlatform: LivePlatform {
+        LivePlatform(plugin: .init(pluginId: "qa", version: "1", name: "QA", summary: "", sha256: "", zipURLs: [],
+                                   source: nil, icon: nil, tint: nil, requiresLogin: false, installedAt: Date()))
+    }
+
+    @MainActor private func withLiveRooms(on platform: LivePlatform? = nil, _ body: @MainActor (Store, LiveRoom, LiveRoom) throws -> Void) throws {
+        let suite = "live-area." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = Store(defaults: defaults)
+        let profile = Profiles.shared.currentDefaults
+        let last = profile.data(forKey: LastLiveChannel.key), recents = profile.data(forKey: RecentLiveChannels.key)
+        defer {
+            store.playing = nil
+            profile.set(last, forKey: LastLiveChannel.key)
+            profile.set(recents, forKey: RecentLiveChannels.key)
+        }
+        let platform = try XCTUnwrap(platform ?? LivePlatform(json: ["id": .string("qa"), "scheme": .string("qa-live"),
+                                                                    "api": .string("https://example.com")]))
+        func room(_ id: String) -> LiveRoom {
+            LiveRoom(platform: platform, roomID: id, title: id, host: "", cover: nil, online: 0, area: "Games")
+        }
+        try body(store, room("1"), room("2"))
+    }
+
+    @MainActor func testRoomKeepsItsAreaOnlyWhenOpenedThere() throws {
+        try withLiveRooms(on: pluginPlatform) { store, first, next in
+            // A plugin can give an ordinary area an empty id.
+            let area = LiveArea(id: "", name: "Games")
+            store.toggleFavorite(first.channel)
+            store.watch(first, in: area, among: [first, next], more: nil)
+            XCTAssertEqual(store.lineup(for: first.channel)?.neighbor(of: first.channel, back: false)?.id, next.channel.id)
+            store.watch(first.channel, on: .favorites)
+            XCTAssertEqual(store.liveBase?.lineup.channels.last?.id, next.channel.id)
+
+            store.playing = nil
+            store.watchFavorite(first.channel)
+            XCTAssertNil(store.liveBase)
+            XCTAssertTrue(PlayerChannelsSheet.offered(for: first.channel, session: PlaybackSession(), in: store))
+
+            RecentLiveChannels.save([LastLiveChannel(source: "", channel: next.channel)], to: Profiles.shared.currentDefaults)
+            store.watch(first, in: area, among: [first, next], more: nil)
+            store.watch(next.channel, on: .recents)
+            XCTAssertNotNil(store.liveBase)
+            store.playing = nil
+            store.watchRecent(next.channel)
+            XCTAssertNil(store.liveBase)
+            XCTAssertEqual(store.openLineup(for: next.channel)?.channels.count, 1)
+        }
+    }
+
+    @MainActor func testHomeRoomKeepsItsPlatformForPlayLastChannelOnly() throws {
+        try withLiveRooms { store, first, next in
+            let profile = Profiles.shared.currentDefaults
+            let previous = LastLiveChannel(source: "", channel: first.channel)
+            RecentLiveChannels.save([previous], to: profile)
+            LastLiveChannel(source: first.platform.source.id, channel: first.channel).save(to: profile)
+            store.watch(next, in: .recommended, among: [first, next], more: nil)
+            XCTAssertNil(store.liveBase)
+            XCTAssertEqual(store.liveShelf, .recents)
+            XCTAssertEqual(store.openLineup(for: next.channel)?.channels.map(\.id), [next.channel.id, first.channel.id])
+            XCTAssertEqual(RecentLiveChannels.load(from: profile), [previous])
+            XCTAssertEqual(LastLiveChannel.load(from: profile), LastLiveChannel(source: next.platform.source.id, channel: next.channel))
+            store.watch(first.channel, on: .recents)
+            XCTAssertEqual(LastLiveChannel.load(from: profile)?.channel.id, next.channel.id)
+        }
+    }
+
+    @MainActor func testPlayLastChannelFindsABannerRoomByAddressOnly() throws {
+        try withLiveRooms(on: pluginPlatform) { store, first, next in
+            store.watchHomeRoom(first)
+            store.playing = nil
+            let last = try XCTUnwrap(LastLiveChannel.load(from: Profiles.shared.currentDefaults))
+            let source = first.platform.source
+            let other = Channel(name: first.title, group: first.area, url: next.url)
+            store.resumeLastChannel(last, from: ([other], nil), of: source)
+            XCTAssertEqual(store.playing?.url, first.url)
+
+            store.playing = nil
+            let renamed = Channel(name: "New title", url: first.url)
+            store.resumeLastChannel(last, from: ([other, renamed], nil), of: source)
+            XCTAssertEqual(store.playing?.id, renamed.id)
+        }
+    }
+
     /// The system voice hands over each sentence as soon as it is made, not after the 15 seconds kept for a voice that
     /// never answers (#8110).
     func testSystemVoiceHandsOverEachSentenceAtOnce() async throws {

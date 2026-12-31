@@ -166,7 +166,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 lineFallback.reset()
                 musicVideoQueue = nil
             }
-            if let playing { rememberLiveChannel(playing); countRecentLive(playing); loadRoomsAhead(of: playing) }
+            if let playing { rememberLiveChannel(playing, source: liveLineupSource); countRecentLive(playing); loadRoomsAhead(of: playing) }
             // A Watch Together room follows what plays, and is there again when the player closes. Not from a page's
             // onChange: the pages under the room and its player are asleep.
             Task { [weak self] in if let self { WatchTogether.shared.playingChanged(self.playing) } }
@@ -215,8 +215,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Which of them `liveLineup` is.
     private(set) var liveShelf: LiveShelf?
     struct LiveBase { let lineup: LiveLineup, guide: LiveGuide?, source: LiveSource? }
-    /// The playlist or the rooms last watched from. It stays while a favorite or a recent channel plays, so the channel
-    /// list still leads back to it.
+    /// The playlist or rooms the player opened on. Switching to a shelf in the player keeps the way back to it.
     private(set) var liveBase: LiveBase?
     /// The channels on a shelf now, whatever platform or playlist they are from.
     func channels(on shelf: LiveShelf) -> [Channel] {
@@ -228,6 +227,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let keeps = shelf == .recents && liveShelf == shelf && playing != nil && liveLineup?.position(of: channel) != nil
         guard !keeps else { playing = channel; return }
         watch(channel, in: LiveLineup(title: shelf.title, channels: channels(on: shelf)), shelf: shelf)
+    }
+    /// From the Live page, there is no list in the player to go back to (#10961).
+    func watchRecent(_ channel: Channel) {
+        #if !os(tvOS)
+        liveBase = nil
+        #endif
+        watch(channel, on: .recents)
     }
     /// The list the channel plays from, even one of a single channel.
     func openLineup(for channel: Channel) -> LiveLineup? {
@@ -267,8 +273,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The playlist `liveLineup` is (`LiveSource.id`); nil for the favorites and a search's list.
     @ObservationIgnored private(set) var liveLineupSource: String?
     /// Keeps a playlist's channel as it starts, and each one switched to in the player, for Play Last Channel (#3985).
-    private func rememberLiveChannel(_ channel: Channel) {
-        guard let source = liveLineupSource, channel.replay == nil, liveLineup?.position(of: channel) != nil, Incognito.remembers
+    private func rememberLiveChannel(_ channel: Channel, source: String?) {
+        guard let source, channel.replay == nil, liveLineup?.position(of: channel) != nil, Incognito.remembers
         else { return }
         LastLiveChannel(source: source, channel: channel).save(to: Profiles.shared.currentDefaults)
     }
@@ -276,9 +282,33 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Live page, Watch Now or the Favorites page (#1172).
     /// `rooms`: the platform's rooms it was picked among, which the channel list keeps a tap away.
     func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil, source: LiveSource? = nil) {
+        #if os(tvOS)
         if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: source) }
+        #else
+        liveBase = rooms.map { LiveBase(lineup: $0, guide: nil, source: source) }
+        #endif
         watch(channel, on: .favorites)
     }
+    #if !os(tvOS)
+    /// A room picked in an area switches through that area, even when it is also a favorite (#10961).
+    func watch(_ room: LiveRoom, in area: LiveArea, among rooms: [LiveRoom], more: LiveRoomPager?) {
+        if LiveCatalog.isHome(area) || (room.platform.plugin == nil && area.id.isEmpty) { return watchHomeRoom(room) }
+        let source = liveSources.first { $0.id == room.platform.source.id }
+        let lineup = LiveLineup(title: ContentText.display(area.name), channels: rooms.map(\.channel), isRooms: true, more: more)
+        watch(room.channel, in: lineup, source: source)
+    }
+    /// A platform's home has no one area to switch through (#10961). Keep the playing room with the recent
+    /// channels until it counts as watched, without writing it to history early.
+    func watchHomeRoom(_ room: LiveRoom) {
+        let channel = room.channel
+        if let saved = favorites.liveChannels.first(where: { $0.url == channel.url }) { return watchFavorite(saved) }
+        liveBase = nil
+        let recent = [channel] + channels(on: .recents).filter { $0.url != channel.url }
+        watch(channel, in: LiveLineup(title: LiveShelf.recents.title, channels: recent), shelf: .recents)
+        // Only this room came from the platform. The next recent channel may be from another one.
+        rememberLiveChannel(channel, source: room.platform.source.id)
+    }
+    #endif
     /// The list with its platform's next page of rooms, where it is playing too (#10093); nil when there are no more.
     @discardableResult func loadMoreRooms(in lineup: LiveLineup) async -> LiveLineup? {
         guard let pager = lineup.more else { return nil }

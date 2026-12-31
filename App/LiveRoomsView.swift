@@ -181,9 +181,9 @@ struct LivePlatformView: View {
         }
         if let error { if canSignIn { signInPage } else { failure(error) } }
         if let feed, let area, LiveCatalog.isHome(area), feed.sections.count > 1 || !feed.banners.isEmpty {
-            LiveHomeFeedView(feed: feed, areas: areas) { select($0) }
+            LiveHomeFeedView(feed: feed, home: area, areas: areas) { select($0) }
         } else {
-            LiveRoomGrid(rooms: rooms, pager: pager) { room in if room.id == rooms.last?.id { more() } }
+            LiveRoomGrid(rooms: rooms, area: area, pager: pager) { room in if room.id == rooms.last?.id { more() } }
         }
         if loader != nil && rooms.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
         if loader == nil && error == nil && page > 0 && rooms.isEmpty {
@@ -344,6 +344,7 @@ struct LivePlatformView: View {
 /// title. A section whose category is among the platform's areas opens it from the title.
 private struct LiveHomeFeedView: View {
     let feed: LivePluginCatalog.HomeFeed
+    let home: LiveArea
     let areas: [LiveArea]
     let open: (LiveArea) -> Void
 
@@ -363,7 +364,7 @@ private struct LiveHomeFeedView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionHeader(title: section.title, action: target.map { area in { open(area) } })
                 // The category has the rest: two rows' worth here.
-                LiveRoomGrid(rooms: target == nil ? section.rooms : Array(section.rooms.prefix(Self.preview)))
+                LiveRoomGrid(rooms: target == nil ? section.rooms : Array(section.rooms.prefix(Self.preview)), area: home)
             }
             .tvFocusSection()
         }
@@ -393,7 +394,14 @@ private struct LiveBannerCard: View {
     @State private var loaded: CGFloat?
 
     var body: some View {
-        Button { if let room = banner.room { store.playing = room.channel } } label: {
+        Button {
+            guard let room = banner.room else { return }
+            #if os(tvOS)
+            store.playing = room.channel
+            #else
+            store.watchHomeRoom(room)
+            #endif
+        } label: {
             Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay { PosterImage(url: banner.room?.cover, headers: [:]) }
                 .overlay { PosterImage(url: banner.image, headers: [:], aspect: $loaded).opacity(loaded == nil ? 0 : 1) }
@@ -497,6 +505,8 @@ struct MenuDismissGuard {
 
 struct LiveRoomGrid: View {
     let rooms: [LiveRoom]
+    /// Nil for search results.
+    var area: LiveArea?
     var pager: () -> LiveRoomPager? = { nil }
     var appeared: (LiveRoom) -> Void = { _ in }
     /// Shared across the grid: a menu opened on one card must swallow the tap aimed at another (#7324).
@@ -507,7 +517,7 @@ struct LiveRoomGrid: View {
         let unique = rooms.filter { seen.insert($0.id).inserted }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.tileMin), spacing: Layout.cardSpacing)], spacing: Layout.gridRowSpacing) {
             ForEach(unique) { room in
-                LiveRoomCard(room: room, rooms: unique, pager: pager, menuGuard: $menuGuard).onAppear { appeared(room) }
+                LiveRoomCard(room: room, rooms: unique, area: area, pager: pager, menuGuard: $menuGuard).onAppear { appeared(room) }
             }
         }
     }
@@ -629,6 +639,7 @@ struct LiveRoomCard: View {
     /// The rooms around this one, which travel with it into the player (#9135): its channel list and Previous/Next
     /// Channel switch rooms without leaving, as a playlist's channels do.
     var rooms: [LiveRoom] = []
+    var area: LiveArea?
     var pager: () -> LiveRoomPager? = { nil }
     /// Set by the grid so a tap that only leaves the favorite menu doesn't open this room (#7324).
     @Binding var menuGuard: MenuDismissGuard
@@ -640,9 +651,10 @@ struct LiveRoomCard: View {
             // Leaving the long-press favorite menu is one tap; don't let it start playback too (#7324).
             if menuGuard.consumesTap() { return }
             #endif
-            // A favorite streamer switches among the favorites (#9135, #4995): in landscape the
-            // channel list is then the favorites, ready to hop between them. Any other room
-            // switches among the rooms it was picked from.
+            #if !os(tvOS)
+            if let area { return store.watch(room, in: area, among: rooms, more: pager()) }
+            #endif
+            // A favorite found by search still switches among the favorites (#9135, #4995).
             let source = rooms.allSatisfy { $0.platform == room.platform } ? store.liveSources.first { $0.id == room.platform.source.id } : nil
             let lineup = rooms.count > 1 ? LiveLineup(title: source?.name ?? L10n.text("Live Rooms"), channels: rooms.map(\.channel), isRooms: true, more: pager()) : nil
             if store.favorites.liveChannels.contains(where: { $0.id == room.channel.id }) {
