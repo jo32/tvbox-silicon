@@ -245,7 +245,9 @@ public enum Feedback {
 
     // MARK: Your Feedback
     // The issues sent from this device, kept here (the server forgets the install's after 30 days), and
-    // how each is doing on GitHub: asked from the server only while Send Feedback is open.
+    // how each is doing on GitHub: asked from the server only while Send Feedback is open. The list itself
+    // syncs through iCloud (`sentSyncValues`), so feedback sent on the phone shows on the Mac and the
+    // other way round (#8895); an issue's key never leaves the device that sent it.
 
     public struct Sent: Codable, Equatable, Identifiable, Sendable {
         public let number: Int
@@ -283,8 +285,37 @@ public enum Feedback {
         defaults.data(forKey: sentKey).flatMap { try? JSONDecoder().decode([Sent].self, from: $0) } ?? []
     }
 
+    /// Told after the sent list changes here, so iCloud sync can carry it (`Store.setUpCloudSync`).
+    nonisolated(unsafe) public static var onSentChange: (@Sendable () -> Void)?
+
     static func save(_ list: [Sent], defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(Array(list.prefix(sentLimit))) { defaults.set(data, forKey: sentKey) }
+        onSentChange?()
+    }
+
+    /// Your Feedback as sync carries it, by issue number (#8895). The key stays on the device that sent
+    /// the issue: it proves ownership to the server, so another device gets the record, its replies and
+    /// its read state, but not Add Details.
+    public static func sentSyncValues(defaults: UserDefaults = .standard) -> [String: Sent] {
+        Dictionary(sent(defaults: defaults).map { item in
+            var item = item
+            item.key = nil
+            return (String(item.number), item)
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The merged list from the viewer's other devices, newest first and capped as a local list is. A
+    /// key this device holds for an issue stays: the synced copy never carries one.
+    public static func adoptSent(_ synced: [CloudSyncItem<Sent>], defaults: UserDefaults = .standard) {
+        let keys = Dictionary(sent(defaults: defaults).compactMap { item in item.key.map { (item.number, $0) } },
+                              uniquingKeysWith: { first, _ in first })
+        let next = synced.map(\.value).sorted { ($0.date, $1.number) > ($1.date, $0.number) }.map { item in
+            var item = item
+            if item.key == nil { item.key = keys[item.number] }
+            return item
+        }
+        guard next != sent(defaults: defaults) else { return }
+        save(next, defaults: defaults)
     }
 
     static func remember(_ issue: Issue, message: String, kind: Kind, date: Date = Date(), defaults: UserDefaults) {
@@ -339,6 +370,13 @@ public enum Feedback {
         public var resolution: String? = nil
         /// What the sender added with Add Details, oldest first. Nil from a server from before.
         public var details: [Reply]? = nil
+
+        /// Keep unread counts based on developer replies alone, but display both sides together.
+        public var conversation: [(reply: Reply, fromSender: Bool)] {
+            let developer = replies.map { (reply: $0, fromSender: false) }
+            let sender = (details ?? []).map { (reply: $0, fromSender: true) }
+            return (developer + sender).sorted { $0.reply.date < $1.reply.date }
+        }
     }
 
     /// Your Feedback split by kind (#7173): Problems, Suggestions, then Other, each newest first,
