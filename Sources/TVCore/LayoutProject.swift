@@ -9,11 +9,13 @@ public struct LayoutProject: Equatable, Sendable {
         case detail, watch
         /// An album or playlist, an artist, a book, a comic, and the music player over the whole screen.
         case album, artist, book, comic, musicPlayer = "music-player"
+        /// The Music tab, and the bookshelves of the Manga and Novels pages.
+        case music, comics, books
         /// The parts it can't do without, any one of them: whatever else a script does, what the page is about can be played or read.
         public var needs: [String] {
             switch self {
             case .player: ["Back"]
-            case .watchNow, .explore: []
+            case .watchNow, .explore, .music, .comics, .books: []
             case .detail, .watch: ["Episodes"]
             case .album, .artist: ["Actions", "Songs"]
             case .book: ["Actions", "Contents", "Chapters"]
@@ -23,7 +25,7 @@ public struct LayoutProject: Equatable, Sendable {
         }
         /// What can draw all of it. Every page can also have a 3D scene with its views (`Entry.scene`): the other pages hold what only
         /// the app has, the video, the episodes, the lyrics, which no scene can.
-        public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; default: [.views] } }
+        public var draws: [Draw] { switch self { case .player, .detail, .watch, .album, .artist, .musicPlayer: [.views]; default: [.views, .scene] } }
     }
     /// Views the app draws natively, or a 3D scene (three.js, drawn by ThreeRT).
     public enum Draw: String, Sendable { case views, scene }

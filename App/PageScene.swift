@@ -52,6 +52,7 @@ struct PageScene: UIViewRepresentable {
                 if let data = assets[path] { let kind = path.lowercased(); return (data, kind.hasSuffix(".png") ? "image/png" : kind.hasSuffix(".webp") ? "image/webp" : "image/jpeg") }
                 // Only what the app put in the data: a script can't send anything anywhere by asking for a picture.
                 guard let picture = named.find(url) else { return nil }
+                if let load = picture.load { return await load().map { ($0, "image/jpeg") } }
                 do {
                     let file = try await PosterFile.load(picture.url, headers: picture.headers)
                     guard file.data.count < 20 << 20 else { return nil }

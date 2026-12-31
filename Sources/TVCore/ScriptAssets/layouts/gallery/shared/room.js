@@ -55,11 +55,11 @@ export function palette(page, address, picture) {
     for (let i = 0; i < data.length; i += 4) {
       one.setRGB(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255).getHSL(hsl);
       bright += hsl.l / 576;
-      const weight = hsl.s * (1 - Math.abs(hsl.l * 2 - 1)) ** 0.7, bin = bins[Math.floor(hsl.h * 24) % 24];
-      if (weight > 0.12) { bin[0] += weight; bin[1] += (hsl.h * 24 % 1) * weight; bin[2] += hsl.s * weight; bin[3] += hsl.l * weight; }
+      const weight = (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])) / 255, bin = bins[Math.floor(hsl.h * 24) % 24];
+      if (weight > 0.07) { bin[0] += weight; bin[1] += (hsl.h * 24 % 1) * weight; bin[2] += hsl.s * weight; bin[3] += hsl.l * weight; }
     }
     const best = bins.reduce((a, b) => (b[0] > a[0] ? b : a)), at = bins.indexOf(best), made = grey();
-    if (best[0] > 12) {
+    if (best[0] > 5) {
       const hue = (at + best[1] / best[0]) / 24, full = clamp(best[2] / best[0] * 1.3, 0.62, 0.95), light = clamp(best[3] / best[0] * 0.92, 0.36, 0.5);
       made.main.setHSL(hue, full, light); made.deep.setHSL((hue + 0.97) % 1, full, light * 0.36); made.light.setHSL((hue + 0.025) % 1, full * 0.95, Math.min(0.68, light * 1.32));
     } else if (bright > 0.45) { made.main.set("#cfc8b8"); made.deep.set("#8d8574"); made.light.set("#f4efe4"); }

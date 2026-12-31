@@ -25,8 +25,24 @@ struct MangaBookshelfView: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        LayoutShelf(page: .comics, volumes: LayoutBoard.draws(.comics) ? entries.map(layoutVolume) : [], filter: category == .all ? nil : category.title,
+                    does: ["browse": browse, "all": { category = .all }, "refresh": { Task { await store.refreshShelf() } }]) { shelf }
+        #else
+        shelf
+        #endif
+    }
+    #if os(iOS)
+    private func layoutVolume(_ entry: MangaBookshelf.Entry) -> PageData.Volume {
+        let volume = entry.volume, comic = entry.comic
+        return .init(id: entry.id, name: ContentText.display(volume.title), author: ContentText.display(volume.detail), poster: URL(string: comic.cover), comic: comic.sourceKey, read: volume.read, total: volume.total, progress: volume.fraction,
+                     fresh: volume.newChapters, started: volume.started, place: entry.progress.map(MangaProgressText.short) ?? "",
+                     open: { openRoute?(Route { AnyView(MangaDetailView(comic: comic)) }) }, resume: { openRoute?(Route { AnyView(MangaDetailView(comic: comic, continuesReading: true)) }) })
+    }
+    #endif
+    private var shelf: some View {
         let entries = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }), shelf = self.entries.map(\.volume)
-        BookshelfStage(volumes: shelf, style: style, filter: category == .all ? nil : category.title, clear: { category = .all },
+        return BookshelfStage(volumes: shelf, style: style, filter: category == .all ? nil : category.title, clear: { category = .all },
                        refresh: {
                            // The check the toolbar's Check for Updates starts, waited for so the spinner stays while it runs.
                            await store.refreshShelf()
