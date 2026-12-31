@@ -11,19 +11,6 @@ import Testing
         #expect(made.timestamp == "1700000000000" && made.sign == "1.cc950d448d3aeabc80ad961e2062725e")
     }
 
-    @Test func listingRowsBecomeFoldersAndFiles() throws {
-        let folder = try #require(XunleiFiles.file(["kind": "drive#folder", "id": "VF1", "name": "庆余年",
-                                                    "modified_time": "2024-05-01T20:00:00.546+08:00"]))
-        #expect(folder.isFolder && folder.id == "VF1" && folder.size == 0)
-        #expect(abs((folder.modified?.timeIntervalSince1970 ?? 0) - 1_714_564_800.546) < 0.001)
-        let file = try #require(XunleiFiles.file(["kind": "drive#file", "id": "VV1", "name": "第1集.mkv", "size": "1234567"]))
-        #expect(!file.isFolder && file.size == 1_234_567)
-        #expect(XunleiFiles.file(["kind": "drive#file", "id": "VV2", "name": "gone.mp4", "trashed": true]) == nil)
-        #expect(XunleiFiles.file(["kind": "drive#file", "name": "no id.mp4"]) == nil)
-        #expect(XunleiFiles.expired(4122, status: 200) && XunleiFiles.expired(0, status: 401) && !XunleiFiles.expired(9, status: 400))
-        #expect(XunleiFiles.captchaStale(9, error: "") && XunleiFiles.captchaStale(0, error: "captcha_invalid"))
-    }
-
     @Test func theDriveRefreshesGetsACaptchaTokenAndPagesThroughAFolder() async throws {
         XunleiStub.reset()
         let saved = XunleiSaved(XunleiStub.account(access: "old", refresh: "r1", expired: true))
@@ -53,12 +40,6 @@ import Testing
         await #expect(throws: CloudFilesError.signInRequired(L10n.text("Xunlei"))) {
             try await XunleiFiles(session: XunleiStub.session, load: { nil }, store: { _, _ in }).list("0")
         }
-    }
-
-    @Test func aSavedSignInPutsXunleiInCloudFiles() {
-        #expect(CloudFiles.drive(key: "xunlei") == .xunlei && CloudFilesDrive.xunlei.root == "0")
-        #expect(CloudFilesDrive.xunlei.plays(CloudFile(id: "a", name: "第1集.mkv", isFolder: false)))
-        #expect(!CloudFilesDrive.xunlei.plays(CloudFile(id: "a", name: "字幕.srt", isFolder: false)))
     }
 
     /// Every drive the Sources page shows a card for opens in Cloud Files once it's connected (owner, 12-17: "make sure

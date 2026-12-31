@@ -271,10 +271,14 @@ public final class AIUpscaleEngine: @unchecked Sendable {
         #endif
         commands.commit()
         commands.waitUntilCompleted()
-        var pixels = Data(count: width * height * 4)
-        pixels.withUnsafeMutableBytes { readable.getBytes($0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0) }
-        guard let provider = CGDataProvider(data: pixels as CFData),
-              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+        // `Data(count:)` stops the app when there is no memory for a page this size: then the page stays as it was.
+        guard let pixels = calloc(height, width * 4) else { throw AIUpscaleError.gpu }
+        readable.getBytes(pixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+        guard let provider = CGDataProvider(dataInfo: nil, data: pixels, size: width * height * 4, releaseData: { _, data, _ in free(UnsafeMutableRawPointer(mutating: data)) }) else {
+            free(pixels)
+            throw AIUpscaleError.gpu
+        }
+        guard let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw AIUpscaleError.gpu }
         return image

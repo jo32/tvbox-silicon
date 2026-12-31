@@ -42,14 +42,17 @@ public struct TopShelfSection: Codable, Hashable, Sendable, Identifiable {
 public struct TopShelfSnapshot: Codable, Equatable, Sendable {
     public var profile: String
     public var sections: [TopShelfSection]
+    /// Absent from older snapshots. The extension can display only one layout at a time.
+    public var carousel: [TopShelfItem]?
     public var updated: Date
 
-    public init(profile: String, sections: [TopShelfSection], updated: Date = Date()) {
+    public init(profile: String, sections: [TopShelfSection], carousel: [TopShelfItem] = [], updated: Date = Date()) {
+        self.carousel = carousel.isEmpty ? nil : carousel
         self.profile = profile; self.sections = sections.filter { !$0.items.isEmpty }; self.updated = updated
     }
 
     /// Every poster the rows name, so the others can be deleted.
-    public var images: Set<String> { Set(sections.flatMap(\.items).compactMap(\.image)) }
+    public var images: Set<String> { Set((sections.flatMap(\.items) + (carousel ?? [])).compactMap(\.image)) }
 
     /// Equal but for `updated`: whether writing it again would change anything.
     public func sameContent(as other: TopShelfSnapshot?) -> Bool {
@@ -74,6 +77,7 @@ public enum TopShelfLink: Hashable, Sendable {
     case watch(id: String, profile: String?)
     /// A favorite video's page (`FavoriteItem.key`).
     case favorite(id: String, profile: String?)
+    case discover(id: String, profile: String?)
 
     /// A poster may outlive a change to the sources shown in history.
     public func watchEntry<Entry: Identifiable>(in visibleHistory: [Entry]) -> Entry? where Entry.ID == String {
@@ -86,13 +90,14 @@ public enum TopShelfLink: Hashable, Sendable {
 
     public var profile: String? {
         switch self {
-        case let .watch(_, profile), let .favorite(_, profile): profile
+        case let .watch(_, profile), let .favorite(_, profile), let .discover(_, profile): profile
         }
     }
 
     public var url: URL {
         let (action, id, profile): (String, String, String?) = switch self {
         case let .watch(id, profile): ("watch", id, profile)
+        case let .discover(id, profile): ("discover", id, profile)
         case let .favorite(id, profile): ("favorite", id, profile)
         }
         var parts = URLComponents()
@@ -116,6 +121,7 @@ public enum TopShelfLink: Hashable, Sendable {
         let profile = query["profile"].flatMap { $0.isEmpty ? nil : $0 }
         switch parts.path.split(separator: "/").first.map(String.init) {
         case "watch": self = .watch(id: id, profile: profile)
+        case "discover": self = .discover(id: id, profile: profile)
         case "favorite": self = .favorite(id: id, profile: profile)
         default: return nil
         }

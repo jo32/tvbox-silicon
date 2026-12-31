@@ -255,7 +255,7 @@ struct MediaServerHome: View {
         }
         .screenBackdrop()
         .screenTitle(server.name)
-        .catalogSearchable(text: $query, prompt: L10n.text("Search %@", server.name))
+        .browseSearchable(text: $query, prompt: L10n.text("Search %@", server.name))
         .task { if libraries == nil { await load() } }
         .filesModal(item: $editing) { edited in
             AListServerForm(server: edited, saved: {

@@ -15,7 +15,7 @@ import Observation
         expect(.musicSources, document.musicSources.count + document.musicExtensions.count)
         expect(.bookSources, document.bookLists.count)
         expect(.comicSources, document.comicSources.count + document.profiles.reduce(0) { $0 + ($1.comics?.sources.count ?? 0) })
-        expect(.liveSources, document.livePlugins.count)
+        expect(.liveSources, document.livePlugins.count + document.otherProfilesLivePlugins)
         expect(.subtitleSources, document.subtitleSources?.count ?? 0)
     }
 

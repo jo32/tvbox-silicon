@@ -40,11 +40,14 @@ struct PlaybackWait: Equatable {
     /// time and Speed/Episodes row and the seek bar (`PlaybackWaitPlacement`).
     var controlsTop: CGFloat? = nil
     let state: @MainActor (TimeInterval) -> PlaybackWait
+    /// Whether the player still waits, asked while the words show: they stayed up over the next episode while it played,
+    /// when the queue moved on to it (#10624).
+    var waits: @MainActor () -> Bool = { true }
     /// Fades in, but goes at once: the start's wait leaves through its dots by itself (`PlaybackWaitLayer`).
     static let transition = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
     var view: some View {
         PlaybackWaitView(artwork: artwork, starting: starting, showsWords: showsWords, appearAfter: appearAfter,
-                         since: since, openLines: openLines, controlsTop: controlsTop, state: state).id(starting)
+                         since: since, openLines: openLines, controlsTop: controlsTop, waits: waits, state: state).id(starting)
     }
 }
 
@@ -59,6 +62,8 @@ struct PlaybackWaitView: View {
     var openLines: (() -> Void)? = nil
     /// `PlaybackWaitContent.controlsTop`.
     var controlsTop: CGFloat? = nil
+    /// `PlaybackWaitContent.waits`.
+    var waits: @MainActor () -> Bool = { true }
     let state: @MainActor (TimeInterval) -> PlaybackWait
     @State private var started: Date
     @State private var poster: CGImage?
@@ -71,13 +76,15 @@ struct PlaybackWaitView: View {
     /// was: the wait's own start, and the cover already decoded, in its first frame. Starting over, the cover went and
     /// faded back and the words hid again, as if the video had loaded and then gone back to waiting.
     init(artwork: PlaybackArtwork, starting: Bool, showsWords: Bool = true, appearAfter: TimeInterval = 0, since: Date? = nil,
-         openLines: (() -> Void)? = nil, controlsTop: CGFloat? = nil, state: @escaping @MainActor (TimeInterval) -> PlaybackWait) {
+         openLines: (() -> Void)? = nil, controlsTop: CGFloat? = nil, waits: @escaping @MainActor () -> Bool = { true },
+         state: @escaping @MainActor (TimeInterval) -> PlaybackWait) {
         self.controlsTop = controlsTop
         self.artwork = artwork
         self.starting = starting
         self.showsWords = showsWords
         self.appearAfter = appearAfter
         self.openLines = openLines
+        self.waits = waits
         self.state = state
         _started = State(initialValue: since ?? Date())
         _poster = State(initialValue: starting ? artwork.poster.flatMap { PosterPalette.cachedImage($0, headers: artwork.headers) } : nil)
@@ -214,7 +221,7 @@ struct PlaybackWaitView: View {
     private func words(in size: CGSize, layout: WaitLayout) -> some View {
         TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
             let elapsed = max(0, timeline.date.timeIntervalSince(started))
-            let wait = elapsed >= appearAfter ? state(elapsed) : nil
+            let wait = elapsed >= appearAfter && waits() ? state(elapsed) : nil
             let stack = VStack(spacing: 10) {
                 if let wait {
                     // Sideways, the small print goes above the words, out of the subtitles' band (#6504). Upright,
