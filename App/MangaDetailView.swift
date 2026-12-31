@@ -892,7 +892,7 @@ struct MangaDetailView: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let wide = BookPage.isWide(width)
-            ScrollViewReader { reader in
+            wholePage(wide: wide) { ScrollViewReader { reader in
                 ScrollView {
                     #if os(iOS)
                     if failure != nil, details == nil, PlayerLayoutLibrary.shared.drawing(.comic) != nil { chapterPart(wide: false, columns: 1).padding(.horizontal, DiscoverLayout.gutter) }
@@ -914,7 +914,8 @@ struct MangaDetailView: View {
                 .refreshable { await load(fresh: true) }
                 #endif
                 .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
-            }
+                .onAppear { if selection != nil { Task { try? await Task.sleep(for: .seconds(0.1)); withAnimation(.smooth) { reader.scrollTo(Self.chaptersID, anchor: .top) } } } }
+            } }
         }
         .background { MangaTitleBackdrop(glow: heroGlow, tint: heroTint) }
         #if os(macOS)
@@ -927,6 +928,17 @@ struct MangaDetailView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
         .animation(.smooth(duration: 0.3), value: details != nil)
         .task(id: coverURL + (details == nil ? "" : "|")) { await loadHeroCover() }
+    }
+
+    /// The page as a layout project's scene, but for choosing chapters and for saying what couldn't load.
+    private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
+        #if os(iOS)
+        LayoutWhole(page: .comic, gives: selection != nil || (failure != nil && details == nil), title: layoutTitle, items: layoutChapters, related: layoutRelated, wide: wide, more: { layoutRows(from: $0) },
+                    open: { if chapters.indices.contains($0) { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) } },
+                    does: ["read": { if details != nil { readOn() } }, "favorite": { if !store.isFavorite(comic) { celebrating = true }; store.toggleFavorite(current) }, "select": { if details != nil { withAnimation(.smooth) { selection = [] } } }], standard: page)
+        #else
+        page()
+        #endif
     }
 
     private func blocks(_ size: CGSize, _ reader: ScrollViewProxy) -> some View {
@@ -966,11 +978,17 @@ struct MangaDetailView: View {
         return .init(name: ContentText.display(current.title), overview: ContentText.display(synopsisText), kind: "comic", source: ContentText.display(store.name(of: comic.sourceKey)),
                      rating: current.stars.flatMap { $0 > 0 ? $0 : nil }, poster: URL(string: coverURL), author: ContentText.display(author.isEmpty ? current.subtitle : author), count: details == nil ? nil : chapters.count,
                      status: facts?.status.map { MangaStatus.text($0.value) } ?? "",
-                     tags: details?.tags.filter { MangaTagKind($0.name) != .status }.flatMap(\.values).prefix(20).map { ContentText.display($0) } ?? [], place: store.progress(comic).map { MangaProgressText.short($0) } ?? "")
+                     tags: details?.tags.filter { MangaTagKind($0.name) != .status }.flatMap(\.values).prefix(20).map { ContentText.display($0) } ?? [], place: store.progress(comic).map { MangaProgressText.short($0) } ?? "", comic: comic.sourceKey, saved: store.isFavorite(comic))
     }
-    private var layoutChapters: [PageData.Row] {
+    private var layoutRelated: [PageData.Volume] {
+        (details?.recommend ?? []).prefix(20).map { one in
+            .init(id: one.identity, name: ContentText.display(one.title), author: ContentText.display(one.subtitle), poster: URL(string: one.cover), comic: one.sourceKey, open: { openRoute?(Route { AnyView(MangaDetailView(comic: one)) }) })
+        }
+    }
+    private var layoutChapters: [PageData.Row] { layoutRows(from: 0) }
+    private func layoutRows(from: Int) -> [PageData.Row] {
         let place = store.progress(comic)?.chapterID
-        return chapters.prefix(PageData.mostRows).map { .init(name: ContentText.display($0.title), read: store.isChapterRead($0, of: comic), current: $0.id == place) }
+        return chapters.dropFirst(from).prefix(PageData.mostRows).map { .init(name: ContentText.display($0.title), read: store.isChapterRead($0, of: comic), current: $0.id == place) }
     }
     /// The page's blocks by the names a script has for them, without margins of their own.
     private func layoutPart(_ name: String, size: CGFloat?, width: CGFloat, reader: ScrollViewProxy) -> AnyView? {

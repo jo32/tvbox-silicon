@@ -99,8 +99,13 @@ export function fade(group, light) {
 // From nothing to a colour, downward or, with `up`, upward.
 export function shade(page, width, height, color, up = false) {
   const canvas = page.canvas(4, 128), c = canvas.getContext("2d"), fill = c.createLinearGradient(0, up ? 128 : 0, 0, up ? 0 : 128);
-  fill.addColorStop(0, `${color}00`); fill.addColorStop(up ? 0.6 : 0.9, color);
+  fill.addColorStop(0, `${color}00`); fill.addColorStop(up ? 0.45 : 0.9, color);
   c.fillStyle = fill; c.fillRect(0, 0, 4, 128);
   const shape = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: page.texture(canvas), transparent: true, depthTest: false, depthWrite: false }));
   return shape;
+}
+// A longer or a wider lens: with a long one what stands at the sides leans less.
+export function lens(page, fov) {
+  const { camera } = page;
+  camera.fov = fov; camera.position.z = page.height / 2 / Math.tan((fov * Math.PI) / 360); camera.updateProjectionMatrix();
 }

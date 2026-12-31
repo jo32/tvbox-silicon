@@ -139,6 +139,7 @@ struct MusicView: View {
     var body: some View {
         let search = store.musicSearch
         ScrollViewReader { proxy in
+        MusicPageLayout(applies: !isSearchPage, source: home, settings: { showsSettings = true }) {
         ScrollView {
             // A plain VStack: the rows below are the lazy part. A LazyVStack around them only guessed the
             // height of the blocks it had not drawn yet, and the guess changed under the scrolled offset as
@@ -176,6 +177,7 @@ struct MusicView: View {
         }
         .scrolledDown(past: 120, into: $scrolled)
         .screenBackdrop()
+        }
         .modifier(MusicSearchField(query: $query, isSearchPage: isSearchPage))
         #if os(macOS)
         .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
@@ -336,8 +338,17 @@ struct MusicView: View {
                 }
                 #endif
                 if !isSearchPage {
-                    Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
-                        .accessibilityLabel(L10n.text("Music Settings"))
+                    #if os(iOS)
+                    if LayoutBoard.draws(.music) {
+                        Menu {
+                            StandardLayoutButton(page: .music)
+                            Button(L10n.text("Music Settings"), menuIcon: "slider.horizontal.3") { showsSettings = true }
+                        } label: { Image(systemName: "ellipsis") }
+                            .accessibilityLabel(L10n.text("More"))
+                    } else { settingsButton }
+                    #else
+                    settingsButton
+                    #endif
                 }
             }
         }
@@ -375,6 +386,12 @@ struct MusicView: View {
             #endif
         }
     }
+
+    #if !os(tvOS)
+    private var settingsButton: some View {
+        Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel(L10n.text("Music Settings"))
+    }
+    #endif
 
     /// Apple TV leads with All, its results in rows; a phone or iPad has only the kinds.
     private static var chips: [MusicSearchKind] {
@@ -2534,3 +2551,92 @@ struct MusicRecentlyPlayedView: View {
         #endif
     }
 }
+
+#if os(iOS)
+/// The Music tab as a layout project draws it, else `standard`.
+private struct MusicPageLayout<Standard: View>: View {
+    let applies: Bool
+    let source: MusicHomeSource
+    let settings: () -> Void
+    @ViewBuilder let standard: () -> Standard
+    var body: some View { if applies, LayoutBoard.draws(.music) { MusicLayoutBoard(source: source, settings: settings) } else { standard() } }
+}
+
+private struct MusicLayoutBoard: View {
+    let source: MusicHomeSource
+    let settings: () -> Void
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
+    @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
+    @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
+    @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
+    @StoredSetting(MusicBrowse.shelfOrderKey) private var shelfOrder = ""
+    @State private var data = PageData(.music)
+
+    private struct Shown: Equatable { var popular: MusicCommunity.Popular?, sections: [MusicBrowseSection], recent: [String], places: [String], now: String?, playing: Bool, source: String, loading: Bool, order: String }
+    private var shown: Shown {
+        let music = store.music, browse = store.musicHomes.model(source)
+        return .init(popular: popular, sections: browse.sections, recent: music.library.history.prefix(30).map(\.id), places: places.map { "\($0.kind.identifier) \($0.count ?? -1)" }, now: (music.track ?? music.library.musicResumePoint?.queue.current)?.id,
+                     playing: music.isPlaying, source: source.name, loading: browse.loading, order: [libraryOrder, sectionOrder, hiddenSections, hiddenShelves, shelfOrder].joined(separator: "|"))
+    }
+    private var popular: MusicCommunity.Popular? { musicHotShelvesVisible && !store.music.library.history.isEmpty ? MusicHotModel.shared.popular : nil }
+    private var places: [MusicLibraryItem] { MusicLibraryItem.current(store, order: libraryOrder) }
+    private func push<Page: View>(_ page: Page) { openRoute?(Route { AnyView(page) }) }
+
+    var body: some View {
+        if let (project, entry) = LayoutBoard.entry(.music) {
+            LayoutBoard(page: .music, project: project, entry: entry, data: data).id(PlayerLayoutLibrary.shared.revision)
+                .task(id: musicHotShelvesVisible) { if musicHotShelvesVisible { await MusicHotModel.shared.load() } }
+                .onAppear {
+                    data.connect(store, push: { openRoute?($0) }, search: { push(MusicView(isSearchPage: true)) })
+                    data.does = ["settings": settings, "source": { push(MusicHomeSourcePicker()) }, "refresh": { Task { await store.musicHomes.model(source).load(refresh: true) } }, "player": openPlayer, "resume": resume]
+                }
+                .onChange(of: shown, initial: true) { fill() }
+        }
+    }
+    /// Plays on, or pauses.
+    private func resume() {
+        if store.music.track != nil { store.music.toggle() } else if let point = store.music.library.musicResumePoint { store.music.resume(point) }
+    }
+    private func openPlayer() { if store.music.track != nil { store.music.presentsPlayer = true } else { resume() } }
+
+    private func fill() {
+        let music = store.music, now = music.track ?? music.library.musicResumePoint?.queue.current
+        let song: (MusicTrack) -> PageData.Row = { .init(name: $0.displayTitle, artist: $0.displayArtistLine, album: $0.displayAlbum ?? "", duration: $0.duration, poster: $0.artwork, current: $0.id == now?.id) }
+        let album: (MusicCollection) -> PageData.Row = { .init(name: ContentText.display($0.title), artist: $0.subtitle.map { ContentText.display($0) } ?? "", poster: $0.artwork) }
+        var lists: [PageData.Shelf] = []
+        for section in MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections) {
+            switch section {
+            case .library, .videos: break
+            case .popular:
+                let songs = (popular?.songs ?? []).compactMap { one in one.info.track.map { (one, $0) } }, tracks = songs.map(\.1), title = MusicHotShelves.songsTitle
+                let rows = songs.map { one, track in var row = song(track); row.poster = one.info.artwork ?? row.poster; return row }
+                lists.append(.init(id: "songs", title: title, kind: "songs", items: rows, open: { music.play(MusicQueue(tracks: tracks, start: $0, source: title)) }, all: { push(MusicHotSongsPage(songs: popular?.songs ?? [])) }))
+                let albums = (popular?.albums ?? []).compactMap(\.info.collection)
+                lists.append(.init(id: "albums", title: MusicHotShelves.albumsTitle, kind: "albums", items: albums.map(album), open: { push(MusicCollectionView(collection: albums[$0])) }, all: { push(MusicCollectionsPage(title: MusicHotShelves.albumsTitle, collections: albums)) }))
+            case .source:
+                for one in MusicBrowse.ordered(MusicBrowse.shown(store.musicHomes.model(source).sections, hidden: hiddenShelves), saved: shelfOrder) {
+                    lists.append(.init(id: "source/" + one.id, title: one.title, kind: one.id == MusicBrowse.charts || one.id == MusicBrowse.moreCharts ? "charts" : one.id == MusicBrowse.albums ? "albums" : "playlists", items: one.collections.prefix(40).map(album),
+                                       open: { push(MusicCollectionView(collection: one.collections[$0])) }, all: { push(MusicCollectionsPage(title: one.title, collections: one.collections)) }))
+                }
+            case .recent:
+                let tracks = music.library.history.compactMap(\.track).prefix(30)
+                lists.append(.init(id: "recent", title: L10n.text("Recently Played"), kind: "recent", items: tracks.map(song), open: { music.play(music.library.recentQueue(from: tracks[$0])) }, all: { push(MusicRecentlyPlayedView()) }))
+            }
+        }
+        data.music(lists, places: places.map { one in
+            .init(id: one.kind.identifier, name: one.short, symbol: String(one.kind.identifier.split(separator: ".").dropFirst().first ?? ""), count: one.count, open: { push(one.kind.destination) })
+        }, now: now.map(song), playing: music.isPlaying, source: source.name, loading: store.musicHomes.model(source).loading)
+    }
+}
+#else
+/// The Music tab: only the iPhone and iPad have layout projects.
+private struct MusicPageLayout<Standard: View>: View {
+    let applies: Bool
+    let source: MusicHomeSource
+    let settings: () -> Void
+    @ViewBuilder let standard: () -> Standard
+    var body: some View { standard() }
+}
+#endif

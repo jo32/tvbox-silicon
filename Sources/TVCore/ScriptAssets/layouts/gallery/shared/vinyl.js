@@ -16,7 +16,7 @@ function keep(mesh) { mesh.geometry.dispose = () => {}; return mesh; }
 
 // `dress(palette)` colours what stands with it. `picture`: the cover is on all of the record, not only on its label.
 export function record(page, song, { whole = false, dress = () => {} } = {}) {
-  const group = new Group(), turning = new Group(), seed = (seeds++ * 3.7) % 40, colors = grey();
+  const group = new Group(), turning = new Group(), seed = uniform(0), own = { group, turning, ready: false };
   const main = uniform(new Color()), deep = uniform(new Color()), light = uniform(new Color()), dim = uniform(1), under = uniform(0), floor = uniform(-99), has = uniform(0), warm = uniform(0);
   const lamps = [uniform(vec3(-2.4, 4.2, 5)), uniform(vec3(4.5, 2.4, -2))];
   const blank = page.texture(page.canvas(2, 2)), art = texture(blank);
@@ -61,12 +61,18 @@ export function record(page, song, { whole = false, dress = () => {} } = {}) {
   }
   turning.add(keep(new Mesh(shape().side, edge)));
   group.add(turning);
-  paint(colors);
-  group.userData.free = song.poster ? borrow(page, song.poster, (picture) => {
-    art.value = picture; has.value = 1;
-    try { paint(palette(page, song.poster, picture)); } catch { /* A picture that can't be read keeps the plain colours. */ }
-  }) : null;
-  return { group, turning, dim, under, floor, lamps };
+  // Another song on the same record. `ready`: its picture is there, or it has none.
+  own.take = (next) => {
+    group.userData.free?.();
+    seed.value = (seeds++ * 3.7) % 40; has.value = 0; art.value = blank; own.ready = !next.poster; group.userData.free = null;
+    paint(grey());
+    if (next.poster) group.userData.free = borrow(page, next.poster, (picture) => {
+      art.value = picture; has.value = 1; own.ready = true;
+      try { paint(palette(page, next.poster, picture)); } catch { /* A picture that can't be read keeps the plain colours. */ }
+    });
+  };
+  own.take(song);
+  return Object.assign(own, { dim, under, floor, lamps });
 }
 
 // A bar of light, lit from its middle outward, with what it sheds on the table before and behind it.
@@ -96,7 +102,11 @@ export function stand(page, name) {
   group.add(planks, light.group);
   // As thick letters, lying on the table.
   const words = new Group();
-  if (name) {
+  words.rotation.y = -0.09;
+  group.add(words);
+  const write = (name) => {
+    for (const old of [...words.children].reverse()) { words.remove(old); old.material.map?.dispose(); old.material.dispose(); old.geometry.dispose(); }
+    if (!name) return;
     const face = page.text(name, { size: 40, weight: 650, color: "#ffffff", width: 420, align: "right" }), size = 0.0042, w = face.userData.width * size;
     for (let i = 0; i < 5; i++) {
       const letter = i === 4 ? face : new Mesh(face.geometry, face.material.clone());
@@ -104,11 +114,10 @@ export function stand(page, name) {
       letter.rotation.x = -0.75; letter.scale.setScalar(size); letter.position.set(1.3 - w / 2, -0.16 + i * 0.004, 0.72 + i * 0.006); letter.renderOrder = i;
       words.add(letter);
     }
-    words.rotation.y = -0.09;
-    group.add(words);
-  }
+  };
+  write(name);
   return {
-    group, planks, main, dim,
+    group, planks, main, dim, write,
     set lit(value) { light.lit.value = value; for (const one of words.children) one.material.opacity = value * 0.85; },
     set light(value) { dim.value = value; light.power.value = value; if (value < 1) for (const one of words.children) one.material.opacity = Math.min(one.material.opacity, value); },
   };

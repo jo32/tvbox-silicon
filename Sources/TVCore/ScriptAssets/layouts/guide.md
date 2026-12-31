@@ -1,10 +1,10 @@
 # Layout projects
 
 A layout project is a folder of scripts that draws pages of Yingxia on iPhone and iPad: the player, Watch Now, Explore
-(the Discover tab), the pages of a title, a video, an album, an artist, a book and a comic, and the music player. Make one in **Sources › Layouts › New Project**, open a zipped one
+(the Discover tab), the Music tab, the bookshelves of Manga and Novels, the pages of a title, a video, an album, an artist, a book and a comic, and the music player. Make one in **Sources › Layouts › New Project**, open a zipped one
 there, or add the web address of a zip. The assistant, and agents connected to Yingxia, can write one too. One layout is in
 use at a time. A page it has no file for stays the app's own, and so does one whose script fails. The ••• button on Watch
-Now and Explore goes back to the standard layout.
+Now, Explore, Music and the shelves goes back to the standard layout.
 
 ```
 project.json
@@ -30,16 +30,18 @@ pictures/shelf.webp     png, jpg or webp
 | `player` | the video player's controls (its own guide: `ScriptAssets/player/guide.md`) | yes | over the video, under the controls |
 | `watch-now` | Watch Now, on iPhone | yes | the whole page, or behind views |
 | `explore` | the Discover tab | yes | the whole page, or behind views |
+| `music` | the Music tab | yes | the whole page, or behind views |
+| `comics`, `books` | the bookshelf of the Manga page; of the Novels page | yes | the whole page, or behind views |
 | `detail` | a title's page, opened from Explore | yes | behind the views |
 | `watch` | a source's video, under its player | yes | behind the views |
 | `album`, `artist` | an album or a playlist; an artist | yes | behind the views |
-| `book`, `comic` | a novel or audiobook; a comic | yes | behind the views |
+| `book`, `comic` | a novel or audiobook; a comic | yes | the whole page, or behind views |
 | `music-player` | what is playing, over the whole screen; it goes before the style in Music Settings | yes | behind the views |
 
 Views are drawn natively by the app (SwiftUI, from a script that QuickJS runs). 3D is three.js, drawn by ThreeRT on Metal. Every
 page can have both: `"scene"` names the file of the 3D scene that goes with the page's views (see "Views and a scene
 together"), `"dark": true` makes such a page dark in the light appearance too. `"draw": "scene"` gives a scene the whole page,
-on Watch Now and Explore; the other pages hold what only the app has, such as the video, the episodes or the lyrics.
+where the table says so; the other pages hold what only the app has, such as the video, the episodes or the lyrics.
 
 ```json
 "album": { "file": "pages/album.js", "scene": "scenes/album.js", "dark": true }
@@ -61,6 +63,10 @@ Both kinds get what the page shows. An item's `id` is only for `page.open`, and 
 { title: { name, overview, kind, genres, source, year, rating, minutes, poster, backdrop } }
 // album, artist, book, comic
 { language, wide, title: { name, author, kind, overview, genres, tags, source, year, rating, count, status, place, poster }, items: [song or chapter, …] }
+// music: `kind` of a list is songs, albums, playlists, charts or recent; `song` plays now, or did last
+{ language, song, playing, source, loading, library: [{ id, name, kind, count }], lists: [{ id, title, kind, all, items: [song or album, …] }] }
+// comics and books: the shelf in the reader's own order; `filter` is what it is narrowed to
+{ language, count, filter, items: [{ id, resume, name, author, poster, progress, read, count, fresh, started, place, audio }, …] }
 // music-player
 { language, song, upNext: [song, …], playing, busy, order, repeats, podcast, panel, sideways, wide }
 ```
@@ -71,6 +77,9 @@ Both kinds get what the page shows. An item's `id` is only for `page.open`, and 
 - A song: `id, name, artist, album, duration, poster, current` (playing now). `page.open(song)` plays the list from it.
 - A chapter: `id, name, read, current` (where reading stopped). `page.open(chapter)` opens it. Only the first 300 songs or
   chapters are in `items`; the page's own part has all of them.
+- On a shelf `page.open(item)` opens the book's page and `page.open(item.resume)` reads on. `read` of `count` chapters, `fresh` new ones, `place` in words.
+  A `comic` also has `related`, books like those of a shelf.
+- In a list of `music`, a song plays and an album opens; `page.open(list.all)` shows all of it. An item of `library` opens its page.
 - `kind` is `album` or `playlist`, `artist`, `book` or `audiobook`, `comic`. `count` is how many songs or chapters, `status`
   how a comic stands ("Ongoing") or a book's length, `place` where reading stopped, in words. `wide`: an iPad's room.
 
@@ -86,8 +95,13 @@ More can be asked for:
 | `explore.search` | `query`, `kind`, `page` | `items`, `page` |
 | `watch.history` | `limit` (200 at most) | `items` |
 | `watch.favorites` | `limit` | `items` |
+| `page.items` | `from`: more than the first 300 chapters, on `book` and `comic` | `items` |
 
 There is no other way out: no network, files, accounts or addresses.
+
+`page.open(name)` also takes a few words, and so does `page.run(name)`: `search`, `source`, `settings`, `refresh`, `player`, `resume` (play or pause) on `music`;
+`browse`, `all` (no filter), `refresh` on a shelf; `read`, `favorite`, `select` (choose chapters to download) on a comic that is all scene;
+`read`, `favorite` (on or off the shelf), `contents`, `source` on such a book.
 
 ## Pages of views
 
@@ -258,10 +272,14 @@ Gallery, which New Project starts from, has Explore and Watch Now as pages that 
 - `shared/cards.js`: the kinds of cards (`poster`, `ranked`, `wide`, `story`, `watching`). Another kind is another function.
 - `shared/column.js`: `column` puts blocks under each other and makes only those near the screen; `row` is a heading with cards.
 - `shared/draw.js`: the rounded shape everything is drawn with, covers, text at a place, fading in.
+- `pages/music.js`: the Music tab, with what plays, the library, a crate of sleeves, records and songs (`shared/sleeve.js`).
+- `shared/shelf.js`: both bookshelves, by covers or by backs; `shared/volume.js` is a book light enough for hundreds.
+- `shared/title.js`: a comic's or a novel's whole page. The large book opens (`shared/book.js`), a comic's chapters are cut from its cover (`shared/panels.js`).
 - `scenes/turntable.js`: the music player's record, in its stand or on the turntable (`shared/vinyl.js`, `shared/deck.js`); `scenes/album.js` and
-  `scenes/artist.js` use the same records. `scenes/book.js`: a novel or a comic as a bound book that opens (`shared/book.js`).
+  `scenes/artist.js` use the same records.
+- `shared/controls.js` and `shared/icons.js`: buttons and their signs.
 - `shared/room.js`: their camera, which keeps what it looks at in `page.place`, the glow, and the colours taken from a cover.
-- `shared/blocks.js`: the light, the plates and the pills of the album, artist, book and comic pages.
+- `shared/blocks.js`: the light, the plates and the pills of the album and artist pages.
 - `pages/explore.js`: the featured titles on top, and `ROWS`, how the rows look in turn. `pages/watch-now.js`: what comes in which order.
 
 A script may take 3 million loop steps a frame and 40 million while it starts. There are no timers, DOM, loaders of

@@ -151,6 +151,9 @@ struct PlayerLayoutsView: View {
         case .book: L10n.text("Book Page")
         case .comic: L10n.text("Comic Page")
         case .musicPlayer: L10n.text("Music Player")
+        case .music: L10n.text("Music")
+        case .comics: L10n.text("Manga")
+        case .books: L10n.text("Novels")
         }
     }
     /// Who made it, and what a project draws.

@@ -38,7 +38,15 @@ struct NovelView: View {
     private var nothing: Bool { store.enabledSources.isEmpty && store.shelf.isEmpty }
     #if !os(tvOS)
     /// The wood is its own light or dark, and the bars over it follow.
-    private var barScheme: ColorScheme? { !nothing && chosen == .library ? shelfStyle.wood?.scheme : nil }
+    private var barScheme: ColorScheme? { !nothing && chosen == .library && !scripted ? shelfStyle.wood?.scheme : nil }
+    /// A layout project draws the bookshelf.
+    private var scripted: Bool {
+        #if os(iOS)
+        LayoutBoard.draws(.books)
+        #else
+        false
+        #endif
+    }
     #endif
 
     var body: some View {
@@ -185,6 +193,9 @@ struct NovelView: View {
             Menu {
                 if !nothing {
                     if chosen == .library {
+                        #if os(iOS)
+                        StandardLayoutButton(page: .books)
+                        #endif
                         Menu(L10n.text("Category"), menuIcon: "tag") { NovelShelfCategoryPicker() }
                         Menu(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down") { NovelShelfSortPicker() }
                         Menu(L10n.text("Bookshelf Style"), menuIcon: "books.vertical") { MangaShelfStylePicker(key: NovelShelfKeys.style) }

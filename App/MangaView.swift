@@ -63,7 +63,15 @@ struct MangaView: View {
     }
     #if !os(tvOS)
     /// The wood is its own light or dark, and the bars over it follow.
-    private var barScheme: ColorScheme? { !nothing && section == .library ? shelfStyle.wood?.scheme : nil }
+    private var barScheme: ColorScheme? { !nothing && section == .library && !scripted ? shelfStyle.wood?.scheme : nil }
+    /// A layout project draws the bookshelf.
+    private var scripted: Bool {
+        #if os(iOS)
+        LayoutBoard.draws(.comics)
+        #else
+        false
+        #endif
+    }
     #endif
 
     var body: some View {
@@ -77,7 +85,7 @@ struct MangaView: View {
                 parts
                     .sectionSwipe(items: sections,
                                   chosen: Binding(get: { section }, set: { chosen = $0 }),
-                                  enabled: !(section == .history && picks.editing))
+                                  enabled: !(section == .history && picks.editing) && !(section == .library && scripted))
                 #endif
             }
         }
@@ -177,6 +185,9 @@ struct MangaView: View {
         } else {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    #if os(iOS)
+                    if section == .library { StandardLayoutButton(page: .comics) }
+                    #endif
                     switch section {
                     case .library: libraryItems
                     case .browse: browseItems

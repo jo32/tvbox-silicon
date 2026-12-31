@@ -1,14 +1,18 @@
 import { Group } from "three";
 import { animate, discard, fade, put, run, shade } from "./draw.js";
+import { icon } from "./icons.js";
 import { colors, look } from "./look.js";
 
 // A page that scrolls: blocks under each other. A block is { height, update(top, near) }, `top` being where it is on the screen;
 // it makes its shapes when `near` and lets go of them when not, so that a long page costs no more than a short one.
-export function column(page) {
+// `back()`: the colour things fade into under the bar.
+export function column(page, { back = () => page.scene.background ? `#${page.scene.background.getHexString()}` : colors(page).back } = {}) {
   const body = new Group();
   let blocks = [], edge = null, drawn = "";
   page.scene.add(body);
-  return {
+  const own = {
+    // Moves all of it down, out of the way.
+    shift: 0,
     // [{ key, make(body) }]: a block whose key was there before stays as it is.
     set(list, foot = 24) {
       const before = new Map(blocks.map((block) => [block.key, block]));
@@ -18,16 +22,16 @@ export function column(page) {
       page.scroll.max = Math.max(0, height + page.safe.bottom + foot - page.height);
     },
     update(passed) {
-      const { at } = page.scroll, { height } = page, look = `${page.dark}|${page.width}|${page.safe.top}`;
+      const { at } = page.scroll, { height } = page, tone = back(), look = `${tone}|${page.width}|${page.safe.top}`;
       // Under the clock and the buttons what scrolls by fades away.
       if (look !== drawn) {
         drawn = look;
         if (edge) discard(page, edge);
-        edge = put(page.scene, shade(page, page.width, page.safe.top + 26, colors(page).back, true), 0, 0, 60);
+        edge = put(page.scene, shade(page, page.width, page.safe.top + 16, tone, true), 0, 0, 60);
       }
       edge.material.opacity = Math.max(0, Math.min(1, (at - 60) / 120));
       let y = 0, works = false;
-      body.position.y = at;
+      body.position.y = at - own.shift;
       budget.left = 2;
       for (const block of blocks) {
         const top = y - at;
@@ -37,6 +41,7 @@ export function column(page) {
       return run(passed) || works;
     },
   };
+  return own;
 }
 // Cards made in one frame, those not seen yet: a fast throw stays smooth.
 export const budget = { left: 2 };
@@ -51,7 +56,7 @@ export function press(page, card, passed) {
 
 // A heading over a row of cards that goes sideways. `make(item, i)` gives a card of `width` by `height`, its middle at 0,
 // `more(page)` promises the next items.
-export function row(page, body, { key, title, items: given, width, height, gap = 14, make, more, label = (item) => item.name }) {
+export function row(page, body, { key, title, items: given, width, height, gap = 14, make, more, onTitle, still = false, label = (item) => item.name }) {
   const group = new Group(), cards = new Map(), HEAD = title ? 44 : 0, paint = colors(page);
   let items = given, top = 0, heading = null, turn = 1, asking = false, kept;
   const rail = page.rail(key, (x, y) => y >= top && y < top + HEAD + height + look.space);
@@ -82,7 +87,12 @@ export function row(page, body, { key, title, items: given, width, height, gap =
     update(place, near, y, passed) {
       top = place; group.visible = near;
       if (!near) { if (cards.size) clear(); return false; }
-      if (title && !heading) heading = put(group, page.text(title, { size: 21, weight: 800, color: paint.ink, width: page.width - look.side * 2 }), look.side, 2);
+      if (title && !heading && onTitle) {
+        const name = page.text(title, { size: 21, weight: 800, color: paint.ink });
+        heading = new Group(); group.add(heading); put(heading, name, look.side, 2); put(heading, icon(page, "more", 17, paint.soft), look.side + name.userData.width + 5, 7);
+        page.onTap(heading, onTitle, { label: title });
+      }
+      if (title && !heading) heading = put(group, page.text(title, { size: 21, weight: 800, color: paint.ink, width: page.width - look.side * 2 - 20 }), look.side, 2);
       group.position.y = -y;
       let works = false;
       const first = Math.floor((rail.at - look.side - page.width * 0.5) / (width + gap)), last = Math.ceil((rail.at + page.width * 1.5) / (width + gap));
@@ -95,7 +105,8 @@ export function row(page, body, { key, title, items: given, width, height, gap =
           budget.left--;
           card = make(items[i], i);
           const item = items[i], made = card;
-          page.onTap(card, () => { page.haptic(); page.open(item); }, { label: label(item) });
+          // `still`: a card that is a list by itself.
+          if (!still) page.onTap(card, () => { page.haptic(); page.open(item); }, { label: label(item) });
           group.add(card); cards.set(i, card);
           // They rise in when the page opens, not while it is thrown.
           if (Math.abs(page.scroll.speed) + Math.abs(rail.speed) < 200 && seen) animate(page, 0.4, (k) => { made.userData.rise = (1 - k) * 22; fade(made, k); });
@@ -114,13 +125,14 @@ export function row(page, body, { key, title, items: given, width, height, gap =
 }
 
 // A block that stands still: `draw(group)` once it comes near.
-export function fixed(page, body, height, draw) {
+export function fixed(page, body, height, draw, tell = () => {}) {
   let group = null;
   const buttons = [];
   const free = () => { if (group) discard(page, group); group = null; buttons.length = 0; };
   return {
     height, free,
     update(place, near, y, passed) {
+      tell(place);
       if (!near) { free(); return false; }
       if (!group) { group = new Group(); body.add(group); draw(group, buttons); const made = group; animate(page, 0.4, (k) => fade(made, k)); }
       group.position.y = -y;
