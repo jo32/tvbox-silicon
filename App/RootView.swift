@@ -5,8 +5,8 @@ import ImageIO
 #endif
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    /// `rss` is no longer a section of its own: RSS lives on the Sources page (Sources › RSS). The case stays so saved tab
-    /// orders, launch pages, the assistant's "rss" page and QA's `-qaSection rss` still read; each leads to Sources › RSS.
+    /// The phone lists `rss` in More (#11196); elsewhere RSS lives on the Sources page (Sources › RSS), which the
+    /// assistant's "rss" page and QA's `-qaSection rss` still lead to.
     case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
