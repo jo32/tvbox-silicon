@@ -16,16 +16,20 @@ public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
     /// "all" for one that reads in many); empty when the list doesn't say, as a Venera list doesn't.
     /// The repository page's language filter reads this (#8387); `description` only spells it out.
     public var languages: [String] = []
+    /// The extension's own icon, as a Tachiyomi/Mihon index names it (`iconUrl`, #10807); nil when the
+    /// list doesn't say, as a Venera list doesn't. The repository page draws it beside the name.
+    public var icon: URL?
     var repository: URL?
     public var id: String { key ?? address.absoluteString }
 
     init(name: String, key: String? = nil, address: URL, version: String, description: String,
-         installable: Bool = true, languages: [String] = [], repository: URL? = nil) {
+         installable: Bool = true, languages: [String] = [], icon: URL? = nil, repository: URL? = nil) {
         self.name = name; self.key = key; self.address = address; self.version = version
-        self.description = description; self.installable = installable; self.languages = languages; self.repository = repository
+        self.description = description; self.installable = installable; self.languages = languages
+        self.icon = icon; self.repository = repository
     }
 
-    private enum CodingKeys: String, CodingKey { case name, key, address, version, description, installable, languages, repository }
+    private enum CodingKeys: String, CodingKey { case name, key, address, version, description, installable, languages, icon, repository }
     /// Entries saved before the language filter (#8387) have no languages; they read as none.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +40,8 @@ public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
         description = try values.decode(String.self, forKey: .description)
         installable = try values.decodeIfPresent(Bool.self, forKey: .installable) ?? true
         languages = try values.decodeIfPresent([String].self, forKey: .languages) ?? []
+        // Entries saved before the icon was read (#10807) have none; they read as none.
+        icon = try values.decodeIfPresent(URL.self, forKey: .icon)
         repository = try values.decodeIfPresent(URL.self, forKey: .repository)
     }
 }
@@ -133,24 +139,37 @@ public final class MangaSources: @unchecked Sendable {
     /// `root` is a profile's comic folder (`MangaProfileStorage.root`); tests pass their own.
     public init(root: URL = MangaLibrary.root) {
         openRoot = root
-        list = Self.savedSources(in: root)
-        repositoryList = Self.savedRepositories(in: root)
+        list = Self.savedSources(in: root, settingAsideDamaged: true)
+        repositoryList = Self.savedRepositories(in: root, settingAsideDamaged: true)
     }
 
     /// The sources a comic folder lists, as `save()` wrote them.
-    static func savedSources(in root: URL) -> [MangaInstalledSource] {
-        (try? JSONDecoder().decode([MangaInstalledSource].self, from: Data(contentsOf: root.appendingPathComponent("sources.json")))) ?? []
+    static func savedSources(in root: URL, settingAsideDamaged: Bool = false) -> [MangaInstalledSource] {
+        saved([MangaInstalledSource].self, in: root.appendingPathComponent("sources.json"), settingAsideDamaged: settingAsideDamaged) ?? []
     }
 
-    static func savedRepositories(in root: URL) -> [MangaRepository] {
-        (try? JSONDecoder().decode([MangaRepository].self, from: Data(contentsOf: root.appendingPathComponent("repositories.json")))) ?? []
+    static func savedRepositories(in root: URL, settingAsideDamaged: Bool = false) -> [MangaRepository] {
+        saved([MangaRepository].self, in: root.appendingPathComponent("repositories.json"), settingAsideDamaged: settingAsideDamaged) ?? []
+    }
+
+    /// A list this build can't decode — truncated by a crash, or written by a newer build — is set aside
+    /// (`DamagedFile`) when this profile opens, instead of reading as empty and being overwritten whole by
+    /// the next save. Read-only lookups of another profile's lists rename nothing.
+    private static func saved<Value: Decodable>(_ value: Value.Type, in file: URL, settingAsideDamaged: Bool) -> Value? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let decoded = try? JSONDecoder().decode(value, from: data) { return decoded }
+        if settingAsideDamaged, !data.isEmpty {
+            DamagedFile.setAside(file)
+            Diagnostics.shared.record(.warning, "manga.sources", "\(file.lastPathComponent) can't be decoded; set aside")
+        }
+        return nil
     }
 
     /// Shows another profile's sources and source lists from now on (#7700): what this one installed stays in its own
     /// folder, so a source added in one profile is never listed in another.
     public func open(root: URL) {
         guard root.standardizedFileURL != self.root.standardizedFileURL else { return }
-        let sources = Self.savedSources(in: root), repositories = Self.savedRepositories(in: root)
+        let sources = Self.savedSources(in: root, settingAsideDamaged: true), repositories = Self.savedRepositories(in: root, settingAsideDamaged: true)
         lock.withLock {
             rootLock.withLock { openRoot = root }
             list = sources
@@ -894,13 +913,29 @@ enum TachiyomiRepository {
         var home: String
         /// The sources the extension holds, as the index names them.
         var sourceNames: [String] = []
+        /// The extension's icon (`iconUrl` in the index, #10807), when the index names one.
+        var icon: URL?
 
         var entry: MangaRepositoryEntry {
-            var parts = [languages.joined(separator: ", "), home]
-            if sourceNames.count > 1 { parts.append(sourceNames.joined(separator: ", ")) }
+            // A one-source extension's source is the site itself, and its name is often the
+            // site's own (a Chinese site's Chinese name, #10807) where the extension's is not:
+            // it leads the detail line, so the row can be found by it as the filter reads the
+            // description. Several sources are listed as before, unless the extension already
+            // goes by the one source's name.
+            let own = sourceNames.filter { $0 != name }
+            let parts = [Self.cappedLine(own), Self.cappedLine(languages), home]
             let detail = parts.filter { !$0.isEmpty }.joined(separator: " · ")
             return MangaRepositoryEntry(name: name, key: packageName, address: packageURL, version: version,
-                                        description: detail, installable: isJar, languages: languages)
+                                        description: detail, installable: isJar, languages: languages, icon: icon)
+        }
+
+        /// Names or languages, spelled out only as far as a row can hold (#10852): a source that
+        /// reads in dozens named every language (and every one of its sources) and filled the
+        /// row. The first few, then how many more; the language filter still reads the whole
+        /// list in `languages`, and the filter's text search the names shown here.
+        static func cappedLine(_ items: [String]) -> String {
+            guard items.count > 4 else { return items.joined(separator: ", ") }
+            return items.prefix(3).joined(separator: ", ") + " +\(items.count - 3)"
         }
     }
 
@@ -932,7 +967,8 @@ enum TachiyomiRepository {
                              version: MangaValue.string(item["versionName"]) ?? "",
                              languages: languages,
                              home: MangaValue.string(sources.first?["homeUrl"]) ?? "",
-                             sourceNames: sources.compactMap { MangaValue.string($0["name"]) })
+                             sourceNames: sources.compactMap { MangaValue.string($0["name"]) },
+                             icon: MangaValue.string(resources?["iconUrl"]).flatMap { URL(string: $0) })
         }
         return extensions.count * 2 >= items.count ? extensions : nil
     }
@@ -940,8 +976,8 @@ enum TachiyomiRepository {
     // MARK: index.pb (gzip-compressed protobuf)
 
     /// The index message: field 101 is the extension list, whose field 1 repeats per extension
-    /// (1 name, 2 package name, 3 resources {1 apkUrl, 501 jarUrl}, 6 version name, 8 sources
-    /// {2 name, 3 language, 4 homeUrl}). Only those fields are read; the rest is skipped.
+    /// (1 name, 2 package name, 3 resources {1 apkUrl, 2 iconUrl, 501 jarUrl}, 6 version name,
+    /// 8 sources {2 name, 3 language, 4 homeUrl}). Only those fields are read; the rest is skipped.
     private static func protobufExtensions(in data: Data) -> [Extension]? {
         var top = Reader(data)
         var list: Data?
@@ -963,6 +999,7 @@ enum TachiyomiRepository {
         var name = "", packageName = "", version = "", home = ""
         var apk: URL?
         var jar: URL?
+        var icon: URL?
         var languages: [String] = []
         var sourceNames: [String] = []
         while let field = reader.next() {
@@ -975,6 +1012,7 @@ enum TachiyomiRepository {
                 var resources = Reader(bytes)
                 while let resource = resources.next() {
                     if resource.number == 1 { apk = resource.text.flatMap { URL(string: $0) } }
+                    if resource.number == 2 { icon = resource.text.flatMap { URL(string: $0) } }
                     if resource.number == 501 { jar = resource.text.flatMap { URL(string: $0) } }
                 }
             case 8:
@@ -990,7 +1028,7 @@ enum TachiyomiRepository {
         }
         guard !name.isEmpty, !packageName.isEmpty, let packageURL = jar ?? apk else { return nil }
         return Extension(name: name, packageName: packageName, packageURL: packageURL, isJar: jar != nil,
-                         version: version, languages: languages, home: home, sourceNames: sourceNames)
+                         version: version, languages: languages, home: home, sourceNames: sourceNames, icon: icon)
     }
 
     /// Just enough protobuf to walk length-delimited and varint fields; anything else ends the walk.
