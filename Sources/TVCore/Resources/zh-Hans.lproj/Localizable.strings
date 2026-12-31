@@ -5806,3 +5806,13 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
 "%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
+
+/* #11494 */
+"Plugin Breakdown" = "插件占用明细";
+"Java Plugins" = "Java 插件";
+"Node.js Runtime" = "Node.js 运行时";
+"Python Runtime" = "Python 运行时";
+"LX Music Scripts" = "LX 音乐脚本";
+"Downloaded Packages" = "已下载插件包";
+"Script Module Cache" = "脚本模块缓存";
+"Plugin Host Sessions" = "插件宿主会话";
