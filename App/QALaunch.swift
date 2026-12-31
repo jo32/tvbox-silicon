@@ -666,7 +666,7 @@ enum QALaunch {
             // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
             CacheSettingsView()
         } else if section == self.section, page == "ai-models" {
-            // `-qaPage ai-models`: Settings › Local Cache › AI Models.
+            // `-qaPage ai-models`: Settings › Advanced › Downloaded Models.
             AIModelsView()
         } else if section == self.section, page == "store" {
             // `-qaPage store`: Settings › Store as the Mac and Apple TV open it; `-qaWishes <url>` for a local server.

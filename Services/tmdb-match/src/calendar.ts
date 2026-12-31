@@ -8,6 +8,7 @@
 //
 // AniList's airing schedule would be the natural second source, but it answers 403 ("manually blocked") to every
 // request from Cloudflare Workers. Sized for the Workers Free plan: one build makes at most ~30 outside requests.
+import { nameInChinese } from "./chinese-names.ts";
 import { image, TMDB } from "./tmdb.ts";
 
 export type CalendarKind = "anime" | "tv";
@@ -391,6 +392,7 @@ async function tmdbWeek(up: Upstream, w: Week): Promise<CalendarDay[]> {
     seen.add(key);
     return true;
   }).sort((a, b) => a.list - b.list || (Number(b.show.popularity) || 0) - (Number(a.show.popularity) || 0));
+  await nameInChinese(up.tmdb, unique, up.language ?? "zh-CN", ({ show }) => ({ type: "tv", id: show.id, name: str(show.name) }), ({ show }, name) => { show.name = name; }, 120);
   return bucket(w, unique, ({ index }) => index, ({ show }) => ({ ...blank(), title: str(show.name), originalTitle: str(show.original_name) || str(show.name),
     cover: image(show.poster_path, "w342"), rating: show.vote_count > 0 ? score(show.vote_average) : null, overview: blurb(show.overview), tmdb: { type: "tv", id: show.id, season: null } }), asGiven);
 }

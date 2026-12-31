@@ -51,4 +51,29 @@ struct SubtitleStyleTests {
         #expect(style.foregroundRGBA == SubtitleStyle.RGBA(red: 0.62, green: 0.62, blue: 0.62))
     }
 
+    @Test func screenMarginsRoundTripAndMpvProperties() throws {
+        var style = SubtitleStyle()
+        #expect(!style.usesScreenMargins)
+        #expect(style.mpvProperties.first { $0.name == "sub-ass-force-margins" }?.value == "no")
+        style.usesScreenMargins = true
+        let data = try JSONEncoder().encode(style)
+        let decoded = try JSONDecoder().decode(SubtitleStyle.self, from: data)
+        #expect(decoded.usesScreenMargins)
+        #expect(decoded.mpvProperties.first { $0.name == "sub-ass-force-margins" }?.value == "yes")
+    }
+
+    @Test func blackBarsWidenOnlyThePlaceAndStayByThePicture() {
+        var style = SubtitleStyle()
+        let screen = CGRect(x: 0, y: 0, width: 1920, height: 1080), film = CGRect(x: 0, y: 140, width: 1920, height: 800)
+        #expect(style.area(around: film, in: screen) == film)
+        style.usesScreenMargins = true
+        #expect(style.area(around: film, in: screen) == screen)
+        // A phone held upright: by the picture, not at the foot of the screen.
+        let upright = CGRect(x: 0, y: 0, width: 400, height: 860), small = CGRect(x: 0, y: 330, width: 400, height: 200)
+        #expect(style.area(around: small, in: upright) == CGRect(x: 0, y: 250, width: 400, height: 360))
+        // Filled past the screen: no bars, nothing moves.
+        let filled = CGRect(x: -200, y: -50, width: 2320, height: 1180)
+        #expect(style.area(around: filled, in: screen) == filled)
+    }
+
 }

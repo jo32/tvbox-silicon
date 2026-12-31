@@ -5394,8 +5394,8 @@
 "Remind Me (%lld)" = "알림 받기(%lld)";
 "%lld reminders set" = "%lld개 알림이 설정되었습니다";
 "In theaters today" = "오늘 개봉";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AI 모델";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "다운로드한 모델";
 "Colors black-and-white comic pages" = "흑백 만화에 색을 입힙니다";
 "Reads comic pages for Translate Page" = "‘이 페이지 번역’을 위해 만화의 글자를 읽습니다";
 "Sharpens anime and comic pages quickly" = "애니메이션과 만화를 빠르게 선명하게 합니다";
@@ -5840,3 +5840,7 @@
 "Checked source variables" = "소스 변수를 확인함";
 "Changing a source variable…" = "소스 변수 변경 중…";
 "Changed a source variable" = "소스 변수를 변경함";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "검은 띠 사용";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "영상 위아래에 검은 띠가 있으면 자막을 그 안에 둘 수 있습니다.";

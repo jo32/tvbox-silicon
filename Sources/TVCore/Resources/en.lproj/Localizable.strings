@@ -5397,8 +5397,8 @@
 "Remind Me (%lld)" = "Remind Me (%lld)";
 "%lld reminders set" = "%lld reminders set";
 "In theaters today" = "In theaters today";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AI Models";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "Downloaded Models";
 "Colors black-and-white comic pages" = "Colors black-and-white comic pages";
 "Reads comic pages for Translate Page" = "Reads comic pages for Translate Page";
 "Sharpens anime and comic pages quickly" = "Sharpens anime and comic pages quickly";
@@ -5840,3 +5840,7 @@
 "Checked source variables" = "Checked source variables";
 "Changing a source variable…" = "Changing a source variable…";
 "Changed a source variable" = "Changed a source variable";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "Use Black Bars";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "Subtitles can sit in the black bars above and below the picture, where a film has them.";

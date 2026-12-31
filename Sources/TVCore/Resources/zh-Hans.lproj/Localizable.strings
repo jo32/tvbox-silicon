@@ -5395,8 +5395,8 @@
 "Remind Me (%lld)" = "提醒我（%lld）";
 "%lld reminders set" = "已预约 %lld 部";
 "In theaters today" = "今天上映";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AI 模型";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "已下载的模型";
 "Colors black-and-white comic pages" = "为黑白漫画上色";
 "Reads comic pages for Translate Page" = "识别漫画里的文字，供“翻译本页”使用";
 "Sharpens anime and comic pages quickly" = "让动画和漫画更清晰，速度快";
@@ -5838,3 +5838,7 @@
 "Checked source variables" = "已查看源变量";
 "Changing a source variable…" = "正在更改源变量…";
 "Changed a source variable" = "已更改源变量";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "使用黑边";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "影片上下有黑边时，字幕可以放到黑边里。";
