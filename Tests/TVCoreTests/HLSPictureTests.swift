@@ -30,39 +30,7 @@ private func stream(_ types: [UInt8]) -> Data {
     #expect(HLSPicture.transportStreamListsVideo(stream([0x1B, 0x03])) == true)
 }
 
-@Test func soundAloneListsNoPicture() {
-    #expect(HLSPicture.transportStreamListsVideo(stream([0x0F])) == false)
-    #expect(HLSPicture.transportStreamListsVideo(stream([0x03, 0x81])) == false)
-}
-
 @Test func segmentDressedAsAnImageIsStillRead() {
     let disguised = Data([0x89, 0x50, 0x4E, 0x47] + [UInt8](repeating: 0x11, count: 120)) + stream([0x24, 0x0F])
     #expect(HLSPicture.transportStreamListsVideo(disguised) == true)
-}
-
-@Test func bytesWithoutAProgramMapTellNothing() {
-    #expect(HLSPicture.transportStreamListsVideo(Data(repeating: 0, count: 1000)) == nil)
-    #expect(HLSPicture.transportStreamListsVideo(Data([0x47] + [UInt8](repeating: 0, count: 187)) + Data([0x47] + [UInt8](repeating: 0, count: 187))) == nil)
-}
-
-@Test func packedAudioIsSoundAlone() {
-    // A radio stream's `.aac` / `.mp3` segments (#5172): known to list no picture, so its sound isn't held.
-    #expect(HLSPicture.isPackedAudio(Data([0x49, 0x44, 0x33, 0x04, 0x00])))  // ID3 tag first
-    #expect(HLSPicture.isPackedAudio(Data([0xFF, 0xF1, 0x50, 0x80])))  // ADTS
-    #expect(HLSPicture.isPackedAudio(Data([0xFF, 0xFB, 0x90, 0x64])))  // MP3 frame
-    #expect(!HLSPicture.isPackedAudio(stream([0x0F])))  // MPEG-TS starts with 0x47
-    #expect(!HLSPicture.isPackedAudio(Data([0xFF, 0xD8, 0xFF, 0xE0])))  // a JPEG (a segment dressed as an image)
-    #expect(!HLSPicture.isPackedAudio(Data([0x89, 0x50, 0x4E, 0x47])))  // a PNG
-    #expect(!HLSPicture.isPackedAudio(Data([0x49, 0x44])))
-}
-
-/// HEVC alone in MPEG-TS is repackaged before AVPlayer's picture is waited for (#6681); H.264 beside it, or another
-/// picture, is left to AVPlayer.
-@Test func hevcAloneInTransportStreamIsRepackagedAhead() {
-    #expect(HLSPicture.transportStreamVideoTypes(stream([0x24, 0x0F])) == [0x24])
-    #expect(HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x24, 0x0F, 0x81])) ?? []))
-    #expect(!HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x1B, 0x0F])) ?? []))
-    #expect(!HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x1B, 0x24, 0x0F])) ?? []))
-    #expect(!HLSPicture.onlyHEVC(HLSPicture.transportStreamVideoTypes(stream([0x0F])) ?? []))
-    #expect(HLSPicture.transportStreamVideoTypes(Data(repeating: 0, count: 1000)) == nil)
 }

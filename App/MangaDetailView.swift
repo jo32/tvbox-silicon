@@ -30,11 +30,12 @@ struct MangaDetailView: View {
     /// Which chapters the list shows: "all", "unread", "cached" (not on Apple TV) or "bookmarked".
     @State private var chapterFilter = "all"
     @State private var group = 0
-    @State private var expanded = false
     /// The hero's title in full: a long one stops at three lines until tapped.
     @State private var titleExpanded = false
     #if !os(tvOS)
     @State private var tagsOpen = false
+    /// The tags don't fit on their one line.
+    @State private var tagsFold = false
     #endif
     /// A source switch is in flight.
     @State private var switchingSource = false
@@ -57,9 +58,14 @@ struct MangaDetailView: View {
     /// Read was pressed before the chapters loaded.
     @State private var waitsToRead = false
     #endif
-    #if !os(macOS)
     /// The hero's cover, which the reader grows out of.
     @State private var heroZoom = CoverZoom()
+    #if os(macOS)
+    @Environment(\.coverLanding) private var landing
+    /// The book swings in from its spine, unless its cover comes flying from the list.
+    private var swingsIn: Bool { landing?.waits != true }
+    #else
+    private let swingsIn = true
     @Environment(\.coverZoomSpace) private var covers
     #endif
     /// The cover, loaded once for the hero.
@@ -78,7 +84,7 @@ struct MangaDetailView: View {
             .task { if details == nil { await load() } }
             #if os(macOS)
             .onChange(of: reading?.id) { _, _ in
-                if let reading { openRoute?(Route { AnyView(MangaReaderView(reading: reading)) }); self.reading = nil }
+                if let reading { openRoute?(Route(cover: heroZoom) { AnyView(MangaReaderView(reading: reading)) }); self.reading = nil }
             }
             #else
             .fullScreenCover(item: $reading) {
@@ -90,8 +96,8 @@ struct MangaDetailView: View {
     #if !os(tvOS)
     private var page: some View { bookPage }
     #else
-    /// Apple TV, as the book page: the cover large in the hero's corner over a blur of itself, the title, facts and
-    /// description at its foot over the buttons, then the tags and chapters. One title, which scrolls away with its hero:
+    /// Apple TV, as the book page: the book beside its title, facts, description, buttons and tags, over a blur of the
+    /// cover, then the chapters. One title, which scrolls away with its hero:
     /// a second one pinned over it cut through it (QA, 12-22).
     private var page: some View {
         ScrollView {
@@ -99,7 +105,6 @@ struct MangaDetailView: View {
                 hero
                 VStack(alignment: .leading, spacing: 56) {
                     if let details {
-                        if details.tags.contains(where: { MangaTagKind($0.name) != .status }) { tags(details) }
                         MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
                         chapterList(details)
                         if !details.recommend.isEmpty {
@@ -182,7 +187,12 @@ struct MangaDetailView: View {
 
     /// Read from the start, or Continue where the viewer stopped.
     private func readOn() {
-        if let progress = store.progress(comic), let index = chapters.firstIndex(where: { $0.id == progress.chapterID }) ?? (chapters.isEmpty ? 0 : nil) {
+        // Progress is recorded under the merged comic the reader opened, so look there first; and when a
+        // source hands back new chapter ids, fall back to the saved chapter index instead of starting over.
+        let progress = store.progress(named) ?? store.progress(comic)
+        if let progress, let index = chapters.firstIndex(where: { $0.id == progress.chapterID })
+            ?? (chapters.indices.contains(progress.chapterIndex) ? progress.chapterIndex : nil)
+            ?? (chapters.isEmpty ? 0 : nil) {
             read(at: index, page: progress.page, part: progress.part)
         } else {
             read(at: 0, page: 0)
@@ -247,27 +257,18 @@ struct MangaDetailView: View {
 
     #if os(tvOS)
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(ContentText.display(current.title)).font(.system(size: 66, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
-                .frame(maxWidth: 1100, alignment: .leading).shadow(color: .black.opacity(0.4), radius: 12)
-            factsLine.font(.callout.weight(.medium)).lineLimit(1).frame(maxWidth: 1100, alignment: .leading)
+        TVBookHero(cover: heroCover, title: current.title, chapters: chapters.count) {
+            Text(ContentText.display(current.title)).font(.system(size: 60, weight: .bold, design: .serif)).lineLimit(2).minimumScaleFactor(0.6)
+                .shadow(color: .black.opacity(0.4), radius: 12)
+            factsLine.font(.callout.weight(.medium)).lineLimit(1)
+            BangumiLine(book: .init(current))
             if !current.description.isEmpty {
                 Text(ContentText.display(current.description.trimmingCharacters(in: .whitespacesAndNewlines))).font(.callout).lineSpacing(4).lineLimit(3)
-                    .opacity(0.85).frame(maxWidth: 1050, alignment: .leading)
+                    .opacity(0.85).frame(maxWidth: 1150, alignment: .leading)
             }
-            tvActions.padding(.top, 18)
+            tvActions.padding(.top, 14)
+            if let details, details.tags.contains(where: { MangaTagKind($0.name) != .status }) { tags(details).padding(.top, 10) }
         }
-        .padding(.horizontal, 80).padding(.bottom, 20)
-        .frame(maxWidth: .infinity, minHeight: 800, alignment: .bottomLeading)
-        // Up past the screen's top edge; its foot ends black, as the page under it.
-        .overlay(alignment: .topTrailing) {
-            if let heroCover {
-                MangaBook3D(cover: heroCover, title: current.title, width: 340, chapters: chapters.count, turns: false)
-                    .padding(.trailing, 150).padding(.top, 60).transition(.opacity)
-            }
-        }
-        .background { NovelHeroBackdrop(image: heroCover, above: 240, showsCover: false).padding(.top, -300).padding(.horizontal, -100) }
-        .foregroundStyle(.white)
     }
 
     /// The status (a coloured dot and the word in the viewer's language), the author, how many chapters, the source, and
@@ -370,10 +371,13 @@ struct MangaDetailView: View {
                         }
                     } else {
                         MangaFlow(spacing: 8) { ForEach(Array(all.prefix(14).enumerated()), id: \.offset) { _, tag in tagChip(tag.0, tag.1) } }
+                            .onGeometryChange(for: Bool.self) { $0.size.height > 40 } action: { tagsFold = $0 }
                             .frame(height: 28, alignment: .top).clipped()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // Its room is kept while everything fits, or the line would change with it.
+                let folds = tagsOpen || tagsFold || all.count > 14 || !facts.groups.isEmpty
                 if all.count > 3 {
                     Button { withAnimation(ContinuousMotion.settle) { tagsOpen.toggle() } } label: {
                         Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(.secondary)
@@ -383,6 +387,7 @@ struct MangaDetailView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.text(tagsOpen ? "Show Less" : "Show All"))
                     .accessibilityIdentifier("manga.tags.more")
+                    .opacity(folds ? 1 : 0).disabled(!folds).accessibilityHidden(!folds)
                 }
             }
             .accessibilityIdentifier("manga.tags")
@@ -394,6 +399,19 @@ struct MangaDetailView: View {
             Text(ContentText.display(value)).lineLimit(1)
         }
         .buttonStyle(MangaTagChipStyle())
+    }
+
+    private func creatorNames(_ creators: [MangaDetailFacts.Tag]) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(creators.prefix(4).enumerated()), id: \.offset) { index, creator in
+                RouteLink { MangaTagResults(source: comic.sourceKey, namespace: creator.namespace, tag: creator.value) } label: {
+                    Text(ContentText.display(creator.value)) + Text(index < min(creators.count, 4) - 1 ? "," : "")
+                }
+                .buttonStyle(.plain)
+                .lineLimit(1)
+            }
+        }
+        .accessibilityIdentifier("manga.creators")
     }
 
     /// Who made it, each name a link to what the source has by them (as a tag tap).
@@ -498,10 +516,10 @@ struct MangaDetailView: View {
     /// chapter being read lifted out with its page. A run whose titles are only numbers ("1", "2"…) is a compact grid of
     /// number tiles instead. `columns`: rows side by side on a wide page; `gutter`: how far the group chips may run out to
     /// the screen's edges. Lazy throughout: a 1,000-chapter run builds only the rows on screen, with no glass per row.
-    @ViewBuilder private func chapterList(_ details: MangaDetails, columns: Int = 1, gutter: CGFloat = 0) -> some View {
+    @ViewBuilder private func chapterList(_ details: MangaDetails, wide: Bool = false, columns: Int = 1, gutter: CGFloat = 0) -> some View {
         let progress = store.progress(comic)
         VStack(alignment: .leading, spacing: 14) {
-            chapterHeader(details)
+            chapterHeader(details, wide: wide)
             if details.groups.count > 1 { groupStrip(details, gutter: gutter) }
             if details.isSingle {
                 Button { read(at: 0, page: progress?.page ?? 0) } label: {
@@ -528,7 +546,7 @@ struct MangaDetailView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: tileMinimum), spacing: 8)], spacing: 8) {
                         ForEach(ordered) { chapter in chapterButton(chapter, in: shown, progress: progress, dates: dates, style: .tile) }
                     }
-                } else if columns > 1 {
+                } else if wide {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 8) {
                         ForEach(ordered) { chapter in chapterButton(chapter, in: shown, progress: progress, dates: dates, style: .card) }
                     }
@@ -553,9 +571,9 @@ struct MangaDetailView: View {
     }
 
     /// "Chapters 8", and at the trailing end the order, the filter and the cache menu as one set of small round buttons.
-    private func chapterHeader(_ details: MangaDetails) -> some View {
+    private func chapterHeader(_ details: MangaDetails, wide: Bool) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(details.isSingle ? L10n.text("Pages") : L10n.text("Chapters")).font(.title3.weight(.bold))
+            Text(details.isSingle ? L10n.text("Pages") : L10n.text("Chapters")).font(wide ? .system(size: DiscoverLayout.heading, weight: .semibold) : .title3.weight(.bold))
             if !details.isSingle { Text("\(chapters.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
             Spacer(minLength: 0)
             if chapters.count > 1 {
@@ -644,17 +662,20 @@ struct MangaDetailView: View {
         if let date { notes.append(MangaChapterDate.text(date)) }
         let note = notes.isEmpty ? nil : notes.joined(separator: " · ")
         return HStack(spacing: 12) {
-            ZStack {
-                if let chosen {
-                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle").font(.body)
-                        .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                } else if last {
-                    Image(systemName: "book.fill").font(.footnote.weight(.semibold))
-                } else if read {
-                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+            // A card has its mark at the end: before the title it left a hole in every chapter without one.
+            if !card || chosen != nil {
+                ZStack {
+                    if let chosen {
+                        Image(systemName: chosen ? "checkmark.circle.fill" : "circle").font(.body)
+                            .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                    } else if last {
+                        Image(systemName: "book.fill").font(.footnote.weight(.semibold))
+                    } else if read {
+                        Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                    }
                 }
+                .frame(width: 20)
             }
-            .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text(chapter.title).font(.subheadline.weight(last ? .semibold : .regular))
                     .foregroundStyle(read && !last ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
@@ -664,6 +685,10 @@ struct MangaDetailView: View {
             Spacer(minLength: 8)
             if bookmarked { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(Brand.accent) }
             MangaChapterCacheBadge(comic: comic, chapter: chapter.id)
+            if card, chosen == nil {
+                if last { Image(systemName: "book.fill").font(.footnote.weight(.semibold)) }
+                else if read { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.tertiary) }
+            }
         }
         .padding(.horizontal, 14).frame(minHeight: 52)
         .background {
@@ -861,39 +886,42 @@ struct MangaDetailView: View {
     /// iPhone, iPad and Mac: the comic as a book standing in space on a page washed in its cover's colour, light or dark as
     /// the system is. The title, who made it, its source and where it stands follow; then Read in the cover's colour with
     /// the chapter, favorite and cache buttons in one glass group, the source's numbers, the tags, what it is about, and
-    /// the chapters. A wide window has the book beside all that.
+    /// the chapters. A wide window has the book beside its words, and one leading edge from the book to the
+    /// chapters and the related comics (`BookPageHero`).
     private var bookPage: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let wide = width >= 700
-            let gutter: CGFloat = wide ? 40 : DiscoverLayout.gutter
+            let wide = BookPage.isWide(width)
             ScrollViewReader { reader in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 26) {
-                        if wide { wideHero(width: width, reader: reader) } else { tallHero(width: width, reader: reader) }
-                        Group {
-                            if let details {
-                                MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
-                                chapterList(details, columns: wide ? (width > 1250 ? 3 : 2) : 1, gutter: gutter).id(Self.chaptersID)
-                            } else if let failure {
-                                EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
-                                             action: L10n.text("Try Again")) { Task { await load(fresh: true) } }
-                            } else {
-                                VStack(spacing: 14) { ProgressView(); MangaWaitNote() }.frame(maxWidth: .infinity).padding(40)
+                    VStack(alignment: .leading, spacing: wide ? 40 : 26) {
+                        if wide {
+                            BookPageHero(page: geometry.size, facts: factTable) { book(width: $0) } words: {
+                                let table = BookPage.hasFacts(geometry.size, factTable)
+                                heading(wide: true, standing: !table)
+                                actionRow(reader).frame(maxWidth: 460).padding(.top, 22)
+                                about(wide: true, stats: !table).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
                             }
+                            VStack(alignment: .leading, spacing: 30) {
+                                chapterPart(wide: true, columns: max(2, min(5, Int((width - BookPage.margin(width) * 2) / 270))))
+                            }
+                            .padding(.horizontal, BookPage.margin(width))
+                        } else {
+                            tallHero(width: width, reader: reader)
+                            chapterPart(wide: false, columns: 1)
+                                .padding(.horizontal, DiscoverLayout.gutter)
+                                .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                                .frame(maxWidth: .infinity)
                         }
-                        .padding(.horizontal, gutter)
-                        .frame(maxWidth: wide ? Self.wideWidth : Layout.maxWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity)
                         if let details, !details.recommend.isEmpty {
-                            MangaShelfRow(title: L10n.text("Related"), comics: details.recommend)
+                            MangaShelfRow(title: L10n.text("Related"), comics: details.recommend, gutter: BookPage.margin(width))
                         }
                     }
                     // Clear of the tab bar and the mini player at the end.
                     .padding(.bottom, 56)
                 }
                 .scrollIndicators(.hidden)
-                #if DEBUG && os(iOS)
+                #if DEBUG
                 .defaultScrollAnchor(MangaQA.detailAnchor)
                 #endif
                 #if os(macOS)
@@ -916,9 +944,22 @@ struct MangaDetailView: View {
         #endif
         .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
         .animation(.smooth(duration: 0.3), value: details != nil)
-        .task(id: coverURL) { await loadHeroCover() }
+        .task(id: coverURL + (details == nil ? "" : "|")) { await loadHeroCover() }
     }
-    private static let chaptersID = "chapters", wideWidth: CGFloat = 1240
+    private static let chaptersID = "chapters"
+
+    /// The bookmarks and the chapters, or why there are none yet.
+    @ViewBuilder private func chapterPart(wide: Bool, columns: Int) -> some View {
+        if let details {
+            MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
+            chapterList(details, wide: wide, columns: columns, gutter: wide ? 0 : DiscoverLayout.gutter).id(Self.chaptersID)
+        } else if let failure {
+            EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                         action: L10n.text("Try Again")) { Task { await load(fresh: true) } }
+        } else {
+            VStack(spacing: 14) { ProgressView(); MangaWaitNote() }.frame(maxWidth: .infinity).padding(40)
+        }
+    }
 
     /// What the page offers beyond reading: refresh, the same comic elsewhere, from the start again.
     private var moreMenu: some View {
@@ -939,12 +980,14 @@ struct MangaDetailView: View {
     }
 
     private func book(width: CGFloat) -> some View {
-        MangaBook3D(cover: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL), title: current.title, width: width, chapters: chapters.count)
+        MangaBook3D(cover: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL), title: current.title, synopsis: ContentText.display(synopsisText), width: width, chapters: chapters.count, swingsIn: swingsIn)
             #if os(iOS)
             // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
             .padding(44)
             .readerCover(heroZoom, cornerRadius: 0)
             .padding(-44)
+            #elseif os(macOS)
+            .modifier(MacBookCover(reader: heroZoom, picture: heroCover ?? MangaCoverCache.shared.image(comic.sourceKey + "\n" + coverURL)))
             #endif
             .simultaneousGesture(TapGesture().onEnded { if details != nil { readOn() } })
     }
@@ -952,32 +995,20 @@ struct MangaDetailView: View {
     private func tallHero(width: CGFloat, reader: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             book(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
-            heading
+            heading(wide: false, standing: true)
             actionRow(reader).padding(.top, 18)
-            about.padding(.top, 20)
+            about(wide: false, stats: true).padding(.top, 20)
         }
         .padding(.horizontal, DiscoverLayout.gutter)
     }
 
-    private func wideHero(width: CGFloat, reader: ScrollViewProxy) -> some View {
-        HStack(alignment: .top, spacing: 52) {
-            book(width: min(280, width * 0.27)).padding(.leading, 16)
-            VStack(alignment: .leading, spacing: 0) {
-                heading
-                actionRow(reader).frame(maxWidth: 480).padding(.top, 22)
-                about.frame(maxWidth: 720, alignment: .leading).padding(.top, 22)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 40).padding(.top, 24).padding(.bottom, 16)
-        .frame(maxWidth: Self.wideWidth).frame(maxWidth: .infinity)
-    }
-
     /// The title, then a line each for who made it, its source, and where it stands.
-    private var heading: some View {
+    private func heading(wide: Bool, standing showsStanding: Bool) -> some View {
         let creators = details?.facts.creators ?? []
-        return VStack(alignment: .leading, spacing: 7) {
-            Text(ContentText.display(current.title)).font(.title.weight(.bold)).lineLimit(titleExpanded ? nil : 3).minimumScaleFactor(0.8)
+        // A wide page has room for who made it and its source side by side.
+        let line = wide ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+        return VStack(alignment: .leading, spacing: wide ? 9 : 7) {
+            Text(ContentText.display(current.title)).font(wide ? BookPage.title : .title.weight(.bold)).lineLimit(titleExpanded ? nil : 3).minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
                 .onTapGesture { withAnimation(.smooth) { titleExpanded.toggle() } }
                 #if os(macOS)
@@ -985,16 +1016,21 @@ struct MangaDetailView: View {
                 #endif
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 3)
-            if !creators.isEmpty {
-                fact("person") { creatorLinks(creators, centered: false) }
-            } else if showsSubtitle(creators) {
-                fact("person") { Text(ContentText.display(current.subtitle)).lineLimit(1) }
+            if showsSubtitle(creators), !creators.isEmpty, wide { Text(ContentText.display(current.subtitle)).lineLimit(1).foregroundStyle(.secondary) }
+            line {
+                if !creators.isEmpty {
+                    // Side by side, the names on one line at their own width: a flow takes all there is.
+                    fact("person") { if wide { creatorNames(creators) } else { creatorLinks(creators, centered: false) } }
+                } else if showsSubtitle(creators) {
+                    fact("person") { Text(ContentText.display(current.subtitle)).lineLimit(1) }
+                }
+                if showsSubtitle(creators), !creators.isEmpty, !wide { Text(ContentText.display(current.subtitle)).lineLimit(1).foregroundStyle(.secondary) }
+                if showsStanding { fact("globe") { Text(ContentText.display(store.name(of: comic.sourceKey))).lineLimit(1) } }
             }
-            if showsSubtitle(creators), !creators.isEmpty { Text(ContentText.display(current.subtitle)).lineLimit(1).foregroundStyle(.secondary) }
-            fact("globe") { Text(ContentText.display(store.name(of: comic.sourceKey))).lineLimit(1) }
-            standing.lineLimit(2).foregroundStyle(.secondary)
+            if showsStanding { standing.lineLimit(2).foregroundStyle(.secondary) }
+            BangumiLine(book: .init(current))
         }
-        .font(.subheadline)
+        .font(wide ? BookPage.facts : .subheadline)
     }
 
     private func fact(_ symbol: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -1017,6 +1053,21 @@ struct MangaDetailView: View {
         guard let status = details?.facts.status else { return rest }
         return Text(Image(systemName: "circle.fill")).font(.system(size: 7)).foregroundStyle(Self.statusColor(MangaStatus(status.value)))
             + Text(" ") + Text(MangaStatus.text(status.value)).fontWeight(.semibold) + Text(parts.isEmpty ? "" : "  ·  ") + rest
+    }
+
+    /// The same and the source's numbers, for a wide page's table.
+    private var factTable: [BookFact] {
+        guard let details else { return [] }
+        var table = [BookFact(name: L10n.text("Source"), value: ContentText.display(store.name(of: comic.sourceKey)))]
+        if let status = details.facts.status { table.append(.init(name: L10n.text("Status"), value: MangaStatus.text(status.value), dot: Self.statusColor(MangaStatus(status.value)))) }
+        if !details.isSingle, !chapters.isEmpty {
+            table.append(.init(name: L10n.text("Chapters"), value: "\(chapters.count)"))
+            let unread = chapters.filter { !store.isChapterRead($0, of: comic) }.count
+            if unread < chapters.count { table.append(.init(name: L10n.text("Unread"), value: "\(unread)")) }
+        }
+        if !details.updateTime.isEmpty { let update = details.updateTime; table.append(.init(name: L10n.text("Updated"), value: update)) }
+        for stat in stats(details.facts) where !table.contains(where: { $0.name == stat.name }) { table.append(.init(name: stat.name, value: stat.value)) }
+        return table
     }
 
     /// A subtitle that only repeats the author (a Tachiyomi extension sends the author as one) is left out.
@@ -1091,13 +1142,16 @@ struct MangaDetailView: View {
 
     // MARK: Numbers, tags and synopsis
 
-    @ViewBuilder private var about: some View {
+    @ViewBuilder private func about(wide: Bool, stats showsStats: Bool) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             if let facts = details?.facts {
-                if !stats(facts).isEmpty { statRow(stats(facts)) }
+                if showsStats, !stats(facts).isEmpty { statRow(stats(facts)) }
                 tagSection(facts)
             }
-            if !synopsisText.isEmpty { synopsis }
+            if !synopsisText.isEmpty {
+                FoldingText(text: ContentText.display(synopsisText), font: wide ? BookPage.facts : .subheadline)
+                    .accessibilityIdentifier("manga.synopsis")
+            }
         }
     }
 
@@ -1127,21 +1181,6 @@ struct MangaDetailView: View {
 
     private var synopsisText: String { current.description.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Four lines with room between them, and More for the rest.
-    private var synopsis: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(ContentText.display(synopsisText)).font(.subheadline).lineSpacing(4).foregroundStyle(.primary.opacity(0.8))
-                .lineLimit(expanded ? nil : 4)
-                .fixedSize(horizontal: false, vertical: true)
-            if !expanded, synopsisText.count > 80 {
-                Text(L10n.text("More")).font(.subheadline.weight(.semibold))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.smooth) { expanded.toggle() } }
-        .accessibilityIdentifier("manga.synopsis")
-    }
     #endif
 
     /// The cover at the size the hero shows it (larger than the 480 px thumbnails the cover cache keeps).
@@ -1156,9 +1195,7 @@ struct MangaDetailView: View {
         if !coverURL.isEmpty, let data = try? await MangaImages.shared.data(source: comic.sourceKey, url: coverURL, kind: .cover) {
             decoded = await MangaDecodeGate.shared.decode(foreground: true) { MangaImages.bitmap(data, width: 1100) }
         }
-        #if os(tvOS)
-        if decoded == nil, details != nil, !Task.isCancelled { decoded = NovelPlainCover.board(for: current.title) }
-        #endif
+        if decoded == nil, details != nil, !Task.isCancelled { decoded = DrawnCover.picture(title: current.title, author: current.subtitle) }
         #if !os(tvOS)
         // A comic without a cover still has a page and a button of some colour.
         if decoded == nil, heroTint == nil { heroTint = .plain }

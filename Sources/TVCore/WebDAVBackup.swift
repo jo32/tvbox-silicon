@@ -79,12 +79,7 @@ public actor WebDAVBackupClient {
     public init(server: WebDAVBackupServer, password: String, session: URLSession? = nil) {
         self.server = server
         credentials = Credentials(user: server.username, password: password)
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 30
-            configuration.timeoutIntervalForResource = 300
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 30, resourceTimeout: 300)
     }
 
     /// Checks the address and account before they are saved: the address must list as a folder.

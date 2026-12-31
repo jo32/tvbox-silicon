@@ -33,6 +33,9 @@ struct AssistantActivity {
             case "script_read": return pick("doc.text.magnifyingglass", "Reading the script…", "Read the script", "Reading %@…", "Read %@")
             case "script_write": return pick("square.and.pencil", "Editing the script…", "Edited the script", "Editing %@…", "Edited %@")
             case "script_test": return pick("checkmark.seal", "Testing the script…", "Tested the script", "Testing %@…", "Tested %@")
+            case "layout_edit": return pick("square.and.pencil", "Changing the layout…", "Changed the layout")
+            case "layout_test": return pick("checkmark.seal", "Testing the layout…", "Tested the layout")
+            case "layout_undo": return pick("arrow.uturn.backward", "Undoing the change…", "Undid the change")
             case "discover_open": return pick("arrow.up.forward.square", "Opening the page…", "Opened the page", "Opening %@…", "Opened %@")
             case "recent_log": return pick("list.bullet.rectangle", "Reading the recent log…", "Read the recent log")
             case "music_playlists": return pick("music.note.list", "Checking your playlists…", "Checked your playlists")
@@ -41,6 +44,7 @@ struct AssistantActivity {
             default: break
             }
             switch name.split(separator: "_").first.map(String.init) ?? name {
+            case "layouts", "layout": return pick("rectangle.3.group", "Looking at the layouts…", "Looked at the layouts")
             case "history": return pick("clock.arrow.circlepath", "Checking your history…", "Checked your history")
             case "favorites": return pick("heart", "Checking your favorites…", "Checked your favorites")
             case "downloads": return pick("arrow.down.circle", "Checking your downloads…", "Checked your downloads")

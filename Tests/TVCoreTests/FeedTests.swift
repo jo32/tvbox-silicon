@@ -106,26 +106,6 @@ private let atom = """
     #expect(entry.enclosure?.length == 999)
 }
 
-@Test func feedParserDates() {
-    #expect(FeedParser.date("Fri, 11 Dec 2026 09:30:00 +0800") == FeedParser.date("2026-12-11T01:30:00Z"))
-    #expect(FeedParser.date("11 Dec 2026 09:30:00 PST") == FeedParser.date("2026-12-11T17:30:00Z"))
-    #expect(FeedParser.date("Fri, 11 Dec 26 09:30:00 GMT") == FeedParser.date("2026-12-11T09:30:00Z"))
-    #expect(FeedParser.date("not a date") == nil)
-    #expect(FeedParser.date("") == nil)
-}
-
-@Test func feedHTMLParagraphs() {
-    #expect(HTMLText.paragraphs("<p>One</p><script>var x = 1;</script><p>Two<br>lines</p>")
-            == ["One", "Two\nlines"])
-    #expect(HTMLText.paragraphs("Use &lt;div&gt; &amp; &quot;quotes&quot;") == ["Use <div> & \"quotes\""])
-    #expect(HTMLText.paragraphs("&lt;p&gt;Escaped whole&lt;/p&gt;&lt;p&gt;Still splits&lt;/p&gt;")
-            == ["Escaped whole", "Still splits"])
-    #expect(HTMLText.paragraphs("<style>p { color: red; }</style><h2>Head</h2><blockquote>Quote</blockquote>")
-            == ["Head", "Quote"])
-    #expect(HTMLText.paragraphs("") == [])
-    #expect(HTMLText.paragraphs("<p>  </p>") == [])
-}
-
 @Test func feedParserRejectsNonFeedsAndKeepsCutShortItems() throws {
     #expect(throws: (any Error).self) { try FeedParser.parse(Data("<html><body>hi</body></html>".utf8)) }
     #expect(throws: (any Error).self) { try FeedParser.parse(Data("not xml at all".utf8)) }

@@ -352,8 +352,8 @@ import TVCore
         lines = []
         self.timing = timing
         updateTranslator()
-        // Translated, an ASS track shows as plain lines: libass would draw the words as they were.
-        styled.show(translator == nil ? track.make?() : nil, track: track.name)
+        // Translated or overridden, an ASS track shows as plain lines styled by SubtitleStyle (#10649, #11008).
+        styled.show(translator == nil && !style.overridesASS ? track.make?() : nil, track: track.name)
         clockChanged()
         if let time { advance(to: time) }
     }
@@ -362,14 +362,14 @@ import TVCore
     /// The script is read off the main thread: a karaoke-heavy one runs to megabytes.
     private func showStyled(_ document: SubtitleDocument?, at time: Double?) {
         styled.show(nil)
-        guard let document, let script = document.styledScript, ASSRenderer.isAvailable, translator == nil else {
+        guard let document, let script = document.styledScript, ASSRenderer.isAvailable, translator == nil, !style.overridesASS else {
             // A file put away: the item's own ASS track, if one is on, is drawn again.
             if document == nil { lookForStyledTrack() }
             return
         }
         Task { [weak self] in
             let renderer = await Task.detached(priority: .userInitiated) { ASSRenderer(script: script) }.value
-            guard let self, self.document == document, self.translator == nil else { return }
+            guard let self, self.document == document, self.translator == nil, !self.style.overridesASS else { return }
             guard let renderer else {
                 Diagnostics.shared.record(.warning, "subtitles", "libass refused file=\(document.format.rawValue)")
                 if let time = self.lastAdvanced ?? time { self.advance(to: time) }
@@ -386,7 +386,7 @@ import TVCore
     /// bitmap track (PGS, VobSub) of a repackaged file. Stops when another (or none) is chosen.
     private func lookForStyledTrack() {
         guard let item, document == nil, let url = (item.asset as? AVURLAsset)?.url else { return }
-        let tracks = Self.styledTracks(url)
+        let tracks = Self.styledTracks(url, includeASS: !style.overridesASS)
         guard !tracks.isEmpty || styled.trackName != nil else { return }
         Task { [weak self, weak item] in
             guard let item, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible),
@@ -415,8 +415,8 @@ import TVCore
         let make: () -> (any StyledSubtitleSource)?
     }
 
-    private static func styledTracks(_ url: URL) -> [StyledTrack] {
-        let ass = ASSRenderer.isAvailable ? Remux.styledSubtitles(url).map { track in
+    private static func styledTracks(_ url: URL, includeASS: Bool = true) -> [StyledTrack] {
+        let ass = includeASS && ASSRenderer.isAvailable ? Remux.styledSubtitles(url).map { track in
             StyledTrack(name: track.name, position: track.position, detail: "ass fonts=\(track.fonts.count) events=\(track.count)") { ASSRenderer(track: track) }
         } : []
         let bitmaps = Remux.bitmapSubtitles(url).map { track in
@@ -440,7 +440,17 @@ import TVCore
         // A file's lines can be worked out again from where the player is, so a new script (#2725) applies to the line
         // on screen at once. AVPlayer's own lines are converted as they arrive and the schedule keeps them converted,
         // so those change with the next cue instead of being converted a second time.
-        if style.script != previous.script, document != nil || secondaryTrackID != nil, let lastAdvanced { advance(to: lastAdvanced) }
+        if style.overridesASS != previous.overridesASS {
+            if let track = secondaryTrack {
+                styled.show(translator == nil && !style.overridesASS ? track.make?() : nil, track: track.name)
+                clockChanged()
+            } else {
+                showStyled(document, at: lastAdvanced)
+            }
+            if let lastAdvanced { advance(to: lastAdvanced) }
+        } else if style.script != previous.script, document != nil || secondaryTrackID != nil, let lastAdvanced {
+            advance(to: lastAdvanced)
+        }
     }
 
     /// The item's own lines `delay` seconds later (negative: earlier), handed over `lookAhead` seconds sooner than
@@ -551,21 +561,47 @@ struct SubtitleOverlay: View {
                 StyledSubtitleCanvas(styled: cues.styled, picture: keepsFitSize ? fit : video, visible: bounds,
                                      style: cues.style, video: cues.pictureSize, shown: shown)
             }
-            if !cues.native, !cues.lines.isEmpty {
+            // Following the primary (#10246), the secondary's plain lines stack right beside them at the
+            // primary's place: above a primary in the lower half, below one in the upper half. Alone, they
+            // keep that place, so the band doesn't jump when a primary line comes and goes.
+            // An ASS primary is drawn where its script puts it, so then the secondary keeps its own band.
+            let following = !cues.native && !cues.styled.isActive && cues.secondary.map { $0.style.followsPrimary && !$0.styled.isActive } == true
+            if following, let secondary = cues.secondary {
                 let style = cues.style.effectiveTextStyle
-                SubtitleLines(lines: cues.lines, style: style, letters: max(12, textPicture.height * style.size / 100))
+                let secondStyle = secondary.style.clamped.effectiveTextStyle
+                let primary = SubtitleLines(lines: cues.lines, style: style,
+                                            letters: max(12, textPicture.height * style.size / 100))
+                let second = SubtitleLines(lines: secondary.lines, style: secondStyle,
+                                           letters: max(12, textPicture.height * secondStyle.size / 100))
+                if !cues.lines.isEmpty || !secondary.lines.isEmpty {
+                    VStack(spacing: max(12, textPicture.height * style.size / 100) * 0.15) {
+                        if style.y >= 0.5 {
+                            if !secondary.lines.isEmpty { second }
+                            if !cues.lines.isEmpty { primary }
+                        } else {
+                            if !cues.lines.isEmpty { primary }
+                            if !secondary.lines.isEmpty { second }
+                        }
+                    }
                     .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
-            }
-            if !cues.native, let secondary = cues.secondary {
-                let style = secondary.style.clamped
-                if secondary.styled.isActive {
-                    StyledSubtitleCanvas(styled: secondary.styled, picture: textPicture, visible: bounds,
-                                         style: style, video: cues.pictureSize, anchorsToStyle: true, shown: shown)
                 }
-                if !secondary.lines.isEmpty {
-                    let textStyle = style.effectiveTextStyle
-                    SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, textPicture.height * textStyle.size / 100))
+            } else {
+                if !cues.native, !cues.lines.isEmpty {
+                    let style = cues.style.effectiveTextStyle
+                    SubtitleLines(lines: cues.lines, style: style, letters: max(12, textPicture.height * style.size / 100))
                         .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                }
+                if !cues.native, let secondary = cues.secondary {
+                    let style = secondary.style.clamped
+                    if secondary.styled.isActive {
+                        StyledSubtitleCanvas(styled: secondary.styled, picture: textPicture, visible: bounds,
+                                             style: style, video: cues.pictureSize, anchorsToStyle: true, shown: shown)
+                    }
+                    if !secondary.lines.isEmpty {
+                        let textStyle = style.effectiveTextStyle
+                        SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, textPicture.height * textStyle.size / 100))
+                            .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                    }
                 }
             }
         }
@@ -767,12 +803,20 @@ extension View {
 /// The same explicit track choices on Mac, iPhone and iPad, including same-language renditions.
 struct EmbeddedSubtitlePicker: View {
     let session: PlaybackSession
+    var title = L10n.text("Subtitles")
+
+    /// Whether it draws anything, and so names the set.
+    static func shows(_ session: PlaybackSession) -> Bool {
+        if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty { return true }
+        if let group = session.mediaTracks.legible, !group.options.isEmpty { return true }
+        return false
+    }
 
     var body: some View {
         if let mpv = session.mpv, !mpv.subtitleTracks.isEmpty {
             // The mpv engine's own tracks (`MPVPlayback`); it draws them itself.
             let tracks = mpv.subtitleTracks, names = MPVTrack.names(tracks)
-            Picker(L10n.text("Subtitles"), selection: Binding(
+            Picker(title, selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? mpv.selectedSubtitle : nil },
                 set: { session.chooseMPVSubtitle($0) }
             )) {
@@ -781,7 +825,7 @@ struct EmbeddedSubtitlePicker: View {
             }
             .pickerStyle(.inline)
         } else if let group = session.mediaTracks.legible, !group.options.isEmpty {
-            Picker(L10n.text("Subtitles"), selection: Binding(
+            Picker(title, selection: Binding(
                 get: { session.externalSubtitles.selected == nil ? session.mediaTracks.selected(in: group) : nil },
                 set: { session.chooseSubtitle($0, in: group.group) }
             )) {

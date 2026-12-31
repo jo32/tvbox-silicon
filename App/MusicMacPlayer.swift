@@ -19,6 +19,9 @@ struct MusicMacBar: View {
     /// less, and the bar's own width pushed the assistant past the window's edge (#9624). There it keeps the buttons
     /// used most; the others are in Now Playing, a click on the song away.
     @State private var width: CGFloat = 720
+    /// This bar's cover, and the one Now Playing was opened from: each page has its own bar.
+    @State private var cover = CoverZoom()
+    static private(set) var cover: CoverZoom?
     private var narrow: Bool { width < 530 }
     #if DEBUG
     private static var qaOpened = false
@@ -97,6 +100,7 @@ struct MusicMacBar: View {
         let music = store.music
         if music.presentsPlayer && music.nowPlayingPanel == panel { music.presentsPlayer = false; return }
         music.nowPlayingPanel = panel
+        Self.cover = cover
         music.presentsPlayer = true
     }
 
@@ -105,7 +109,12 @@ struct MusicMacBar: View {
         let track = music.track ?? lastTrack
         return Button { open(music.nowPlayingPanel) } label: {
             HStack(spacing: 10) {
-                MusicArtwork(url: track?.artwork, size: 36).musicCoverPlace(.bar)
+                MusicArtwork(url: track?.artwork, size: 36).environment(\.coverZoom, cover).musicCoverPlace(.bar)
+                    // Large, for the way into Now Playing: the bar's own is decoded at its size.
+                    .task(id: track?.artwork) {
+                        cover.large = nil
+                        if let url = track?.artwork, let image = await PosterPalette.image(url), !Task.isCancelled { cover.large = image }
+                    }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(track?.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Group {
@@ -146,15 +155,21 @@ extension View {
 
 private struct MusicBarInset: ViewModifier {
     @Environment(Store.self) private var store
-    @State private var shown: Bool??
-    private var shows: Bool? { store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
+    @State private var shown: ListeningStrip??
+    private var shows: ListeningStrip? { ListeningStrip.shown(store) }
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
             // Always there, so the bar's coming and going is heard: it rises in and the page makes room for it.
             VStack(spacing: 0) {
             if (shown ?? shows) != nil {
                 // 閱讀器隱藏控制列時，音樂列也淡出；保留安全區域的高度，頁面文字不會因此重新排版。
-                MusicMacBar()
+                Group {
+                    if (shown ?? shows) == .book {
+                        NovelListeningBar()
+                            .frame(height: 54).glassSurface(.regular, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                            .frame(maxWidth: 480).padding(.horizontal, Layout.gutter).padding(.bottom, 12)
+                    } else { MusicMacBar() }
+                }
                     .opacity(store.readerChromeVisible ? 1 : 0)
                     .allowsHitTesting(store.readerChromeVisible)
                     .animation(.smooth(duration: 0.2), value: store.readerChromeVisible)
@@ -340,6 +355,8 @@ struct MusicMacButton: View {
     /// Drawn in the primary colour without being on, like the play button.
     var prominent = false
     var frame: CGFloat = 30
+    /// False where a light of the row's own slides to the button that is on.
+    var lit = true
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
@@ -351,7 +368,7 @@ struct MusicMacButton: View {
                 .foregroundStyle(on || prominent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .opacity(enabled ? 1 : 0.4)
                 .frame(width: frame, height: frame)
-                .background(Color.primary.opacity(on ? 0.14 : hovering && enabled ? 0.07 : 0), in: Circle())
+                .background(Color.primary.opacity(on ? (lit ? 0.14 : 0) : hovering && enabled ? 0.07 : 0), in: Circle())
                 .contentShape(Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -419,6 +436,7 @@ struct MusicMacMenu: View {
     @Binding var showsLyricsPicker: Bool
     @State private var showsLyricsLook = false
     @State private var showsSound = false
+    @State private var showsSpeed = false
     var body: some View {
         let music = store.music
         Menu {
@@ -428,6 +446,7 @@ struct MusicMacMenu: View {
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicQueuePlaylistMenu()
                 MusicVideoMenuItem(track: track)
                 MusicSongFindMenuItems(track: track)
                 Divider()
@@ -443,16 +462,7 @@ struct MusicMacMenu: View {
             // the speed beside its transport, the Mac's menu had none, so a book on the Mac was 1×.
             if music.offersSpeed {
                 Menu {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
-                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
-                        }
-                        // A speed dialled in on another device's slider is ticked too.
-                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
-                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
-                        }
-                    }
-                    .pickerStyle(.inline)
+                    MusicSpeedChoices(music: music) { showsSpeed = true }
                 } label: {
                     Label(L10n.text("Playback Speed"), menuIcon: "speedometer")
                 }
@@ -502,6 +512,7 @@ struct MusicMacMenu: View {
         .fixedSize()
         .help(L10n.text("More"))
         .accessibilityLabel(L10n.text("More"))
+        .popover(isPresented: $showsSpeed) { MusicListeningSpeedControls(music: music).frame(width: 300) }
         .sheet(isPresented: $showsSound) { MusicSoundView().environment(store) }
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
@@ -629,6 +640,7 @@ struct MusicMacNowPlaying: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // The cover opens the album too, as the title does.
                     MusicTrackLink(.album, track: music.track) { MusicLargeArtwork(url: music.track?.artwork, lookup: .song(music.track), size: art) }
+                        .coverLanding(cornerRadius: art * 0.12)
                         .shadow(color: .black.opacity(0.4), radius: 26, y: 14)
                         // As in Music, the cover steps back while paused.
                         .scaleEffect(music.isPlaying || music.busy ? 1 : 0.9)
@@ -744,17 +756,19 @@ struct MusicMacNowPlaying: View {
             }
             if music.nowPlayingPanel == .lyrics, music.lyrics?.lines.contains(where: { $0.translation != nil }) == true {
                 MusicMacButton(symbol: "character.bubble", label: showsTranslation ? "Hide Translation" : "Show Translation",
-                               size: 14, on: showsTranslation, frame: 34) { showsTranslation.toggle() }
+                               size: 14, on: showsTranslation, frame: 34) { withAnimation(ContinuousMotion.settle) { showsTranslation.toggle() } }
                     .glassSurface(.regular, in: Circle())
             }
             HStack(spacing: 2) {
                 ForEach([MusicNowPlayingPanel.lyrics, .queue], id: \.self) { panel in
                     MusicMacButton(symbol: panel == .lyrics ? "quote.bubble" : "list.bullet", label: panel == .lyrics ? "Lyrics" : "Up Next",
-                                   size: 13, on: music.nowPlayingPanel == panel, frame: 30) {
+                                   size: 13, on: music.nowPlayingPanel == panel, frame: 30, lit: false) {
                         withAnimation(.smooth(duration: 0.3)) { music.nowPlayingPanel = panel }
                     }
+                    .macSelected(music.nowPlayingPanel == panel, id: panel == .lyrics ? "lyrics" : "queue", in: "panel")
                 }
             }
+            .macHighlights(["panel"], color: .primary.opacity(0.14), radius: 15)
             .padding(2)
             .glassSurface(.regular, in: Capsule())
         }

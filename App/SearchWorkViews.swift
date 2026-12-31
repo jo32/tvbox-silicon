@@ -129,7 +129,7 @@ struct SearchWorkSourcesView: View {
                         .glassRow()
                         .contextMenu {
                             HideSourceButton(site: item.site, origin: config.origin)
-                            HideHistorySourceButton(site: item.site, origin: config.origin)
+                            SourceHistoryMenu(site: item.site, origin: config.origin)
                         }
                         .accessibilityIdentifier("search.work.source")
                     }

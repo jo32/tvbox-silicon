@@ -281,6 +281,8 @@ struct RatingBadgeRow: View {
     var limit = Int.max
     /// On a picture (the hero, a banner): white scores in one dark capsule, so they read on any backdrop.
     var onPicture = false
+    /// How dark that capsule is; a cover full of lettering needs more than a photo.
+    var plate = 0.42
     @StoredSetting(RatingBackground.key) private var background = true
     var body: some View {
         let shown = Array(values.prefix(limit))
@@ -296,7 +298,7 @@ struct RatingBadgeRow: View {
             if onPicture, background {
                 row.environment(\.colorScheme, .dark).foregroundStyle(.white)
                     .padding(.horizontal, size * 0.6).padding(.vertical, size * 0.32)
-                    .background(.black.opacity(0.42), in: Capsule())
+                    .background(.black.opacity(plate), in: Capsule())
                     .overlay { Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
             } else if onPicture {
                 // No capsule (#9959): white scores on the picture, shadowed so they still read on a bright one.

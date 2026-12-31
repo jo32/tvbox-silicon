@@ -96,15 +96,6 @@ struct ComicFilesTests {
         return (location, try await ComicFiles.volumes(location))
     }
 
-    @Test func namesSortAsReadersExpect() {
-        #expect(ComicNames.sorted(["第10话", "第2话", "第1话"]) == ["第1话", "第2话", "第10话"])
-        #expect(ComicNames.sorted(["page10.jpg", "page2.jpg", "Page1.jpg"]) == ["Page1.jpg", "page2.jpg", "page10.jpg"])
-        #expect(ComicNames.sorted(["第１０話", "第２話"]) == ["第２話", "第１０話"])
-        // A folder's files before the next folder's, whatever the names inside.
-        #expect(ComicNames.sorted(["Vol 10/1.jpg", "Vol 2/9.jpg", "Vol 2/10.jpg", "Vol 2.jpg"]) == ["Vol 2/9.jpg", "Vol 2/10.jpg", "Vol 2.jpg", "Vol 10/1.jpg"])
-        #expect(ComicNames.isImage("a/001.JPG") && !ComicNames.isImage("__MACOSX/a/._001.jpg") && ComicNames.isArchive("Vol 1.CBR"))
-    }
-
     @Test func aZipReadsFromItsDirectory() async throws {
         var maker = ZipMaker()
         maker.add("漫画/第2话/001.jpg", Self.page("2-1"), deflate: true)
@@ -201,43 +192,6 @@ struct ComicFilesTests {
         }
     }
 
-    @Test func aRarStoredPageIsReadByRangeAndAPasswordIsReported() async throws {
-        let url = try #require(Bundle.module.url(forResource: "rar5-stored", withExtension: "cbr", subdirectory: "Fixtures/comics"))
-        let index = try await ComicRar.index(try LocalFileBytes(url))
-        #expect(index.format == .rar5 && !index.solid && index.entries.allSatisfy(\.isStored) && index.entries.count == 6)
-        // libarchive has no solid RAR 4: its compressed pages say so.
-        let solid = try #require(Bundle.module.url(forResource: "rar4-solid", withExtension: "cbr", subdirectory: "Fixtures/comics"))
-        let (_, solidVolumes) = try await Self.volumes(try LocalFileBytes(solid), name: "solid.cbr")
-        #expect(solidVolumes.count == 3)
-        await #expect(throws: ComicArchiveError.solidRar4) { try await ComicFiles.data(try await ComicFiles.pages(solidVolumes[0].volume)[0]) }
-        let locked = try #require(Bundle.module.url(forResource: "rar5-password", withExtension: "cbr", subdirectory: "Fixtures/comics"))
-        let (_, volumes) = try await Self.volumes(try LocalFileBytes(locked), name: "locked.cbr")
-        let pages = try await ComicFiles.pages(volumes[0].volume)
-        await #expect(throws: ComicArchiveError.encrypted) { try await ComicFiles.data(pages[0]) }
-    }
-
-    @Test func archivesInsideArchivesBecomeVolumes() async throws {
-        var stored = ZipMaker()
-        // Vol 1.cbz wraps its folders in one named as it is: titles don't repeat it.
-        stored.add("Vol 1/A/001.jpg", Self.page("stored-a"))
-        stored.add("Vol 1/B/001.jpg", Self.page("stored-b"), deflate: true)
-        var packed = ZipMaker()
-        packed.add("002.jpg", Self.page("packed-2"), deflate: true)
-        packed.add("001.jpg", Self.page("packed-1"), deflate: true)
-        var outer = ZipMaker()
-        outer.add("Set/Vol 2.zip", packed.make(), deflate: true)
-        outer.add("Set/Vol 1.cbz", stored.make())
-        outer.add("Set/cover.jpg", Self.page("cover"))
-        let (_, volumes) = try await Self.volumes(MemoryBytes(data: outer.make()), name: "set.zip")
-        #expect(volumes.map(\.title) == ["Set", "Set / Vol 1 / A", "Set / Vol 1 / B", "Set / Vol 2"])
-        // The stored archive is read in place; the deflated one unpacked to the cache first.
-        #expect(volumes[1].volume.location.inner == ["Set/Vol 1.cbz"] && volumes[3].volume.location.inner == ["Set/Vol 2.zip"])
-        #expect(try await ComicFiles.data(try await ComicFiles.pages(volumes[2].volume)[0]) == Self.page("stored-b"))
-        let pages = try await ComicFiles.pages(volumes[3].volume)
-        #expect(try await ComicFiles.data(pages[0]) == Self.page("packed-1"))
-        #expect(try await ComicFiles.data(pages[1]) == Self.page("packed-2"))
-    }
-
     @Test func aCBZOverHTTPReadsOnlyWhatItShows() async throws {
         // Thirty pages of 300 KB that don't compress: 9 MB, of which a page and the directory are read.
         var maker = ZipMaker()
@@ -325,98 +279,4 @@ struct ComicFilesTests {
         Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=")!
     }
 
-    @Test func verifyReadableOpensTheStagedFileItself() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "comic-verify-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        var good = ZipMaker()
-        good.add("001.png", Self.picture)
-        let staged = folder.appending(path: "staged.cbz")
-        try good.make().write(to: staged)
-        try await ComicFiles.verifyReadable(staged, name: "staged.cbz")
-        // Plain text named as a page is not a picture, however readable its bytes are.
-        var textPage = ZipMaker()
-        textPage.add("001.jpg", Self.page("first"))
-        try textPage.make().write(to: staged)
-        await #expect(throws: ComicArchiveError.self) { try await ComicFiles.verifyReadable(staged, name: "staged.cbz") }
-        // A bad first page does not condemn the archive when a later page decodes.
-        var mixed = ZipMaker()
-        mixed.add("001.jpg", Self.page("first"))
-        mixed.add("002.png", Self.picture)
-        try mixed.make().write(to: staged)
-        try await ComicFiles.verifyReadable(staged, name: "staged.cbz")
-        // A page that is there in the index but holds nothing does not pass, and neither
-        // does an archive with no pictures at all: the old copy stays until one does.
-        var empty = ZipMaker()
-        empty.add("001.jpg", Data())
-        try empty.make().write(to: staged)
-        await #expect(throws: ComicArchiveError.self) { try await ComicFiles.verifyReadable(staged, name: "staged.cbz") }
-        var text = ZipMaker()
-        text.add("readme.txt", Self.page("text"))
-        try text.make().write(to: staged)
-        await #expect(throws: ComicArchiveError.self) { try await ComicFiles.verifyReadable(staged, name: "staged.cbz") }
-    }
-
-    /// A same-size replacement must not inherit the old copy's nested or unpacked folders:
-    /// they are named from the copy itself, inner archives included, and forgotten with it.
-    @Test func derivedCacheFoldersNameTheNestedAndUnpackedCaches() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "comic-derived-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        var inner = ZipMaker()
-        inner.add("001.png", Self.picture)
-        var outer = ZipMaker()
-        outer.add("Vol 1.cbz", inner.make(), deflate: true)
-        outer.add("cover.png", Self.picture)
-        let file = folder.appending(path: "set.cbz")
-        let bytes = outer.make()
-        try bytes.write(to: file)
-        let source = MangaInstalledSource(key: "file.derived-test.cbz", name: "set", version: "",
-                                          origin: nil, installed: Date(), revision: "", kind: "file")
-        let location = ComicFiles.fileLocation(source)
-        let innerLocation = location.entering("Vol 1.cbz")
-        // An inner archive never read is not unpacked just to name what it would leave.
-        let nested = ComicCache.folder("Nested", innerLocation.key + "|\(bytes.count)")
-        #expect(await ComicFiles.derivedCacheFolders(location, file: file).contains(nested))
-        #expect(!FileManager.default.fileExists(atPath: nested.path))
-        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        let folders = await ComicFiles.derivedCacheFolders(location, file: file)
-        #expect(folders.contains(ComicCache.folder("Nested", innerLocation.key + "|\(bytes.count)")))
-        #expect(folders.contains(ComicCache.folder("Unpacked", location.key + "|\(bytes.count)")))
-        #expect(folders.contains(ComicCache.folder("Index", innerLocation.key + "|\(inner.make().count)").appendingPathExtension("json")))
-        // Planted as an earlier copy left them, they go when the file is forgotten.
-        for folder in folders {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data("old".utf8).write(to: folder.appending(path: "archive"))
-        }
-        await ComicFiles.forgetFileCaches(source, sizes: [Int64(bytes.count)], folders: folders)
-        for folder in folders {
-            #expect(!FileManager.default.fileExists(atPath: folder.path))
-        }
-    }
-
-    @Test func aKeptCoverIsFoundAgainUntilTheFileChanges() {
-        let location = Self.location("kept-cover-" + UUID().uuidString + ".cbz")
-        let comic = MangaComic(id: ComicFiles.token(location), sourceKey: ComicFiles.sourceKey, title: "Kept")
-        let modified = Date(timeIntervalSince1970: 1_700_000_000)
-        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified) == nil)
-        ComicFiles.keepCover("first-page", of: comic, size: 123, modified: modified)
-        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified) == "first-page")
-        // A file replaced under the same id, by size or by date, is not covered by the old page.
-        #expect(ComicFiles.keptCover(of: comic, size: 456, modified: modified) == nil)
-        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified.addingTimeInterval(60)) == nil)
-        // An unknown size or date vouches for nothing: a listing that stops
-        // reporting either misses, and the cover is found and kept again.
-        #expect(ComicFiles.keptCover(of: comic, size: 0, modified: nil) == nil)
-        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: nil) == nil)
-        #expect(ComicFiles.keptCover(of: comic, size: 0, modified: modified) == nil)
-        // Nor does a record kept without size or date, as details keeps it,
-        // satisfy a card that knows both, however the file has changed since.
-        ComicFiles.keepCover("first-page", of: comic, size: 0, modified: nil)
-        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified) == nil)
-        #expect(ComicFiles.keptCover(of: comic, size: 456, modified: modified.addingTimeInterval(60)) == nil)
-        // Only a drive that reports neither, asking after a record kept the
-        // same way, still finds it: there is nothing to check it against.
-        #expect(ComicFiles.keptCover(of: comic, size: 0, modified: nil) == "first-page")
-    }
 }

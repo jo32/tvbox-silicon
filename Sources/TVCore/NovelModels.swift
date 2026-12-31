@@ -275,8 +275,21 @@ public struct NovelExploreKind: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var url: String
     public var wrap: Bool?
+    /// The source gives it a line of its own (`layout_flexBasisPercent` 1), as a genre over its lists.
+    public var full: Bool?
     public var id: String { title + "|" + url }
-    public init(title: String, url: String, wrap: Bool? = nil) { self.title = title; self.url = url; self.wrap = wrap }
+    public init(title: String, url: String, wrap: Bool? = nil, full: Bool? = nil) { self.title = title; self.url = url; self.wrap = wrap; self.full = full }
+
+    /// A heading's lists as a tree: a list with a line of its own heads those after it (玄幻 over 东方玄幻, 异世大陆…),
+    /// the ones before the first such list stand alone. Each range is a list and what is under it. nil without two of them
+    /// with something under one: then the lists are all alike.
+    public static func branches(_ kinds: [NovelExploreKind]) -> [Range<Int>]? {
+        let heads = kinds.indices.filter { kinds[$0].full == true }
+        guard heads.count > 1 else { return nil }
+        let nested = zip(heads, heads.dropFirst() + [kinds.count]).map { $0..<$1 }
+        guard nested.contains(where: { $0.count > 1 }) else { return nil }
+        return (0..<heads[0]).map { $0..<$0 + 1 } + nested
+    }
 
     /// Each kind's identity among its source's kinds. A source repeating the same entry — each filter
     /// dimension's 全部 pointing at one address (#5462) — would otherwise share an `id`, and selection

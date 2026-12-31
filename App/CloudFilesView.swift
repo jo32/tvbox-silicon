@@ -1168,7 +1168,9 @@ struct AListServerForm: View {
                     probed = await AList.probe(url)
                     if probed?.isOwnWebDAV == true,
                        let share = try? await WebDAV.shared.probe(url, username: username, password: server.password) { probed = share }
-                    if probed == nil { probed = await Emby.probe(url) }
+                    // The account goes with the probe (#10736): a server that refuses the anonymous
+                    // probe is tried signed in once, instead of reading as no server at this address.
+                    if probed == nil { probed = await Emby.probe(url, username: username, password: server.password) }
                     if probed == nil { probed = await FnOS.probe(url) }
                     if probed == nil { probed = await Plex.probe(url) }
                     if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }

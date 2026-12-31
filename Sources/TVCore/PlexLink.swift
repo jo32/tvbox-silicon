@@ -82,11 +82,7 @@ public struct PlexLink: Sendable {
     let base: URL
 
     public init(session: URLSession? = nil, base: URL = PlexLink.base) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 15
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 15)
         self.base = base
     }
 

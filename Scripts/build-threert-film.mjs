@@ -1,5 +1,5 @@
-// Bundles 3D scenes for ThreeRT (Scripts/build-apple-threert.sh): node build-threert-film.mjs <ThreeRT> <out.js> [store]
-// The yearly recap's, or with `store` the store's.
+// Bundles 3D scenes for ThreeRT (Scripts/build-apple-threert.sh): node build-threert-film.mjs <ThreeRT> <out.js> [store|pages]
+// The yearly recap's, or with `store` the store's, with `pages` what runs the pages of layout projects.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -13,6 +13,7 @@ await build({
     setup(b) {
       b.onResolve({ filter: /^\.\/veil$/ }, () => ({ path: resolve(film, "veil.native.ts") }));
       b.onResolve({ filter: /^threert\/materials$/ }, () => ({ path: resolve(threert, "android/runtime/materials.ts") }));
+      if (process.env.THREERT_ACORN) b.onResolve({ filter: /^acorn$/ }, () => ({ path: resolve(process.env.THREERT_ACORN, "dist/acorn.mjs") }));
     },
   }, threeGlobals()],
 });

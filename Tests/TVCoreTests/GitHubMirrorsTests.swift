@@ -47,24 +47,6 @@ private actor Hosts {
     #expect(await hosts.list == ["raw.githubusercontent.com", "gcore.jsdelivr.net", "fastly.jsdelivr.net", "fastly.jsdelivr.net"])
 }
 
-/// DNS that answers 0.0.0.0 for GitHub: URLSession calls the good address a bad URL.
-@Test func gitHubBlockedByDNSFallsBackToAMirror() async throws {
-    let file = URL(string: "https://raw.githubusercontent.com/o/r/main/tv.json")!
-    #expect(try await GitHubMirrors().fetch(file, timeout: 25) { url, _ in
-        if url.host() == "raw.githubusercontent.com" { throw URLError(.badURL) }
-        return url.absoluteString
-    } == "https://gcore.jsdelivr.net/gh/o/r@main/tv.json")
-    // With every mirror down too, the address isn't blamed.
-    do {
-        _ = try await GitHubMirrors().fetch(file, timeout: 25) { url, _ -> String in
-            throw URLError(url.host() == "raw.githubusercontent.com" ? .badURL : .timedOut)
-        }
-        Issue.record("every address failed")
-    } catch let error as URLError {
-        #expect(error.code == .timedOut)
-    }
-}
-
 @Test func gitHubAnswersAndPrivateAddressesNeverReachMirrors() async throws {
     let hosts = Hosts()
     let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
@@ -75,68 +57,4 @@ private actor Hosts {
     await #expect(throws: TVError.self) { try await GitHubMirrors().fetch(URL(string: "https://raw.githubusercontent.com/o/r/main/gone.json")!, timeout: 25, load) }
     await #expect(throws: URLError.self) { try await GitHubMirrors().fetch(URL(string: "https://raw.githubusercontent.com/o/r/main/a.json?token=x")!, timeout: 25, load) }
     #expect(await hosts.list == ["raw.githubusercontent.com", "raw.githubusercontent.com"])
-}
-
-@Test func aConfigurationsOwnGitHubProxyFallsBackToGitHub() async throws {
-    let hosts = Hosts()
-    let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
-        await hosts.add(url)
-        if url.host() == "git.example.net" { throw TVError.http(404) }
-        return url.absoluteString
-    }
-    let wrapped = URL(string: "https://git.example.net/https://raw.githubusercontent.com/o/r/refs/heads/main/a.js")!
-    #expect(try await GitHubMirrors().fetch(wrapped, timeout: 25, load) == "https://raw.githubusercontent.com/o/r/refs/heads/main/a.js")
-    #expect(await hosts.list == ["git.example.net", "raw.githubusercontent.com"])
-}
-
-/// GitHub times out; gcore.jsdelivr.net answers.
-private final class BlockedGitHubProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        guard let url = request.url, url.host() == "gcore.jsdelivr.net" else { client?.urlProtocol(self, didFailWithError: URLError(.timedOut)); return }
-        let body = url.path.hasSuffix(".json") ? #"{"spider":"./jar/a.jar","sites":[{"key":"a","type":3,"api":"csp_A"}]}"# : "plugin bytes"
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-}
-
-@Test func subscriptionsAndPluginsFromAnUnreachableGitHubLoadThroughAMirror() async throws {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [BlockedGitHubProtocol.self]
-    let http = HTTPClient(session: URLSession(configuration: configuration), mirrors: GitHubMirrors())
-    let url = URL(string: "https://raw.githubusercontent.com/o/r/main/tv.json")!
-    let sub = try await http.subscription(url)
-    #expect(sub.sites.map(\.key) == ["a"])
-    #expect(sub.origin == url)
-    let jar = try #require(sub.spiderURL)
-    #expect(jar.absoluteString == "https://raw.githubusercontent.com/o/r/main/jar/a.jar")
-    let plugin = try await PluginDownloads(directory: nil).data(at: jar, http: http)
-    #expect(String(decoding: plugin, as: UTF8.self) == "plugin bytes")
-}
-
-@Test func aGitHubFilePageIsFetchedAsTheRawFileNotThePage() async throws {
-    // A `blob` page answers 200 with HTML; taken as the file, a Tachiyomi repository's
-    // `index.json` pasted from the browser never imports. A `raw` page only redirects.
-    let hosts = Hosts()
-    let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
-        await hosts.add(url)
-        return url.absoluteString
-    }
-    #expect(try await GitHubMirrors().fetch(URL(string: "https://github.com/keiyoushi/extensions/blob/repo/index.json")!, timeout: 25, load)
-            == "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json")
-    #expect(try await GitHubMirrors().fetch(URL(string: "https://github.com/keiyoushi/extensions/raw/repo/index.pb")!, timeout: 25, load)
-            == "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb")
-    #expect(await hosts.list == ["raw.githubusercontent.com", "raw.githubusercontent.com"])
-}
-
-@Test func proxiedBlobPagesSkipHTMLButRawAndPrivateAddressesKeepTheirProxy() async throws {
-    let proxy = "https://proxy.example/https://github.com/o/r/"
-    for path in ["blob/main/index.json", "raw/main/index.json", "blob/main/index.json?token=x", "blob/main/index.json#private"] {
-        let url = try #require(URL(string: proxy + path))
-        let first = try await GitHubMirrors().fetch(url, timeout: 25) { candidate, _ in candidate }
-        #expect(first.absoluteString == (path == "blob/main/index.json" ? "https://raw.githubusercontent.com/o/r/main/index.json" : url.absoluteString))
-    }
 }

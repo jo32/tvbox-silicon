@@ -339,6 +339,13 @@ public enum Feedback {
         public var resolution: String? = nil
         /// What the sender added with Add Details, oldest first. Nil from a server from before.
         public var details: [Reply]? = nil
+
+        /// Keep unread counts based on developer replies alone, but display both sides together.
+        public var conversation: [(reply: Reply, fromSender: Bool)] {
+            let developer = replies.map { (reply: $0, fromSender: false) }
+            let sender = (details ?? []).map { (reply: $0, fromSender: true) }
+            return (developer + sender).sorted { $0.reply.date < $1.reply.date }
+        }
     }
 
     /// Your Feedback split by kind (#7173): Problems, Suggestions, then Other, each newest first,
