@@ -466,17 +466,18 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    /// Its line icon in the Mac's sidebar (App/Assets.xcassets/KubaiMenu).
+    var kubai: String {
         switch self {
-        case .account: "person.2.fill"
-        case .appearance: "paintpalette.fill"
-        case .playback: "play.tv.fill"
-        case .player: "play.rectangle.on.rectangle"
-        case .subtitles: "captions.bubble.fill"
-        case .liveTV: "dot.radiowaves.left.and.right"
-        case .picture: "sparkles.tv"
-        case .advanced: "slider.horizontal.3"
-        case .about: "info.circle.fill"
+        case .account: "users"
+        case .appearance: "palette"
+        case .playback: "play"
+        case .player: "rectangle-horizontal-play"
+        case .subtitles: "subtitles"
+        case .liveTV: "radio-tower"
+        case .picture: "sparkles"
+        case .advanced: "sliders"
+        case .about: "info"
         }
     }
 

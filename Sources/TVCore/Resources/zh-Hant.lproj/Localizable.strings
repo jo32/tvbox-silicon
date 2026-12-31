@@ -5812,7 +5812,6 @@
 /* #10945 */
 "%lld Music Videos" = "共 %lld 支 MV";
 /* #11494 */
-"Plugin Breakdown" = "外掛佔用明細";
 "Java Plugins" = "Java 外掛";
 "Node.js Runtime" = "Node.js 執行環境";
 "Python Runtime" = "Python 執行環境";
@@ -5826,9 +5825,16 @@
 "Remove source variable “%@”?" = "要移除來源變數「%@」嗎？";
 
 /* #11350 */
-"Compact Tiles" = "緊湊磁磚";
 
 /* #11375 */
-"Expand Episodes" = "展開選集";
 /* #11221 */
 "After %d Chapters" = "讀完 %d 章後";
+"Expand" = "展開";
+"Large Tiles" = "大磁貼";
+"Medium Tiles" = "中磁貼";
+"Small Tiles" = "小磁貼";
+"Storage by Plugin Type" = "各類外掛佔用";
+"Checking source variables…" = "正在查看源變數…";
+"Checked source variables" = "已查看源變數";
+"Changing a source variable…" = "正在更改源變數…";
+"Changed a source variable" = "已更改源變數";

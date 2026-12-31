@@ -177,16 +177,18 @@ private enum NovelVoiceSample {
 /// When reading stops by itself.
 enum NovelSleepTimer: Hashable {
     case minutes(Int)
-    case endOfChapter
-    /// Stops after this many more chapters finish reading, the current chapter included (#11221).
-    case afterChapters(Int)
+    /// Once this many chapters have been read to their end, the one being read included (#11221).
+    case chapters(Int)
 
-    var title: String {
+    static let endOfChapter = chapters(1)
+    /// The choices of the audiobook and music timers.
+    @MainActor static let choices: [NovelSleepTimer] = SleepTimer.durations.map { .minutes($0) } + [.endOfChapter] + SleepTimer.itemCounts.map { .chapters($0) }
+
+    @MainActor var title: String {
         switch self {
-        case .minutes(let minutes): L10n.text("%lld Minutes", Int64(minutes))
-        case .endOfChapter: L10n.text("End of Chapter")
-        case .afterChapters(1): L10n.text("End of Chapter")
-        case .afterChapters(let count): L10n.text("After %d Chapters", count)
+        case .minutes(let minutes): SleepTimer.label(minutes: minutes)
+        case .chapters(1): L10n.text("End of Chapter")
+        case .chapters(let count): L10n.text("After %d Chapters", count)
         }
     }
 }
@@ -1041,17 +1043,10 @@ enum SystemSpeech {
         guard run == generation, !scheduled.isEmpty else { return }
         let done = scheduled.removeFirst().utterance
         wakeProducer()
-        if let list = chapters[done.chapter], done.index == list.count - 1 {
-            switch sleepTimer {
-            case .endOfChapter, .afterChapters(1):
-                sleepTimer = nil
-                stop()
-                return
-            case .afterChapters(let left) where left > 1:
-                sleepTimer = .afterChapters(left - 1)
-            case .minutes, .afterChapters, nil:
-                break
-            }
+        // A chapter read to its end counts; one skipped or jumped out of doesn't come through here.
+        if case .chapters(let left) = sleepTimer, let list = chapters[done.chapter], done.index == list.count - 1 {
+            guard left > 1 else { sleepTimer = nil; stop(); return }
+            sleepTimer = .chapters(left - 1)
         }
         if let head = scheduled.first {
             began(head)
@@ -1101,6 +1096,14 @@ enum SystemSpeech {
             sleepTimer = nil; sleepDeadline = nil; sleepRemaining = nil
             pause()
         }
+    }
+
+    /// What the timer has left, for its label: the minutes ticking down, or the chapters.
+    func sleepCountdown(at now: Date) -> String? {
+        guard let sleepTimer else { return nil }
+        guard let left = sleepDeadline.map({ max(0, $0.timeIntervalSince(now)) }) ?? sleepRemaining else { return sleepTimer.title }
+        let seconds = Int(left.rounded(.up))
+        return Duration.seconds(seconds).formatted(seconds >= 3600 ? .time(pattern: .hourMinuteSecond) : .time(pattern: .minuteSecond))
     }
 
     /// Pausing holds the timer where it is: what's left is spent once reading goes on.

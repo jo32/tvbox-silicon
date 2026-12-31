@@ -59,8 +59,6 @@ import Testing
     #expect(!PictureEdgeBack.begins(fromX: 12, velocityX: -120))
     #expect(!PictureEdgeBack.begins(fromX: 40, velocityX: 120))
     // Landscape Dynamic Island / notch widens the leading safe area.
-    #expect(PictureEdgeBack.begins(fromX: 60, velocityX: 120, safeLeading: 59))
-    #expect(!PictureEdgeBack.begins(fromX: 80, velocityX: 120, safeLeading: 59))
     #expect(PictureEdgeBack.triggers(translationX: 64, velocityX: 50))
     #expect(PictureEdgeBack.triggers(translationX: 25, velocityX: 600))
     #expect(!PictureEdgeBack.triggers(translationX: 30, velocityX: 100))

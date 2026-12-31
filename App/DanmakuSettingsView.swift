@@ -225,7 +225,7 @@ private struct FormDanmakuSettingsPage: View {
                         Text(L10n.text("Traditional")).tag(NovelScript.traditional)
                         Text(L10n.text("Simplified")).tag(NovelScript.simplified)
                     } label: {
-                        FormLabel(symbol: "character", tint: .indigo, title: L10n.text("Chinese Script"))
+                        FormLabel(symbol: "character.book.closed", tint: .indigo, title: L10n.text("Chinese Script"))
                     }
                     .accessibilityIdentifier("danmaku.script")
                 } header: {

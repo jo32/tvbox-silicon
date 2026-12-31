@@ -55,8 +55,8 @@ private struct FakeTool: AgentDescribedTool {
     let spec: AgentToolSpec
     let counter = Counter()
     var result: @Sendable ([String: JSONValue]) throws -> JSONValue = { _ in ["ok": true] }
-    init(_ name: String, _ effect: AgentToolEffect, result: (@Sendable ([String: JSONValue]) throws -> JSONValue)? = nil) {
-        spec = AgentToolSpec(name: name, description: name, parameters: ["type": "object"], effect: effect)
+    init(_ name: String, _ effect: AgentToolEffect, secrets: Set<String> = [], result: (@Sendable ([String: JSONValue]) throws -> JSONValue)? = nil) {
+        spec = AgentToolSpec(name: name, description: name, parameters: ["type": "object"], effect: effect, secrets: secrets)
         if let result { self.result = result }
     }
     func run(_ arguments: [String: JSONValue]) async throws -> JSONValue { counter.add(arguments); return try result(arguments) }
@@ -107,6 +107,22 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         await until { !chat.isRunning }
         #expect(tool.counter.count == 1)
         #expect(chat.messages[2].text == #"{"ok":true}"#)
+    }
+
+    /// A cookie given to a tool reaches the tool, and is neither kept in the conversation nor sent again.
+    @Test func secretArgumentsReachOnlyTheTool() async {
+        let tool = FakeTool("source_variable_set", .destructive, secrets: ["value"]) { ["got": .bool($0["value"]?.string == "s3cret")] }
+        let client = ScriptedClient([.events([call("source_variable_set", "c1", #"{"key":"COOKIE","value":"s3cret"}"#), done])])
+        let chat = conversation(client, [tool])
+        chat.send("Save it")
+        await until { chat.pendingConfirmation != nil }
+        #expect(chat.pendingConfirmation?.call.arguments.contains("s3cret") == false)
+        chat.confirm(true)
+        await until { !chat.isRunning }
+        #expect(chat.messages[2].text == #"{"got":true}"#)
+        #expect(chat.messages[1].toolCalls[0].arguments.contains("COOKIE"))
+        #expect(!(chat.messages + client.lastRequest).flatMap(\.toolCalls).contains { $0.arguments.contains("s3cret") })
+        #expect(AgentToolCall(id: "x", name: "y", arguments: "s3cret, not JSON").hiding(["value"]).arguments == "{}")
     }
 
     @Test func declinedChangeTellsTheModel() async {

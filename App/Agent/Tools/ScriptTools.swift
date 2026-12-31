@@ -63,7 +63,7 @@ import TVCore
                     "key": Schema.string("Variable name: ASCII letters, digits, _, -, or . (max 64 chars)."),
                     "value": Schema.string("Variable value to save, or empty string to remove."),
                     "subscription_id": Schema.string("Optional subscription id from subscriptions_list; omit for all subscriptions."),
-                ], required: ["key", "value"]), summary: { args in variableSummary(args, store) }) { args in try setVariable(args, store) },
+                ], required: ["key", "value"]), secrets: ["value"], summary: { args in variableSummary(args, store) }) { args in try setVariable(args, store) },
         ]
     }
 
@@ -261,10 +261,9 @@ import TVCore
 
     // MARK: Source Variables (#11007)
 
-    private static func maskValue(_ value: String) -> String {
-        guard value.count > 4 else { return "••••" }
-        return String(value.prefix(2)) + "••••" + String(value.suffix(2))
-    }
+    /// The value on the device's own confirmation: its last two characters tell a long one from another, a short one
+    /// shows nothing. An agent never gets any part of it.
+    private static func covered(_ value: String) -> String { "••••••" + (value.count >= 12 ? value.suffix(2) : "") }
 
     private static func listVariables(_ store: Store) throws -> JSONValue {
         let variables = try SourceVariables.load()
@@ -274,7 +273,6 @@ import TVCore
                 "key": .str(variable.key),
                 "scope": .str(entry.map(SubscriptionTools.title) ?? (variable.config == nil ? "all" : "unknown")),
                 "subscription_id": entry.map { .str(AgentLookup.subscriptionID($0)) },
-                "masked_value": .str(maskValue(variable.value)),
             ])
         }
         return .capped("variables", items, limit: 50)
@@ -289,7 +287,7 @@ import TVCore
         if cleaned.isEmpty {
             return (L10n.text("Remove source variable “%@”?", key), scope)
         }
-        return (L10n.text("Set source variable “%@”?", key), "\(key) = \(maskValue(cleaned)) (\(scope))")
+        return (L10n.text("Set source variable “%@”?", key), "\(key) = \(covered(cleaned)) (\(scope))")
     }
 
     private static func setVariable(_ args: AgentArguments, _ store: Store) throws -> JSONValue {
@@ -323,6 +321,6 @@ import TVCore
         try SourceVariables.save(variables)
         Diagnostics.shared.record(.info, "agent", "source_variable_set save \(key)")
         return .obj(["key": .str(key), "scope": .str(entry.map(SubscriptionTools.title) ?? "all"),
-                     "action": .str("saved"), "masked_value": .str(maskValue(cleaned))])
+                     "action": .str("saved")])
     }
 }

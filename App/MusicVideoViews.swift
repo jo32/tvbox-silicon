@@ -119,9 +119,10 @@ struct MusicVideoButton: View {
     let track: MusicTrack
     var body: some View {
         Button {
-            let tracks = store.music.queue.tracks
-            let idx = tracks.firstIndex(where: { $0.id == track.id }) ?? 0
-            store.playMusicVideo(video, for: track, queue: tracks.map(MusicVideoQueue.Item.track), at: idx)
+            // The songs around it in Up Next, whose videos follow; a song that isn't in it plays its own only.
+            let tracks = store.music.queue?.tracks ?? []
+            let index = tracks.firstIndex { $0.id == track.id }
+            store.playMusicVideo(video, for: track, queue: index == nil ? [] : tracks.map(MusicVideoQueue.Item.track), at: index ?? 0)
         } label: {
             Label(L10n.text("Play Music Video"), menuIcon: "music.note.tv")
         }

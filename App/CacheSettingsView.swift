@@ -62,9 +62,8 @@ struct CacheSettingsView: View {
             summary = await Task.detached { MediaCache.shared.summary() }.value
             pluginBytes = await Task.detached { await PluginCache.bytes() }.value
             preparedBytes = await Task.detached { PluginCache.preparedBytes() }.value
-            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            await measurePlugins()
             profileBytes = await Task.detached { PluginCache.profileBytes() }.value
-            pluginBreakdown = await Task.detached { PluginCache.breakdown() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -159,10 +158,17 @@ struct CacheSettingsView: View {
         clearingPlugins = true
         Task {
             pluginBytes = await Task.detached { await PluginCache.clear() }.value
-            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
-            pluginBreakdown = await Task.detached { PluginCache.breakdown() }.value
+            await measurePlugins()
             clearingPlugins = false
         }
+    }
+
+    /// What each kind of plugin takes, and from that what clearing leaves.
+    private func measurePlugins() async {
+        (pluginBreakdown, pluginKeptBytes) = await Task.detached {
+            let items = PluginCache.breakdown()
+            return (items, await PluginCache.keptBytes(of: items))
+        }.value
     }
 
     private func clearPrepared() {
@@ -170,8 +176,7 @@ struct CacheSettingsView: View {
         Task {
             preparedBytes = await Task.detached { PluginCache.clearPrepared(); return PluginCache.preparedBytes() }.value
             preparedPending = PluginCache.preparedPending
-            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
-            pluginBreakdown = await Task.detached { PluginCache.breakdown() }.value
+            await measurePlugins()
             clearingPlugins = false
         }
     }
@@ -225,7 +230,7 @@ struct CacheSettingsView: View {
                         }
                     }
                 } label: {
-                    SettingsRow(symbol: "list.bullet.indent", tint: .purple, title: L10n.text("Plugin Breakdown")) {
+                    SettingsRow(symbol: "list.bullet", tint: .purple, title: L10n.text("Storage by Plugin Type")) {
                         Text(L10n.text("%lld items", Int64(pluginBreakdown.count)))
                             .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     }
@@ -735,9 +740,9 @@ private extension PluginCache.Component {
 
     var symbol: String {
         switch self {
-        case .javaPlugins: "cup.and.saucer"
-        case .nodeRuntime: "cube"
-        case .pythonRuntime: "terminal"
+        case .javaPlugins: "shippingbox"
+        case .nodeRuntime: "network"
+        case .pythonRuntime: "character.textbox"
         case .lxMusic: "music.note"
         case .musicExtensions: "puzzlepiece.extension"
         case .downloads: "arrow.down.circle"

@@ -5814,7 +5814,6 @@
 /* #10945 */
 "%lld Music Videos" = "MV %lld개";
 /* #11494 */
-"Plugin Breakdown" = "플러그인 세부 내역";
 "Java Plugins" = "Java 플러그인";
 "Node.js Runtime" = "Node.js 런타임";
 "Python Runtime" = "Python 런타임";
@@ -5828,9 +5827,16 @@
 "Remove source variable “%@”?" = "소스 변수 “%@”을(를) 삭제할까요?";
 
 /* #11350 */
-"Compact Tiles" = "컴팩트 타일";
 
 /* #11375 */
-"Expand Episodes" = "에피소드 펼치기";
 /* #11221 */
 "After %d Chapters" = "%d장 후";
+"Expand" = "펼치기";
+"Large Tiles" = "큰 타일";
+"Medium Tiles" = "중간 타일";
+"Small Tiles" = "작은 타일";
+"Storage by Plugin Type" = "플러그인 종류별 사용량";
+"Checking source variables…" = "소스 변수 확인 중…";
+"Checked source variables" = "소스 변수를 확인함";
+"Changing a source variable…" = "소스 변수 변경 중…";
+"Changed a source variable" = "소스 변수를 변경함";

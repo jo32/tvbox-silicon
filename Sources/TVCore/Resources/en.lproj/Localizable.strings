@@ -5814,7 +5814,6 @@
 /* #10945 */
 "%lld Music Videos" = "%lld Music Videos";
 /* #11494 */
-"Plugin Breakdown" = "Plugin Breakdown";
 "Java Plugins" = "Java Plugins";
 "Node.js Runtime" = "Node.js Runtime";
 "Python Runtime" = "Python Runtime";
@@ -5828,9 +5827,16 @@
 "Remove source variable “%@”?" = "Remove source variable “%@”?";
 
 /* #11350 */
-"Compact Tiles" = "Compact Tiles";
 
 /* #11375 */
-"Expand Episodes" = "Expand Episodes";
 /* #11221 */
 "After %d Chapters" = "After %d Chapters";
+"Expand" = "Expand";
+"Large Tiles" = "Large Tiles";
+"Medium Tiles" = "Medium Tiles";
+"Small Tiles" = "Small Tiles";
+"Storage by Plugin Type" = "Storage by Plugin Type";
+"Checking source variables…" = "Checking source variables…";
+"Checked source variables" = "Checked source variables";
+"Changing a source variable…" = "Changing a source variable…";
+"Changed a source variable" = "Changed a source variable";

@@ -243,6 +243,7 @@ struct MobilePlayerView: View {
     @State private var slidingEpisodes = false
     @State private var episodeSlide: EpisodeSlide?
     @State private var channelSlide = LiveChannelSlide()
+    @State private var edgeSlide = EdgeBackSlide()
     @State private var slidingChannel = false
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
@@ -491,6 +492,7 @@ struct MobilePlayerView: View {
             levelLabel
             episodeSlideLabel
             LiveChannelSlideCard(slide: channelSlide, inline: inline)
+            EdgeBackMark(slide: edgeSlide).playerBleed(!inline)
             episodeFailureLabel
             FrameSaverNotice(saver: frames, top: inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
@@ -1986,12 +1988,25 @@ struct MobilePlayerView: View {
 
     // MARK: New controls (UIKit)
 
+    /// A swipe in from the left edge: back to the page under full screen, or out of the player.
+    private func edgeSwiped(_ phase: PictureGestures.EdgeBack) {
+        switch phase {
+        case .moved(let x, let velocity, let point, let inset):
+            cancelPendingTap()
+            edgeSlide.move(x, velocity: velocity, y: point.y, inset: inset)
+        case .ended:
+            guard edgeSlide.end() else { return }
+            if layout == .pageFullScreen, let toggleFullScreen { toggleFullScreen() } else { close() }
+        case .cancelled: edgeSlide.cancel()
+        }
+    }
+
     private var pictureGestures: PictureGestures {
-        PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
+        let leaves = !inline && !locked && !panelDocked
+        let edge: ((PictureGestures.EdgeBack) -> Void)? = leaves ? { edgeSwiped($0) } : nil
+        return PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
                         episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil,
-                        edgeBack: !inline && !locked && !panelDocked ? {
-                            if layout == .pageFullScreen, let toggleFullScreen { toggleFullScreen() } else { close() }
-                        } : nil,
+                        edgeBack: edge,
                         pinch: pinched)
     }
 
@@ -3470,8 +3485,10 @@ struct PictureGestures: UIViewRepresentable {
     var channels: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
-    /// Left-edge swipe-back action in fullscreen playback (#10327, #10329).
-    var edgeBack: (() -> Void)? = nil
+    /// A swipe in from the left edge (`PictureEdgeBack`), where it leaves the player: how far and how fast it went, where
+    /// the finger is, and the safe area at that edge.
+    enum EdgeBack { case moved(Double, velocity: Double, at: CGPoint, inset: Double), ended, cancelled }
+    var edgeBack: ((EdgeBack) -> Void)? = nil
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
     let pinch: (Pinch) -> Void
 
@@ -3523,9 +3540,12 @@ struct PictureGestures: UIViewRepresentable {
         @objc func panned(_ pan: UIPanGestureRecognizer) {
             guard let view = pan.view else { return }
             if slide == .back {
-                if pan.state == .ended,
-                   PictureEdgeBack.triggers(translationX: pan.translation(in: view).x, velocityX: pan.velocity(in: view).x) {
-                    parent?.edgeBack?()
+                switch pan.state {
+                case .began, .changed:
+                    parent?.edgeBack?(.moved(pan.translation(in: view).x, velocity: pan.velocity(in: view).x, at: pan.location(in: view),
+                                             inset: view.safeAreaInsets.left))
+                case .ended: parent?.edgeBack?(.ended)
+                default: parent?.edgeBack?(.cancelled)
                 }
                 return
             }
@@ -3561,7 +3581,7 @@ struct PictureGestures: UIViewRepresentable {
             let location = pan.location(in: view)
             if abs(velocity.x) > abs(velocity.y) {
                 if parent?.edgeBack != nil,
-                   PictureEdgeBack.begins(fromX: location.x, velocityX: velocity.x, safeLeading: view.safeAreaInsets.left) {
+                   PictureEdgeBack.begins(fromX: location.x, velocityX: velocity.x) {
                     slide = .back
                     return true
                 }
@@ -3574,6 +3594,62 @@ struct PictureGestures: UIViewRepresentable {
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
         }
+    }
+}
+
+/// A swipe in from the left edge while it happens. A model of its own so that only the mark is drawn again as the finger
+/// moves, not the player around it.
+@MainActor @Observable final class EdgeBackSlide {
+    /// How far the finger went, 1 where letting go leaves the player.
+    private(set) var travel = 0.0
+    private(set) var ready = false
+    private(set) var y = 0.0
+    private(set) var inset = 0.0
+    @ObservationIgnored private var last = (x: 0.0, velocity: 0.0)
+
+    func move(_ x: Double, velocity: Double, y: Double, inset: Double) {
+        if travel == 0 { self.y = y; self.inset = inset }
+        last = (x, velocity)
+        travel = min(1, max(0.01, x / PictureEdgeBack.threshold))
+        let now = x >= PictureEdgeBack.threshold
+        guard now != ready else { return }
+        if now { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        withAnimation(.snappy(duration: 0.2)) { ready = now }
+    }
+
+    /// The finger lifted: whether the swipe was long or quick enough.
+    func end() -> Bool {
+        let goes = PictureEdgeBack.triggers(translationX: last.x, velocityX: last.velocity)
+        cancel()
+        return goes
+    }
+
+    func cancel() {
+        last = (0, 0)
+        withAnimation(.snappy(duration: 0.25)) { travel = 0; ready = false }
+    }
+}
+
+/// The arrow a swipe in from the left edge draws out beside the finger; it fills once letting go leaves the player.
+private struct EdgeBackMark: View {
+    let slide: EdgeBackSlide
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        let size = 46.0
+        PlayerIcon.image("chevron.backward")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(slide.ready ? Color.black : .white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(.white).opacity(slide.ready ? 1 : 0))
+            .playerSurface(.regular, in: Circle(), backed: true)
+            .environment(\.colorScheme, .dark)
+            .scaleEffect(still ? 1 : slide.ready ? 1.1 : 0.75 + 0.25 * slide.travel)
+            .opacity(min(1, slide.travel * 1.6))
+            .offset(x: still ? slide.inset + 12 : slide.inset - size + (size + 12) * slide.travel, y: slide.y - size / 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

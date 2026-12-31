@@ -241,17 +241,17 @@ extension NovelReadAloudPanel {
 
     private var sleepMenu: some View {
         Menu {
-            Picker(L10n.text("Sleep Timer"), selection: Binding(get: { reading.sleepTimer == .afterChapters(1) ? .endOfChapter : reading.sleepTimer }, set: { reading.setSleepTimer($0) })) {
+            Picker(L10n.text("Sleep Timer"), selection: Binding(get: { reading.sleepTimer }, set: { reading.setSleepTimer($0) })) {
                 Text(L10n.text("Off")).tag(NovelSleepTimer?.none)
-                ForEach(SleepTimer.durations, id: \.self) { Text(NovelSleepTimer.minutes($0).title).tag(Optional(NovelSleepTimer.minutes($0))) }
-                Text(NovelSleepTimer.endOfChapter.title).tag(Optional(NovelSleepTimer.endOfChapter))
-                ForEach(SleepTimer.itemCounts, id: \.self) { Text(NovelSleepTimer.afterChapters($0).title).tag(Optional(NovelSleepTimer.afterChapters($0))) }
+                ForEach(NovelSleepTimer.choices, id: \.self) { Text($0.title).tag(Optional($0)) }
             }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: reading.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
-                if let timer = reading.sleepTimer {
-                    Text(timer.title).lineLimit(1)
+                if reading.sleepTimer != nil {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(reading.sleepCountdown(at: context.date) ?? "").monospacedDigit().lineLimit(1)
+                    }
                 }
             }
             .font(.footnote)

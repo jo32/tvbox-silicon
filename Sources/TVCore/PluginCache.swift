@@ -40,15 +40,17 @@ public enum PluginCache {
             }
         }
 
-        var searchesApplicationSupport: Bool {
+        /// Where it may be: Application Support, or Caches where that is all tvOS allows. What only ever is a cache
+        /// is in Caches everywhere.
+        func folders(applicationSupport: URL, caches: URL) -> [URL] {
             switch self {
-            case .javaPlugins, .nodeRuntime, .pythonRuntime, .lxMusic, .musicExtensions: true
-            case .downloads, .scripts, .jarHost: false
+            case .javaPlugins, .nodeRuntime, .pythonRuntime, .lxMusic, .musicExtensions: [applicationSupport, caches]
+            case .downloads, .scripts, .jarHost: [caches]
             }
         }
     }
 
-    /// Disk usage of one plugin component, sorted largest-first by `breakdown()`.
+    /// The space one component takes.
     public struct BreakdownItem: Identifiable, Hashable, Sendable {
         public let component: Component
         public let bytes: Int64
@@ -59,7 +61,8 @@ public enum PluginCache {
         }
     }
 
-    /// Per-component disk usage for all non-empty plugin folders, sorted largest-first. Call off the main actor.
+    /// Everything the storage card counts as Plugins, by component, the largest first; empty ones are left out. Walks
+    /// folders: call it off the main actor.
     public static func breakdown() -> [BreakdownItem] {
         let manager = FileManager.default
         let appSupport = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -71,9 +74,8 @@ public enum PluginCache {
 
     static func breakdown(applicationSupport: URL, caches: URL) -> [BreakdownItem] {
         Component.allCases.compactMap { component in
-            var total = allocatedBytes(in: caches.appendingPathComponent(component.folderName, isDirectory: true))
-            if component.searchesApplicationSupport {
-                total += allocatedBytes(in: applicationSupport.appendingPathComponent(component.folderName, isDirectory: true))
+            let total = component.folders(applicationSupport: applicationSupport, caches: caches).reduce(Int64(0)) {
+                $0 + allocatedBytes(in: $1.appendingPathComponent(component.folderName, isDirectory: true))
             }
             return total > 0 ? BreakdownItem(component: component, bytes: total) : nil
         }
@@ -94,8 +96,8 @@ public enum PluginCache {
     /// a running plugin's session. The storage card counts all of it as Plugins, so without this line its slice and the
     /// clearable figures couldn't be reconciled (#8063): card Plugins = `bytes()` + `preparedBytes()` + this. Walks
     /// folders: call it off the main actor.
-    public static func keptBytes() async -> Int64 {
-        max(0, roots.reduce(0) { $0 + allocatedBytes(in: $1) } - (await bytes()) - preparedBytes())
+    public static func keptBytes(of breakdown: [BreakdownItem]) async -> Int64 {
+        max(0, breakdown.reduce(0) { $0 + $1.bytes } - (await bytes()) - preparedBytes())
     }
 
     /// What the prepared plugins take. Walks folders: call it off the main actor.
@@ -132,22 +134,6 @@ public enum PluginCache {
 
     /// Finishes a `clearPrepared` that waited for the app to open again. Call it off the main actor.
     public static func finishClearing() { PreparedPlugins.shared.launch(); forgetMeasured() }
-
-    /// Every folder the storage card counts as Plugins, in both homes a platform may keep them in (Application
-    /// Support, or Caches where that is all tvOS allows; a folder that doesn't exist measures zero).
-    private static var roots: [URL] {
-        let manager = FileManager.default
-        let names = ["EmbeddedPlugins", "EmbeddedNode", "EmbeddedPython", "LXSources", "MusicExtensions"]
-        var roots = [FileManager.SearchPathDirectory.applicationSupportDirectory, .cachesDirectory].flatMap { directory in
-            names.map { manager.urls(for: directory, in: .userDomainMask)[0]
-                .appendingPathComponent("com.tvbox.yingxia/" + $0, isDirectory: true) }
-        }
-        let caches = manager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        roots += ["JarHost", "PluginDownloads", "Scripts"].map {
-            caches.appendingPathComponent("com.tvbox.yingxia/" + $0, isDirectory: true)
-        }
-        return roots
-    }
 
     /// Clears it; returns what is left to clear (a session that ended meanwhile, a package that just came down).
     /// Idle JavaScript sessions close first, so no source keeps running code whose stored copy is gone; one still

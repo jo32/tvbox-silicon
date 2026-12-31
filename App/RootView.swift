@@ -234,8 +234,12 @@ struct RootView: View {
         Group {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
-                // Re-selecting a section goes back to its first page (#3694). Settings toggles its categories instead.
-                MacSidebar(reselect: { detailPath = NavigationPath() },
+                // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
+                MacSidebar(reselect: {
+                               guard !detailPath.isEmpty else { return false }
+                               detailPath = NavigationPath()
+                               return true
+                           },
                            openSettingsCategory: { category in
                                // Another category is beside this one, not a page back from here.
                                changesSection = category != store.macSettingsCategory && !detailPath.isEmpty
@@ -1341,7 +1345,8 @@ private struct MacSidebar: View {
     @Environment(Updates.self) private var updates
     @State private var settingsCollapsed = false
     /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
-    let reselect: () -> Void
+    /// False when its first page was already there.
+    let reselect: () -> Bool
     /// Selecting a Settings category returns to the root form before changing its visible group.
     let openSettingsCategory: (MacSettingsCategory) -> Void
     private var groups: [(title: String, items: [AppSection])] {
@@ -1385,11 +1390,14 @@ private struct MacSidebar: View {
                                                  badge: item.showsUpdateBadge && !updates.available.isEmpty,
                                                  shortcut: index.flatMap { $0 < 9 ? Character(String($0 + 1)) : nil }) {
                                 if toggles { Incognito.shared.toggle() }
-                                else if selected && item == .settings { settingsCollapsed.toggle() }
-                                else if selected { reselect() }
+                                else if selected {
+                                    // On its first page already, Settings folds its categories away, or brings them back.
+                                    if !reselect(), item == .settings { settingsCollapsed.toggle() }
+                                }
                                 else { store.section = item }
                             }
-                            .macSelected(selected, id: item.rawValue, in: "section")
+                            // Open, Settings leaves the light to the category chosen under it: two said the same thing.
+                            .macSelected(selected && !(item == .settings && showsCategories), id: item.rawValue, in: "section")
                             .contextMenu { if toggles { IncognitoScopeToggles() } }
                             if item == .settings {
                                 // Keep the fading categories inside Settings as Holidays and other rows move up.
@@ -1433,13 +1441,14 @@ private struct MacSidebar: View {
 }
 
 private struct MacSidebarEdges: ViewModifier {
-    @State private var moreBelow = false
+    /// How much of the list is still below, up to the taller fade: the last row is clear once it is in.
+    @State private var below: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentSize.height > geometry.visibleRect.maxY + 1
-            } action: { _, below in moreBelow = below }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                min(44, max(0, (geometry.contentSize.height - geometry.visibleRect.maxY).rounded()))
+            } action: { _, left in below = left }
             // Keep rows below the window controls and fade them out above the version (#10022).
             .mask {
                 VStack(spacing: 0) {
@@ -1447,7 +1456,7 @@ private struct MacSidebarEdges: ViewModifier {
                     Rectangle()
                     // Span two rows even when the edge falls in a gap. At the end only the padding fades.
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: moreBelow ? 64 : 20)
+                        .frame(height: 20 + below)
                 }
             }
             .contentShape(Rectangle())
@@ -1464,8 +1473,9 @@ private struct MacSettingsCategoryRow: View {
         let themed = ColorThemes.shared.tintsChrome
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: category.symbol)
-                    .font(.system(size: 12))
+                // The line icons of the rows around it.
+                Image("m-" + category.kubai)
+                    .font(.system(size: 13))
                     .frame(width: 20)
                     .foregroundStyle(themed ? AnyShapeStyle(Brand.accent.opacity(selected ? 1 : 0.8))
                                      : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))

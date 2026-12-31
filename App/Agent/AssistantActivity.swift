@@ -33,6 +33,8 @@ struct AssistantActivity {
             case "script_read": return pick("doc.text.magnifyingglass", "Reading the script…", "Read the script", "Reading %@…", "Read %@")
             case "script_write": return pick("square.and.pencil", "Editing the script…", "Edited the script", "Editing %@…", "Edited %@")
             case "script_test": return pick("checkmark.seal", "Testing the script…", "Tested the script", "Testing %@…", "Tested %@")
+            case "source_variables_list": return pick("key", "Checking source variables…", "Checked source variables")
+            case "source_variable_set": return pick("key", "Changing a source variable…", "Changed a source variable", "Changing %@…", "Changed %@")
             case "layout_edit": return pick("square.and.pencil", "Changing the layout…", "Changed the layout")
             case "layout_test": return pick("checkmark.seal", "Testing the layout…", "Tested the layout")
             case "layout_undo": return pick("arrow.uturn.backward", "Undoing the change…", "Undid the change")
