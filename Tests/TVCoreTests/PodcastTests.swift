@@ -304,8 +304,25 @@ private final class RefusingFeedProtocol: URLProtocol, @unchecked Sendable {
     other.subscribe(PodcastShow(feed: feed, title: "投资ABC"), episodes: [])
     other.adopt([CloudSyncItem(id: feed.absoluteString, value: library.syncValues[feed.absoluteString]!, stamp: Date())])
     #expect(other.show(feed)?.appleID == 1703939182)
-    // A feed that lists items but no playable files also falls back to the directory.
-    #expect(try await library.refresh(feedURL, appleID: 1703939182, http: http).episodes.count == 3)
+
+    // A feed with no playable files falls back before the show's page opens. Apple lists only part of the archive.
+    let (store, url) = try temporaryStore()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let saved = (1..<PodcastFeed.episodeLimit).map { index in
+        var item = episode("old-\(index)", daysAgo: 0)
+        item.published = Date(timeIntervalSince1970: Double(index))
+        return item
+    }
+    let show = PodcastShow(feed: feedURL, title: "投资ABC", appleID: 1703939182)
+    PodcastLibrary(store: store).subscribe(show, episodes: [episode("guid-68", daysAgo: 1)] + saved)
+    store.flush()
+    let reopened = PodcastLibrary(store: store)
+    let refreshed = try await reopened.refresh(feedURL, http: http, retainEpisodes: false)
+    let expected = ["guid-69", "guid-68"] + saved.dropFirst().reversed().map(\.guid)
+    #expect(refreshed.episodes.map(\.guid) == expected)
+    #expect(refreshed.episodes.first { $0.guid == "guid-68" }?.title == "E68 older")
+    store.flush()
+    #expect(try store.episodes(feed: feedURL).map(\.guid) == expected)
 }
 
 // MARK: Radio playlists (#10356)

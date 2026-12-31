@@ -570,6 +570,18 @@ public final class PodcastStore: @unchecked Sendable {
                     throw error
                 }
                 Diagnostics.shared.record(.info, "podcasts", "feed unreadable host=\(feed.host() ?? "-") (\(error)); \(parsed.episodes.count) episodes from the directory")
+                // Apple lists only the newest 300. Keep saved episodes it leaves out, even before the show's page opens.
+                var stored: [PodcastEpisode]?
+                if episodes[key] == nil, let store, isSubscribed(feed) {
+                    stored = try await Task.detached { try store.episodes(feed: feed) }.value
+                }
+                if let saved = episodes[key] ?? stored, !saved.isEmpty, isSubscribed(feed) {
+                    var seen = Set<String>()
+                    let merged = (parsed.episodes + saved).filter { seen.insert($0.guid).inserted }
+                    parsed.episodes = Array(merged.sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
+                        .prefix(PodcastFeed.episodeLimit))
+                    parsed.show.latest = parsed.episodes.first?.published
+                }
             }
             try Task.checkCancellation()
             parsed.show.appleID = appleID
