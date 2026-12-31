@@ -71,7 +71,8 @@ public class NativeProbe extends AbstractJni {
             if (name != null) result.put("brokenClass", name);
         } else if (chain.stream().anyMatch(NativeProbe::androidScreen)) {
             result.put("errorCode", "android_screen");
-        } else if (chain.stream().anyMatch(link -> link instanceof LinkageError || link instanceof UnsupportedOperationException
+        } else if (chain.stream().anyMatch(link -> (link instanceof LinkageError && !libraryConflict(link))
+            || link instanceof UnsupportedOperationException
             || (link instanceof RuntimeException && "Stub!".equals(link.getMessage())))) {
             result.put("errorCode", "unsupported_android");
         } else if (thrownByPlugin(cause) && pluginMessage(cause) != null) {
@@ -91,6 +92,28 @@ public class NativeProbe extends AbstractJni {
         var match = REJECTED.matcher(message);
         if (!match.find()) return null;
         return (match.group(1) != null ? match.group(1) : match.group(2)).replace('/', '.');
+    }
+
+    /**
+     * A NoSuchMethodError on a class outside Android's own packages is a library version conflict in
+     * the host's class path, not a plugin reaching for an unsupported Android feature: two org.json
+     * jars made the standard {@code JSONArray.remove(int)} report as one (#10491). The JVM names the
+     * owner in the message, {@code 'java.lang.Object org.json.JSONArray.remove(int)'}; a message in
+     * any other shape keeps the old classification.
+     */
+    private static boolean libraryConflict(Throwable link) {
+        if (!(link instanceof NoSuchMethodError) || link.getMessage() == null) return false;
+        String message = link.getMessage().trim();
+        int space = message.indexOf(' ');
+        int paren = message.indexOf('(');
+        if (space < 0 || paren <= space) return false;
+        String ownerMethod = message.substring(space + 1, paren);
+        int dot = ownerMethod.lastIndexOf('.');
+        if (dot <= 0) return false;
+        String owner = ownerMethod.substring(0, dot);
+        // Android ships org.apache.http and com.android.* too, and its java.* has methods the JDK's lacks.
+        return java.util.stream.Stream.of("android.", "androidx.", "dalvik.", "com.android.", "java.", "javax.", "libcore.", "org.apache.http.")
+            .noneMatch(owner::startsWith);
     }
 
     /** FTY's native loader returns null however the spider failed; loading the class ourselves recovers why. */
@@ -313,6 +336,7 @@ public class NativeProbe extends AbstractJni {
         }
         if (!api.startsWith("csp_")) throw new IllegalArgumentException("Expected a csp_ plugin class");
         CloudDriveBridge.seedDriveCookies(accounts, context.getFilesDir().toPath());
+        CloudDriveBridge.seedTVTokens(input.optJSONObject("tvTokens"), context.getFilesDir().toPath());
         CloudDriveBridge.seedWexCookies(accounts, context);
         CloudDriveBridge.seedFongMiPanCookies(accounts, context);
         CloudDriveBridge.useWexJavaThreads(context);

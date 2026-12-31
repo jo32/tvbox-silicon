@@ -113,6 +113,42 @@ import XCTest
         XCTAssertEqual(defaults.string(forKey: "discover.hiddenSections"), "people")
         XCTAssertTrue(defaults.bool(forKey: "discover.doubanShown"))
     }
+
+    func testMusicShelfOrderKeepsCurrentDefaultAndPersistsReordering() {
+        let sections = ["charts", "playlists", "albums", "moreCharts"].map {
+            MusicBrowseSection(id: $0, title: $0, collections: [])
+        }
+        XCTAssertEqual(MusicBrowse.ordered(sections, saved: "").map(\.id), sections.map(\.id))
+
+        let saved = MusicBrowse.storingShelfOrder(["albums", "charts", "playlists", "moreCharts"], preserving: "")
+        XCTAssertEqual(MusicBrowse.ordered(sections, saved: saved).map(\.id),
+                       ["albums", "charts", "playlists", "moreCharts"])
+        XCTAssertEqual(MusicBrowse.shelfOrder(saved), ["albums", "charts", "playlists", "moreCharts"])
+    }
+
+    func testMusicShelfOrderRetainsUnavailableShelfIDs() {
+        let old = MusicBrowse.storingShelfOrder(["charts", "hidden", "playlists"], preserving: "")
+        let withUnavailable = MusicBrowse.storingShelfOrder(["albums", "charts", "playlists"], preserving: old)
+        XCTAssertEqual(MusicBrowse.shelfOrder(withUnavailable), ["albums", "charts", "hidden", "playlists"])
+
+        let offline = #"[ "charts", "offline", "playlists" ]"#
+        let saved = MusicBrowse.storingShelfOrder(["albums", "charts", "playlists"], preserving: offline)
+        XCTAssertEqual(MusicBrowse.shelfOrder(saved), ["albums", "charts", "offline", "playlists"])
+    }
+
+    func testMusicShelfStyleSwitchPersistsAndRejectsUnknownBackupValues() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(MusicBrowse.ShelfStyle.stored(defaults.string(forKey: MusicBrowse.shelfStyleKey)), .thumbnails)
+        defaults.set(MusicBrowse.ShelfStyle.list.rawValue, forKey: MusicBrowse.shelfStyleKey)
+        XCTAssertEqual(MusicBrowse.ShelfStyle.stored(defaults.string(forKey: MusicBrowse.shelfStyleKey)), .list)
+
+        let valid: [String: BackupValue] = [MusicBrowse.shelfStyleKey: .string(MusicBrowse.ShelfStyle.list.rawValue)]
+        XCTAssertEqual(Store.restorableSettings(valid).accepted, valid)
+        let invalid: [String: BackupValue] = [MusicBrowse.shelfStyleKey: .string("cards")]
+        XCTAssertEqual(Store.restorableSettings(invalid).refused, Set(invalid.keys))
+    }
 }
 
 #if os(iOS)

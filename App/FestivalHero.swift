@@ -25,8 +25,18 @@ actor FestivalAssetCache {
         if let task = pending[url] { return await task.value }
         let task = Task<URL?, Never> {
             do {
-                let (download, response) = try await URLSession.shared.download(from: url)
+                // The feed names these addresses: a stalled or endless answer must not hold the
+                // hero (or fill Caches) forever. Clips and pictures are far under the cap.
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 30
+                let (download, response) = try await URLSession.shared.download(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+                let limit: Int64 = 128 * 1024 * 1024
+                let size = (try? FileManager.default.attributesOfItem(atPath: download.path)[.size] as? NSNumber)?.int64Value
+                guard response.expectedContentLength <= limit, let size, size <= limit else {
+                    try? FileManager.default.removeItem(at: download)
+                    return nil
+                }
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try? FileManager.default.removeItem(at: target)
                 try FileManager.default.moveItem(at: download, to: target)
@@ -92,7 +102,7 @@ actor FestivalAssetCache {
         muted.toggle()
         #if os(iOS)
         // A muted clip mixes with other apps' audio (MutedPreviewAudio); one with its sound on plays as the app's videos do.
-        if !muted { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
+        if !muted { try? SilentSwitch.session(movie: true).apply() }
         #endif
         player.isMuted = muted
     }

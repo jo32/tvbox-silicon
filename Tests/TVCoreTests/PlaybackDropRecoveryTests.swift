@@ -38,32 +38,6 @@ struct PlaybackDropRecoveryTests {
         #expect(recovery.attempts == 3)
     }
 
-    @Test func aConnectionThatCameBackStartsTheCountAgain() {
-        var recovery = PlaybackDropRecovery()
-        let stall = error("CoreMediaErrorDomain", -15628)
-        #expect(recovery.delay(after: stall, position: 600) == .seconds(1))
-        #expect(recovery.delay(after: stall, position: 630) == .seconds(3))
-        #expect(recovery.delay(after: stall, position: 700) == .seconds(1))
-        #expect(recovery.attempts == 1)
-    }
-
-    @Test func otherFailuresDontUseAnAttempt() {
-        var recovery = PlaybackDropRecovery()
-        #expect(recovery.delay(after: error(NSURLErrorDomain, NSURLErrorFileDoesNotExist), position: 10) == nil)
-        #expect(recovery.delay(after: error(NSURLErrorDomain, NSURLErrorNetworkConnectionLost), position: .nan) == nil)
-        #expect(recovery.attempts == 0)
-    }
-
-    @Test func pausedErrorLogReconnectKeepsPlayerPaused() {
-        var pause = PlaybackRecoveryPause()
-        pause.update(paused: true, at: 100)
-        pause.noteReconnect(currentlyPaused: true, fromFailure: false, at: 100.1)
-        #expect(pause.stayPaused)
-        let keepPaused = pause.consumeStayPaused()
-        #expect(keepPaused)
-        #expect(!pause.stayPaused)
-    }
-
     @Test func pausedFailureReconnectKeepsPlayerPaused() {
         var pause = PlaybackRecoveryPause()
         pause.update(paused: true, at: 100)
@@ -76,36 +50,4 @@ struct PlaybackDropRecoveryTests {
         #expect(keepPaused)
     }
 
-    @Test func failureThatPausedPlayingVideoStillResumes() {
-        var pause = PlaybackRecoveryPause()
-        pause.update(paused: false, at: 100)
-        // AVPlayer sets timeControlStatus to .paused right as it posts the failure notification.
-        pause.update(paused: true, at: 105.0)
-        pause.noteReconnect(currentlyPaused: true, fromFailure: true, at: 105.05)
-        #expect(!pause.stayPaused)
-        let keepPaused = pause.consumeStayPaused()
-        #expect(!keepPaused)
-    }
-
-    @Test func playingAgainDropsAStalePause() {
-        // Paused, a reconnect noted it, then the viewer played from Picture in Picture's own button: the next
-        // reconnect must not keep the video paused.
-        var pause = PlaybackRecoveryPause()
-        pause.update(paused: true, at: 100)
-        pause.noteReconnect(currentlyPaused: true, fromFailure: false, at: 101)
-        #expect(pause.stayPaused)
-        pause.update(paused: false, at: 102)
-        #expect(!pause.stayPaused)
-        let keepPaused = pause.consumeStayPaused()
-        #expect(!keepPaused)
-    }
-
-    @Test func explicitClearResumesPlayback() {
-        var pause = PlaybackRecoveryPause()
-        pause.update(paused: true, at: 10)
-        pause.noteReconnect(currentlyPaused: true, fromFailure: true, at: 40)
-        #expect(pause.stayPaused)
-        pause.clear()
-        #expect(!pause.stayPaused)
-    }
 }

@@ -8,7 +8,8 @@ import tvbox.runtime.*;
 /**
  * A long global search opens one plugin runtime after another (#4932). Closed runtimes must unload: each
  * runtime's own /proxy server kept its class loader, and every class its plugin had loaded, until the
- * class metadata ran out. Requests run on a new thread each, as the app's JNI workers attach per request.
+ * class metadata ran out. So did the threads and pooled connections of the OkHttp every plugin shares, once a plugin
+ * had made a request with its own client. Requests run on a new thread each, as the app's JNI workers attach per request.
  */
 public class RuntimeUnloadTest {
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
@@ -37,9 +38,15 @@ public class RuntimeUnloadTest {
             files.add(file.toString());
             touch.append("total += Part").append(index).append(".size(query);");
         }
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> { exchange.sendResponseHeaders(200, 2); exchange.getResponseBody().write("ok".getBytes()); exchange.close(); });
+        server.start();
         Path spider = sources.resolve("UnloadFixture.java");
         Files.writeString(spider, "package com.github.catvod.spider;\npublic final class UnloadFixture extends com.github.catvod.crawler.Spider {\n"
-            + "  public String searchContent(String query, boolean quick, String page) { int total = 0; " + touch
+            + "  static final okhttp3.OkHttpClient HTTP = new okhttp3.OkHttpClient.Builder().dns(new okhttp3.Dns() {\n"
+            + "    public java.util.List<java.net.InetAddress> lookup(String host) throws java.net.UnknownHostException { return okhttp3.Dns.SYSTEM.lookup(host); } }).build();\n"
+            + "  public String searchContent(String query, boolean quick, String page) throws Exception { int total = 0; " + touch
+            + " try (var answer = HTTP.newCall(new okhttp3.Request.Builder().url(\"http://127.0.0.1:" + server.getAddress().getPort() + "/\").build()).execute()) { answer.body().string(); }"
             + " return \"{\\\"list\\\":[{\\\"vod_id\\\":\\\"\" + total + \"\\\"}]}\"; }\n}\n");
         files.add(spider.toString());
         Path classes = root.resolve("classes"); Files.createDirectories(classes);
@@ -67,6 +74,7 @@ public class RuntimeUnloadTest {
             check(!new JSONObject(response[0]).has("error"), "Search failed: " + response[0]);
             if (index == 4) { System.gc(); before = metaspace(); }
         }
+        server.stop(0);
         // Two runtimes stay open (each with its source's proxy and its /proxy server); the other 28 closed, and
         // their servers must have stopped with them.
         check(threads("HTTP-Dispatcher") <= 4, "Closed runtimes left their /proxy servers running: " + threads("HTTP-Dispatcher"));

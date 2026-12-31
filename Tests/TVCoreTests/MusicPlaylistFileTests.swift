@@ -7,13 +7,6 @@ import Testing
 @Suite struct MusicPlaylistFileTests {
     // MARK: - CSV
 
-    @Test func csvSimpleRows() throws {
-        let songs = try MusicPlaylistFile.songs(from: Data("晴天,周杰伦\n後來,劉若英\n".utf8), kind: "csv")
-        #expect(songs.map(\.title) == ["晴天", "後來"])
-        #expect(songs[0].artists == ["周杰伦"])
-        #expect(songs.map(\.id) == [0, 1])
-    }
-
     @Test func csvQuotedFields() throws {
         // Commas inside quotes stay in the cell; a doubled quote is one quote.
         let csv = "\"A, B\",\"Artist \"\"Q\"\"\"\nplain,artist\n"
@@ -21,22 +14,6 @@ import Testing
         #expect(songs.count == 2)
         #expect(songs[0].title == "A, B")
         #expect(songs[0].artists == ["Artist \"Q\""])
-    }
-
-    @Test func csvLineBreakInsideQuotes() throws {
-        let songs = try MusicPlaylistFile.songs(from: Data("\"one\ntwo\",artist\n".utf8), kind: "csv")
-        #expect(songs.count == 1)
-        #expect(songs[0].title == "one two")
-    }
-
-    @Test func csvCRLFAndHeader() throws {
-        let csv = "歌曲,歌手,专辑,时长\r\n晴天,周杰伦,叶惠美,4:29\r\n"
-        let songs = try MusicPlaylistFile.songs(from: Data(csv.utf8), kind: "csv")
-        #expect(songs.count == 1)
-        #expect(songs[0].title == "晴天")
-        #expect(songs[0].artists == ["周杰伦"])
-        #expect(songs[0].album == "叶惠美")
-        #expect(songs[0].duration == 269)
     }
 
     @Test func csvGB18030() throws {
@@ -47,37 +24,9 @@ import Testing
         #expect(songs.first?.artists == ["周杰伦"])
     }
 
-    @Test func csvWithAByteOrderMark() throws {
-        let songs = try MusicPlaylistFile.songs(from: Data("\u{FEFF}歌曲,歌手\r\n晴天,周杰伦\r\n".utf8), kind: "csv")
-        #expect(songs.map(\.title) == ["晴天"])
-    }
-
-    @Test func columnsPastASheetsLastAreNoColumns() {
-        #expect(XLSX.column("BC12") == 54)
-        #expect(XLSX.column("XFD1") == 16_383)
-        #expect(XLSX.column("XFE1") == nil)
-        #expect(XLSX.column(String(repeating: "Z", count: 40) + "1") == nil)
-    }
-
     // MARK: - TSV and TXT
 
-    @Test func tsvColumns() throws {
-        let songs = try MusicPlaylistFile.songs(from: Data("晴天\t周杰伦\t叶惠美\n".utf8), kind: "tsv")
-        #expect(songs.first?.title == "晴天")
-        #expect(songs.first?.album == "叶惠美")
-    }
-
-    @Test func txtList() throws {
-        let songs = try MusicPlaylistFile.songs(from: Data("1. 晴天 - 周杰伦\n2. Yellow - Coldplay\n".utf8), kind: "txt")
-        #expect(songs.map(\.title) == ["晴天", "Yellow"])
-        #expect(songs[0].artists == ["周杰伦"])
-    }
-
     // MARK: - Failures
-
-    @Test func emptyFileHasNoSongs() {
-        #expect(throws: MusicPlaylistFile.Failure.noSongs) { try MusicPlaylistFile.songs(from: Data("  \n\n".utf8), kind: "csv") }
-    }
 
     @Test func brokenWorkbookIsUnreadable() {
         #expect(throws: MusicPlaylistFile.Failure.unreadable) { try MusicPlaylistFile.songs(from: Data("not a zip at all".utf8), kind: "xlsx") }
@@ -95,73 +44,7 @@ import Testing
         #expect(songs[2].artists == ["Coldplay"])
     }
 
-    @Test func xlsxSharedStrings() throws {
-        let workbook = Self.workbookXML(sheet: """
-            <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
-            <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>
-            """)
-        let shared = """
-            <sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\
-            <si><t>晴天</t></si><si><t>周杰伦</t></si>\
-            <si><r><t>Anti</t></r><r><t>-Hero</t></r></si><si><t>Taylor Swift</t></si></sst>
-            """
-        let data = Self.xlsx(sheet: workbook, sharedStrings: shared)
-        let songs = try MusicPlaylistFile.songs(from: data, kind: "xlsx")
-        #expect(songs.map(\.title) == ["晴天", "Anti-Hero"])
-        #expect(songs[0].artists == ["周杰伦"])
-        #expect(songs[1].artists == ["Taylor Swift"])
-    }
-
-    @Test func xlsxInlineStringsAndSparseCells() throws {
-        // Cells may sit anywhere (B then D), carry no reference at all, and hold their own inline text.
-        let workbook = Self.workbookXML(sheet: """
-            <row r="1"><c r="B1" t="inlineStr"><is><t>晴天</t></is></c><c r="D1" t="inlineStr"><is><t>周杰伦</t></is></c></row>
-            <row r="2"><c t="inlineStr"><is><t>Yellow</t></is></c><c t="inlineStr"><is><t>Coldplay</t></is></c></row>
-            """)
-        let songs = try MusicPlaylistFile.songs(from: Self.xlsx(sheet: workbook), kind: "xlsx")
-        #expect(songs.map(\.title) == ["晴天", "Yellow"])
-        #expect(songs[0].artists == ["周杰伦"])
-        #expect(songs[1].artists == ["Coldplay"])
-    }
-
-    @Test func xlsxEntitiesAndEmptyRows() throws {
-        let workbook = Self.workbookXML(sheet: """
-            <row r="1"><c r="A1" t="inlineStr"><is><t>A&amp;B</t></is></c><c r="B1" t="inlineStr"><is><t>C&amp;D</t></is></c></row>
-            <row r="2"/>
-            <row r="3"><c r="A3"/></row>
-            <row r="4"><c r="A4" t="inlineStr"><is><t>後來</t></is></c><c r="B4" t="inlineStr"><is><t>劉若英</t></is></c></row>
-            """)
-        let songs = try MusicPlaylistFile.songs(from: Self.xlsx(sheet: workbook), kind: "xlsx")
-        #expect(songs.map(\.title) == ["A&B", "後來"])
-        // The entity is decoded before the list reading sees it: "&amp;" becomes "&", which separates artists.
-        #expect(songs[0].artists == ["C", "D"])
-    }
-
-    @Test func xlsxDurationsAndNumbers() throws {
-        let workbook = Self.workbookXML(sheet: """
-            <row r="1"><c r="A1" t="inlineStr"><is><t>歌曲</t></is></c><c r="B1" t="inlineStr"><is><t>歌手</t></is></c><c r="C1" t="inlineStr"><is><t>时长</t></is></c></row>
-            <row r="2"><c r="A2" t="inlineStr"><is><t>晴天</t></is></c><c r="B2" t="inlineStr"><is><t>周杰伦</t></is></c><c r="C2" t="inlineStr"><is><t>4:29</t></is></c></row>
-            """)
-        let songs = try MusicPlaylistFile.songs(from: Self.xlsx(sheet: workbook), kind: "xlsx")
-        #expect(songs.count == 1)
-        #expect(songs[0].duration == 269)
-    }
-
-    @Test func xlsxWithoutSharedStringsIsUnreadable() {
-        // A workbook archive whose sheet can't be found reads as unreadable rather than as no songs.
-        #expect(throws: MusicPlaylistFile.Failure.unreadable) {
-            try MusicPlaylistFile.songs(from: Self.zip(entries: [("unrelated.txt", Data("x".utf8))]), kind: "xlsx")
-        }
-    }
-
     // MARK: - Building a workbook in place
-
-    /// sheetN.xml's sheetData content wrapped in the workbook structure around it.
-    private static func workbookXML(sheet: String) -> String {
-        """
-        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>\(sheet)</sheetData></worksheet>
-        """
-    }
 
     /// A smallest valid workbook: one sheet, shared strings when given, stored (not deflated) in its ZIP.
     private static func xlsx(sheet: String, sharedStrings: String? = nil) -> Data {

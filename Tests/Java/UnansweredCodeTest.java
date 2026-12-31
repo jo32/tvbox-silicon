@@ -28,6 +28,11 @@ public final class UnansweredCodeTest {
         }
         """;
 
+    /** The address the play answered with, read as JSON: Android's writer escapes its slashes. */
+    private static boolean plays(JSONObject answer, int count) {
+        return answer.toString().replace("\\", "").contains("invalid/" + count);
+    }
+
     private static JSONObject play(Path root, Path jar, String id) throws Exception {
         var input = new JSONObject().put("key", "code").put("session", "code").put("api", "csp_CodeFixture").put("jar", jar.toString())
             .put("cache", root.resolve("source").toString()).put("conversionCache", root.resolve("converted").toString())
@@ -50,17 +55,17 @@ public final class UnansweredCodeTest {
                 zip.write(Files.readAllBytes(classes.resolve("com/github/catvod/spider/CodeFixture.class")));
                 zip.closeEntry();
             }
-            check(play(root, jar, "signed-in").toString().contains("invalid/1"), "First play");
-            check(play(root, jar, "played").toString().contains("invalid/2"), "A second play");
+            check(plays(play(root, jar, "signed-in"), 1), "First play");
+            check(plays(play(root, jar, "played"), 2), "A second play");
             var kept = play(root, jar, "signed-in");
-            check(kept.toString().contains("invalid/3"), "A play that worked must keep its spider: " + kept);
+            check(plays(kept, 3), "A play that worked must keep its spider: " + kept);
 
             var waited = play(root, jar, "waits");
             check("source_timeout".equals(waited.optString("errorCode")), "The unanswered code should time out: " + waited);
             var retried = play(root, jar, "message");
             check(retried.toString().contains("code ran out"), "The retry asks again and is told: " + retried);
             var fresh = play(root, jar, "signed-in");
-            check(fresh.toString().contains("invalid/1"), "After a code ran out the next play needs a fresh spider: " + fresh);
+            check(plays(fresh, 1), "After a code ran out the next play needs a fresh spider: " + fresh);
             System.out.println("UNANSWERED_CODE_OK");
         } finally {
             InProcessHost.closeAll();

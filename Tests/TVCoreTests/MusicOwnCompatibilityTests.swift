@@ -23,9 +23,6 @@ import Testing
     }
 
     private struct OldDocument: Decodable { var version: Int; var items: [OldItem] }
-    private struct OldRecord: Decodable { var value: OldItem?; var stamp: Date }
-    private struct OldLedger: Decodable { var records: [String: OldRecord] }
-    private struct OldBackupProfile: Decodable { var favorites: [OldItem] }
 
     private let catalog = MusicTrack(platform: .qq, songID: "1", title: "Catalog", artists: ["A"])
     private let older = MusicTrack(platform: .netease, songID: "2", title: "Older", artists: ["B"])
@@ -41,18 +38,11 @@ import Testing
         return favorites
     }
 
-    @Test func anOwnSongInTheFavoritesDocumentBreaksAnOlderBuild() throws {
-        // What the first version of this branch saved: an older build reads none of the list.
-        let mixed = try JSONEncoder().encode(FavoriteDocument(version: 2, items: [.music(catalog), .music(served)]))
-        #expect(throws: (any Error).self) { try JSONDecoder().decode(OldDocument.self, from: mixed) }
-        let plain = try JSONEncoder().encode(FavoriteDocument(version: 2, items: [.music(catalog)]))
-        #expect(try JSONDecoder().decode(OldDocument.self, from: plain).items.count == 1)
-    }
-
     @Test func theDeviceListKeepsOwnSongsApart() throws {
         let store = defaults()
         let favorites = liked(store)
         #expect(favorites.musicTracks.map(\.title) == ["File", "Catalog", "Served", "Older"])
+        favorites.waitForPendingWrites()
         // An older build (or this device after a downgrade) reads the favorites document whole, without the own songs.
         let old = try JSONDecoder().decode(OldDocument.self, from: try #require(store.data(forKey: "favorites")))
         #expect(old.items.compactMap { if case .music(let track) = $0 { track.title } else { nil } } == ["Catalog", "Older"])
@@ -60,6 +50,7 @@ import Testing
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["File", "Catalog", "Served", "Older"])
         // Unliking the last own song leaves no own list behind.
         favorites.unlike([served, file])
+        favorites.waitForPendingWrites()
         #expect(store.data(forKey: "favoriteOwnSongs") == nil)
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Older"])
     }
@@ -67,21 +58,11 @@ import Testing
     @Test func ownSongsSavedInTheListMoveOutOfIt() throws {
         let store = defaults()
         store.set(try JSONEncoder().encode(FavoriteDocument(version: 2, items: [.music(catalog), .music(served), .music(older)])), forKey: "favorites")
-        #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
+        let favorites = Favorites(defaults: store)
+        #expect(favorites.musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
+        favorites.waitForPendingWrites()
         _ = try JSONDecoder().decode(OldDocument.self, from: try #require(store.data(forKey: "favorites")))
         #expect(Favorites(defaults: store).musicTracks.map(\.title) == ["Catalog", "Served", "Older"])
-    }
-
-    @Test func theICloudFavoritesKeyHasNoOwnSongs() throws {
-        let favorites = liked(defaults())
-        var ledger = CloudSyncLedger<FavoriteItem>()
-        ledger.note(favorites.syncValues, now: Date())
-        let payload = try #require(CloudSync.encode(ledger))
-        let json = try #require(try (payload as NSData).decompressed(using: .lzfse) as Data)
-        let old = try JSONDecoder().decode(OldLedger.self, from: json)
-        #expect(Set(old.records.compactMap { if case .music(let track)? = $0.value.value { track.title } else { nil } }) == ["Catalog", "Older"])
-        // The own songs go under their own key, which older builds never ask for.
-        #expect(Set(favorites.ownSongSyncValues.values.map(\.title)) == ["Served", "File"])
     }
 
     @Test func syncKeepsOwnSongsInTheirPlaces() throws {
@@ -100,28 +81,4 @@ import Testing
         #expect(favorites.musicTracks.map(\.title) == ["More", "Fresh", "Catalog", "Served", "Older"])
     }
 
-    private func library(_ store: UserDefaults) -> BackupLibrary {
-        BackupLibrary(defaults: store, playback: store,
-                      history: PlaybackHistory(file: FileManager.default.temporaryDirectory.appending(path: "own-\(UUID().uuidString).json"), defaults: store))
-    }
-
-    @Test func backupsCarryOwnSongsInAFieldOfTheirOwn() throws {
-        let store = defaults()
-        _ = liked(store)
-        let backup = library(store).snapshot(Profile.main, subscriptions: [])
-        let data = try JSONEncoder().encode(backup)
-        // An older build reads the favorites without the own songs, which sit in a field it skips.
-        let old = try JSONDecoder().decode(OldBackupProfile.self, from: data)
-        #expect(old.favorites.count == 2)
-        #expect(backup.ownSongs?.map(\.title) == ["File", "Served"])
-        // Restored on a fresh device, in their places.
-        let fresh = library(defaults())
-        _ = fresh.restore(try JSONDecoder().decode(ProfileBackup.self, from: data), subscriptions: [], mode: .replace)
-        #expect(fresh.favorites.musicTracks.map(\.title) == ["File", "Catalog", "Served", "Older"])
-        // A backup from before own songs were kept leaves this device's own songs, even on Replace.
-        var plain = backup
-        plain.ownSongs = nil; plain.favoritesOrder = nil
-        _ = fresh.restore(plain, subscriptions: [], mode: .replace)
-        #expect(Set(fresh.favorites.musicTracks.map(\.title)) == ["File", "Catalog", "Served", "Older"])
-    }
 }

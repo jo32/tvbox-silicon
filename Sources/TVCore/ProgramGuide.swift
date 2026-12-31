@@ -122,6 +122,20 @@ public struct ProgramGuide: Sendable {
         return nil
     }
 
+    /// Every channel's programmes worked out once, by channel id, for a list that asks per card on
+    /// every redraw: `schedule(for:)` folds the channel's name through `key(_:)` — a regular
+    /// expression and a scalar-by-scalar rebuild — each time it is asked. A channel with nothing in
+    /// the guide is in here with nil, so looking it up again stays a dictionary read. The arrays are
+    /// the guide's own, shared, not copied.
+    public func prepared(for channels: [Channel]) -> [String: [Programme]?] {
+        var result: [String: [Programme]?] = [:]
+        result.reserveCapacity(channels.count)
+        for channel in channels where !result.keys.contains(channel.id) {
+            result[channel.id] = schedule(for: channel)
+        }
+        return result
+    }
+
     /// The keys (and exact ids) a guide's channels are looked up by, for the channels a playlist lists.
     public static func wanted(_ channels: [Channel]) -> Set<String> {
         var keys = Set<String>()

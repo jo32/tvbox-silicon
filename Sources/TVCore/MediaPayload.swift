@@ -31,3 +31,62 @@ public enum MediaPayload {
         return nil
     }
 }
+
+/// Some IPTV encoders put two H.264 access unit delimiters before one picture. In TS, AVPlayer can then
+/// show the reference picture before its B frames (0, 4, 1, 2, 3). Replace the extra delimiter with Annex B
+/// trailing_zero_8bits. Packet sizes, PES lengths, offsets, timestamps and the coded picture all stay intact.
+struct HLSVideoDelimiters {
+    private var isTS: Bool?
+    private var pending = Data()
+
+    /// The proxy's first read includes the segment head. Hold at most one incomplete TS packet between writes.
+    mutating func filter(_ data: Data, last: Bool = false) -> Data {
+        let size = 188
+        if isTS == nil {
+            isTS = data.count >= 3 * size && (0..<3).allSatisfy { data[data.startIndex + $0 * size] == 0x47 }
+        }
+        guard isTS == true else { return data }
+        var bytes = pending.isEmpty ? data : pending + data
+        let tail = last ? 0 : bytes.count % size
+        pending = Data(bytes.suffix(tail))
+        bytes.removeLast(tail)
+        for start in stride(from: bytes.startIndex, to: bytes.endIndex, by: size) {
+            guard bytes.endIndex - start >= size else { break }
+            if let extra = Self.duplicate(in: bytes, start: start, end: start + size) {
+                bytes.resetBytes(in: extra)
+            }
+        }
+        return bytes
+    }
+
+    /// Only inspect the start of an unscrambled video PES. Require both complete, identical AUDs and
+    /// the next start code in this packet. Keyframes can have SPS/PPS between the delimiters.
+    private static func duplicate(in bytes: Data, start: Int, end: Int) -> Range<Int>? {
+        guard bytes[start] == 0x47, bytes[start + 1] & 0xC0 == 0x40,
+              bytes[start + 3] & 0xD0 == 0x10 else { return nil }
+        var pes = start + 4
+        if bytes[start + 3] & 0x20 != 0 { pes += 1 + Int(bytes[pes]) }
+        guard pes + 9 <= end, bytes[pes] == 0, bytes[pes + 1] == 0, bytes[pes + 2] == 1,
+              bytes[pes + 3] & 0xF0 == 0xE0, bytes[pes + 6] & 0xF0 == 0x80 else { return nil }
+        let length = Int(bytes[pes + 4]) << 8 | Int(bytes[pes + 5])
+        let limit = length == 0 ? end : min(end, pes + 6 + length)
+        func header(at i: Int) -> Int? {
+            guard i + 3 < limit, bytes[i] == 0, bytes[i + 1] == 0 else { return nil }
+            if bytes[i + 2] == 1 { return i + 3 }
+            if i + 4 < limit, bytes[i + 2] == 0, bytes[i + 3] == 1 { return i + 4 }
+            return nil
+        }
+        guard let first = header(at: pes + 9 + Int(bytes[pes + 8])), first + 1 < limit,
+              bytes[first] == 9, bytes[first + 1] & 0x1F == 0x10 else { return nil }
+        var next = first + 2
+        while let nal = header(at: next) {
+            if bytes[nal] == 9, nal + 1 < limit, bytes[nal + 1] == bytes[first + 1], header(at: nal + 2) != nil {
+                return next..<(nal + 2)
+            }
+            guard [7, 8].contains(bytes[nal] & 0x1F) else { break }
+            next = nal + 1
+            while next < limit, header(at: next) == nil { next += 1 }
+        }
+        return nil
+    }
+}

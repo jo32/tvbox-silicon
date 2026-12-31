@@ -8,7 +8,7 @@ extension Incognito {
     /// What it does, in one line, for the reminder's menu.
     static var summary: String {
         let covered = Scope.allCases.filter(shared.covers)
-        guard covered.count < Scope.allCases.count else { return L10n.text("Nothing you watch, read or search is saved to history.") }
+        guard covered.count < Scope.allCases.count else { return L10n.text("Nothing you watch, listen to, read or search is saved to history.") }
         return L10n.text("Not saved to history: %@", covered.map(\.title).formatted(.list(type: .and)))
     }
 }
@@ -16,7 +16,8 @@ extension Incognito {
 extension Incognito.Scope {
     var title: String {
         switch self {
-        case .video: L10n.text("Video, Music and Searches")
+        case .video: L10n.text("Video and Searches")
+        case .music: L10n.text("Music")
         case .manga: L10n.text("Comics")
         case .novels: L10n.text("Novels")
         }
@@ -24,6 +25,7 @@ extension Incognito.Scope {
     var menuIcon: String {
         switch self {
         case .video: "play.rectangle"
+        case .music: "music.note"
         case .manga: "books.vertical"
         case .novels: "book"
         }
@@ -112,7 +114,7 @@ struct IncognitoTVRow: View {
         let on = Incognito.shared.isOn
         Button { Incognito.shared.toggle() } label: {
             HStack {
-                Label(AppSection.incognito.title, systemImage: AppSection.incognito.icon)
+                Label(AppSection.incognito.title, systemImage: on ? AppSection.incognito.icon : "eye.fill")
                 Spacer(minLength: 20)
                 Text(L10n.text(on ? "On" : "Off")).foregroundStyle(.secondary)
             }

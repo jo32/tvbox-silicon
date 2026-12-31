@@ -116,6 +116,10 @@ enum MenuIcon {
         "pencil": "pencil",
         "percent": "percent",
         "person.crop.circle.badge.plus": "user-round-plus",
+        // Watch Together, and who is in the room.
+        "person.2": "users",
+        "crown": "crown",
+        "person.badge.minus": "user-round-minus",
         "photo": "image",
         "pin": "pin",
         "play.fill": "play",
