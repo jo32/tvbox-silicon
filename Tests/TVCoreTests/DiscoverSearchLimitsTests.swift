@@ -79,3 +79,13 @@ private actor Answers {
     #expect(all.count == 7)
     #expect(all.first?.id == fast.id)
 }
+
+/// Global Search's own limit bounds one source's time without leaving any source out, and a cold Java runtime
+/// keeps its allowance, as Discover's does.
+@Test func globalSearchBoundsOneSourceWithoutLeavingAnyOut() {
+    let sites = (1...40).map { site("g\($0)") }
+    let split = SearchLimits.global.split(sites)
+    #expect(split.asked.count == sites.count)
+    #expect(split.leftOut.isEmpty)
+    #expect(SearchLimits.global.deadline(for: sites[0]) == .seconds(60))
+}
