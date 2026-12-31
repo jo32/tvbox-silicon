@@ -5824,3 +5824,6 @@
 "Create the script “%@”?" = "要新增腳本「%@」嗎？";
 "Set source variable “%@”?" = "要設定來源變數「%@」嗎？";
 "Remove source variable “%@”?" = "要移除來源變數「%@」嗎？";
+
+/* #11350 */
+"Compact Tiles" = "緊湊磁磚";

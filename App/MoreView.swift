@@ -312,9 +312,15 @@ enum MoreFeedbackPlacement {
 /// The phone's More tab: the sections that are not in the tab bar, as tiles. The tab bar editor is in Settings
 /// (`EditTabBarRow`): a miniature tab bar here sat right above the real one and was easy to tap by mistake (#326).
 enum MoreLayout: String, CaseIterable, Identifiable {
-    case tiles, list
+    case tiles, compactTiles, list
     var id: String { rawValue }
-    var title: String { self == .tiles ? L10n.text("Tiles") : L10n.text("List") }
+    var title: String {
+        switch self {
+        case .tiles: L10n.text("Tiles")
+        case .compactTiles: L10n.text("Compact Tiles")
+        case .list: L10n.text("List")
+        }
+    }
 }
 
 struct MoreView: View {
@@ -340,8 +346,10 @@ struct MoreView: View {
     var body: some View {
         let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
         let items = MoreFeedbackPlacement.items(tabs.more, position: feedbackPosition, hidden: feedbackHidden)
+        let compact = layout == .compactTiles
+        let tileSpacing: CGFloat = compact ? 8 : 12
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: tileSpacing) {
                 if layout == .list {
                     // One list of rows: name, state, chevron — for those who find the tiles' two columns hard to scan (#2849).
                     LazyVStack(spacing: 12) {
@@ -358,15 +366,15 @@ struct MoreView: View {
                 } else {
                     // Pairs; an odd last tile spans the row instead of leaving a hole. Send Feedback is one of them (#10735).
                     ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
-                        HStack(spacing: 12) {
+                        HStack(spacing: tileSpacing) {
                             let row = items[start..<min(start + 2, items.count)]
                             ForEach(row) { item in
                                 switch item {
                                 case .section(let section):
                                     MoreTile(section: section, count: count(section),
-                                             badge: badge(section), wide: row.count == 1)
+                                             badge: badge(section), wide: row.count == 1, compact: compact)
                                 case .feedback:
-                                    MoreFeedbackEntry(list: false)
+                                    MoreFeedbackEntry(list: false, compact: compact)
                                 }
                             }
                         }
@@ -417,7 +425,7 @@ struct MoreView: View {
                         #endif
                     }
                 } label: {
-                    Label(L10n.text("Layout"), systemImage: layout == .tiles ? "list.bullet" : "square.grid.2x2")
+                    Label(L10n.text("Layout"), systemImage: layout == .list ? "list.bullet" : (layout == .compactTiles ? "square.grid.3x2" : "square.grid.2x2"))
                 }
                 .accessibilityIdentifier("more.layout")
             }
@@ -576,6 +584,8 @@ private struct MoreTile: View {
     let badge: Bool
     /// Alone on its row; only then is there room for Settings' version.
     let wide: Bool
+    /// Shorter tiles so many More sections fit on screen at once (#11350).
+    var compact = false
     @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
     @AppStorage(TabIconChoices.key) private var storedIcons = ""
     private var version: String? {
@@ -605,14 +615,16 @@ private struct MoreTile: View {
     }
 
     private func tile(switchedOn: Bool?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let iconSize: CGFloat = compact ? 30 : 42
+        let radius: CGFloat = compact ? 16 : 22
+        return VStack(alignment: .leading, spacing: compact ? 6 : 14) {
             HStack(alignment: .top, spacing: 8) {
                 // Kubai artwork, which moves while the tile is pressed (`GlyphTile`); with Icon Style › System Symbols
                 // the section's symbol on its colour, as before the artwork (#3698).
                 if iconStyle == .kubai {
-                    GlyphTile(symbol: section.tileGlyph(in: TabIconChoices(stored: storedIcons)), tint: section.glyphTint, size: 42)
+                    GlyphTile(symbol: section.tileGlyph(in: TabIconChoices(stored: storedIcons)), tint: section.glyphTint, size: iconSize)
                 } else {
-                    SectionGlyph(section: section, size: 38).frame(width: 42, height: 42, alignment: .topLeading)
+                    SectionGlyph(section: section, size: compact ? 28 : 38).frame(width: iconSize, height: iconSize, alignment: .topLeading)
                 }
                 Spacer(minLength: 0)
                 if let switchedOn {
@@ -629,7 +641,7 @@ private struct MoreTile: View {
                 } else if let count {
                     // Five figures don't fit beside the icon, and RSS unread counts reach them: "10K", not "10,0…".
                     Text(count, format: count < 10_000 ? .number : .number.notation(.compactName))
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(.system(size: compact ? 20 : 26, weight: .bold, design: .rounded))
                         .monospacedDigit().lineLimit(1)
                         .foregroundStyle(.primary)
                         .contentTransition(.numericText())
@@ -637,18 +649,19 @@ private struct MoreTile: View {
             }
             Spacer(minLength: 0)
             Text(section.title)
-                .font(.body.weight(.semibold)).foregroundStyle(.primary)
+                .font((compact ? Font.subheadline : .body).weight(.semibold)).foregroundStyle(.primary)
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 12 : 14)
+        .padding(.vertical, compact ? 10 : 14)
+        .frame(maxWidth: .infinity, minHeight: compact ? 68 : 104, maxHeight: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(LinearGradient(colors: [section.glyphTint.opacity(0.24), section.glyphTint.opacity(0.03)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
         }
-        .contentPanel(cornerRadius: 22)
-        .contentShape(.rect(cornerRadius: 22))
+        .contentPanel(cornerRadius: radius)
+        .contentShape(.rect(cornerRadius: radius))
     }
 }
 
@@ -1449,6 +1462,7 @@ private struct MoreFeedbackRowGlyph: View {
 /// Send Feedback among More's sections, so it is easy to find without going through Settings (#10044).
 private struct MoreFeedbackEntry: View {
     let list: Bool
+    var compact = false
     @Environment(\.openRoute) private var openRoute
     @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
     @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
@@ -1468,20 +1482,22 @@ private struct MoreFeedbackEntry: View {
                 .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
                 .contentShape(.rect(cornerRadius: 14))
             } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    glyph(42)
+                let radius: CGFloat = compact ? 16 : 22
+                VStack(alignment: .leading, spacing: compact ? 6 : 14) {
+                    glyph(compact ? 30 : 42)
                     Spacer(minLength: 0)
-                    Text(L10n.text("Send Feedback")).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text(L10n.text("Send Feedback")).font((compact ? Font.subheadline : .body).weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
+                .padding(.horizontal, compact ? 12 : 14)
+                .padding(.vertical, compact ? 10 : 14)
+                .frame(maxWidth: .infinity, minHeight: compact ? 68 : 104, maxHeight: .infinity, alignment: .leading)
                 .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 }
-                .contentPanel(cornerRadius: 22)
-                .contentShape(.rect(cornerRadius: 22))
+                .contentPanel(cornerRadius: radius)
+                .contentShape(.rect(cornerRadius: radius))
             }
         }
         .buttonStyle(LiftButtonStyle())

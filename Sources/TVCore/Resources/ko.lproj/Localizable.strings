@@ -5826,3 +5826,6 @@
 "Create the script “%@”?" = "스크립트 “%@”을(를) 생성할까요?";
 "Set source variable “%@”?" = "소스 변수 “%@”을(를) 설정할까요?";
 "Remove source variable “%@”?" = "소스 변수 “%@”을(를) 삭제할까요?";
+
+/* #11350 */
+"Compact Tiles" = "컴팩트 타일";

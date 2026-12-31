@@ -5826,3 +5826,6 @@
 "Create the script “%@”?" = "Create the script “%@”?";
 "Set source variable “%@”?" = "Set source variable “%@”?";
 "Remove source variable “%@”?" = "Remove source variable “%@”?";
+
+/* #11350 */
+"Compact Tiles" = "Compact Tiles";
