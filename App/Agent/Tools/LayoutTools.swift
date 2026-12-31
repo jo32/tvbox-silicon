@@ -12,7 +12,8 @@ import TVCore
             AppTool("layouts_list", .read, """
                 The layouts on this iPhone or iPad: which is in use, the pages each one draws, and drafts that don't work yet. A layout is \
                 either one script that arranges the video player's controls, or a project: a folder of scripts that draws any of \
-                the player, Watch Now, Explore (Discover), a title's page and a video's page, the first two pages also in 3D with three.js.
+                the player, Watch Now, Explore (Discover), the pages of a title, a video, an album, an artist, a book \
+                and a comic, and the music player. Watch Now and Explore can also be in 3D with three.js.
                 """, Schema.object()) { _ in list(context) },
 
             AppTool("layout_read", .read, """

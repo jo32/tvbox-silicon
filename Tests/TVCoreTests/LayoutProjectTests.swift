@@ -49,6 +49,10 @@ import Testing
         let second = try await script.answered(ask, value: .object(["items": .array([.object(["id": .string("a"), "poster": .string("p")])])]))
         #expect(second.view.children[1].children.first?.options["address"] == .string("p"))
         #expect(try await script.call(0, of: second.run).commands == [.init(name: "open", value: nil, text: "a")])
+        // The music's own actions.
+        let music = try LayoutProject(files: ["project.json": #"{"pages":{"music-player":"m.js"}}"#, "m.js": "export default ({ page }) => HStack(PlayPause({ size: 20 }).glass(), Button('forward', () => { page.show('queue'); page.seek(5); }))"])
+        let player = try await PlayerLayoutScript.load(music, page: .musicPlayer), drawn = try await player.render(page: .object([:]))
+        #expect(try await player.call(0, of: drawn.run).commands == [.init(name: "show", value: nil, text: "queue"), .init(name: "seek", value: 5)])
         // An answer that is a mistake is the script's mistake too.
         await #expect(throws: PlayerLayoutError.self) { _ = try await script.answered(ask, value: nil, error: "No such list") }
         // The player's file isn't a page's.
@@ -61,7 +65,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
         // The app's own example works, every page of views as well.
         let example = try #require(LayoutProject.example)
-        #expect(example.pages.count == 4)
+        #expect(example.pages.count == LayoutProject.Page.allCases.count - 1)
         let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
         let item = try await library.keep(example)
         library.choose(item.id)
@@ -69,6 +73,8 @@ import Testing
         #expect(library.project == example && library.playing == nil && item.pages?.contains("explore") == true)
         // A page nothing can be played from is refused, and changes nothing.
         await #expect(throws: PlayerLayoutError.noEpisodes) { try await library.keep(example.with("pages/watch.js", "export default () => Heading()"), as: item.id) }
+        // The music player keeps its play button whatever is open in it.
+        await #expect(throws: PlayerLayoutError.lacks("Transport, PlayPause")) { try await library.keep(example.with("pages/music-player.js", "export default ({ page }) => page.panel ? Lyrics() : Transport()"), as: item.id) }
         try await library.keep(example.with("pages/watch.js", "export default () => Episodes()"), as: item.id)
         #expect(library.versions(of: item.id) == [example.files] && library.project?.files["pages/watch.js"] == "export default () => Episodes()")
         let again = PlayerLayoutLibrary(folder: folder, defaults: defaults)

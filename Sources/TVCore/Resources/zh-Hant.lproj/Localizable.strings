@@ -5674,6 +5674,11 @@
 "New Project" = "新增專案";
 "Add File" = "加入檔案";
 "Copy Project Guide" = "拷貝專案指南";
+"The page needs one of these: %@." = "頁面裡至少要有其中一個：%@。";
+"Album Page" = "專輯詳情頁";
+"Artist Page" = "藝人詳情頁";
+"Book Page" = "書籍詳情頁";
+"Music Player" = "音樂播放器";
 "Title Page" = "影片詳情頁";
 "Video Page" = "影片播放頁";
 "The page “%@” shows the standard layout. %@" = "頁面「%@」已改用標準版面。%@";
