@@ -3926,6 +3926,40 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         resumeTask = Task { await resumeHistory(entry) }
     }
 
+    /// Switches a Continue Watching or History entry directly to another source, matching its saved episode and position (#11428).
+    func switchHistorySource(_ entry: PlaybackHistoryEntry, to candidate: SourceTitleMatch.Candidate) {
+        resumeTask?.cancel()
+        resumingHistoryID = entry.id
+        resumeTask = Task { await runHistorySourceSwitch(entry, to: candidate) }
+    }
+
+    private func runHistorySourceSwitch(_ entry: PlaybackHistoryEntry, to candidate: SourceTitleMatch.Candidate) async {
+        resumingHistoryID = entry.id
+        defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
+        guard let config = subscription else { return }
+        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        do {
+            let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
+            guard let episode = SourceSwitch.episode(named: entry.context.episodeName, in: video.episodes) else {
+                throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
+            }
+            let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
+            guard !Task.isCancelled else { return }
+            let sameEpisode = TMDBMatch.episodeNumber(entry.context.episodeName) != nil || video.episodes.count <= 1
+            let resumeAt = (!entry.completed && entry.position > 0 && sameEpisode) ? entry.position : nil
+            Diagnostics.shared.record(.info, "catalog", "switched history source (entry.context.sourceKey) -> (client.reportContext)")
+            playing = catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resumeAt)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            Diagnostics.shared.failure("catalog", "switch history source (client.reportContext)", error)
+            self.error = error is AgentToolError
+                ? L10n.text("That source didn't answer in time. Try another one.")
+                : ErrorPresentation.reason(for: error)
+        }
+    }
+
     func cancelResume() {
         resumeTask?.cancel(); resumeTask = nil
         resumingHistoryID = nil

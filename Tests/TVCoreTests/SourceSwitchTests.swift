@@ -31,3 +31,14 @@ private func episodes(_ names: [String], flag: String = "线路一") -> [Episode
     #expect(SourceSwitch.episode(for: seasons[1], among: seasons, in: other)?.name == "EP03")
     #expect(SourceSwitch.episode(for: playing[0], among: playing, in: []) == nil)
 }
+
+@Test func sourceSwitchMatchesSavedHistoryEpisodeName() {
+    let numbered = episodes(["EP02", "EP03", "EP04"], flag: "高清")
+    #expect(SourceSwitch.episode(named: "第3集", in: numbered)?.name == "EP03")
+    #expect(SourceSwitch.episode(named: "第1集", in: numbered) == nil)
+    let mixed = episodes(["S01E03", "S02E03", "S03E03"], flag: "全季")
+    #expect(SourceSwitch.episode(named: "S02E03", in: mixed)?.name == "S02E03")
+    #expect(SourceSwitch.episode(named: "S02E03", in: episodes(["S01E03"], flag: "一季")) == nil)
+    #expect(SourceSwitch.episode(named: "HD中字", in: episodes(["正片"], flag: "x"))?.name == "正片")
+    #expect(SourceSwitch.episode(named: "第3集", in: []) == nil)
+}
