@@ -173,11 +173,24 @@ extension FavoriteItem {
 }
 
 @MainActor @Observable public final class Favorites {
-    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1 } }
+    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1; rebuildLookup() } }
+    /// The same items for `contains`, which runs for every card a list renders: the keys of the
+    /// non-live items, and live channels by id and by address (a room counts by its address, as
+    /// `FavoriteItem.matches`). Rebuilt whenever `items` changes, as `HiddenSources.lookup` is.
+    private var lookupKeys: Set<String> = []
+    private var liveIDs: Set<String> = []
+    private var liveURLs: Set<URL> = []
     /// Bumps whenever `items` changes, so a list worked out from them can be kept until then (`Store.visibleFavorites`).
     public private(set) var revision = 0
     public private(set) var persistenceError: String?
     private let defaults: UserDefaults
+    /// Encoding and saving the whole lists, off the main actor, one snapshot at a time and in the
+    /// order they were taken. Shared, so favorites made again (another profile) read what the last
+    /// instance queued: `init` waits for it first.
+    private static let writer = DispatchQueue(label: "favorites.writer", qos: .utility)
+    /// Which `persist` was queued last, so an older write finishing late never reports its error
+    /// over a newer one's success.
+    @ObservationIgnored private var persistGeneration = 0
     private static let storageKey = "favorites"
     /// Albums and playlists liked from their pages, newest first (#720). Kept apart from `items`: a new `FavoriteItem`
     /// case would make an older build, or another device on one, fail to read the whole list.
@@ -225,8 +238,29 @@ extension FavoriteItem {
     /// Called after liked songs of the listener's own servers and folders change, for their own iCloud key.
     @ObservationIgnored public var onOwnSongsChange: (@MainActor () -> Void)?
     /// How the favorites, own songs, fuller copies, liked albums and artists are saved: as JSON, or (Apple TV)
-    /// compressed: see `Storage`.
+    /// compressed: see `Storage`. Only while there is no `database`: with one, the lists are its rows and the
+    /// defaults keys are the copy an older build left, untouched for a release (`UserDatabase`).
     private let compresses: Bool
+    /// The profile's `UserDatabase` file, when the caller gave one; nil keeps the defaults keys (tests, QA).
+    private let databaseURL: URL?
+    /// Where the lists are kept, one row per item (`DownloadIndex.List`, table `items`), and the small values
+    /// (`favorite_values`); nil when the file can't be opened or read, and then the defaults keys are read and
+    /// saved as before. The own songs are rows of the one list, in their places: apart only in what iCloud sync
+    /// and backups carry, as before.
+    @ObservationIgnored private var database: Database?
+    private let itemRows = DownloadIndex.List<FavoriteItem>("favorites", id: \.key)
+    private let collectionRows = DownloadIndex.List<MusicCollection>("favoriteCollections", id: \.id)
+    private let collectionOrderRows = DownloadIndex.List<String>("favoriteCollectionOrder", id: { $0 })
+    private let artistRows = DownloadIndex.List<MusicLikedArtist>("favoriteArtists", id: \.id)
+    private let widenedRows = DownloadIndex.List<MusicTrack>("favoriteWidened", id: \.id)
+    private let pinRows = DownloadIndex.List<String>("favoritePins", id: { $0 })
+    private let folderRows = DownloadIndex.List<FavoriteFolder>("favoriteFolders", id: \.id)
+    /// Every store copied into the file once (`UserDatabase.importOnce`).
+    private static let storeNames = ["favorites", "favoriteCollections", "favoriteCollectionOrder", "favoriteArtists",
+                                     "favoriteWidened", "favoritePins", "favoriteFolders", "favoriteTypes", "favoriteHomeFolder"]
+
+    /// Whether saves go to the database rather than the defaults keys.
+    public var usesDatabase: Bool { database != nil }
 
     #if os(tvOS)
     nonisolated public static let compressesByDefault = true
@@ -234,9 +268,36 @@ extension FavoriteItem {
     nonisolated public static let compressesByDefault = false
     #endif
 
-    public init(defaults: UserDefaults = .standard, compresses: Bool = Favorites.compressesByDefault) {
+    /// `database`: the profile's `UserDatabase` file to keep the lists in; nil, or a file that can't be opened
+    /// or read, keeps them in `defaults` as before. The defaults keys are copied in once, in the transaction
+    /// that first reads the file, and left as they are.
+    public init(defaults: UserDefaults = .standard, compresses: Bool = Favorites.compressesByDefault, database: URL? = nil) {
+        // Writes the last instance queued land before this one reads the defaults (or copies them in).
+        Self.writer.sync {}
         self.defaults = defaults
         self.compresses = compresses
+        databaseURL = database
+        if let database, let opened = UserDatabase.open(database) {
+            do {
+                let loaded = try opened.write { db in try load(db, aside: database.deletingLastPathComponent()) }
+                items = loaded.items
+                musicCollections = loaded.collections
+                collectionOrder = loaded.collectionOrder
+                musicArtists = loaded.artists
+                widened = loaded.widened
+                pins = loaded.pins
+                folders = loaded.folders
+                types = loaded.types
+                homeFolderID = loaded.homeFolderID
+                self.database = opened
+                // `didSet` does not run for the assignments above, and `adoptVideoFavorites` asks `contains`.
+                rebuildLookup()
+                if adoptVideoFavorites() { persist() }
+                return
+            } catch {
+                Diagnostics.shared.record(.error, "database", "favorites read failed, using their defaults keys: \(error)")
+            }
+        }
         if let data = Storage.data(defaults, Self.collectionsKey), let saved = try? JSONDecoder().decode([MusicCollection].self, from: data) {
             musicCollections = saved
         }
@@ -279,6 +340,103 @@ extension FavoriteItem {
             persist()
             if compresses { persistWidened(); persistCollections(); persistCollectionOrder(); persistArtists() }
         }
+        // `didSet` does not run for the assignments above.
+        rebuildLookup()
+    }
+
+    private func rebuildLookup() {
+        lookupKeys = []
+        liveIDs = []
+        liveURLs = []
+        for item in items {
+            if case .live(let channel) = item {
+                liveIDs.insert(channel.id)
+                liveURLs.insert(channel.url)
+            } else {
+                lookupKeys.insert(item.key)
+            }
+        }
+    }
+
+    private struct Loaded {
+        var items: [FavoriteItem]
+        var collections: [MusicCollection]
+        var collectionOrder: [String]
+        var artists: [MusicLikedArtist]
+        var widened: [String: MusicTrack]
+        var pins: [String]
+        var folders: [FavoriteFolder]
+        var types: [String: FavoriteType]
+        var homeFolderID: String?
+    }
+
+    /// Every list as saved in the database, after copying the defaults keys the first time, in the caller's
+    /// transaction: a key that is there but can't be read throws, so nothing is copied or noted and the caller
+    /// falls back to the keys themselves, as a build that never moved would read them.
+    private func load(_ db: Database.Connection, aside: URL) throws -> Loaded {
+        let defaults = self.defaults
+        let items = try itemRows.load(db, importing: { try Self.legacyItems(defaults) }, aside: aside)
+        let collections = try collectionRows.load(db, importing: { try Self.legacy([MusicCollection].self, defaults, Self.collectionsKey) ?? [] }, aside: aside)
+        let order = try collectionOrderRows.load(db, importing: { try Self.legacyCollectionOrder(defaults) }, aside: aside)
+        let artists = try artistRows.load(db, importing: { try Self.legacy([MusicLikedArtist].self, defaults, Self.artistsKey) ?? [] }, aside: aside)
+        let widened = try widenedRows.load(db, importing: {
+            try (Self.legacy([String: MusicTrack].self, defaults, Self.widenedKey) ?? [:]).values.sorted { $0.id < $1.id }
+        }, aside: aside)
+        let pins = try pinRows.load(db, importing: { defaults.stringArray(forKey: Self.pinsKey) ?? [] }, aside: aside)
+        let folders = try folderRows.load(db, importing: { try Self.legacy([FavoriteFolder].self, defaults, Self.foldersKey) ?? [] }, aside: aside)
+        let types = try Self.loadValue("favoriteTypes", db, importing: {
+            (defaults.dictionary(forKey: Self.typesKey) as? [String: String] ?? [:]).compactMapValues(FavoriteType.init(rawValue:))
+        }) ?? [:]
+        let home = try Self.loadValue("favoriteHomeFolder", db, importing: { defaults.string(forKey: Self.homeFolderKey) })
+        return Loaded(items: items, collections: collections, collectionOrder: order, artists: artists,
+                      widened: Dictionary(widened.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                      pins: pins, folders: folders, types: types, homeFolderID: home)
+    }
+
+    /// One small value of `favorite_values`, after copying what the defaults held the first time.
+    private static func loadValue<Value: Codable>(_ name: String, _ db: Database.Connection,
+                                                  importing legacy: () -> Value?) throws -> Value? {
+        try UserDatabase.importOnce(name, db) {
+            if let value = legacy() {
+                try db.execute("INSERT OR REPLACE INTO favorite_values(key, value) VALUES (?, ?)",
+                               [.text(name), .blob(try JSONEncoder().encode(value))])
+            }
+        }
+        return try db.query("SELECT value FROM favorite_values WHERE key = ?", [.text(name)]) { row in
+            row.data(0).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+        }.first ?? nil
+    }
+
+    /// What a defaults key kept, or nil when it kept nothing. A key that is there but can't be read throws:
+    /// it is not an empty list, and copying it as one would lose it for good once the copy is noted.
+    private static func legacy<Value: Decodable>(_ type: Value.Type, _ defaults: UserDefaults, _ key: String) throws -> Value? {
+        guard let data = Storage.data(defaults, key) else { return nil }
+        return try JSONDecoder().decode(Value.self, from: data)
+    }
+
+    private static func legacyCollectionOrder(_ defaults: UserDefaults) throws -> [String] {
+        if let saved = try legacy([String].self, defaults, collectionOrderKey) { return saved }
+        return defaults.stringArray(forKey: collectionOrderKey) ?? []
+    }
+
+    /// The favorites as the defaults keys kept them: the document (or the channels of the build before it),
+    /// with the own songs put back between the others where their order had them.
+    private static func legacyItems(_ defaults: UserDefaults) throws -> [FavoriteItem] {
+        var items: [FavoriteItem] = []
+        if let data = Storage.data(defaults, storageKey) {
+            if let document = try? JSONDecoder().decode(FavoriteDocument.self, from: data), document.version == 2 {
+                items = document.items
+            } else if let channels = try? JSONDecoder().decode([Channel].self, from: data) {
+                items = channels.map { .live($0) }
+            } else {
+                // A document this build can't read whole (a newer one's, say): not an empty list.
+                throw CocoaError(.coderReadCorrupt)
+            }
+        }
+        if let own = try legacy(FavoriteOwnDocument.self, defaults, ownKey) {
+            items = interleave(items.filter { !$0.isOwnSong }, own: own.tracks.map { .music($0) }, order: own.order)
+        }
+        return items
     }
 
     /// `base` with the own songs put back where `order` had them; own songs it did not have go to the top.
@@ -310,18 +468,26 @@ extension FavoriteItem {
         defaults.set(true, forKey: adopted)
         guard let data = defaults.data(forKey: "videoFavorites"),
               let shows = try? JSONDecoder().decode([VideoFavorite].self, from: data) else { return false }
-        var added = false
+        // One insertion for all of them: each would rebuild the lookup above.
+        var seen = Set<String>(), added: [FavoriteItem] = []
         for show in shows.reversed() {
             let video = FavoriteVideo(origin: show.origin, sourceKey: show.sourceKey, sourceName: show.sourceName, videoID: show.videoID, videoName: show.name, poster: show.poster, posterHeaders: show.posterHeaders ?? [:], year: show.year)
             let item = FavoriteItem.video(video)
-            guard !items.contains(where: { $0.matches(item) }) else { continue }
-            items.insert(item, at: 0)
-            added = true
+            guard !contains(item), seen.insert(item.key).inserted else { continue }
+            added.append(item)
         }
-        return added
+        guard !added.isEmpty else { return false }
+        items.insert(contentsOf: added.reversed(), at: 0)
+        return true
     }
 
-    public func contains(_ item: FavoriteItem) -> Bool { items.contains { $0.matches(item) } }
+    public func contains(_ item: FavoriteItem) -> Bool {
+        if case .live(let channel) = item {
+            return liveIDs.contains(channel.id)
+                || (LiveCatalog.isRoomAddress(channel.url) && liveURLs.contains(channel.url))
+        }
+        return lookupKeys.contains(item.key)
+    }
 
     public func toggle(_ item: FavoriteItem) {
         let removed: Bool
@@ -361,6 +527,22 @@ extension FavoriteItem {
         persist()
         notifyChange()
         return true
+    }
+
+    /// Adds rooms not yet among the favorites after them, in the given order, as one change (#7421). A room counts as
+    /// there whatever user or quality its address carries. At most `limit` are added.
+    public func addLive(_ channels: [Channel], limit: Int) -> (added: Int, left: Int) {
+        func room(_ channel: Channel) -> String {
+            LiveCatalog.isRoomAddress(channel.url) ? (channel.url.scheme?.lowercased() ?? "") + "/" + channel.url.lastPathComponent : channel.id
+        }
+        var seen = Set(liveChannels.map(room))
+        let fresh = channels.filter { seen.insert(room($0)).inserted }
+        let added = fresh.prefix(limit)
+        guard !added.isEmpty else { return (0, fresh.count) }
+        items.append(contentsOf: added.map { FavoriteItem.live($0) })
+        persist()
+        notifyChange()
+        return (added.count, fresh.count - added.count)
     }
 
     /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
@@ -517,18 +699,50 @@ extension FavoriteItem {
         if kept.count != widened.count { widened = kept; persistWidened() }
     }
 
-    func saveTypes() { defaults.set(types.mapValues(\.rawValue), forKey: Self.typesKey) }
+    func saveTypes() {
+        guard database != nil else { defaults.set(types.mapValues(\.rawValue), forKey: Self.typesKey); return }
+        guard let data = try? JSONEncoder().encode(types) else { return }
+        save(values: [("favoriteTypes", data)])
+    }
 
-    func saveHomeFolder() { defaults.set(homeFolderID, forKey: Self.homeFolderKey) }
+    func saveHomeFolder() {
+        guard database != nil else { defaults.set(homeFolderID, forKey: Self.homeFolderKey); return }
+        save(values: [("favoriteHomeFolder", homeFolderID.flatMap { try? JSONEncoder().encode($0) })])
+    }
 
-    func savePins() { defaults.set(pins, forKey: Self.pinsKey) }
+    func savePins() {
+        guard database != nil else { defaults.set(pins, forKey: Self.pinsKey); return }
+        save([pinRows.changes(pins)])
+    }
 
     func saveFolders() {
-        if let data = try? JSONEncoder().encode(folders) { Storage.save(data, defaults, Self.foldersKey, compressed: compresses) }
+        guard database != nil else { enqueue(folders, Self.foldersKey); return }
+        save([folderRows.changes(folders)])
     }
 
     private func persistWidened() {
-        if let data = try? JSONEncoder().encode(widened) { Storage.save(data, defaults, Self.widenedKey, compressed: compresses) }
+        guard database != nil else { enqueue(widened, Self.widenedKey); return }
+        save([widenedRows.changes(widened.values.sorted { $0.id < $1.id })])
+    }
+
+    /// A snapshot taken here, encoded (and, on Apple TV, compressed) and saved on `writer`: a liked
+    /// list of thousands was encoded whole on the main actor at every like. Only the defaults keys:
+    /// with a database the rows are written in `save`'s transaction, on the spot.
+    private func enqueue<Value: Encodable & Sendable>(_ value: Value, _ key: String) {
+        let defaults = defaults, compresses = compresses
+        Self.writer.async {
+            if let data = try? JSONEncoder().encode(value) { Storage.save(data, defaults, key, compressed: compresses) }
+        }
+    }
+
+    /// For leaving the app: everything queued on `writer` is saved when this returns.
+    public func waitForPendingWrites() { Self.writer.sync {} }
+
+    /// `waitForPendingWrites` without blocking the caller, for a background transition that can await it.
+    public func flushPersistence() async {
+        await withCheckedContinuation { continuation in
+            Self.writer.async { continuation.resume() }
+        }
     }
 
     public func contains(_ collection: MusicCollection) -> Bool { musicCollections.contains { $0.id == collection.id } }
@@ -561,21 +775,18 @@ extension FavoriteItem {
     }
 
     private func persistCollections() {
-        if let data = try? JSONEncoder().encode(musicCollections) {
-            Storage.save(data, defaults, Self.collectionsKey, compressed: compresses)
-        }
+        guard database != nil else { enqueue(musicCollections, Self.collectionsKey); return }
+        save([collectionRows.changes(musicCollections)])
     }
 
     private func persistCollectionOrder() {
-        if let data = try? JSONEncoder().encode(collectionOrder) {
-            Storage.save(data, defaults, Self.collectionOrderKey, compressed: compresses)
-        }
+        guard database != nil else { enqueue(collectionOrder, Self.collectionOrderKey); return }
+        save([collectionOrderRows.changes(collectionOrder)])
     }
 
     private func persistArtists() {
-        if let data = try? JSONEncoder().encode(musicArtists) {
-            Storage.save(data, defaults, Self.artistsKey, compressed: compresses)
-        }
+        guard database != nil else { enqueue(musicArtists, Self.artistsKey); return }
+        save([artistRows.changes(musicArtists)])
     }
 
     // MARK: Several songs at once (#2022, #4486)
@@ -660,23 +871,122 @@ extension FavoriteItem {
 
     private func persist() {
         pruneWidened()
-        do {
-            Storage.save(try JSONEncoder().encode(FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })), defaults,
-                         Self.storageKey, compressed: compresses)
-            let own = items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
-            if own.isEmpty {
-                Storage.remove(defaults, Self.ownKey)
-            } else {
-                Storage.save(try JSONEncoder().encode(FavoriteOwnDocument(tracks: own, order: items.map(\.key))), defaults,
-                             Self.ownKey, compressed: compresses)
+        guard database != nil else { persistLegacy(); return }
+        save([itemRows.changes(items)])
+    }
+
+    /// The favorites as the defaults keys keep them, own songs apart: the whole list, every save.
+    /// Snapshots taken here; the encoding and saving run on `writer`, in order, so a later like's
+    /// list can never be overwritten by an earlier one's write landing after it.
+    private func persistLegacy() {
+        let document = FavoriteDocument(version: 2, items: items.filter { !$0.isOwnSong })
+        let own = items.compactMap { item -> MusicTrack? in if case .music(let track) = item, track.isOwn { track } else { nil } }
+        let ownDocument = own.isEmpty ? nil : FavoriteOwnDocument(tracks: own, order: items.map(\.key))
+        let defaults = defaults, compresses = compresses
+        persistGeneration &+= 1
+        let generation = persistGeneration
+        Self.writer.async { [weak self] in
+            let problem: String?
+            do {
+                Storage.save(try JSONEncoder().encode(document), defaults, Self.storageKey, compressed: compresses)
+                if let ownDocument {
+                    Storage.save(try JSONEncoder().encode(ownDocument), defaults, Self.ownKey, compressed: compresses)
+                } else {
+                    Storage.remove(defaults, Self.ownKey)
+                }
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
             }
-            persistenceError = nil
-        } catch {
-            persistenceError = error.localizedDescription
+            Task { @MainActor [weak self] in
+                guard let self, self.persistGeneration == generation else { return }
+                self.persistenceError = problem
+            }
         }
     }
 
-    /// Where the lists are kept. tvOS aborts an app whose user defaults pass about 1 MB in all, and liked songs grow
+    /// Writes what changed of the lists (and the small `values`: a nil data takes the value away) in one
+    /// transaction, on the spot: a favorite changes at a tap or a sync, not every few seconds as Continue
+    /// Watching does, and `persistenceError` says at once whether it was saved. A save that fails is rolled
+    /// back and its lists written whole the next time (`DownloadIndex.List`).
+    private func save(_ changes: [DownloadIndex.Changes] = [], values: [(key: String, data: Data?)] = []) {
+        guard let database = currentDatabase() else {
+            // The file went and could not be made again: the defaults keys keep everything from now on, whole,
+            // so the next launch copies the lists as they are, not as the keys last held them.
+            writeLegacyAll()
+            return
+        }
+        do {
+            try database.write { db in
+                for change in changes { try change.apply(db) }
+                for value in values { try Self.writeValue(value.key, value.data, db) }
+            }
+            persistenceError = nil
+        } catch {
+            for change in changes { change.failed() }
+            persistenceError = error.localizedDescription
+            Diagnostics.shared.record(.error, "database", "favorites save failed: \(error)")
+        }
+    }
+
+    private static func writeValue(_ key: String, _ data: Data?, _ db: Database.Connection) throws {
+        if let data {
+            try db.execute("INSERT OR REPLACE INTO favorite_values(key, value) VALUES (?, ?)", [.text(key), .blob(data)])
+        } else {
+            try db.execute("DELETE FROM favorite_values WHERE key = ?", [.text(key)])
+        }
+    }
+
+    /// The database while its file is there. When it went with its folder (the profile's folder removed, or
+    /// Caches cleared on Apple TV) a new file, into which everything held is written whole in the transaction
+    /// that notes the stores copied: what the app holds is what there is, and a failure there notes nothing.
+    /// Nil when no new file could be made or written: the defaults keys take over (`save`).
+    private func currentDatabase() -> Database? {
+        guard let open = database else { return nil }
+        if FileManager.default.fileExists(atPath: open.url.path) { return open }
+        database = nil
+        guard let url = databaseURL, let fresh = UserDatabase.open(url) else { return nil }
+        let lists: [any DownloadIndex.Resettable] = [itemRows, collectionRows, collectionOrderRows, artistRows,
+                                                     widenedRows, pinRows, folderRows]
+        for list in lists { list.reset() }
+        let changes = allChanges()
+        do {
+            try fresh.write { db in
+                for name in Self.storeNames { try UserDatabase.importOnce(name, db) {} }
+                for change in changes { try change.apply(db) }
+                try Self.writeValue("favoriteTypes", try JSONEncoder().encode(types), db)
+                try Self.writeValue("favoriteHomeFolder", homeFolderID.flatMap { try? JSONEncoder().encode($0) }, db)
+            }
+        } catch {
+            for change in changes { change.failed() }
+            Diagnostics.shared.record(.error, "database", "favorites not written into the new file: \(error)")
+            return nil
+        }
+        database = fresh
+        return fresh
+    }
+
+    /// Every list as it stands, against what was last written.
+    private func allChanges() -> [DownloadIndex.Changes] {
+        [itemRows.changes(items), collectionRows.changes(musicCollections), collectionOrderRows.changes(collectionOrder),
+         artistRows.changes(musicArtists), widenedRows.changes(widened.values.sorted { $0.id < $1.id }),
+         pinRows.changes(pins), folderRows.changes(folders)]
+    }
+
+    /// Every list and value into the defaults keys, as a build without the database keeps them.
+    private func writeLegacyAll() {
+        persistLegacy()
+        if let data = try? JSONEncoder().encode(musicCollections) { Storage.save(data, defaults, Self.collectionsKey, compressed: compresses) }
+        if let data = try? JSONEncoder().encode(collectionOrder) { Storage.save(data, defaults, Self.collectionOrderKey, compressed: compresses) }
+        if let data = try? JSONEncoder().encode(musicArtists) { Storage.save(data, defaults, Self.artistsKey, compressed: compresses) }
+        if let data = try? JSONEncoder().encode(widened) { Storage.save(data, defaults, Self.widenedKey, compressed: compresses) }
+        defaults.set(pins, forKey: Self.pinsKey)
+        if let data = try? JSONEncoder().encode(folders) { Storage.save(data, defaults, Self.foldersKey, compressed: compresses) }
+        defaults.set(types.mapValues(\.rawValue), forKey: Self.typesKey)
+        defaults.set(homeFolderID, forKey: Self.homeFolderKey)
+    }
+
+    /// Where the lists are kept without a database. tvOS aborts an app whose user defaults pass about 1 MB in all, and liked songs grow
     /// without bound: 5,000 synced songs come to about 1.8 MB of JSON, enough by themselves to stop the TV app at every
     /// launch, as long playlists did (#6152). Apple TV keeps them LZFSE-compressed (songs compress about 5:1) under
     /// `<key>.lzfse`, beside the compressed playlists, and keeps the last copy that fitted rather than save one that

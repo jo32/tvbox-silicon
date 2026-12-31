@@ -1,6 +1,6 @@
 # ThreeRT: the yearly recap's 3D scenes, drawn by the app
 
-A Pro recap (`/y/<id>`) is a film: 3D scenes in three.js, played by scrolling. The website draws it with WebGL. The iPhone and iPad app draws the same scenes itself with [ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT), which runs three.js on Metal without a browser. There is no switch. Where the app can't draw them, the page draws them itself, as in a browser. The Mac opens a recap in the browser.
+A Pro recap (`/y/<id>`) is a film: 3D scenes in three.js, played by scrolling. The website draws it with WebGL. The iPhone and iPad app draws the same scenes itself with [ThreeRT](https://github.com/meshy-dev/ThreeRT) (MIT), which runs three.js on Metal without a browser. There is no switch. Where the app can't draw them, the page draws them itself, as in a browser. The Mac shows the page in its window, which draws the film itself. Apple TV has no web view: it draws the year in SwiftUI (`App/RecapTV.swift`), without this.
 
 ## How it works
 
@@ -19,10 +19,16 @@ The page and the scenes in the app come from the same source but ship separately
 
 ## The store
 
-Settings > Store (`App/StoreView.swift`) is a second scene, `store.js`, from `website/src/store`. It has no page over it: SwiftUI draws the words and buttons and sends fingers to the scene as they are. Pro opens its page on ifdian; the others say Coming Soon. The order is `StoreItem`'s and `KINDS`'s, which have to agree. The Mac, Apple TV and builds without ThreeRT show pictures instead.
+Settings > Store (`App/StoreView.swift`) is a second scene, `store.js`, from `website/src/store`. It has no page over it: SwiftUI draws the words and buttons and sends fingers to the scene as they are. Pro opens its page on ifdian; the others have I Want One, counted once per install by `Services/error-reports` (`/v1/wishes`; read them with `Scripts/store-wishes.py`). The order is `StoreItem`'s and `KINDS`'s, which have to agree. Builds without ThreeRT show pictures instead. Apple TV plays the same stage as a film (`Config/tvOS/StoreStage.mov`), made with the pictures. The Mac draws the same stage in a web view: `page.ts`, built into `Config/macOS/StoreStage.html`, which is kept in the repository.
 
 - `shop.ts` is the stage and what a finger does, `rope.ts` the line (a string under tension), `cloth.ts` the shirt's cloth (110 points, worked out by the script), `shirt.ts` how the GPU bends the shirt along it.
 - The shirt is sewn in advance and settles on a hanger over a chest and two arms that are not drawn, which keep its sleeves open: `node Scripts/sew-shirt.mjs` (about 10 seconds) writes `shirt-mesh.json`. Run it after changing the cut.
 - The shirt's prints are `shirt-front.webp` and `shirt-back.webp`, cut to their edges and made small (640 and 1280 wide); `art.ts` says where they go and what colour the cloth is.
-- After any change: `Scripts/build-apple-threert.sh --film` for the app, and `node Scripts/store-stills.mjs` (needs Google Chrome) for the pictures.
+- After any change: `Scripts/build-apple-threert.sh --film` for the iPhone and iPad app, `node Scripts/build-store-page.mjs` for the Mac, and `node Scripts/store-stills.mjs` (needs Google Chrome) for the pictures.
 - Names and prices are in `StoreItem`. In Debug builds `-qaSection settings -qaStore 1` opens the store.
+
+## Pages of layout projects
+
+A layout project's 3D pages (Watch Now, Explore) are the third scene, `pages.js`, from `website/src/pages`. `native.ts` is what a script gets (`page`), `App/PageScene.swift` the other side, and `Sources/TVCore/ScriptAssets/layouts/guide.md` the guide for writing one. ThreeRT only runs classic scripts, so `link.ts` joins a project's modules itself, with acorn. It also counts loops, so that an endless one ends, and hides the globals a script has no use for. Pictures are asked of the app at `https://layout.local/`, which answers only for covers it named and the project's own files.
+
+After a change: `node Scripts/test-page-link.mjs` and `Scripts/build-apple-threert.sh --film`. In Debug builds `-qaLayoutProject <folder>` uses a project from a folder.

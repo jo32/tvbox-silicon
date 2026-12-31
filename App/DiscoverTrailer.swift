@@ -187,9 +187,10 @@ enum MutedPreviewAudio {
         if !muted {
             #if os(iOS)
             let session = AVAudioSession.sharedInstance()
-            if session.category != .playback {
+            let choice = SilentSwitch.session(movie: true)
+            if session.category != choice.avCategory {
                 do {
-                    try session.setCategory(.playback, mode: .moviePlayback)
+                    try choice.apply()
                     try session.setActive(true)
                 } catch {
                     Diagnostics.shared.failure("player", "trailer audio session", error)

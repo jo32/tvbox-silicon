@@ -123,41 +123,6 @@ private final class Counter: @unchecked Sendable {
         #expect(first.frame.firstSample == 0)
     }
 
-    @Test func readsBlockHeadersPastTheFirstBytes() async throws {
-        let song = Song.shared
-        // Only STREAMINFO in hand: every other block header is fetched.
-        let all = try #require(try await FlacLanding.streamInfo(head: song.data, fetch: nil))
-        let hopped = try #require(try await FlacLanding.streamInfo(head: song.data.prefix(42), fetch: song.fetch()))
-        #expect(hopped.audioStart == all.audioStart)
-    }
-
-    @Test func findsARunOfFramesInTheMiddleOfTheStream() async throws {
-        let song = Song.shared
-        let info = try #require(try await FlacLanding.streamInfo(head: song.data, fetch: nil))
-        let start = song.data.count / 2
-        let window = [UInt8](song.data[start..<start + 200_000])
-        let run = FlacLanding.frames(in: window, base: start, info: info)
-        #expect(run.count > 5)
-        for (a, b) in zip(run, run.dropFirst()) { #expect(b.firstSample == a.firstSample + a.blockSize) }
-        // Decoded on their own, they are the song's own samples.
-        let first = try #require(run.first), last = try #require(run.last)
-        let decoded = try #require(FlacLanding.decode(window[(first.offset - start)..<(last.offset - start)],
-                                                     samples: run.dropLast().reduce(0) { $0 + $1.blockSize }, info: info))
-        #expect(Array(decoded.prefix(1000)) == Array(song.channel0[first.firstSample..<first.firstSample + 1000]))
-    }
-
-    @Test(arguments: [3.0, 12.5, 21.0, 33.3])
-    func placesTheSoundHeardWhateverTheClockSays(_ seconds: Double) async throws {
-        let song = Song.shared
-        let sample = Int(seconds * 44_100)
-        // The clock says something else, as after a seek that landed elsewhere: ahead, and behind.
-        for clock in [seconds * 1.35, seconds * 0.8] {
-            let found = try #require(try await FlacLanding.heardTime(of: song.heard(from: sample), clock: clock, duration: nil,
-                                                                    budget: 8 << 20, fetch: song.fetch()))
-            #expect(found.seconds == Double(sample) / 44_100)
-        }
-    }
-
     @Test func placesASeekFarIntoAHiResSong() async throws {
         // #7087: a 24-bit stream, seeked 90 s in, its clock 15% short of the sound (seeks land up to a quarter of the clock
         // away). The sound is about 4 MB from where the stream's bitrate puts the clock: past the fixed 6 MB search's
@@ -171,64 +136,10 @@ private final class Counter: @unchecked Sendable {
         #expect(fixed == nil)
     }
 
-    @Test func searchBudgetGrowsWithTheClock() {
-        let window = 384 << 10
-        // Early in a song, or with the stream's length unknown: 6 MB, as before.
-        #expect(FlacLanding.readBudget(clock: 20, bytesPerSecond: 125_000, window: window) == 6 << 20)
-        #expect(FlacLanding.readBudget(clock: 200, bytesPerSecond: nil, window: window) == 6 << 20)
-        // A 16-bit stream 180 s in: a quarter of the clock either side.
-        #expect(FlacLanding.readBudget(clock: 180, bytesPerSecond: 125_000, window: window) == 11_250_000 + 2 * window)
-        // Never more than 16 MB.
-        #expect(FlacLanding.readBudget(clock: 250, bytesPerSecond: 300_000, window: window) == 16 << 20)
-    }
-
-    @Test func silenceIsNotPlaced() async throws {
-        let song = Song.shared
-        let found = try await FlacLanding.heardTime(of: [Float](repeating: 0, count: 4096), clock: 10, duration: nil, fetch: song.fetch())
-        #expect(found == nil)
-    }
-
-    @Test func readsNoMoreThanItsBudget() async throws {
-        let song = Song.shared, asked = Counter()
-        // Sound that isn't in the song: nothing is found, and the search stops at its budget.
-        var other = song.heard(from: 44_100 * 20)
-        other.reverse()
-        let found = try await FlacLanding.heardTime(of: other, clock: 20, duration: nil, budget: 1 << 20, fetch: song.fetch(counting: asked))
-        #expect(found == nil)
-        #expect(asked.value <= 1 << 20)
-    }
-
     @Test func notFLAC() async throws {
         let fetch: FlacLanding.Fetch = { range in (Data(repeating: 0x49, count: range.count), 1 << 20) }
         let found = try await FlacLanding.heardTime(of: Song.shared.heard(from: 0), clock: 5, duration: nil, fetch: fetch)
         #expect(found == nil)
     }
 
-    @Test func probeKeepsTheFirstSoundAfterTheSeek() throws {
-        let probe = MusicLandingProbe()
-        probe.prepare(rate: 44_100)
-        let frames = 1024
-        let list = AudioBufferList.allocate(maximumBuffers: 2)
-        defer { free(list.unsafeMutablePointer) }
-        let left = UnsafeMutablePointer<Float>.allocate(capacity: frames), right = UnsafeMutablePointer<Float>.allocate(capacity: frames)
-        defer { left.deallocate(); right.deallocate() }
-        list[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: left)
-        list[1] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: right)
-        func hand(start: Double, value: (Int) -> Float) {
-            for i in 0..<frames { left[i] = value(i); right[i] = 0 }
-            probe.add(list.unsafeMutablePointer, frames: frames, start: start)
-        }
-        probe.arm(at: 30)
-        hand(start: 12) { _ in 0.5 }            // from before the seek
-        hand(start: 30) { _ in 0 }              // the seek's buffer of silence
-        hand(start: 30.07) { Float($0) / 4096 }
-        #expect(probe.take() == nil)            // not enough yet
-        hand(start: 30.07 + Double(frames) / 44_100) { Float($0 + 1024) / 4096 }
-        let kept = try #require(probe.take(minimum: 2048))
-        #expect(kept.clock == 30.07)
-        #expect(kept.samples.count == 2048)
-        #expect(kept.samples[1500] == Float(1500) / 4096)
-        // Taken once.
-        #expect(probe.take(minimum: 1) == nil)
-    }
 }

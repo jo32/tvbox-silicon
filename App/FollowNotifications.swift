@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import TVCore
 import UserNotifications
 #if os(iOS)
@@ -12,6 +12,8 @@ import BackgroundTasks
 /// The coming two weeks' alerts are handed to the system ahead of time (`planAhead`), so they come with the app closed.
 /// What the plan didn't know (a date TMDB added late) is found when the app comes to the front, and on iOS also by a
 /// background refresh: whether the system grants that, and when, is out of the app's hands.
+///
+/// A movie favorited before it opens is announced the same way, on its day (#9110, `FilmReleases`).
 enum FollowNotifications {
     /// Whether the viewer wants the alerts; the switch lives with the list it belongs to, in the Following
     /// Calendar's menu. Delivery also needs the system's permission, asked for when a series is followed.
@@ -36,6 +38,7 @@ enum FollowNotifications {
         let defaults = UserDefaults.standard
         if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
         defaults.set(Date(), forKey: lastCheckKey)
+        await refreshFilmDates(store: store)
         let shows = store.followedShows.shows
         let schedules = await AirSchedules.shared.schedules(shows.map(\.id))
         let today = AirSchedule.day(Date())
@@ -49,6 +52,39 @@ enum FollowNotifications {
     }
 
     #if os(iOS) || os(macOS)
+    /// Asks Coming Soon for the days of the favorited movies still to come: a day moves, and a favorite another device
+    /// added comes without one. Not asked with nothing favorited.
+    @MainActor static func refreshFilmDates(store: Store) async {
+        guard !store.followedTitles.titles.isEmpty, let items = try? await TMDBUpcoming.list() else { return }
+        noteFilmDates(items, store: store)
+    }
+
+    @MainActor static func noteFilmDates(_ items: [TMDBCatalog.Item], replacing: Bool = true, store: Store) {
+        let old = FilmReleases.load()
+        let new = FilmReleases.updated(old, from: items, favorites: Set(store.followedTitles.titles.map(\.id)), replacing: replacing)
+        if new != old { FilmReleases.save(new) }
+    }
+
+    private static let filmPlanKey = "filmReleasePlan"
+
+    /// The favorited movies' reminders, in place of the ones the system had.
+    @MainActor private static func planFilms(store: Store, allowed: Bool) async {
+        let center = UNUserNotificationCenter.current(), defaults = UserDefaults.standard
+        center.removePendingNotificationRequests(withIdentifiers: defaults.stringArray(forKey: filmPlanKey) ?? [])
+        let reminders = allowed ? FilmReleases.reminders(store.followedTitles.titles, dates: FilmReleases.load(), now: Date()) : []
+        defaults.set(reminders.map { "film-\($0.id)" }, forKey: filmPlanKey)
+        for reminder in reminders {
+            let content = UNMutableNotificationContent()
+            content.title = ContentText.display(reminder.name)
+            content.body = L10n.text("In theaters today")
+            content.sound = .default
+            content.userInfo = [workKey: "movie:\(reminder.id)"]
+            let time = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour], from: reminder.date)
+            try? await center.add(UNNotificationRequest(identifier: "film-\(reminder.id)", content: content,
+                                                         trigger: UNCalendarNotificationTrigger(dateMatching: time, repeats: false)))
+        }
+    }
+
     @MainActor private static var planning: Task<Void, Never>?
 
     /// Hands the coming days' alerts to the system, in place of the ones it had: after each check, when the followed
@@ -63,19 +99,23 @@ enum FollowNotifications {
         await task.value
     }
 
+    /// The system's permission was refused, as the last plan found it: nothing then promises a reminder.
+    @MainActor private(set) static var refused = false
+
     @MainActor private static func plan(store: Store) async {
         let shows = store.followedShows.shows
         let schedules = alertsEnabled ? await AirSchedules.shared.schedules(shows.map(\.id)) : [:]
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
+        refused = settings.authorizationStatus == .denied
         let now = Date(), old = FollowUpdates.loadPlan()
         // What came is written down before the plan that says so is replaced.
         let baseline = FollowUpdates.counting(old, into: FollowUpdates.loadBaseline(), now: now)
         FollowUpdates.saveBaseline(baseline)
         center.removePendingNotificationRequests(withIdentifiers: old.flatMap { [identifier($0.update), summaryIdentifier($0.day)] })
-        guard alertsEnabled, settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            return FollowUpdates.savePlan([])
-        }
+        let allowed = alertsEnabled && (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional)
+        await planFilms(store: store, allowed: allowed)
+        guard allowed else { return FollowUpdates.savePlan([]) }
         let alerts = FollowUpdates.plan(shows: shows, schedules: schedules, baseline: baseline, now: now)
         FollowUpdates.savePlan(alerts)
         let names = names(shows)
@@ -120,6 +160,7 @@ enum FollowNotifications {
             ? L10n.text("Season %@", String(update.season)) + " · " + L10n.text("Episode %@", update.range)
             : L10n.text("Episode %@", update.range)
         content.sound = .default
+        content.userInfo = [workKey: "tv:\(update.showID)"]
         return content
     }
 
@@ -146,6 +187,18 @@ enum FollowNotifications {
     /// then unless the app says to show it, so what a check found at opening was never seen (#9801). Called at launch.
     static func showWhileOpen() { UNUserNotificationCenter.current().delegate = OpenAppAlerts.shared }
 
+    /// The title an alert is about ("movie:603", "tv:1399"), in its `userInfo`.
+    private static let workKey = "work"
+
+    @MainActor private static func open(_ work: String) async {
+        // A tap that started the app comes before its store is there.
+        for _ in 0..<50 where AppLinkBridge.store == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard let store = AppLinkBridge.store,
+              let item = store.followedTitles.titles.first(where: { $0.key == work })?.catalogItem
+                ?? store.followedShows.shows.first(where: { $0.key == work })?.catalogItem else { return }
+        try? await AgentNavigator.push(Route { AnyView(DiscoverDetailView(item: item)) }, in: .discover, store: store)
+    }
+
     private final class OpenAppAlerts: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
         static let shared = OpenAppAlerts()
         /// Without the sound: something may be playing.
@@ -153,13 +206,20 @@ enum FollowNotifications {
                                     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
             completionHandler([.banner, .list])
         }
+        /// A tap opens the title the alert is about (#9110); a summary of several only opens the app.
+        func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                    withCompletionHandler completionHandler: @escaping () -> Void) {
+            let work = response.notification.request.content.userInfo[workKey] as? String
+            completionHandler()
+            if let work { Task { @MainActor in await open(work) } }
+        }
     }
     #endif
 
     // MARK: Permission
 
     /// Asks for permission to notify, once, while the viewer's intent is plainest: just after they follow a
-    /// series. A refusal is final here — the check reads the setting and stays silent; nothing asks twice.
+    /// series, or favorite a movie still to come. A refusal is final here — the check reads the setting and stays silent; nothing asks twice.
     static func requestAuthorizationIfNeeded() {
         #if os(iOS) || os(macOS)
         let center = UNUserNotificationCenter.current()
@@ -385,6 +445,7 @@ enum FollowNotifications {
         guard Incognito.remembers(.novels) else { return }
         let store = NovelStore.shared, defaults = UserDefaults.standard
         let books = store.shelf.map(\.book).filter { !NovelLibrary.isLocal($0) }
+        let generation = store.shelfGeneration
         guard !books.isEmpty else { return }
         let start = defaults.integer(forKey: nextBookKey) % books.count
         var queue = (0..<min(booksPerCheck, books.count)).map { books[(start + $0) % books.count] }[...]
@@ -396,7 +457,8 @@ enum FollowNotifications {
             }
             for _ in 0..<3 { next() }
             for await (book, chapters) in group {
-                guard !Task.isCancelled else { break }
+                // Nor past a profile switch (#7599).
+                guard !Task.isCancelled, store.shelfGeneration == generation else { break }
                 answered += 1
                 if let entry = store.syncChapters(chapters, for: book) {
                     announce("novel-\(entry.id)-\(entry.chapterCount)", title: entry.book.name, newChapters: entry.newChapters)

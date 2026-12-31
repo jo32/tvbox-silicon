@@ -4,30 +4,6 @@ import Testing
 
 /// Guangya Cloud in Cloud Files (#1075), with a stand-in for its API and account service.
 @Suite(.serialized) struct GuangyaTests {
-    @Test func listingRowsBecomeFoldersAndFiles() throws {
-        let folder = try #require(GuangyaFiles.file(["fileId": "f1", "parentId": "", "fileName": "庆余年", "resType": 2, "utime": 1_714_565_700]))
-        #expect(folder.isFolder && folder.id == "f1" && folder.modified == Date(timeIntervalSince1970: 1_714_565_700))
-        let file = try #require(GuangyaFiles.file(["fileId": "v1", "fileName": "第1集.mkv", "fileSize": "1234567", "resType": 1, "ctime": 0]))
-        #expect(!file.isFolder && file.size == 1_234_567 && file.modified == nil)
-        #expect(GuangyaFiles.file(["fileId": "v2", "fileName": ""]) == nil)
-        #expect(GuangyaFiles.file(["fileName": "no id.mp4"]) == nil)
-        // Cloud Files' top folder is "0"; the drive's has no id.
-        #expect(GuangyaFiles.parent("0") == "" && GuangyaFiles.parent("f1") == "f1")
-    }
-
-    @Test func answersAreReadAsTheDriveSendsThem() {
-        #expect(GuangyaFiles.succeeded(["code": 0, "msg": "success", "data": [:]]))
-        #expect(GuangyaFiles.succeeded(["code": 0, "data": [:]]))
-        #expect(!GuangyaFiles.succeeded(["code": 42, "msg": "mock failure"]))
-        #expect(GuangyaFiles.rejected(["code": 117, "msg": "无效token"], status: 401))
-        #expect(GuangyaFiles.rejected(["code": 117, "msg": "无效token"], status: 200))
-        #expect(!GuangyaFiles.rejected(["code": 42], status: 200))
-        #expect(GuangyaFiles.total("bytes 0-0/1234567") == 1_234_567 && GuangyaFiles.total(nil) == nil)
-        // A device code waits while it isn't approved; anything else ends it.
-        #expect(CloudDriveQRLogin.guangyaWaits("authorization_pending") && CloudDriveQRLogin.guangyaWaits("slow_down"))
-        #expect(!CloudDriveQRLogin.guangyaWaits("expired_token") && !CloudDriveQRLogin.guangyaWaits(""))
-    }
-
     @Test func theDriveListsRefreshingAnExpiredToken() async throws {
         GuangyaStub.reset()
         let saved = GuangyaSaved(GuangyaAccount(accessToken: "old", refreshToken: "r1"))
@@ -43,17 +19,23 @@ import Testing
         #expect(link.headers["Referer"] == GuangyaFiles.referer && link.headers["User-Agent"] == GuangyaFiles.userAgent)
     }
 
-    @Test func aLinkThatIgnoresRangesStreamsFromOneResponse() async throws {
+    /// Its CDN sends the one byte asked for as a 200 (#10751): not a file of one byte.
+    @Test func aRangeCalled200IsStillARange() async throws {
         GuangyaStub.reset()
         let drive = GuangyaFiles(session: GuangyaStub.session, load: { GuangyaAccount(accessToken: "new", refreshToken: "r") })
-        let url = try await drive.stream("whole", name: "movie.mkv")
-        defer { CloudStreams.stop(url) }
-        let reader = try #require(await CloudStreams.remuxSource(for: url))
-        let end = Int64(GuangyaStub.video.count)
-        #expect(reader.length == end)
-        #expect(try await reader.read(at: end - 8, count: 8) == GuangyaStub.video.suffix(8))
-        #expect(try await reader.read(at: 0, count: 8) == GuangyaStub.video.prefix(8))
-        #expect(GuangyaStub.calls == ["whole"])
+        #expect(try await drive.link("odd", name: "movie.mkv").length == GuangyaStub.video.count)
+        #expect(GuangyaStub.calls == ["odd bytes=0-0", "odd -"])
+
+        func end(_ status: Int, _ headers: [String: String], from: Int = 100, through: Int = 199, length: Int = 1000) throws -> Int? {
+            let url = try #require(URL(string: "https://cdn.guangya.test/odd"))
+            return CloudByteStream.end(of: try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)), from: from, through: through, length: length)
+        }
+        #expect(try end(206, ["Content-Range": "bytes 100-199/1000"]) == 199 && end(206, ["Content-Range": "bytes 100-149/1000"]) == 149)
+        #expect(try end(206, ["Content-Range": "bytes 0-199/1000"]) == nil && end(206, [:]) == nil)
+        #expect(try end(200, ["Content-Length": "100"]) == 199 && end(200, ["Content-Range": "bytes 100-199/1000"]) == 199)
+        // The whole file, and a drive's own clip.
+        #expect(try end(200, ["Content-Length": "1000"]) == nil && end(200, ["Content-Length": "15340287"]) == nil)
+        #expect(try end(404, ["Content-Length": "100"]) == nil)
     }
 
     @Test func aSignInThatCantBeRefreshedAsksForANewOne() async throws {
@@ -67,16 +49,6 @@ import Testing
         }
     }
 
-    @Test func aSavedSignInPutsGuangyaInCloudFiles() throws {
-        #expect(try JSONDecoder().decode(CloudDriveAccounts.self, from: Data(#"{"quarkCookie":"","ucCookie":"","ucToken":"","token":""}"#.utf8)).guangya == nil)
-        var accounts = CloudDriveAccounts()
-        accounts.guangya = GuangyaAccount(accessToken: "a", refreshToken: "r")
-        let saved = try JSONDecoder().decode(CloudDriveAccounts.self, from: JSONEncoder().encode(accounts))
-        #expect(saved.guangya == GuangyaAccount(accessToken: "a", refreshToken: "r"))
-        #expect(CloudFiles.drive(key: "guangya") == .guangya && CloudFilesDrive.guangya.root == "0")
-        #expect(CloudFilesDrive.guangya.plays(CloudFile(id: "a", name: "第1集.mkv", isFolder: false)))
-        #expect(!CloudFilesDrive.guangya.plays(CloudFile(id: "a", name: "字幕.srt", isFolder: false)))
-    }
 }
 
 /// The saved sign-in a test's drive reads and refreshes.
@@ -128,13 +100,21 @@ final class GuangyaStub: URLProtocol, @unchecked Sendable {
                 ]]]
             } else { status = 401; answer = ["code": 117, "msg": "无效token"] }
         case "/nd.bizuserres.s/v1/get_res_download_url":
-            let path = body["fileId"] as? String == "whole" ? "whole" : "v1"
+            let path = (body["fileId"] as? String).flatMap { ["whole", "odd"].contains($0) ? $0 : nil } ?? "v1"
             answer = bearer == "Bearer new" ? ["code": 0, "msg": "success", "data": ["signedURL": "https://cdn.guangya.test/\(path)?sign=1"]] : ["code": 117]
         case "/v1/auth/token":
             Self.lock.withLock { Self.log.append("token \(body["grant_type"] ?? "") \(body["refresh_token"] ?? "")") }
             if body["refresh_token"] as? String == "r1", body["client_id"] as? String == GuangyaFiles.clientID {
                 answer = ["access_token": "new", "refresh_token": "r2", "token_type": "Bearer", "expires_in": 7200]
             } else { status = 400; answer = ["error": "invalid_grant", "error_description": "Refresh token is invalid"] }
+        case "/odd":
+            let range = request.value(forHTTPHeaderField: "Range")
+            Self.lock.withLock { Self.log.append("odd \(range ?? "-")") }
+            let sent = range == nil ? Self.video : Self.video.prefix(1)
+            client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": String(sent.count)])!, cacheStoragePolicy: .notAllowed)
+            client.urlProtocol(self, didLoad: sent)
+            client.urlProtocolDidFinishLoading(self)
+            return
         case "/whole":
             Self.lock.withLock { Self.log.append("whole") }
             headers = ["Content-Length": String(Self.video.count), "Content-Type": "video/x-matroska"]

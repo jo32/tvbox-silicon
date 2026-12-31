@@ -134,8 +134,17 @@ public enum TMDBCalendar {
         var parts = URLComponents(url: base.appending(path: "calendar"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "kind", value: kind.rawValue), URLQueryItem(name: "language", value: language)]
         if kind == .tv { parts.queryItems!.append(URLQueryItem(name: "region", value: region.rawValue)) }
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
-                                                                      timeoutInterval: 30)))
+        let request = ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy,
+                                                   timeoutInterval: 30))
+        // One dropped connection or busy answer left the page on "Couldn't load" until Try Again (#10230): asked once more.
+        var (data, response) = (Data(), URLResponse())
+        do {
+            (data, response) = try await session.data(for: request)
+            if let status = (response as? HTTPURLResponse)?.statusCode, status >= 500 { throw URLError(.badServerResponse) }
+        } catch let error as URLError where [.networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed, .badServerResponse].contains(error.code) {
+            try await Task.sleep(for: .seconds(1))
+            (data, response) = try await session.data(for: request)
+        }
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
             throw TMDBMatch.Failure(code: "http", message: "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
         }

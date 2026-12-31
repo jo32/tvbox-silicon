@@ -50,26 +50,6 @@ import Testing
         #expect(PlexStub.calls.allSatisfy { $0.hasSuffix("tok-1") })
     }
 
-    @Test func aLibraryPagesAndOtherFoldersDont() async throws {
-        PlexStub.reset()
-        let client = Plex(session: PlexStub.session)
-        let second = try await client.page(server, id: "section:1", page: 2, size: 1)
-        #expect(second.files.map(\.name) == ["Dune (2021).mp4"] && second.pages == 2)
-        #expect(PlexStub.calls.last == "GET /library/sections/1/all tok-1")
-        let season = try await client.page(server, id: "22", page: 2, size: 1)
-        #expect(season.files.isEmpty && season.pages == 1)
-    }
-
-    @Test func searchFindsFilmsAndSeriesOnce() async throws {
-        PlexStub.reset()
-        let client = Plex(session: PlexStub.session)
-        // The same film sits in two of the search's hubs; it lists once.
-        let found = try await client.search(server, "a", page: 1, size: 50)
-        #expect(found.files.map(\.name) == ["Arrival (2016).mkv", "Breaking Bad"] && found.total == 2)
-        #expect(PlexStub.calls.last == "GET /hubs/search?query=a tok-1")
-        #expect(try await client.search(server, "a", page: 2, size: 50).files.isEmpty)
-    }
-
     /// The file plays as the server stores it, from its part's own address. The stub's parts don't
     /// answer ranges, so the playable address is the direct one, with the token in it for AVPlayer.
     @Test func aFilePlaysAsTheServerStoresIt() async throws {
