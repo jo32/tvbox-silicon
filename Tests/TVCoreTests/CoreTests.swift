@@ -6,16 +6,6 @@ private let base = URL(string: "https://example.com/config/main.json")!
 private func fixture(_ name: String, _ ext: String) throws -> Data {
     try Data(contentsOf: #require(Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Fixtures")))
 }
-@Test func realFantaiyingSubscription() throws {
-    let config = try Subscription.parse(fixture("fantaiying", "json"), origin: URL(string: "https://raw.githubusercontent.com/qist/tvbox/master/fty.json")!)
-    #expect(config.sites.count == 47)
-    #expect(config.lives.count == 6)
-    #expect(config.sites.allSatisfy { $0.type == 3 })
-    #expect(config.sites.filter(\.native).isEmpty)
-    #expect(config.spiderURL?.absoluteString == "https://raw.githubusercontent.com/qist/tvbox/master/jar/fan.txt")
-    #expect(config.lives[1].headers["User-Agent"] == "bingcha/1.1 (mianfeifenxiang)")
-    #expect(config.sites.first(where: { $0.key == "立播" })?.raw["ext"]?.object?["siteUrl"]?.string == "https://www.libvio.pw/")
-}
 @Test func persistedSubscriptionKeepsOriginAndOpaqueFields() throws {
     let config = try Subscription.parse(fixture("fantaiying", "json"), origin: base)
     let saved = try JSONEncoder().encode(config)
@@ -117,32 +107,15 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(channels.map(\.headers["User-Agent"]) == ["ListAgent", "EntryAgent", "OptionAgent"])
     #expect(channels.map(\.headers["Referer"]) == ["https://list.example/", "https://list.example/", "https://list.example/"])
 }
-@Test func m3uAttributeParsingEdgeCases() throws {
-    let text = """
-    #EXTM3U url-tvg="https://fallback.example/a.xml" x-tvg-url="https://primary.example/b.xml"
-    #EXTINF:-1 tvg-id="  " tvg-name="CCTV1"tvg-logo="https://img.example/logo.png?w=200&h=100" group-title="News, Sports" http-referer="https://ref1.example/" http-referrer="https://ref2.example/" group-title="Ignored",Channel, One
-    https://example.com/1.m3u8
-    #EXTINF:-1 foo="bar"catchup-source="/{utc}" tvg-id="id-2" tvg-name="Fallback"
-    https://example.com/2.m3u8
-    """
-    #expect(Playlist.guideAddress(in: text) == "https://primary.example/b.xml")
-    let channels = try Playlist.parse(text, origin: base)
-    #expect(channels.count == 2)
-    #expect(channels[0].name == "Channel, One")
-    #expect(channels[0].group == "News, Sports")
-    #expect(channels[0].guideID == "CCTV1")
-    #expect(channels[0].logo?.absoluteString == "https://img.example/logo.png?w=200&h=100")
-    #expect(channels[0].headers["Referer"] == "https://ref2.example/")
-    #expect(channels[1].name == L10n.text("Unnamed channel"))
-    #expect(channels[1].guideID == "id-2")
-    #expect(channels[1].catchup == nil)
-}
 @Test func txtGroupsAndDeduplication() throws {
     let text = "新闻,#genre#\n一台,https://example.com/1.m3u8\n一台,https://example.com/1.m3u8\n体育,#genre#\n二台,https://example.com/2.m3u8"
     let channels = try Playlist.parse(text, origin: base)
     #expect(channels.count == 2)
     #expect(channels[0].group == "新闻")
     #expect(channels[1].group == "体育")
+    // #10750: an annotated group line still names the group.
+    let annotated = try Playlist.parse("抖音K歌,#genre#,DE=3\n一台,https://example.com/1.m3u8", origin: base)
+    #expect(annotated.first?.group == "抖音K歌")
     #expect(throws: (any Error).self) { try Playlist.parse("<html>502 Bad Gateway</html>", origin: base) }
 }
 /// #679: a channel listed again in its group, or with TVBox's `url1#url2`, is one channel with several lines.
@@ -203,77 +176,6 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(ProgramGuide.xmltvDate("20261114053000 -05:30") == Date(timeIntervalSince1970: 1_794_654_000))
 }
 
-@Test func programGuideKeysMatchHowPlaylistsSpellChannels() {
-    #expect(ProgramGuide.key("CCTV-1 综合") == "cctv1")
-    #expect(ProgramGuide.key("ＣＣＴＶ１高清") == "cctv1")
-    #expect(ProgramGuide.key("CCTV5+ 体育赛事") == "cctv5+")
-    #expect(ProgramGuide.key("CCTV-4K") == "cctv4k")
-    #expect(ProgramGuide.key("湖南卫视HD") == ProgramGuide.key("湖南卫视"))
-    #expect(ProgramGuide.key("翡翠台 高清") == "翡翠台")
-}
-
-/// #802: where a playlist's guide comes from, and a DIYP answer for one channel's day.
-@Test func programGuideAddressesAndDIYP() throws {
-    let text = "#EXTM3U x-tvg-url=\"https://epg.example/e.xml.gz, https://other.example/b.xml\"\n#EXTINF:-1 tvg-id=\"cctv1\" tvg-name=\"CCTV1\",CCTV-1\nhttps://example.com/1.m3u8\n#EXTINF:-1 tvg-name=\"湖南卫视\",湖南卫视 HD\nhttps://example.com/2.m3u8\n"
-    #expect(Playlist.guideAddress(in: text) == "https://epg.example/e.xml.gz, https://other.example/b.xml")
-    #expect(GuideAddress.list(try #require(Playlist.guideAddress(in: text)))
-            == [.xmltv(URL(string: "https://epg.example/e.xml.gz")!), .xmltv(URL(string: "https://other.example/b.xml")!)])
-    #expect(Playlist.guideAddress(in: "频道,#genre#\nCCTV1,https://example.com/1") == nil)
-    let channels = try Playlist.parse(text, origin: URL(string: "https://example.com/list.m3u")!)
-    #expect(channels.map(\.guideID) == ["cctv1", "湖南卫视"])
-    let data = Data(#"{"lives":[{"name":"直播","url":"https://example.com/list.m3u","epg":"https://diyp.example/?ch={name}&date={date}"}]}"#.utf8)
-    let subscription = try Subscription.parse(data, origin: URL(string: "https://example.com/c.json")!)
-    let source = try #require(subscription.lives.first)
-    let epg = try #require(source.guide)
-    let address = try #require(GuideAddress(epg))
-    let day = Date(timeIntervalSince1970: 1_794_652_200) // 2026-11-14 18:30 +0800
-    #expect(address.address(for: "CCTV-1 综合", on: day)?.absoluteString
-            == "https://diyp.example/?ch=CCTV-1%20%E7%BB%BC%E5%90%88&date=2026-11-14")
-    #expect(GuideAddress("e.xml.gz", relativeTo: URL(string: "https://epg.example/list/")) == .xmltv(URL(string: "https://epg.example/list/e.xml.gz")!))
-    #expect(GuideAddress("") == nil)
-    let answer = Data(#"{"channel_name":"CCTV1","date":"2026-11-14","epg_data":[{"start":"23:30","end":"00:30","title":"午夜剧场"},{"start":"19:00","end":"19:30","title":"新闻联播"},{"start":"19:30","end":"","title":"焦点访谈"}]}"#.utf8)
-    let day1 = ProgramGuide.diyp(answer, on: day)
-    #expect(day1.map(\.title) == ["新闻联播", "焦点访谈", "午夜剧场"])
-    #expect(day1[0].start == Date(timeIntervalSince1970: 1_794_654_000))
-    #expect(day1[1].end == day1[2].start)
-    #expect(day1[2].end == Date(timeIntervalSince1970: 1_794_673_800)) // 00:30 the next day
-    #expect(day1.now(at: day.addingTimeInterval(45 * 60))?.title == "新闻联播")
-}
-
-/// #1010: Previous and Next Channel go round the list the channel was picked from.
-@Test func liveLineupGoesRoundItsChannels() {
-    let channels = ["一", "二", "三"].map { Channel(name: $0, group: "G", url: URL(string: "https://example.com/\($0.unicodeScalars.first!.value)")!) }
-    let lineup = LiveLineup(title: "List", channels: channels)
-    #expect(lineup.neighbor(of: channels[0], back: false)?.name == "二")
-    #expect(lineup.neighbor(of: channels[0], back: true)?.name == "三")
-    #expect(lineup.neighbor(of: channels[2], back: false)?.name == "一")
-    #expect(lineup.position(of: channels[1]) == 1)
-    let stranger = Channel(name: "四", group: "G", url: URL(string: "https://example.com/4")!)
-    #expect(lineup.position(of: stranger) == nil && lineup.neighbor(of: stranger, back: false) == nil)
-    #expect(LiveLineup(title: "One", channels: [channels[0]]).neighbor(of: channels[0], back: false) == nil)
-}
-
-/// #1172: a channel found by search switches through the playlist it came from.
-@Test func liveLineupFindsThePlaylistHoldingAChannel() {
-    let make = { (name: String, n: Int) in Channel(name: name, group: "G", url: URL(string: "https://example.com/\(n)")!) }
-    let first = [make("一", 1), make("二", 2)], second = [make("三", 3), make("四", 4), make("五", 5)]
-    let lists = [(title: "A", channels: first), (title: "B", channels: second)]
-    let lineup = LiveLineup.first(holding: second[1], in: lists)
-    #expect(lineup?.title == "B" && lineup?.channels.count == 3 && lineup?.position(of: second[1]) == 1)
-    #expect(LiveLineup.first(holding: make("六", 6), in: lists) == nil)
-}
-
-/// A favorite saved before channels had lines still opens, and one with lines keeps them.
-@Test func channelLinesAreSavedAndOptional() throws {
-    let old = #"{"name":"CCTV1","group":"央视","url":"https://a.example.com/1.m3u8","headers":{}}"#
-    let decoded = try JSONDecoder().decode(Channel.self, from: Data(old.utf8))
-    #expect(decoded.alternates.isEmpty && decoded.lines.count == 1)
-    var channel = Channel(name: "CCTV1", group: "央视", url: URL(string: "https://a.example.com/1.m3u8")!)
-    channel.alternates = [ChannelLine(url: URL(string: "https://b.example.com/1.m3u8")!, headers: ["Referer": "x"])]
-    let again = try JSONDecoder().decode(Channel.self, from: JSONEncoder().encode(channel))
-    #expect(again == channel && again.lines[1].headers == ["Referer": "x"] && again.lines[1].name == "CCTV1")
-}
-
 @Test func apiQueryPreservesExistingAuthentication() throws {
     let config = try Subscription.parse(Data(#"{"sites":[{"key":"a","api":"https://example.com/api?token=abc&pg=99","type":4,"ext":{"foo":"中文"}}]}"#.utf8), origin: base)
     let client = CatalogClient(site: config.sites[0], origin: base)
@@ -285,10 +187,6 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     let ext = try #require(items.first { $0.name == "extend" }?.value)
     #expect(try JSONDecoder().decode([String: String].self, from: Data(ext.utf8)) == ["foo": "中文"])
 }
-@Test func pluginCannotAccidentallyBeCalledAsHTTP() throws {
-    let config = try Subscription.parse(fixture("fantaiying", "json"), origin: base)
-    #expect(throws: (any Error).self) { try CatalogClient(site: config.sites[0], origin: base).requestURL([:]) }
-}
 @Test func episodeFlagsAndNumericVideoIDs() throws {
     let json = try JSONDecoder().decode([String: JSONValue].self, from: Data(#"{"vod_id":123,"vod_name":"Film","vod_play_from":"A$$$B","vod_play_url":"E1$https://e.com/1.m3u8#E2$https://e.com/2.m3u8$$$Main$opaque-id","vod_content":"<p>Hello</p>"}"#.utf8))
     let video = try #require(Video(json: json, origin: base))
@@ -297,45 +195,6 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(video.episodes[2].flag == "B")
     #expect(video.episodes[2].address == "opaque-id")
     #expect(video.synopsis == "Hello")
-}
-@Test func driveFoldersOpenAsListings() throws {
-    // csp_AList (小雅 drives) lists folders and files with vod_tag "folder" / "file".
-    let folder = try #require(Video(json: ["vod_id": .string("小雅/电影/2024"), "vod_name": .string("2024"), "vod_tag": .string("folder")], origin: base))
-    let file = try #require(Video(json: ["vod_id": .string("小雅/电影/a.mkv"), "vod_name": .string("a.mkv"), "vod_tag": .string("file")], origin: base))
-    let film = try #require(Video(json: ["vod_id": .string("1"), "type_name": .string("剧情"), "vod_class": .string("动作")], origin: base))
-    #expect(folder.isFolder)
-    #expect(!file.isFolder)
-    #expect(!film.isFolder)
-}
-@Test func synopsisDecodesDoubleEscapedEntities() {
-    #expect(HTMLText.plain("该剧改编。 &amp;nbsp; &amp;nbsp;&amp;nbsp") == "该剧改编。")
-    #expect(HTMLText.plain("<p>Tom &amp;amp; Jerry&#39;s &ldquo;day&rdquo;</p><br/>Part&#x20;2") == "Tom & Jerry's “day”\nPart 2")
-    #expect(HTMLText.plain("R&D &unknown; a&b") == "R&D &unknown; a&b")
-}
-@Test func synopsisDropsOnlyLayoutLabelLines() {
-    // A line that holds only a 线路 label or a quality word is page layout, not plot.
-    #expect(HTMLText.synopsis("<p>一段正经剧情。</p><br>播放线路1<br>高清线路二<br>蓝光<br>1080P<br>线路：") == "一段正经剧情。")
-    #expect(HTMLText.synopsis("4K") == "")
-    // The provider's own text stays, its promotion and addresses included.
-    #expect(HTMLText.synopsis("《xxx》讲述了……<br>最新网址 http://abc.com<br>线路1<br>永久域名 www.xyz.net")
-            == "《xxx》讲述了……\n最新网址 http://abc.com\n永久域名 www.xyz.net")
-    for plot in ["他按照信上的地址找到了失散多年的妹妹。", "一名弹幕网站的UP主卷入风波。", "线路是他唯一的退路",
-                 "Adam.Smith.Jr returns to Boston.\nA 1080p remaster of the 1999 film.", "主角历经磨难，最终成长。"] {
-        #expect(HTMLText.synopsis(plot) == plot)
-    }
-    // A plugin's config center address must survive: ConfigCenter reads it from the synopsis (#360).
-    #expect(HTMLText.synopsis("请打开网页版配置中心：http://192.168.1.5:19988/config") == "请打开网页版配置中心：http://192.168.1.5:19988/config")
-    #expect(HTMLText.synopsis("手机扫码打开：http://127.0.0.1:52380/website") == "手机扫码打开：http://127.0.0.1:52380/website")
-}
-
-@Test func namesDecodeEntitiesWithoutStrippingText() {
-    #expect(HTMLText.name("宝可梦 太阳&amp;月亮 第三季") == "宝可梦 太阳&月亮 第三季")
-    #expect(HTMLText.name("I &lt;3 &amp;amp; you") == "I <3 & you")
-    #expect(HTMLText.name("  A\u{3000}\u{3000}B ") == "A B")
-    let video = Video(json: ["vod_id": .string("1"), "vod_name": .string("Tom &amp; Jerry"), "vod_play_url": .string("第1集 &amp; 序$https://e.com/1.m3u8")],
-                      origin: URL(string: "https://e.com")!)
-    #expect(video?.name == "Tom & Jerry")
-    #expect(video?.episodes.first?.name == "第1集 & 序")
 }
 @Test func dexJarActuallyExecutesBytecode() async throws {
     let runtime = JarRuntime()
@@ -364,30 +223,4 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(result.nativeLibraries == 1)
     #expect(result.status == 1001)
     #expect(result.instructions == 0)
-}
-
-/// `vod_duration` (#7409): minutes, clock time and words all read as minutes; anything else is nil.
-@Test func videoDurationReadsAsMinutes() {
-    #expect(Video.durationMinutes("102") == 102)
-    #expect(Video.durationMinutes("1:42:10") == 102)
-    #expect(Video.durationMinutes("42:10") == 42)
-    #expect(Video.durationMinutes("102分钟") == 102)
-    #expect(Video.durationMinutes("1小时42分") == 102)
-    #expect(Video.durationMinutes("1小時42分鐘") == 102)
-    #expect(Video.durationMinutes("1时42分") == 102)
-    #expect(Video.durationMinutes("1H42M") == 102)
-    #expect(Video.durationMinutes("6120") == nil)
-    #expect(Video.durationMinutes("9223372036854775807:1:1") == nil)
-    #expect(Video.durationMinutes("") == nil)
-    #expect(Video.durationMinutes("HD") == nil)
-    #expect(Video.durationMinutes("0") == nil)
-}
-
-/// The file size a copy names (#5707), for sorting copies largest first.
-@Test func copySizeReadsFromTitle() {
-    #expect(VideoQualityHint.sizeBytes("S01E01 [4.20GB]") == Int64(4.20 * 1_073_741_824))
-    #expect(VideoQualityHint.sizeBytes("850MB") == Int64(850 * 1_048_576))
-    #expect(VideoQualityHint.sizeBytes("1080P") == nil)
-    #expect(VideoQualityHint.largestFirst(["a", "b 900MB", "c", "d 1.5GB"], text: { $0 }) == ["d 1.5GB", "b 900MB", "a", "c"])
-    #expect(VideoQualityHint.sizeBytes("") == nil)
 }

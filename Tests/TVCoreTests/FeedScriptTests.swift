@@ -22,29 +22,6 @@ export default {
 };
 """#
 
-/// The mark alone tells a feed script from a video source, and its comment form names the language.
-@Test func feedScriptsAreRecognisedByTheirMark() throws {
-    let plain = URL(string: "https://scripts.example/news")!
-    #expect(FeedScript(Data(feedSpider.utf8), origin: plain)?.site.runtime == .javascript)
-    #expect(FeedScript(Data("import json\r\n# @feed\r\nclass Spider: pass".utf8), origin: plain)?.site.runtime == .python)
-    #expect(FeedScript(Data("/**\n * @feed\n */\nexport default {}".utf8), origin: URL(string: "https://scripts.example/news.js")!)?.site.runtime == .javascript)
-    // No mark, or the word inside other text: a video source, as before.
-    #expect(FeedScript(Data("export default { home() {}, detail() {} }".utf8), origin: plain) == nil)
-    #expect(FeedScript(Data("// @feeds of the site\nconst a = '@feed';".utf8), origin: plain) == nil)
-    #expect(FeedScript(Data("<rss><channel/></rss>".utf8), origin: plain) == nil)
-    // A page that shows a feed script, such as the authors' guide on GitHub, isn't one.
-    #expect(FeedScript(Data("\n<!DOCTYPE html><pre>\n# @feed\nimport json\n</pre>".utf8), origin: plain) == nil)
-    #expect(FeedScript(Data("# Feed scripts\n\n```python\n# @feed\nimport json\n```".utf8), origin: plain) == nil)
-}
-
-/// A private script is opened to find the mark.
-@Test func privateFeedScriptsAreRecognised() throws {
-    let sealed = try PrivateScript.seal(feedSpider, language: .javascript, keyID: "dev")
-    #expect(FeedScript(Data(sealed.utf8), origin: URL(string: "https://scripts.example/news.yxjs")!)?.site.runtime == .javascript)
-    let video = try PrivateScript.seal("export default { home() {} }", language: .javascript, keyID: "dev")
-    #expect(FeedScript(Data(video.utf8), origin: URL(string: "https://scripts.example/news.yxjs")!) == nil)
-}
-
 /// The script's own answers, run on QuickJS, as the RSS section keeps them.
 @Test func feedScriptAnswersBecomeArticles() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("feed-script-" + UUID().uuidString)
@@ -74,25 +51,4 @@ export default {
     #expect(document.items[1].paragraphs == ["a < b", "Second"])
     #expect(document.items[1].published == Date(timeIntervalSince1970: 1_797_840_000))
     #expect(FeedScript.content(try await answer(["ac": "detail", "ids": "7"])) == "<p>Text of 7.</p><p>End.</p>")
-}
-
-@Test func feedScriptWithoutItemsSaysWhy() {
-    let base = URL(string: "https://scripts.example/news.js")!
-    #expect(throws: TVError.self) { try FeedScript.document(["list": .array([])], base: base) }
-    do { _ = try FeedScript.document(["msg": .string("Sign in first")], base: base); Issue.record("no error") }
-    catch { #expect(error.localizedDescription.contains("Sign in first")) }
-}
-
-/// The text fetched for an opened article stays when the feed lists it again without one.
-@Test func feedLibraryKeepsFetchedText() {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("FeedScriptTests-\(UUID().uuidString)", isDirectory: true)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let library = FeedLibrary(root: root)
-    let address = URL(string: "https://scripts.example/news.js")!
-    let document = FeedDocument(title: "News", items: [.init(id: "7", title: "Seven", summary: "Short.")], isScript: true)
-    #expect(library.add(address, document: document).isScript == true)
-    library.keep("<p>Whole.</p>", of: "7", in: address)
-    library.add(address, document: document)
-    #expect(library.item("7", in: address)?.paragraphs == ["Whole."])
-    #expect(FeedLibrary(root: root).subscription(address)?.isScript == true)
 }

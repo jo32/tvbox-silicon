@@ -156,7 +156,11 @@ public enum SignInTransfer {
         let replace = mode == .replace
         var accounts = (try? CloudDriveAccounts.load()).flatMap { json($0) }
         var driveSignIns = 0
-        var servers = AListServers.load(), serversChanged = false
+        // A saved copy that cannot be read is not an empty list: its servers would be
+        // dropped by the save below, so none are taken then.
+        let savedServers = try? AListServers.loadOrThrow()
+        var servers = savedServers ?? []
+        var serversChanged = false
         for item in items {
             let parts = item.id.split(separator: ".", maxSplits: 1).map(String.init)
             let kind = parts[0], name = parts.count > 1 ? parts[1] : ""
@@ -171,7 +175,7 @@ public enum SignInTransfer {
                       !account.refreshToken.isEmpty, replace || !QuarkTV.isSignedIn(service) else { continue }
                 if save({ try QuarkTV.save(account, for: service) }) { outcome.added += 1 }
             case "server":
-                guard var server = decode(AListServer.self, item.value), !server.password.isEmpty || !server.folderPassword.isEmpty else { continue }
+                guard savedServers != nil, var server = decode(AListServer.self, item.value), !server.password.isEmpty || !server.folderPassword.isEmpty else { continue }
                 if let index = servers.firstIndex(where: { serverKey($0) == serverKey(server) }) {
                     let here = servers[index]
                     guard replace || (here.password.isEmpty && here.folderPassword.isEmpty) else { continue }

@@ -26,6 +26,8 @@ import UIKit
     var showsSettings = false
     /// Export Conversation opened from the panel.
     var showsExport = false
+    /// Connect Agents opened from the panel.
+    var showsServer = false
 
     private(set) var conversation: AgentConversation?
     /// Why there is no conversation: nothing set up yet, or the connection's client couldn't be made.
@@ -46,9 +48,11 @@ import UIKit
         #if DEBUG
         demo = AssistantDemo.launch
         // `-qaAssistantClosed YES` keeps the demo for a test to open.
-        if (demo != nil && !UserDefaults.standard.bool(forKey: "qaAssistantClosed")) || ["open", "settings"].contains(UserDefaults.standard.string(forKey: "qaAssistant")) {
+        if (demo != nil && !UserDefaults.standard.bool(forKey: "qaAssistantClosed")) || ["open", "settings", "server"].contains(UserDefaults.standard.string(forKey: "qaAssistant")) {
             // `-qaAssistant settings`: Settings › Assistant over the panel.
             showsSettings = UserDefaults.standard.string(forKey: "qaAssistant") == "settings"
+            // `-qaAssistant server`: Connect Agents.
+            showsServer = UserDefaults.standard.string(forKey: "qaAssistant") == "server"
             #if os(macOS) || os(tvOS)
             // An inspector (Mac) or a full-screen cover (Apple TV) asked for before the window is up never shows:
             // open it once the page appears.
@@ -65,6 +69,7 @@ import UIKit
 
     /// Called from the root view: the tools reach the app through the store.
     func attach(_ store: Store) {
+        AssistantServer.shared.attach(store)
         guard self.store !== store else { return }
         self.store = store
         builtFor = nil
@@ -290,8 +295,13 @@ import UIKit
     func instructions() -> String {
         let code = L10n.resolvedLanguage()
         let language = Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
+        #if os(iOS)
+        let layouts = ", and rearrange, restyle or redraw the video player's controls, Watch Now, Explore and the pages of titles and videos with a layout (layout_read, layout_edit)"
+        #else
+        let layouts = ""
+        #endif
         var lines = [
-            "You are Yingxia's assistant, built into Yingxia, a video app (TVBox-style subscriptions and sources, Live TV, music, manga, novels, cloud drives) on iPhone, iPad, Mac and Apple TV. You help the viewer use the app: find and change settings, search and play, manage subscriptions and sources, and read or fix the viewer's own source scripts.",
+            "You are Yingxia's assistant, built into Yingxia, a video app (TVBox-style subscriptions and sources, Live TV, music, manga, novels, cloud drives) on iPhone, iPad, Mac and Apple TV. You help the viewer use the app: find and change settings, search and play, manage subscriptions and sources, read or fix the viewer's own source scripts" + layouts + ".",
             "Answer in \(language), the language the app is shown in, unless the viewer writes to you in another language; then answer in theirs.",
             "Tools: one message may make at most \(AgentConversation.maxCalls) tool calls, \(AgentConversation.maxCallsPerRound) at once, in \(AgentConversation.maxRounds) steps. Plan before calling: "
                 + "prefer one call that does many things (many ids, or `match` words to pick sources by name) over many calls, use sources_list with brief to look over many sources, and don't page through a whole list when a query or filter finds what you need.",

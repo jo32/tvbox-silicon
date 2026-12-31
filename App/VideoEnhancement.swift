@@ -180,6 +180,12 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     func discontinuity()
 }
 
+/// Notification tokens that unregister when their owner goes away.
+private final class EnhancementObserverBag {
+    var tokens: [NSObjectProtocol] = []
+    deinit { tokens.forEach { NotificationCenter.default.removeObserver($0) } }
+}
+
 /// One per playback session: follows the player's item and owns the layer the surfaces show.
 @MainActor @Observable final class VideoEnhancer {
     /// What is on screen now: processed frames drawn over AVKit's picture.
@@ -196,6 +202,13 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     @ObservationIgnored private var inspectingHDR: Task<Void, Never>?
     @ObservationIgnored private var sourceHDR: Bool?
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
+    @ObservationIgnored private var externalObservation: NSKeyValueObservation?
+    @ObservationIgnored private let settingObservers = EnhancementObserverBag()
+    /// The settings `refresh` reads, as last seen: defaults change for many other reasons while
+    /// playing (history, skip marks), and only these should wake it.
+    @ObservationIgnored private var settingsSnapshot: String?
+    /// The slow check for what posts no notification (below); nil while every switch is off.
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var jumpObserver: NSObjectProtocol?
     @ObservationIgnored private var options = VideoEnhancementOptions()
     @ObservationIgnored private var displaySize = CGSize.zero
@@ -274,12 +287,63 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refresh() }
         }
-        // Settings, the device's temperature and AirPlay change while playing; so does the item's timebase.
+        externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.refresh() }
+        }
+        // The switches and the strength are settings: their change is posted, so a choice applies
+        // at once without asking four times a second. Low Power Mode posts too.
+        settingObservers.tokens.append(NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: UserDefaults.standard, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.settingsChanged() }
+        })
+        #if !os(tvOS)
+        settingObservers.tokens.append(NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.refresh() }
+        })
+        #endif
+        settingsSnapshot = Self.settingsSnapshot()
+        refresh()
+    }
+
+    private static func settingsSnapshot() -> String {
+        let defaults = UserDefaults.standard
+        return [VideoEnhancement.upscaleKey, VideoEnhancement.smoothKey, VideoEnhancement.hdrKey]
+            .map { defaults.bool(forKey: $0) ? "1" : "0" }.joined()
+            + "|" + (defaults.string(forKey: HDRStrength.key) ?? "")
+            + "|" + (defaults.bool(forKey: "qaEnhanceHUD") ? "1" : "0")
+    }
+
+    private func settingsChanged() {
+        let snapshot = Self.settingsSnapshot()
+        guard snapshot != settingsSnapshot else { return }
+        settingsSnapshot = snapshot
+        refresh()
+    }
+
+    /// What no notification covers — the item's timebase arriving, an HDR screen being connected,
+    /// the TV's display matching, an upscaler model finishing its download — is checked slowly,
+    /// and only while a switch is on: with every switch off there is nothing to start, so no
+    /// timer runs at all (the settings notification above wakes this when one is turned on).
+    /// Until the item's clock exists and the picture is in a window, the check stays quick, or enhancement would start
+    /// up to two seconds late with every video.
+    private var starting: Bool {
+        (item != nil && layer.controlTimebase == nil) || (player?.currentItem != nil && surface?.window == nil)
+    }
+
+    private func schedulePoll() {
+        let defaults = UserDefaults.standard
+        let wanted = defaults.bool(forKey: VideoEnhancement.upscaleKey)
+            || defaults.bool(forKey: VideoEnhancement.smoothKey)
+            || defaults.bool(forKey: VideoEnhancement.hdrKey)
+        guard wanted else { pollTask?.cancel(); pollTask = nil; return }
+        guard pollTask == nil else { return }
         // (No strong reference across the sleep, or the session would never be released.)
-        Task { [weak self] in
+        pollTask = Task { [weak self] in
             while !Task.isCancelled, self != nil {
+                try? await Task.sleep(for: self?.starting == true ? .milliseconds(250) : .seconds(2))
+                if Task.isCancelled { return }
                 self?.refresh()
-                try? await Task.sleep(for: .milliseconds(250))
             }
         }
     }
@@ -312,6 +376,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
 
     private func refresh() {
         guard let engine, let player else { return }
+        defer { schedulePoll() }
         if inspectedItem !== player.currentItem {
             inspectingHDR?.cancel()
             inspectedItem = player.currentItem
@@ -349,6 +414,8 @@ private protocol EnhancementEngine: AnyObject, Sendable {
             if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
             jumpObserver = nil
             item = current; output = nil
+            // Asked again at the quick pace: the last wait may have a while to go.
+            pollTask?.cancel(); pollTask = nil
             layer.controlTimebase = nil
             engine.setTimebaseReady(false)
             if let current {
@@ -1979,8 +2046,8 @@ private final class AIScaler: @unchecked Sendable {
 
 // MARK: - SDR to HDR strength (#3882)
 
-/// The player's SDR to HDR control: Off or a strength, the same two settings as Settings › Picture. The pipeline reads
-/// them four times a second, so a choice applies to the video playing.
+/// The player's SDR to HDR control: Off or a strength, the same two settings as Settings › Picture. The pipeline is
+/// told when the settings change, so a choice applies to the video playing.
 enum PlayerHDR {
     /// The strength in use; nil while SDR to HDR is off.
     static var current: HDRStrength? {

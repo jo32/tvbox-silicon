@@ -21,6 +21,16 @@ extension Store {
         withAnimation(.smooth) { sourceFolders.move(sites, origin: config.origin, to: id) }
     }
 
+    /// Moves every browsable source of the subscription at `address` into the group `id` (#11123).
+    @discardableResult
+    func moveSubscription(_ address: String, toFolder id: String) -> Bool {
+        guard let document = documents[address] else { return false }
+        let sites = SourceFolders.groupableSites(in: document)
+        guard !sites.isEmpty else { return false }
+        withAnimation(.smooth) { sourceFolders.move(sites, origin: document.origin, to: id) }
+        return true
+    }
+
     /// A new group, with `site` in it, or empty for nil (made by name, to choose when adding a source). An empty one
     /// needs no subscription yet: it has no source keys for an origin to qualify.
     @discardableResult

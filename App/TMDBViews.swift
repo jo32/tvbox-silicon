@@ -739,8 +739,8 @@ struct TMDBStudioRow: View {
 
     private func card(_ studio: TMDBMatch.Studio) -> some View {
         VStack(spacing: 8) {
-            AsyncImage(url: MetadataProxy.route(studio.logo)) { phase in
-                if let image = phase.image { image.resizable().scaledToFit() } else { Image(systemName: "film.stack").foregroundStyle(.secondary) }
+            LogoImage(url: MetadataProxy.route(studio.logo), pixels: 256) {
+                Image(systemName: "film.stack").foregroundStyle(.secondary)
             }.frame(width: 88, height: 36)
             Text(studio.name).font(.caption2).lineLimit(1)
         }
@@ -1228,6 +1228,8 @@ struct TMDBEpisodeTile: View {
     var backdropHeaders: [String: String] = [:]
     /// One line under the picture, TMDB's title then the name: the player's compact Episodes tab.
     var oneLine = false
+    /// Two lines of TMDB's synopsis, their room kept on an episode without one: a row takes its height from its first
+    /// tiles, and one with more under its picture had the picture squeezed.
     var showsOverview = false
     /// Watched, or how far it got (#7263): a checkmark before the name, or a line along the picture's foot.
     var watch: EpisodeWatchState = .unwatched
@@ -1299,7 +1301,8 @@ struct TMDBEpisodeTile: View {
             let number = lines.primary == (episodeTitle ?? shownName)
                 ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil) : nil
             let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, lines.primary].compactMap { $0 }.joined(separator: " · ")
-            let resourceName = lines.secondary
+            // Not a title the first line already holds ("3. Name" over "Name"): it pushed the file's size off (#10948).
+            let resourceName = lines.secondary.flatMap { lines.primary.contains($0) ? nil : $0 }
             if oneLine {
                 HStack(spacing: 4) {
                     if watch.isWatched { WatchedCheck(font: .caption2.weight(.bold)) }
@@ -1328,8 +1331,8 @@ struct TMDBEpisodeTile: View {
                 let caption = [resourceName, file].compactMap { $0 }
                 Text(caption.isEmpty ? " " : caption.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
-                if showsOverview, let overview = info?.overview, !overview.isEmpty {
-                    Text(overview).font(.caption).foregroundStyle(.secondary).lineLimit(2).cardCaption()
+                if showsOverview {
+                    Text(info?.overview ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true).cardCaption()
                 }
             }
         }
@@ -1337,7 +1340,14 @@ struct TMDBEpisodeTile: View {
         .environment(\.tileCoverSize, width.map { CGSize(width: $0, height: $0 * 9 / 16) })
         .frame(width: width, alignment: .leading)
         .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
+        // The picture is always 16:9 of the width, whatever height a row offers.
+        .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
+    }
+
+    /// Whether any of a row's episodes has a synopsis, for `showsOverview`: one answer for the row keeps it even.
+    static func hasOverviews(_ stills: some Collection<TMDBMatch.EpisodeInfo>) -> Bool {
+        stills.contains { !$0.overview.isEmpty }
     }
 
     /// TMDB's stand-in for an episode it has no title for yet (第08集, Episode 8), which only repeats the number.
@@ -1587,8 +1597,11 @@ struct TMDBArtwork: View {
     static func load(_ url: URL, maxPixels: Int, headers: [String: String] = [:]) async -> CGImage? {
         if let cached = cached(url, atLeast: maxPixels) { return cached }
         var request = URLRequest(url: url)
+        request.timeoutInterval = 20
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
-        guard let (data, _) = try? await MetadataProxy.data(for: request), !Task.isCancelled else { return nil }
+        // A backdrop is a few megabytes; an answer far past that is not artwork to decode whole.
+        guard let (data, _) = try? await MetadataProxy.data(for: request), data.count <= 32 * 1024 * 1024,
+              !Task.isCancelled else { return nil }
         guard let decoded = await Task.detached(priority: .utility) { Self.decode(data, maxPixels: maxPixels) }.value else { return nil }
         // A larger decode of the same picture may have landed while this one ran: it stays, and answers here too.
         if let larger = cached(url, atLeast: maxPixels) { return larger }

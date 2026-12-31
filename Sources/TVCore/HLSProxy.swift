@@ -9,6 +9,7 @@ import Network
 /// - waits for a slow first playlist, and asks again for one that doesn't come (AVPlayer gives up after 20 s with
 ///   -1008/-12884; ExoPlayer asks again), within a time budget for the whole start;
 /// - repairs playlists AVPlayer refuses (`HLSSanitizer`) and cuts spliced-in ads (`AdSkip`);
+/// - removes duplicate H.264 access unit delimiters that make pictures jump backwards in TS segments;
 /// - drops the picture some hosts put before each MPEG-TS segment (`MediaPayload`);
 /// - asks once more after a dropped connection or a 502, 503 or 504, and otherwise passes the server's own status on;
 /// - renews a live playlist whose reload is refused (an expired signature) from a fresh address of the same stream, under
@@ -773,23 +774,25 @@ public actor HLSProxy {
             }
         }
         let header = Self.header(code: code, length: length, mime: mime, extra: extra)
-        await pipe(connection, header: header, first: body, rest: ended ? nil : iterator, task: stream.task, skip: skip, limit: limit, head: head, host: host)
+        await pipe(connection, header: header, first: body, rest: ended ? nil : iterator, task: stream.task, skip: skip, limit: limit, head: head, host: host, repairTS: code == 200)
     }
 
     /// Writes `header`, then `first` and the rest of the upstream body in 64 KB pieces, each after the last was taken,
     /// leaving out `skip` bytes and stopping after `limit`. A reader that went away stops the upstream transfer.
     private func pipe(_ connection: NWConnection, header: Data, first: Data, rest: URLSession.AsyncBytes.AsyncIterator?,
-                      task: URLSessionDataTask, skip: Int, limit: Int?, head: Bool, host: String?) async {
+                      task: URLSessionDataTask, skip: Int, limit: Int?, head: Bool, host: String?, repairTS: Bool = false) async {
         guard await write(connection, header), !head else { task.cancel(); finish(connection); return }
         var skipping = skip, left = limit ?? Int.max
-        func take(_ data: Data) -> Data {
+        var delimiters = HLSVideoDelimiters()
+        func take(_ data: Data, last: Bool = false) -> Data {
+            if repairTS { return delimiters.filter(data, last: last) }
             var part = data
             if skipping > 0 { let cut = min(skipping, part.count); part = part.dropFirst(cut); skipping -= cut }
             if part.count > left { part = part.prefix(left) }
             left -= part.count
             return Data(part)
         }
-        let opening = take(first)
+        let opening = take(first, last: rest == nil)
         guard await write(connection, opening) else { task.cancel(); connection.cancel(); return }
         if var rest, left > 0 {
             var chunk = Data()
@@ -805,7 +808,7 @@ public actor HLSProxy {
                     }
                 }
                 stats.received(chunk.count, from: host)
-                let part = take(chunk)
+                let part = take(chunk, last: true)
                 guard await write(connection, part) else { task.cancel(); connection.cancel(); return }
             } catch {
                 // The server dropped the segment midway: AVPlayer sees it end early and asks again.
@@ -1052,9 +1055,11 @@ extension HLSProxy {
         do {
             try handle.seek(toOffset: UInt64(copy.skip))
             // A piece at a time: a 4K segment is never all in memory.
+            var delimiters = HLSVideoDelimiters()
             while let data = try handle.read(upToCount: 256 << 10), !data.isEmpty {
-                guard await write(connection, data) else { connection.cancel(); return true }
+                guard await write(connection, delimiters.filter(data)) else { connection.cancel(); return true }
             }
+            guard await write(connection, delimiters.filter(Data(), last: true)) else { connection.cancel(); return true }
         } catch { connection.cancel(); return true }
         finish(connection)
         return true

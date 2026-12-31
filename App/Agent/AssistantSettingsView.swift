@@ -208,7 +208,11 @@ struct AssistantSettingsView: View {
     var body: some View {
         page
             .task { await model.loadModels() }
-            .onDisappear { assistant.prepare() }
+            .onDisappear {
+                // A key typed and left without Return or Test Connection is kept too (#10396).
+                if model.kind == .apiKey, !model.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.saveAPIKey() }
+                assistant.prepare()
+            }
             #if !os(tvOS)
             .confirmationDialog(L10n.text("Clear the conversation?"), isPresented: $confirmsClear) {
                 Button(L10n.text("Clear Conversation"), role: .destructive) { assistant.clear() }
@@ -230,13 +234,16 @@ struct AssistantSettingsView: View {
                     model.setWire(model.wire == .responses ? .chatCompletions : .responses)
                 }
                 TVSettingsField(title: L10n.text("API Key"), text: Binding(get: { model.key }, set: { model.key = $0; model.saveAPIKey() }),
-                                secret: true, emptyValue: model.hasKey ? L10n.text("Saved") : L10n.text("Not set"))
+                                secret: true, emptyValue: model.hasKey ? L10n.text("Key Saved") : L10n.text("Not set"))
                 TVSettingsAction(title: L10n.text("Test Connection"), busy: model.testing) { Task { await model.test() } }
                     .disabled(model.testing || model.parsedURL == nil)
             }
             TVSettingsSection(footer: AssistantSettingsModel.asksNote) {
                 TVSettingsLink(title: L10n.text("Model"), value: model.modelTitle) { AssistantModelPage(model: model) }
                 TVSettingsToggle(title: L10n.text("Ask Before Changes"), isOn: $asks)
+            }
+            TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Connect Agents"), value: L10n.text(AssistantServer.shared.isOn ? "On" : "Off")) { AssistantServerView() }
             }
             TVSettingsSection(footer: AssistantSettingsModel.privacyNote) {
                 AssistantTVClearRow()
@@ -301,6 +308,17 @@ struct AssistantSettingsView: View {
                 EmptyView()
             } footer: {
                 Text(AssistantSettingsModel.asksNote)
+            }
+
+            SettingsCardSection {
+                FormLink(symbol: "desktopcomputer", tint: .blue, title: L10n.text("Connect Agents"), value: L10n.text(AssistantServer.shared.isOn ? "On" : "Off")) {
+                    AssistantServerView()
+                }
+                .accessibilityIdentifier("assistant.server")
+            } header: {
+                EmptyView()
+            } footer: {
+                Text(L10n.text("Let agents such as Claude Code control Yingxia from your computer."))
             }
 
             SettingsCardSection {
@@ -394,7 +412,7 @@ struct AssistantSettingsView: View {
             FormLabel(symbol: "arrow.left.arrow.right", tint: .gray, title: L10n.text("API"))
         }
         LabeledContent {
-            SecureField(L10n.text("API Key"), text: $model.key, prompt: Text(model.hasKey ? L10n.text("Saved") : model.provider.keyPlaceholder))
+            SecureField(L10n.text("API Key"), text: $model.key, prompt: Text(model.hasKey ? L10n.text("Key Saved") : model.provider.keyPlaceholder))
                 .multilineTextAlignment(.trailing)
                 .autocorrectionDisabled()
                 #if os(iOS)

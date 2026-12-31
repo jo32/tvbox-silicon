@@ -28,7 +28,12 @@ public enum Trakt {
         }
     }
 
-    public static let credentials = Credentials(info: Bundle.main.infoDictionary)
+    public static let credentials: Credentials? = {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "qaTrakt") != nil { return Credentials(clientID: "qa") }
+        #endif
+        return Credentials(info: Bundle.main.infoDictionary)
+    }()
     /// Whether this build can sign in to Trakt.
     public static var isAvailable: Bool { credentials != nil }
 

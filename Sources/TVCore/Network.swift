@@ -1,6 +1,22 @@
 import CryptoKit
 import Foundation
 
+extension URLSession {
+    /// A session that keeps nothing on disk, for the clients that each built the same ephemeral
+    /// configuration inline. Only the properties a caller names are set, so a session made here
+    /// is configured exactly as the inline one it replaces; a caller with a delegate keeps the
+    /// delegate form (and its nil queue), the rest the plain one.
+    static func ephemeral(requestTimeout: TimeInterval? = nil, resourceTimeout: TimeInterval? = nil,
+                          setsCookies: Bool? = nil, delegate: (any URLSessionDelegate)? = nil) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        if let requestTimeout { configuration.timeoutIntervalForRequest = requestTimeout }
+        if let resourceTimeout { configuration.timeoutIntervalForResource = resourceTimeout }
+        if let setsCookies { configuration.httpShouldSetCookies = setsCookies }
+        guard let delegate else { return URLSession(configuration: configuration) }
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+}
+
 public struct HTTPClient: Sendable {
     public static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     // Subscription hosts often send a landing page to browser user agents.
@@ -12,19 +28,21 @@ public struct HTTPClient: Sendable {
     /// Most downloads stop at 20 MB; a subscription address can also be a book source list, and complete Legado lists
     /// run past 20 MB (one with 3907 sources is 21 MB).
     public static let subscriptionLimit = 64_000_000
-    /// `fresh` asks the server again instead of taking a copy from this device's HTTP cache. `limit` is the most bytes
-    /// accepted.
+    /// `fresh` asks the server again instead of taking a copy from this device's HTTP cache, and asks any
+    /// shared cache in between to revalidate its copy too (#10650): ignoring the local cache alone still
+    /// lets a CDN in front of a source list or script answer with the copy it took days ago, so a refresh
+    /// shows the old version until the address itself changes. `limit` is the most bytes accepted.
     public func get(_ url: URL, headers: [String: String] = [:], fresh: Bool = false, limit: Int = 20_000_000) async throws -> (Data, URL) {
         if let data = try Self.inlineData(url, limit: limit) { return (data, url) }
         if let data = try ImportedFiles.data(at: url) { return (data, url) }
-        return try await mirrors.fetch(url, timeout: 25) { [session] address, timeout in
+        return try await mirrors.fetch(url, timeout: 25, fresh: fresh) { [session] address, timeout in
             // The subscription's `hosts` redirects apply to the address actually fetched, mirror
             // or origin; a mirror's address still isn't the file's origin (below).
             let mirrored = address != url
             let address = HostRedirects.shared.rewrite(address)
             var request = URLRequest(url: address, timeoutInterval: timeout)
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-            if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+            if fresh { Self.revalidate(&request) }
             for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
             ServerPass.signIfOurs(&request)
             let data: Data, response: URLResponse
@@ -56,12 +74,12 @@ public struct HTTPClient: Sendable {
             try data.write(to: destination, options: .atomic)
             return (Int64(data.count), PluginChecksum.sha256(data), url)
         }
-        return try await mirrors.fetch(url, timeout: 600) { [session] address, timeout in
+        return try await mirrors.fetch(url, timeout: 600, fresh: fresh) { [session] address, timeout in
             let mirrored = address != url
             let address = HostRedirects.shared.rewrite(address)
             var request = URLRequest(url: address, timeoutInterval: timeout)
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-            if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+            if fresh { Self.revalidate(&request) }
             ServerPass.signIfOurs(&request)
             do {
                 let landed = try await Self.stream(request, session: session, to: destination, limit: limit)
@@ -70,6 +88,14 @@ public struct HTTPClient: Sendable {
                 throw TVError.unsupported(L10n.text("The file is larger than %lld MB.", limit / 1_000_000))
             }
         }
+    }
+
+    /// A fresh request: past this device's cache, and asking shared caches to revalidate before
+    /// answering from theirs. `Pragma` says the same to caches that predate `Cache-Control`.
+    private static func revalidate(_ request: inout URLRequest) {
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
     }
 
     /// One response written to `destination` chunk by chunk, never past `limit` bytes.
@@ -173,25 +199,41 @@ public struct HTTPClient: Sendable {
         // Every guide the header names, in order (#3810): the next one answers when one is down.
         let guides = Playlist.guideAddress(in: text).map { GuideAddress.pieces($0).compactMap { try? WebAddress.resolve($0, relativeTo: finalURL).absoluteString } }
         let guide = guides.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") }
-        var channels = try Playlist.parse(text, origin: finalURL, headers: source.headers)
+        var channels = try Playlist.parse(text, origin: finalURL, headers: Self.playlistHeaders(source))
         for index in channels.indices { channels[index].sourceID = source.id }
         return (channels, guide)
+    }
+
+    /// The headers a playlist is fetched and its channels play with: the source's own, and any written
+    /// after its address (`url|User-Agent=…`, #10729) that the source itself doesn't name. A bare playlist
+    /// added with that suffix already carries them in `headers`; one a subscription lists with the suffix
+    /// in its address carried them nowhere, so its fetch went out with the browser agent and was refused.
+    static func playlistHeaders(_ source: LiveSource) -> [String: String] {
+        Subscription.headerSuffix(source.url).headers.merging(source.headers) { $1 }
     }
 
     /// A live source's playlist, also one that Android TVBox players serve from their own local server
     /// (`LoopbackPlaylist`), and where its relative addresses resolve: the address it came from, never the
     /// Android server's 127.0.0.1:9978. A list given inline or answered by a plugin has none (nil).
     func playlistData(_ source: LiveSource) async throws -> (Data, URL?) {
-        switch LoopbackPlaylist.route(source.url) {
-        case nil: return try await get(source.url, headers: source.headers)
-        case .playlist(let url)?: return try await get(url, headers: source.headers)
+        // The address without its header suffix: the suffix is headers, not part of where the list lives.
+        let address = Subscription.headerSuffix(source.url).url
+        // As in `subscription`: a playlist host may answer a browser agent with a landing page
+        // (#10750), so the subscription agent is the default unless the source names its own.
+        var headers = Self.playlistHeaders(source)
+        if !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) {
+            headers["User-Agent"] = Self.subscriptionUserAgent
+        }
+        switch LoopbackPlaylist.route(address) {
+        case nil: return try await get(address, headers: headers)
+        case .playlist(let url)?: return try await get(url, headers: headers)
         case .text(let text)?: return (Data(text.utf8), nil)
         case .deviceFile?: throw LoopbackPlaylist.deviceFileError
         case .spider(let query)?:
             guard let spider = source.spider else { throw LoopbackPlaylist.needsPlugin }
             let answer = try await CatalogClient(site: spider.site, origin: spider.origin, http: self, jarURL: spider.archive).spiderProxy(query)
             if let location = answer.location, (300..<400).contains(answer.status) || answer.body.isEmpty {
-                return try await get(location, headers: source.headers)
+                return try await get(location, headers: headers)
             }
             guard (200..<300).contains(answer.status) else { throw TVError.http(answer.status) }
             return (answer.body, nil)
