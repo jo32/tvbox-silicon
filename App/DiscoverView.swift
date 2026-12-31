@@ -1556,6 +1556,7 @@ private struct DiscoverHeroCarousel: View {
     @State private var cover = CoverZoom()
     #elseif os(macOS)
     @State private var hovering = false
+    @State private var drag = MacHeroDrag()
     @Environment(\.openRoute) private var openRoute
     #endif
     #if os(tvOS)
@@ -1574,20 +1575,25 @@ private struct DiscoverHeroCarousel: View {
                 .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #elseif os(macOS)
             // One title at a time: in the split view's detail a horizontal scroll view takes the sidebar's width as
-            // a content inset, which shifted every page. The arrows and the dots move between titles.
+            // a content inset, which shifted every page. The arrows, the dots and a drag (a finger's on a touch display)
+            // move between titles.
             let index = items.firstIndex { $0.key == selectedID } ?? 0
             // A plain button pushes the title: a NavigationLink here also took the clicks on the arrows over it, so
             // an arrow moved to the next title and then opened it.
             ZStack {
-                Button {
-                    let item = items[index]
-                    openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
-                } label: {
-                    DiscoverHero(item: items[index], details: state.details[items[index].key], leads: leads)
-                        .frame(width: width, height: height)
+                MacHeroPager(ids: items.map(\.key), index: index, width: width, height: height, drag: drag,
+                             progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 }, select: { state.id = items[$0].key }) { at in
+                    let item = items[at]
+                    Button {
+                        guard !drag.moved else { return }
+                        openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
+                    } label: {
+                        DiscoverHero(item: item, details: state.details[item.key], leads: leads)
+                            .frame(width: width, height: height)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.hero.\(item.key)")
                 }
-                .buttonStyle(.plain).id(items[index].key).transition(.opacity)
-                .accessibilityIdentifier("discover.hero.\(items[index].key)")
                 HStack {
                     heroArrow("chevron.left", label: L10n.text("Previous"), to: index - 1)
                     Spacer()

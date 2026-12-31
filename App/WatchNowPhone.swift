@@ -400,6 +400,7 @@ private struct WatchNowPhoneHero: View {
     private func title(_ id: String) -> String? { id == Self.before ? entries.last?.id : id == Self.after ? entries.first?.id : id }
     #else
     @State private var hovering = false
+    @State private var drag = MacHeroDrag()
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
@@ -419,10 +420,10 @@ private struct WatchNowPhoneHero: View {
         ZStack(alignment: .bottom) {
             #if os(macOS)
             // One title at a time, as Discover on the Mac: in the split view's detail a horizontal scroll view takes
-            // the sidebar's width as a content inset. The arrows and the dots move between titles.
+            // the sidebar's width as a content inset. The arrows, the dots and a drag move between titles.
             let index = entries.firstIndex { $0.id == selectedID } ?? 0
-            page(entries[index]).frame(width: width, height: height)
-                .id(entries[index].id).transition(.opacity)
+            MacHeroPager(ids: entries.map(\.id), index: index, width: width, height: height, drag: drag,
+                         progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 }, select: { state.selected = entries[$0].id }) { page(entries[$0]) }
                 .overlay {
                     if entries.count > 1 {
                         HStack {
@@ -564,6 +565,7 @@ private struct WatchNowPhoneHero: View {
     /// On an iPhone the title's watch page opens and resumes it at the top, as a Continue Watching card does.
     private func resume(_ entry: PlaybackHistoryEntry) {
         #if os(macOS)
+        guard !drag.moved else { return }
         store.resume(entry)
         #else
         if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
