@@ -291,8 +291,13 @@ struct RootView: View {
             }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
-                withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
+                // At once, under the fade below. Animated, the split view laid the reader and the page it came from out again at
+                // every width on the way, on the main thread, just as the book opens.
+                var change = Transaction()
+                change.disablesAnimations = true
+                withTransaction(change) { columns = hide ? .detailOnly : columnsBefore }
             }
+            .macCrossfade(store.hidesSidebar)
             .overlay {
                 if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: store.music.windows.cover, fades: false) }
             }
