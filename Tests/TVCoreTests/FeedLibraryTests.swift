@@ -230,3 +230,24 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     #expect(try Data(contentsOf: root.appendingPathComponent(feedsCopy)) == damagedFeeds)
     #expect(try Data(contentsOf: root.appendingPathComponent(starredCopy)) == damagedStarred)
 }
+
+/// #11200: a feed moves one place among its own folder's feeds; other folders keep their places,
+/// and the new order is the one saved.
+@Test func feedMoveKeepsFoldersApart() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "feed-move-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = FeedLibrary(root: root)
+    func outline(_ title: String, _ folder: String?) -> FeedOutline {
+        FeedOutline(title: title, address: URL(string: "https://\(title.lowercased()).example.com/feed")!, folder: folder)
+    }
+    _ = library.add([outline("One", "News"), outline("Other", "Blog"), outline("Two", "News"), outline("Three", "News")])
+    let two = URL(string: "https://two.example.com/feed")!
+    #expect(library.move(two, by: -1))
+    #expect(library.subscriptions.map(\.title) == ["Two", "Other", "One", "Three"])
+    #expect(!library.move(two, by: -1))
+    #expect(library.move(two, by: 1) && library.move(two, by: 1))
+    #expect(library.subscriptions.map(\.title) == ["One", "Other", "Three", "Two"])
+    #expect(!library.move(two, by: 1))
+    #expect(!library.move(URL(string: "https://missing.example.com/feed")!, by: -1))
+    #expect(FeedLibrary(root: root).subscriptions.map(\.title) == ["One", "Other", "Three", "Two"])
+}

@@ -675,17 +675,35 @@ private struct FeedPickerPage: View {
     }
 
     private func feedRow(_ feed: FeedSubscription, indented: Bool = false) -> some View {
-        pickRow(feed.address, title: Self.title(feed), indented: indented)
+        // The order feeds are listed in is the viewer's to change (#11200): one place at a time
+        // among the feeds in the same folder, from the row's menu.
+        let peers = store.feeds.filter { $0.folder == feed.folder }
+        let place = peers.firstIndex(where: { $0.address == feed.address }) ?? 0
+        return pickRow(feed.address, title: Self.title(feed), indented: indented)
+            .contextMenu {
+                if place > 0 {
+                    Button { withAnimation(ContinuousMotion.rows) { store.move(feed, by: -1) } } label: {
+                        Label(L10n.text("Move Up"), menuIcon: "arrow.up")
+                    }
+                }
+                if place < peers.count - 1 {
+                    Button { withAnimation(ContinuousMotion.rows) { store.move(feed, by: 1) } } label: {
+                        Label(L10n.text("Move Down"), menuIcon: "arrow.down")
+                    }
+                }
+            }
             #if !os(tvOS)
             // Swipe left to remove, as the radio stations' rows do (#10907); the same confirmation as the
             // More menu's Remove Feed stands between the swipe and the removal.
             .swipeActions {
-                Button(role: .destructive) {
+                Button {
                     guard appStore.profile.id == profileID else { return }
                     removing = feed
                 } label: {
                     Label(L10n.text("Remove Feed"), systemImage: "trash")
                 }
+                // Red without the role: the role slides the row away before the question is answered.
+                .tint(.red)
                 .accessibilityIdentifier("feed.picker.remove." + feed.address.absoluteString)
             }
             #endif
