@@ -5813,3 +5813,12 @@
 
 /* #10945 */
 "%lld Music Videos" = "%lld Music Videos";
+/* #11494 */
+"Plugin Breakdown" = "Plugin Breakdown";
+"Java Plugins" = "Java Plugins";
+"Node.js Runtime" = "Node.js Runtime";
+"Python Runtime" = "Python Runtime";
+"LX Music Scripts" = "LX Music Scripts";
+"Downloaded Packages" = "Downloaded Packages";
+"Script Module Cache" = "Script Module Cache";
+"Plugin Host Sessions" = "Plugin Host Sessions";

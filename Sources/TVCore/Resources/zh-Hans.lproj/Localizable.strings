@@ -5811,3 +5811,12 @@
 
 /* #10945 */
 "%lld Music Videos" = "共 %lld 支 MV";
+/* #11494 */
+"Plugin Breakdown" = "插件占用明细";
+"Java Plugins" = "Java 插件";
+"Node.js Runtime" = "Node.js 运行时";
+"Python Runtime" = "Python 运行时";
+"LX Music Scripts" = "LX 音乐脚本";
+"Downloaded Packages" = "已下载插件包";
+"Script Module Cache" = "脚本模块缓存";
+"Plugin Host Sessions" = "插件宿主会话";

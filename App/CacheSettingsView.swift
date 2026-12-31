@@ -7,6 +7,7 @@ struct CacheSettingsView: View {
     @State private var clearing = false
     @State private var pluginBytes: Int64 = 0
     @State private var pluginKeptBytes: Int64 = 0
+    @State private var pluginBreakdown: [PluginCache.BreakdownItem] = []
     @State private var songs = SongCacheSummary()
     @State private var confirmsPlugins = false
     @State private var clearingPlugins = false
@@ -63,6 +64,7 @@ struct CacheSettingsView: View {
             preparedBytes = await Task.detached { PluginCache.preparedBytes() }.value
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
             profileBytes = await Task.detached { PluginCache.profileBytes() }.value
+            pluginBreakdown = await Task.detached { PluginCache.breakdown() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -158,6 +160,7 @@ struct CacheSettingsView: View {
         Task {
             pluginBytes = await Task.detached { await PluginCache.clear() }.value
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            pluginBreakdown = await Task.detached { PluginCache.breakdown() }.value
             clearingPlugins = false
         }
     }
@@ -168,6 +171,7 @@ struct CacheSettingsView: View {
             preparedBytes = await Task.detached { PluginCache.clearPrepared(); return PluginCache.preparedBytes() }.value
             preparedPending = PluginCache.preparedPending
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            pluginBreakdown = await Task.detached { PluginCache.breakdown() }.value
             clearingPlugins = false
         }
     }
@@ -205,6 +209,29 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "lock", tint: .purple,
                             title: L10n.text("Plugin sign-ins & data — kept: %@",
                                              ByteCountFormatter.string(fromByteCount: pluginKeptBytes, countStyle: .file)))
+            }
+            if !pluginBreakdown.isEmpty {
+                #if os(tvOS)
+                ForEach(pluginBreakdown) { item in
+                    SettingsRow(symbol: item.component.symbol, tint: .purple,
+                                title: "\(item.component.title): \(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))")
+                }
+                #else
+                DisclosureGroup {
+                    ForEach(pluginBreakdown) { item in
+                        SettingsRow(symbol: item.component.symbol, tint: .purple, title: item.component.title) {
+                            Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
+                                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                } label: {
+                    SettingsRow(symbol: "list.bullet.indent", tint: .purple, title: L10n.text("Plugin Breakdown")) {
+                        Text(L10n.text("%lld items", Int64(pluginBreakdown.count)))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("cache.pluginBreakdown")
+                #endif
             }
             if profilesPending {
                 SettingsRow(symbol: "clock.fill", tint: .gray, title: L10n.text("Sign-ins clear when the app next opens"))
@@ -689,5 +716,33 @@ private struct StorageCleanupItemRow: View {
                 .foregroundStyle(bytes > 0 ? Color.primary : Color.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+private extension PluginCache.Component {
+    var title: String {
+        switch self {
+        case .javaPlugins: L10n.text("Java Plugins")
+        case .nodeRuntime: L10n.text("Node.js Runtime")
+        case .pythonRuntime: L10n.text("Python Runtime")
+        case .lxMusic: L10n.text("LX Music Scripts")
+        case .musicExtensions: L10n.text("Music Extensions")
+        case .downloads: L10n.text("Downloaded Packages")
+        case .scripts: L10n.text("Script Module Cache")
+        case .jarHost: L10n.text("Plugin Host Sessions")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .javaPlugins: "cup.and.saucer"
+        case .nodeRuntime: "cube"
+        case .pythonRuntime: "terminal"
+        case .lxMusic: "music.note"
+        case .musicExtensions: "puzzlepiece.extension"
+        case .downloads: "arrow.down.circle"
+        case .scripts: "doc.text"
+        case .jarHost: "desktopcomputer"
+        }
     }
 }

@@ -5813,3 +5813,12 @@
 
 /* #10945 */
 "%lld Music Videos" = "MV %lld개";
+/* #11494 */
+"Plugin Breakdown" = "플러그인 세부 내역";
+"Java Plugins" = "Java 플러그인";
+"Node.js Runtime" = "Node.js 런타임";
+"Python Runtime" = "Python 런타임";
+"LX Music Scripts" = "LX 음악 스크립트";
+"Downloaded Packages" = "다운로드된 패키지";
+"Script Module Cache" = "스크립트 모듈 캐시";
+"Plugin Host Sessions" = "플러그인 호스트 세션";

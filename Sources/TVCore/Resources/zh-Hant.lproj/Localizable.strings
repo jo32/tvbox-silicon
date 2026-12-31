@@ -5811,3 +5811,12 @@
 
 /* #10945 */
 "%lld Music Videos" = "共 %lld 支 MV";
+/* #11494 */
+"Plugin Breakdown" = "外掛佔用明細";
+"Java Plugins" = "Java 外掛";
+"Node.js Runtime" = "Node.js 執行環境";
+"Python Runtime" = "Python 執行環境";
+"LX Music Scripts" = "LX 音樂腳本";
+"Downloaded Packages" = "已下載外掛套件";
+"Script Module Cache" = "腳本模組快取";
+"Plugin Host Sessions" = "外掛主機工作階段";
