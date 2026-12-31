@@ -726,7 +726,8 @@ public actor Emby {
 }
 
 /// A media server that answers a video with another address (a `.strm`'s, a drive's) sends the player on to it. URLSession
-/// takes `Authorization` off on the way but not Emby's own headers, so that other host was handed the account's token.
+/// takes `Authorization` off on the way but not the servers' own headers, so that other host was handed the account's
+/// token: Emby's `X-Emby-Token` and, on a Plex redirect, `X-Plex-Token` (#11238).
 final class MediaServerRedirect: NSObject, URLSessionTaskDelegate, Sendable {
     static let shared = MediaServerRedirect()
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -736,7 +737,7 @@ final class MediaServerRedirect: NSObject, URLSessionTaskDelegate, Sendable {
     static func request(_ request: URLRequest, from original: URLRequest?) -> URLRequest {
         guard original?.url?.host()?.lowercased() != request.url?.host()?.lowercased() else { return request }
         var request = request
-        for name in ["X-Emby-Token", "X-Emby-Authorization", "Authorization"] { request.setValue(nil, forHTTPHeaderField: name) }
+        for name in ["X-Emby-Token", "X-Emby-Authorization", "X-Plex-Token", "Authorization"] { request.setValue(nil, forHTTPHeaderField: name) }
         return request
     }
 }
