@@ -764,11 +764,21 @@ struct SitesView: View {
         }
     }
 
+    /// Names the subscription on a card when two or more sources in the list share the same name (#11475).
+    private func duplicateSubscriptionLabel(for site: Site, in group: SourceGroup, sites: [Site]) -> String? {
+        if case .subscription = group.kind { return nil }
+        guard sites.filter({ $0.name == site.name }).count > 1,
+              let entry = store.subscriptionEntry(of: site, in: group) else { return nil }
+        let trimmed = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? (URL(string: entry.address)?.host ?? entry.address) : trimmed
+    }
+
     /// A source's button: picks it when picking, otherwise opens it, with its menu.
     @ViewBuilder
     private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false, compact: Bool = false) -> some View {
+        let subLabel = duplicateSubscriptionLabel(for: site, in: group, sites: sites)
         if let pick {
-            Button { pick(site); dismiss() } label: { SiteCard(site: site, namesEngine: group.kind != .builtIn, chosen: site.key == picked, inList: inList, compact: compact) }.tileButton()
+            Button { pick(site); dismiss() } label: { SiteCard(site: site, namesEngine: group.kind != .builtIn, chosen: site.key == picked, inList: inList, compact: compact, subscriptionLabel: subLabel) }.tileButton()
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
@@ -777,12 +787,12 @@ struct SitesView: View {
             let selected = chosen.contains(site.key)
             Button {
                 if selected { chosenSourcesOrNil?.remove(site.key) } else { chosenSourcesOrNil?.insert(site.key) }
-            } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, selection: selected) }
+            } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, selection: selected, subscriptionLabel: subLabel) }
                 .tileButton()
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
                 .accessibilityIdentifier("source.select." + site.key)
         } else {
-            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
+            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, subscriptionLabel: subLabel) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
                     // One set of moves per menu, for the order this group shows: the Pinned group is in pin order,
@@ -1759,6 +1769,8 @@ struct SiteCard: View {
     /// Whether the card is chosen while the page is selecting (#6827); nil when it isn't. Selecting, a source left out of
     /// search says so, since that is what the page's actions change.
     var selection: Bool? = nil
+    /// The subscription's name when another source in the same list shares this source's name (#11475).
+    var subscriptionLabel: String? = nil
     #if os(tvOS)
     private var focused: Bool { isFocused }
     private let icon: CGFloat = 88, padding: CGFloat = 20, radius: CGFloat = 28
@@ -1774,7 +1786,7 @@ struct SiteCard: View {
         let pinned = marksPinned && (store.subscription.map { store.pinnedSources.contains(site, origin: $0.origin) } ?? false)
         let runs = site.isBuiltIn || site.canBrowse(jarURL: store.subscription?.spiderURL)
         // The viewer's note on it, else the subscription's name for a source they renamed (#7202), before its taglines.
-        let own = [site.note ?? site.ownName].compactMap { $0 }
+        let own = [site.note ?? site.ownName, subscriptionLabel].compactMap { $0 }
         let detail = runs ? (own + label.parts.dropFirst() + [engine].compactMap { $0 }).joined(separator: " · ") : site.compatibility
         HStack(spacing: padding) {
             #if !os(tvOS)
