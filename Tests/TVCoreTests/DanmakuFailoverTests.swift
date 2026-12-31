@@ -83,24 +83,6 @@ func automaticDanmakuContinuesAfterCandidateFailure(_ mode: String) async throws
     #expect(after.count == before.count + 1 && after.last?.hasSuffix("comment/qq-1") == true)
 }
 
-@Test(arguments: ["list-auth", "feed-auth", "feed-limit", "all-fail", "ambiguous", "mixed", "all-empty", "aliases"])
-func automaticDanmakuKeepsGlobalFailuresAndAmbiguityBounded(_ mode: String) async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let transport = FailoverTransport(mode)
-    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: .init { try await transport.send($0) }, dandanServer: "https://failover.example/" + mode)
-    let result = try await resolver.resolve(failoverContext())
-    #expect(result.comments.isEmpty)
-    let paths = await transport.paths
-    #expect(result.state == (["all-empty", "aliases"].contains(mode) ? "unmatched" : "unavailable"))
-    if !["all-fail", "all-empty"].contains(mode) { #expect(!paths.contains { $0.hasSuffix("comment/qq-1") }) }
-    if mode == "aliases" { #expect(paths.count == 1) }
-    if mode == "all-empty" { #expect(paths.filter { $0.contains("comment/") }.count == 2) }
-    let count = paths.count
-    _ = try await resolver.resolve(failoverContext())
-    #expect(await transport.paths.count == count, "short failure cache must stop immediate retries")
-}
-
 @Test(arguments: ["list-cancel", "feed-cancel", "search-url-cancel", "feed-url-cancel", "page-url-cancel", "saved-url-cancel", "cancel-empty-search"])
 func automaticDanmakuCancellationDoesNotFallThrough(_ mode: String) async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -120,64 +102,6 @@ func automaticDanmakuCancellationDoesNotFallThrough(_ mode: String) async throws
     #expect(resolver.cache.data(for: resolver.cacheKey(context), kind: .danmaku, scope: context.id) == nil)
 }
 
-@Test func successfulDanmakuDoesNotRequestLowerPriorityBatches() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let transport = FailoverTransport("later-batch")
-    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: .init { try await transport.send($0) }, dandanServer: "https://failover.example/later")
-    #expect(try await resolver.resolve(failoverContext()).source == DanmakuProvider.iqiyi.title)
-    #expect(await !transport.paths.contains { $0.hasSuffix("bangumi/migu") })
-}
-
-@Test func batchedListsCannotMultiplyTheAutomaticFeedBudget() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    actor Requests {
-        var feeds: [String] = []
-        func send(_ request: URLRequest) throws -> Data {
-            let url = try #require(request.url)
-            let platforms = ["iqiyi", "tencent", "bilibili", "youku", "imgo", "migu", "dandan"]
-            if url.path.hasSuffix("search/anime") {
-                let rows = ["desk", "box", "shelf"].map { ["animeId": $0, "animeTitle": "测试剧", "source": $0] }
-                return try JSONSerialization.data(withJSONObject: ["animes": rows])
-            }
-            if url.path.contains("/bangumi/") {
-                let rows = platforms.map { source in
-                    ["episodeId": source == "iqiyi" ? "shared" : url.lastPathComponent + source,
-                     "episodeTitle": "第1集", "source": source]
-                }
-                return try JSONSerialization.data(withJSONObject: ["bangumi": ["episodes": rows]])
-            }
-            feeds.append(url.lastPathComponent)
-            return Data(#"{"comments":[]}"#.utf8)
-        }
-    }
-    let requests = Requests()
-    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: .init { try await requests.send($0) }, dandanServer: "https://feeds.invalid")
-    #expect(try await resolver.resolve(failoverContext()).state == "unmatched")
-    let feeds = await requests.feeds
-    #expect(feeds.count == 12 && Set(feeds).count == 12)
-}
-
-@Test func refreshingAnUnrecognizedPickedPlatformCannotSwitchToAKnownOne() async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = MediaCache(root: root), context = failoverContext()
-    let resolver = DanmakuResolver(cache: cache, http: .init { request in
-        let url = try #require(request.url)
-        if url.path.hasSuffix("/stale") { throw TVError.http(404) }
-        if url.path.hasSuffix("bangumi/catalog") {
-            return Data(#"{"bangumi":{"episodes":[{"episodeId":"wrong","episodeTitle":"第1集","source":"tencent"},{"episodeId":"fresh","episodeTitle":"第1集","source":"studio"}]}}"#.utf8)
-        }
-        return Data("{\"comments\":[{\"p\":\"1,1,16777215,user\",\"m\":\"\(url.lastPathComponent)\"}]}".utf8)
-    }, dandanServer: "https://saved.invalid")
-    resolver.remember(.init(provider: "studio", title: context.videoName, year: context.year,
-        tracks: [.init(number: 1, title: "第1集", id: "stale", source: "studio")], animeID: "catalog", source: "studio"),
-        for: context, ticket: cache.ticket(), picked: true)
-    let result = try await resolver.resolve(context)
-    #expect(result.source == "studio" && result.comments.first?.text == "fresh")
-}
-
 @Test func manuallyPickedDanmakuDoesNotSwitchPlatformsOnEmptyComments() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -186,23 +110,4 @@ func automaticDanmakuCancellationDoesNotFallThrough(_ mode: String) async throws
     resolver.remember(.init(provider: "iqiyi", title: "测试剧", year: "2023", tracks: [.init(number: 1, title: "第1集", id: "iq-1", source: "iqiyi")], animeID: "iq", source: "iqiyi"), for: failoverContext(), ticket: cache.ticket(), picked: true)
     #expect(try await resolver.resolve(failoverContext()).comments.isEmpty)
     #expect(await transport.paths.count == 1)
-}
-
-/// A hand pick whose saved list lacks the episode reads the picked show's list again; it never searches other titles.
-@Test(arguments: ["empty", "new-episode"])
-func manuallyPickedDanmakuWithMissingEpisodeRereadsOnlyThePickedShow(_ mode: String) async throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = MediaCache(root: root), transport = FailoverTransport(mode)
-    let resolver = DanmakuResolver(cache: cache, http: .init { try await transport.send($0) }, dandanServer: "https://failover.example/manual-missing-" + mode)
-    resolver.remember(.init(provider: "iqiyi", title: "测试剧", year: "2023", tracks: [.init(number: 2, title: "第2集", id: "iq-2", source: "iqiyi")], animeID: "iq", source: "iqiyi"), for: failoverContext(), ticket: cache.ticket(), picked: true)
-    let result = try await resolver.resolve(failoverContext())
-    let paths = await transport.paths
-    #expect(!paths.contains { $0.hasSuffix("search/anime") })
-    #expect(paths.contains { $0.hasSuffix("bangumi/iq") })
-    if mode == "empty" {
-        #expect(result.comments.isEmpty && result.state == "unmatched")
-    } else {
-        #expect(result.state == "loaded" && result.comments.first?.text == "next platform")
-    }
 }

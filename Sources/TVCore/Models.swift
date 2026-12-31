@@ -219,7 +219,8 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
         return url
     }
     func pluginExtension(origin: URL?) throws -> JSONValue? {
-        if isBuiltIn { return builtInExtension }
+        // A friend's, lent for one room, gets none of the viewer's sign-ins.
+        if isBuiltIn { return builtInExtension(signedIn: !LentSubscriptions.shared.contains(origin)) }
         guard let origin else { return raw["ext"] }
         func resolve(_ value: JSONValue) throws -> JSONValue {
             switch value {

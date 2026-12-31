@@ -270,6 +270,8 @@
 	<string>$(YINGXIA_APP_GROUP)</string>
 	<key>YingxiaAppleSignIn</key>
 	<string>$(APPLE_SIGN_IN)</string>
+	<key>YingxiaGroupActivities</key>
+	<string>$(GROUP_ACTIVITIES)</string>
 	<key>YingxiaTraktClientID</key>
 	<string>$(TRAKT_CLIENT_ID)</string>
 </dict>

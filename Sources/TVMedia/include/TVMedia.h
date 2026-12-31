@@ -107,6 +107,10 @@ void tvm_set_log(TVMLogFunction log);
 /// writes FFmpeg's reason into `error`.
 TVMInput *tvm_open(void *context, TVMReadFunction read, TVMInterruptFunction interrupted, int64_t size,
                    char *error, int errorSize);
+/// Opens a single in-memory segment of `size` bytes, allowing FFmpeg to probe past the default 4 MiB / 2 s window so a
+/// track whose first packet sits late in a high-bitrate segment (such as audio in a 4K MPEG-TS chunk) is not missed.
+TVMInput *tvm_open_segment(void *context, TVMReadFunction read, TVMInterruptFunction interrupted, int64_t size,
+                           char *error, int errorSize);
 void tvm_close(TVMInput *input);
 /// The demuxer's name (matroska,webm / avi / flv / asf / rm / mpegts / mpeg / mov,mp4,... / ogg).
 const char *tvm_format(const TVMInput *input);
@@ -196,6 +200,12 @@ void tvm_dovi_pixel(const TVMReshaping *mapping, const float ycc[3], float rgb[3
 /// The mapping of the first frame of stream `index` that carries Dolby Vision 5 metadata, decoded on the CPU from the
 /// start of the input. Returns 0, or a negative value when none does within its first packets.
 int tvm_dovi_first(TVMInput *input, int index, TVMReshaping *out);
+/// The mapping in a frame's RPU, from its 0x19 prefix on, with or without emulation prevention: what AVFoundation attaches
+/// to the frames it hands out (`DolbyVisionRPUData`), which it leaves in Dolby's own colours. Returns 1 with `out` filled, 2
+/// when the frame reuses an earlier one's (`out` untouched), 0 when the picture isn't profile 5, -1 when it can't be read.
+int tvm_dovi_reshaping(const uint8_t *rpu, size_t size, TVMReshaping *out);
+/// `toRGB` from the RPU's own RGB to LMS matrix.
+void tvm_dovi_to_rgb(const float lms[9], float rgb[9]);
 
 /// One access unit of a Dolby Vision 7 picture as profile 8.1, into `out`: the enhancement layer's NAL units (type 63)
 /// are left out and each RPU (type 62) is rewritten for the base layer alone. `lengthSize` is the size of each NAL

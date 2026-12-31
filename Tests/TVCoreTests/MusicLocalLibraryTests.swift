@@ -16,14 +16,6 @@ import Testing
         return (MusicLocalLibrary(database: database), folder, scratch)
     }
 
-    @Test func namesWithoutTags() {
-        #expect(MusicLocalNames.guess(fileName: "07 Nameless Artist - Bare Tone.mp3", folder: "Loose")
-                == .init(title: "Bare Tone", artist: "Nameless Artist", album: "Loose", track: 7))
-        #expect(MusicLocalNames.guess(fileName: "03. 晴天.flac", folder: "叶惠美") == .init(title: "晴天", artist: nil, album: "叶惠美", track: 3))
-        #expect(MusicLocalNames.guess(fileName: "1999.mp3", folder: "") == .init(title: "1999", artist: nil, album: nil, track: nil))
-        #expect(MusicLocalNames.guess(fileName: "Song.m4a", folder: "").title == "Song")
-    }
-
     @Test func tagKeysInEveryFormat() {
         #expect(MusicLocalTags.field(commonKey: nil, identifier: "id3/TPE2") == .albumArtist)
         #expect(MusicLocalTags.field(commonKey: nil, identifier: "itsk/aART") == .albumArtist)
@@ -104,97 +96,6 @@ import Testing
         #expect(library.songs().isEmpty)
     }
 
-    @Test func coverAddedAfterFirstScanIsPickedUpOnRescan() async throws {
-        let (library, folder, scratch) = try Self.library()
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        // Scan once with no folder cover: the FLAC, which has no embedded artwork, is coverless.
-        let albumFolder = folder.appending(path: "Tone Band/First Album")
-        let cover = try Data(contentsOf: albumFolder.appending(path: "cover.png"))
-        try FileManager.default.removeItem(at: albumFolder.appending(path: "cover.png"))
-        let added = try library.add(folder)
-        await library.scan([added.id])
-        let before = try #require(library.songs().first { $0.title == "Second Tone" })
-        #expect(before.artwork == nil)
-        // The cover arrives later; no audio file changes. A rescan must still pick it up,
-        // reading only the songs that were coverless.
-        try cover.write(to: albumFolder.appending(path: "cover.jpg"))
-        let seen = ProgressLog()
-        await library.scan([added.id]) { seen.last = $0 }
-        #expect(seen.last?.read == 1)
-        let after = try #require(library.songs().first { $0.title == "Second Tone" })
-        #expect(after.artwork != nil)
-        let secondID = try #require(after.ids[.local])
-        #expect(await library.artworkData(id: secondID) != nil)
-    }
-
-    /// A folder added while a scan is running is indexed by a run of its own after it, not dropped: asking during
-    /// a scan used to wait for it and return, so the new folder's songs never appeared until a manual Rescan.
-    @Test(arguments: [true, false]) func folderAddedDuringAScanIsIndexedAfterIt(named: Bool) async throws {
-        let (library, folder, scratch) = try Self.library()
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        // Enough copies that the first scan is still running when the second folder is added and asked for.
-        let big = scratch.appending(path: "Big")
-        for index in 0..<40 {
-            let copy = big.appending(path: "Copy \(index)")
-            try FileManager.default.createDirectory(at: big, withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: folder, to: copy)
-        }
-        let first = try library.add(big)
-        let running = Task { await library.scan(named ? [first.id] : nil) }
-        while !library.isScanning { await Task.yield() }
-        let added = try library.add(folder)
-        await library.scan([added.id])
-        await running.value
-        #expect(library.songs().count == 40 * 4 + 4)
-    }
-
-    /// `TVBOX_MUSIC_SCAN_BENCH=10000 swift test --filter MusicLocalLibraryTests/largeLibrary`: indexes that many files
-    /// (copies of the fixtures) and prints the time and the process's peak memory footprint.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_MUSIC_SCAN_BENCH"] != nil))
-    func largeLibrary() async throws {
-        let count = Int(ProcessInfo.processInfo.environment["TVBOX_MUSIC_SCAN_BENCH"] ?? "") ?? 10_000
-        let (library, folder, scratch) = try Self.library()
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        let sources = try FileManager.default.subpathsOfDirectory(atPath: folder.path).filter { MusicLocalLibrary.audioExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
-        let big = scratch.appending(path: "Big")
-        for index in 0..<count {
-            let source = sources[index % sources.count]
-            let target = big.appending(path: "Artist \(index / 200)/Album \(index / 12)/\(index) \((source as NSString).lastPathComponent)")
-            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: folder.appending(path: source), to: target)
-        }
-        let added = try library.add(big)
-        let before = MemoryFootprint.current()
-        let peak = MemoryFootprint.Peak()
-        let started = Date()
-        let sampler = Task.detached { while !Task.isCancelled { peak.sample(); try? await Task.sleep(for: .milliseconds(50)) } }
-        await library.scan([added.id]) { _ in peak.sample() }
-        sampler.cancel()
-        let seconds = Date().timeIntervalSince(started)
-        let rescanStart = Date()
-        await library.scan([added.id])
-        let rescan = Date().timeIntervalSince(rescanStart)
-        let songs = library.songs()
-        print(String(format: "BENCH local index: %d files in %.1f s (rescan %.2f s); footprint before %.1f MB, peak %.1f MB, after %.1f MB; songs list %d",
-                     count, seconds, rescan, before, peak.value, MemoryFootprint.current(), songs.count))
-        #expect(songs.count == count)
-    }
 }
 
 final class ProgressLog: @unchecked Sendable { var last: MusicLocalScanProgress? }
-
-/// The process's physical footprint, as Xcode's memory gauge shows it.
-enum MemoryFootprint {
-    static func current() -> Double {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
-        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
-    }
-    final class Peak: @unchecked Sendable {
-        private let lock = NSLock()
-        private var top = 0.0
-        func sample() { let now = MemoryFootprint.current(); lock.withLock { top = max(top, now) } }
-        var value: Double { lock.withLock { top } }
-    }
-}

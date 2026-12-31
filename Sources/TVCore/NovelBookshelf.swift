@@ -7,6 +7,13 @@ public enum NovelBookshelf {
         public var id: String { rawValue }
     }
 
+    /// Whether the Novels page's bookshelf leaves audiobooks to the Audiobooks page (#10740). Off unless chosen.
+    public static let hidesAudiobooksKey = "novel.shelfHidesAudiobooks"
+    /// The books the Novels page's bookshelf holds. Nothing is removed: the Audiobooks page still lists them all.
+    public static func kept(_ shelf: [NovelLibrary.ShelfBook], hidingAudiobooks: Bool) -> [NovelLibrary.ShelfBook] {
+        hidingAudiobooks ? shelf.filter { !$0.book.isAudio } : shelf
+    }
+
     public static func entries(_ shelf: [NovelLibrary.ShelfBook], category: Category, sort: NovelLibrary.ShelfSort) -> [NovelLibrary.ShelfBook] {
         NovelLibrary.sorted(shelf, by: sort).filter { holds($0, category) }
     }
@@ -47,5 +54,10 @@ extension NovelLibrary.ShelfBook {
     public var fraction: Double {
         guard started, chapterCount > 0 else { return 0 }
         return min(1, max(0, (Double(chapterIndex) + min(1, max(0, position))) / Double(chapterCount)))
+    }
+    /// How much of the book is behind the reader in whole percent, 0 to 100, the place in the chapter counted.
+    public var percent: Int {
+        guard started, chapterCount > 0 else { return 0 }
+        return min(100, max(0, Int((fraction * 100 + 1e-9).rounded(.down))))
     }
 }
