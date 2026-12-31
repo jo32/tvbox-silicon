@@ -83,6 +83,11 @@ public enum SourceTitleMatch {
                 let parsed = SeasonTitles.parse(video.name)
                 if wanted.names.contains(TitleMatch.normalize(parsed.core)) {
                     laterSeason = (parsed.season ?? 1) > 1 ? parsed.season : nil
+                } else if let before = SearchTitleGroups.beforeYear(video.name),
+                          case let dated = SeasonTitles.parse(before),
+                          wanted.names.contains(TitleMatch.normalize(dated.core)) {
+                    let season = parsed.season ?? dated.season
+                    laterSeason = (season ?? 1) > 1 ? season : nil
                 } else if wanted.numberedSeasons, parsed.season == nil, let numbered = numberedSeason(parsed.core),
                           wanted.names.contains(TitleMatch.normalize(numbered.core)) {
                     laterSeason = numbered.season
@@ -91,7 +96,7 @@ public enum SourceTitleMatch {
                     continue
                 }
             }
-            found.append(Candidate(site: site, video: video, laterSeason: laterSeason, year: fit(video.year, wanted.year),
+            found.append(Candidate(site: site, video: video, laterSeason: laterSeason, year: yearFit(video, wanted.year),
                                    kind: kindFit(video, wanted: wanted.kind, numberedSeason: bareNumber), position: position))
         }
         return found
@@ -187,19 +192,21 @@ public enum SourceTitleMatch {
         return number > 1 || (number == 1 && !remarks.contains("全") && !remarks.contains("共"))
     }
 
+    /// Year fit from the source's year field, falling back to a release year embedded in the title ("X (2001)",
+    /// "X 2026") or remarks when the source omits `vod_year` (#10231).
+    static func yearFit(_ video: Video, _ year: Int?) -> Year {
+        guard let year else { return .unknown }
+        let found = SearchTitleGroups.firstYear(video.year)
+            ?? SearchTitleGroups.titleYear(video.name)
+            ?? SearchTitleGroups.firstYear(video.remarks)
+        guard let found else { return .unknown }
+        return abs(found - year) <= 1 ? .same : .other
+    }
+
     /// The first four-digit year in a source's year field ("2008", "2008-01-20", "2008年").
     static func fit(_ text: String?, _ year: Int?) -> Year {
-        guard let year, let text else { return .unknown }
-        var run = 0, value = 0
-        for character in text {
-            if let digit = character.wholeNumberValue, character.isASCII {
-                run += 1; value = value * 10 + digit
-                if run == 4 { return abs(value - year) <= 1 ? .same : .other }
-            } else {
-                run = 0; value = 0
-            }
-        }
-        return .unknown
+        guard let year, let found = SearchTitleGroups.firstYear(text) else { return .unknown }
+        return abs(found - year) <= 1 ? .same : .other
     }
 }
 
