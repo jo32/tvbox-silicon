@@ -518,11 +518,25 @@ public enum BackupMerge {
 /// The last guard against a secret in a backup: whatever a model carries, a key that names one is dropped. Header maps
 /// (a live channel's, a poster's) are where cookies and tokens would ride along.
 public enum BackupScrubber {
-    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "api-key", "api_key"]
+    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "api-key", "api_key",
+                              "bearer", "session", "privatekey", "private-key", "private_key"]
 
     public static func isSecret(_ key: String) -> Bool {
-        let key = key.lowercased()
-        return secretWords.contains { key.contains($0) }
+        let lowered = key.lowercased()
+        if secretWords.contains(where: { lowered.contains($0) }) { return true }
+        // "auth" as a whole segment (`X-Auth`, `xAuth`), not inside a word like `author`.
+        var segments: [String] = []
+        var current = ""
+        for character in key {
+            if character.isLetter || character.isNumber {
+                if character.isUppercase, !current.isEmpty { segments.append(current.lowercased()); current = "" }
+                current.append(character)
+            } else if !current.isEmpty {
+                segments.append(current.lowercased()); current = ""
+            }
+        }
+        if !current.isEmpty { segments.append(current.lowercased()) }
+        return segments.contains("auth")
     }
 
     public static func scrub(_ value: JSONValue) -> JSONValue {
