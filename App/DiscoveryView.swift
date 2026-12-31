@@ -639,11 +639,15 @@ struct GlobalSearchView: View {
     /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
-        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+        let key = [model.keyword, model.selectedSource ?? "*", "\(model.preferredYear ?? 0)", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        if let preferredYear = model.preferredYear {
+            cards = SearchTitleGroups.prioritizeByYear(cards, preferredYear: preferredYear) { $0.year.flatMap(Int.init) }
+            for index in cards.indices where cards[index].year != nil { cards[index].showsYear = true }
+        }
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
         if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)

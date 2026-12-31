@@ -77,6 +77,19 @@ public enum SearchTitleGroups {
         return groups
     }
 
+    /// Stably prioritizes items matching `preferredYear` (within one year) ahead of undated items and older/other
+    /// years when Global Search is opened from a Discover title with a known release year (#10231).
+    public static func prioritizeByYear<Item>(_ items: [Item], preferredYear: Int?, year: (Item) -> Int?) -> [Item] {
+        guard let preferredYear, items.count > 1 else { return items }
+        var same: [Item] = [], unknown: [Item] = [], other: [Item] = []
+        same.reserveCapacity(items.count)
+        for item in items {
+            guard let found = year(item) else { unknown.append(item); continue }
+            if abs(found - preferredYear) <= 1 { same.append(item) } else { other.append(item) }
+        }
+        return same + unknown + other
+    }
+
     /// What `group` worked out of each title and note, kept between calls: a search's results only grow as its
     /// sources answer, and the page grouped every one of them again for each answer, running the same regular
     /// expressions over the same titles (some 30 ms for 1,200 results on a Mac, #3993). With a memo only the new

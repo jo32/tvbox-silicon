@@ -3044,13 +3044,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         rebuildSubscription()
     }
     /// `scope` keeps the search to one subscription (#10843); without it every source is asked.
-    func searchVideos(_ title: String, within scope: SubscriptionSearchScope? = nil) {
+    func searchVideos(_ title: String, within scope: SubscriptionSearchScope? = nil, preferredYear: Int? = nil) {
         guard let config = subscription else { return }
         let keyword = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !keyword.isEmpty else { return }
         rememberVideoSearch(keyword)
         searchModel.limit(to: scope)
-        searchModel.search(keyword, config: config) { [weak self] site in
+        searchModel.search(keyword, config: config, preferredYear: preferredYear) { [weak self] site in
             self?.leftOutOfSearch(site, origin: config.origin) ?? false
         }
         // Remember where this search came from so Global Search's edge swipe can go back (#3242).
