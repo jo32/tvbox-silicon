@@ -97,6 +97,7 @@ import TVCore
     @ObservationIgnored private let outputs = NSHashTable<AVPlayerItemLegibleOutput>.weakObjects()
     @ObservationIgnored private weak var item: AVPlayerItem?
     @ObservationIgnored private var sizeObservation: NSKeyValueObservation?
+    @ObservationIgnored private var readyObservation: NSKeyValueObservation?
 
     init(slot: SubtitleStyle.Slot = .primary) {
         self.slot = slot
@@ -141,6 +142,15 @@ import TVCore
         // Subtitles turned off: the output says nothing more about the last lines.
         if let item { NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged), name: AVPlayerItem.mediaSelectionDidChangeNotification, object: item) }
         lookForStyledTrack()
+        // The track AVPlayer picks by itself is known only once the item is ready, and no notification tells of it. An ASS
+        // track's first lines do (`legibleOutput`); a bitmap track has none, and stayed off until picked again (#11598).
+        readyObservation = item?.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .readyToPlay else { return }
+            Task { @MainActor [weak self, weak item] in
+                guard let self, let item, self.item === item else { return }
+                self.lookForStyledTrack()
+            }
+        }
     }
 
     /// The picture's whole rect in a view `bounds` big: fitted inside it, or filling it and running past its edges

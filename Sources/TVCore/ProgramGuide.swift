@@ -192,7 +192,7 @@ public struct ProgramGuide: Sendable {
         parser.delegate = reader
         parser.shouldResolveExternalEntities = false
         // A guide cut short (a dropped connection, a bad character near the end) keeps what was read.
-        if !parser.parse(), reader.programmes.isEmpty { throw parser.parserError ?? TVError.invalidConfiguration }
+        if !parser.parse(), reader.programmes.isEmpty { throw TVError.unreadableXML(parser.parserError) }
         var schedules: [String: [Programme]] = [:], exact: [String: [Programme]] = [:]
         // In the guide's order, so the first of the channels that share a key keeps it, every time.
         for id in reader.order {
