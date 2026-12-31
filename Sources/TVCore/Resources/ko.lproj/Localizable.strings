@@ -5832,3 +5832,5 @@
 
 /* #11375 */
 "Expand Episodes" = "에피소드 펼치기";
+/* #11221 */
+"After %d Chapters" = "%d장 후";

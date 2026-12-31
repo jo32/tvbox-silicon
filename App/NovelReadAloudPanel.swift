@@ -241,13 +241,20 @@ extension NovelReadAloudPanel {
 
     private var sleepMenu: some View {
         Menu {
-            Picker(L10n.text("Sleep Timer"), selection: Binding(get: { reading.sleepTimer }, set: { reading.setSleepTimer($0) })) {
+            Picker(L10n.text("Sleep Timer"), selection: Binding(get: { reading.sleepTimer == .afterChapters(1) ? .endOfChapter : reading.sleepTimer }, set: { reading.setSleepTimer($0) })) {
                 Text(L10n.text("Off")).tag(NovelSleepTimer?.none)
-                ForEach([15, 30, 45, 60, 90], id: \.self) { Text(NovelSleepTimer.minutes($0).title).tag(Optional(NovelSleepTimer.minutes($0))) }
+                ForEach(SleepTimer.durations, id: \.self) { Text(NovelSleepTimer.minutes($0).title).tag(Optional(NovelSleepTimer.minutes($0))) }
                 Text(NovelSleepTimer.endOfChapter.title).tag(Optional(NovelSleepTimer.endOfChapter))
+                ForEach(SleepTimer.itemCounts, id: \.self) { Text(NovelSleepTimer.afterChapters($0).title).tag(Optional(NovelSleepTimer.afterChapters($0))) }
             }
         } label: {
-            Image(systemName: reading.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill").font(.footnote)
+            HStack(spacing: 4) {
+                Image(systemName: reading.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                if let timer = reading.sleepTimer {
+                    Text(timer.title).lineLimit(1)
+                }
+            }
+            .font(.footnote)
         }
         .menuStyle(.button)
         #if !os(tvOS)

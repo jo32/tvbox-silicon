@@ -5832,3 +5832,5 @@
 
 /* #11375 */
 "Expand Episodes" = "Expand Episodes";
+/* #11221 */
+"After %d Chapters" = "After %d Chapters";

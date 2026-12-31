@@ -5830,3 +5830,5 @@
 
 /* #11375 */
 "Expand Episodes" = "展开选集";
+/* #11221 */
+"After %d Chapters" = "读完 %d 章后";
