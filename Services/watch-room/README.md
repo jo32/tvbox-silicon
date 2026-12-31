@@ -28,6 +28,7 @@ with the room. Their apps use it in that room only, and add it to nothing. The h
 ## Rules
 
 - Ten seats. A dropped connection keeps its seat for 45 seconds. When the host leaves, whoever has been there longest is host.
+  If the room empties, the first person back becomes host. In a new room the creator is host even if a guest arrives first.
 - Everyone may pause, skip and change the episode, unless the host keeps that to themselves.
 - The host's Play starts 6.5 seconds later for everyone: three to count down, the rest for slow players to open.
 - Live TV is live: `play` does nothing in a room that watches a channel; changing the channel takes everyone along.

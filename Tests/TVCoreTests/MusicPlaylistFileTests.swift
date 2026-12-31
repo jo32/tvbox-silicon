@@ -32,6 +32,13 @@ import Testing
         #expect(throws: MusicPlaylistFile.Failure.unreadable) { try MusicPlaylistFile.songs(from: Data("not a zip at all".utf8), kind: "xlsx") }
     }
 
+    @Test func oversizedFileIsRefusedBeforeDecoding() throws {
+        let oversized = Data(count: MusicPlaylistFile.maximumBytes + 1)
+        #expect(throws: MusicPlaylistFile.Failure.tooLarge) { try MusicPlaylistFile.songs(from: oversized, kind: "csv") }
+        // A normal list still imports.
+        #expect(try MusicPlaylistFile.songs(from: Data("晴天,周杰伦\n".utf8), kind: "csv").count == 1)
+    }
+
     // MARK: - Excel workbooks
 
     @Test func xlsxRealDeflatedWorkbook() throws {

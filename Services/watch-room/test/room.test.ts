@@ -57,7 +57,7 @@ test("a dropped connection keeps its seat for a moment, and the host's place goe
   assert.equal(prune(room, 3000 + GRACE).length, 1);
   assert.equal(room.host, "b");
   leave(room, "b");
-  assert.equal(room.host, "b", "an empty room keeps its host");
+  assert.equal(room.host, "b", "the last host stays on record until someone joins");
 });
 
 test("only the host sets track hints for the current episode, including late arrivals", () => {
@@ -100,6 +100,31 @@ test("live TV: nobody pauses it, and a new channel takes everyone along", () => 
 });
 
 const LENT = { address: "https://source.example/sub.json?key=1", site: "a", video: "42" };
+test("the first person into a room that emptied becomes host, but a new room waits for its creator", () => {
+  const fresh = create("ABCD2345", "P", readTitle(TITLE)!, "a", 0);
+  join(fresh, who("b"), 1);
+  assert.equal(fresh.host, "a");
+
+  const room = filled("a", "b");
+  act(room, "a", { type: "start" }, 2);
+  act(room, "a", { type: "tracks", title: TITLE, tracks: { audio: "ja:0" } }, 3);
+  act(room, "a", { type: "grant", person: "b", shared: LENT }, 4);
+  leave(room, "b");
+  leave(room, "a");
+  join(room, who("b"), 5);
+  assert.equal(room.host, "b");
+  assert.deepEqual([room.tracks, room.grants, room.shared], [undefined, [], undefined]);
+  assert.equal(act(room, "b", { type: "start" }, 6)[0].message.type, "start");
+
+  drop(room, "b", 7);
+  join(room, who("a"), 7 + GRACE);
+  assert.equal(room.host, "a");
+  leave(room, "a");
+  join(room, who("a"), 8 + GRACE);
+  join(room, who("b"), 9 + GRACE);
+  assert.equal(room.host, "a");
+});
+
 test("the host's source is lent while the host is there", () => {
   const room = filled("a", "b");
   assert.deepEqual(act(room, "b", { type: "share", shared: LENT }, 0), [], "only the host lends");
