@@ -178,11 +178,15 @@ private enum NovelVoiceSample {
 enum NovelSleepTimer: Hashable {
     case minutes(Int)
     case endOfChapter
+    /// Stops after this many more chapters finish reading, the current chapter included (#11221).
+    case afterChapters(Int)
 
     var title: String {
         switch self {
         case .minutes(let minutes): L10n.text("%lld Minutes", Int64(minutes))
         case .endOfChapter: L10n.text("End of Chapter")
+        case .afterChapters(1): L10n.text("End of Chapter")
+        case .afterChapters(let count): L10n.text("After %d Chapters", count)
         }
     }
 }
@@ -1037,9 +1041,17 @@ enum SystemSpeech {
         guard run == generation, !scheduled.isEmpty else { return }
         let done = scheduled.removeFirst().utterance
         wakeProducer()
-        if case .endOfChapter = sleepTimer, let list = chapters[done.chapter], done.index == list.count - 1 {
-            stop()
-            return
+        if let list = chapters[done.chapter], done.index == list.count - 1 {
+            switch sleepTimer {
+            case .endOfChapter, .afterChapters(1):
+                sleepTimer = nil
+                stop()
+                return
+            case .afterChapters(let left) where left > 1:
+                sleepTimer = .afterChapters(left - 1)
+            case .minutes, .afterChapters, nil:
+                break
+            }
         }
         if let head = scheduled.first {
             began(head)
