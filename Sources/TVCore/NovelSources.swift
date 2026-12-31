@@ -36,8 +36,8 @@ public final class NovelSources: @unchecked Sendable {
     /// `root` is the Novels section's folder; tests pass their own.
     init(root: URL = NovelLibrary.root) {
         self.root = root
-        listed = (try? JSONDecoder().decode([NovelSourceList].self, from: Data(contentsOf: root.appendingPathComponent("lists.json")))) ?? []
-        switches = (try? JSONDecoder().decode([String: Bool].self, from: Data(contentsOf: root.appendingPathComponent("switches.json")))) ?? [:]
+        listed = Self.saved([NovelSourceList].self, in: root.appendingPathComponent("lists.json")) ?? []
+        switches = Self.saved([String: Bool].self, in: root.appendingPathComponent("switches.json")) ?? [:]
         offered = (try? JSONDecoder().decode([NovelSourceOffer].self, from: Data(contentsOf: root.appendingPathComponent("offers.json")))) ?? []
         // A complete list is 20 MB of JSON and takes a second or more to read on Apple TV, so the saved lists load off
         // the main thread; views fill in on `changedNotification`, and lookups that need a source wait (`loaded()`).
@@ -56,6 +56,19 @@ public final class NovelSources: @unchecked Sendable {
             }
             if !read.isEmpty { self.changed() }
         }
+    }
+
+    /// A list this build can't decode — truncated by a crash, or written by a newer build — is set aside
+    /// (`DamagedFile`) instead of reading as empty and being overwritten whole by the next save, which
+    /// writes every file even for a switch flip.
+    static func saved<Value: Decodable>(_ value: Value.Type, in file: URL) -> Value? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let decoded = try? JSONDecoder().decode(value, from: data) { return decoded }
+        if !data.isEmpty {
+            DamagedFile.setAside(file)
+            Diagnostics.shared.record(.warning, "novel.sources", "\(file.lastPathComponent) can't be decoded; set aside")
+        }
+        return nil
     }
 
     private var loading: Task<Void, Never>?
