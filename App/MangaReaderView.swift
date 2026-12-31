@@ -2109,7 +2109,7 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
 
 // MARK: - Controls
 
-private struct MangaReaderChrome: View {
+struct MangaReaderChrome: View {
     /// Dark glass: the chrome sits on white pages as often as dark ones, and its labels are white.
     static let glass = GlassStyle.regular.tint(.black.opacity(0.45)).interactive()
     #if os(tvOS)
@@ -2200,7 +2200,12 @@ private struct MangaReaderChrome: View {
     #endif
 
     private var top: some View {
-        HStack(spacing: 14) {
+        #if os(tvOS)
+        let spacing: CGFloat = 14
+        #else
+        let spacing: CGFloat = 10
+        #endif
+        return HStack(spacing: spacing) {
             #if !os(tvOS)
             Button(action: close) { Image(systemName: "xmark").font(.headline).frame(width: 36, height: 36) }
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
@@ -2223,6 +2228,22 @@ private struct MangaReaderChrome: View {
                     .glassSurface(MangaReaderChrome.glass, in: Circle())
                     .foregroundStyle(.white)
             }
+            let saved = store.isFavorite(model.comic)
+            Button { withAnimation(.smooth) { store.toggleFavorite(model.comic) } } label: {
+                Image(systemName: saved ? "heart.fill" : "heart").font(.headline).frame(width: 36, height: 36)
+                    .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
+            .help(saved ? L10n.text("Saved") : L10n.text("Favorite"))
+            .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
+            .accessibilityAddTraits(saved ? .isSelected : [])
+            .accessibilityIdentifier("manga.reader.favorite")
+            MangaReaderCacheButton(
+                comic: model.comic,
+                chapter: model.chapters.indices.contains(model.position.chapter) ? model.chapters[model.position.chapter] : nil,
+                chapters: model.chapters
+            )
             MangaReaderSpeedControl()
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             Menu {

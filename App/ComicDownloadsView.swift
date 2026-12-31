@@ -140,6 +140,54 @@ struct MangaChapterCacheButton: View {
     }
 }
 
+/// Direct top-bar Cache button inside the manga reader (#11447): caches the current chapter, all chapters,
+/// unread chapters, or the next few unread chapters without leaving the reader.
+struct MangaReaderCacheButton: View {
+    let comic: MangaComic
+    let chapter: MangaChapter?
+    let chapters: [MangaChapter]
+
+    var body: some View {
+        let library = ComicDownloadLibrary.shared
+        if ComicDownloadSupport.allows(comic) {
+            let cached = library.item(comic, chapter: chapter?.id)?.status == .completed
+            Menu {
+                MangaChapterCacheMenuItems(comic: comic, chapter: chapter, chapters: chapters)
+                if !chapters.isEmpty {
+                    Divider()
+                    Button(L10n.text("Cache All"), menuIcon: "arrow.down.circle") {
+                        library.download(chapters, of: comic, in: chapters)
+                    }
+                    let store = MangaStore.shared
+                    let unread = chapters.filter { !store.isChapterRead($0, of: comic) }
+                    Button(L10n.text("Cache Unread"), menuIcon: "arrow.down.circle.dotted") {
+                        library.download(unread, of: comic, in: chapters)
+                    }
+                    .disabled(unread.isEmpty)
+                    let next = unread.filter { library.item(comic, chapter: $0.id)?.status != .completed }
+                    Menu(L10n.text("Cache Next Unread"), menuIcon: "arrow.down.circle.dotted") {
+                        ForEach([1, 5, 10], id: \.self) { count in
+                            Button(count == 1 ? L10n.text("1 Chapter") : L10n.text("%lld Chapters", count)) {
+                                library.download(Array(next.prefix(count)), of: comic, in: chapters)
+                            }
+                        }
+                    }
+                    .disabled(next.isEmpty)
+                }
+            } label: {
+                Image(systemName: cached ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    .font(.headline)
+                    .frame(width: 36, height: 36)
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .glassSurface(MangaReaderChrome.glass, in: Circle())
+            .help(L10n.text("Cache"))
+            .accessibilityLabel(L10n.text("Cache"))
+            .accessibilityIdentifier("manga.reader.cache")
+        }
+    }
+}
+
 /// Under the chapters while choosing some: Select All for the chapters shown, how many are chosen, and Cache.
 struct MangaChapterSelectionBar: View {
     let comic: MangaComic
