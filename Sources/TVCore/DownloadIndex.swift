@@ -15,15 +15,33 @@ public enum DamagedFile {
     }
 
     /// `data` written beside where its list lives, as `<name>.corrupt-<seconds>`: for bytes that were never a file
-    /// of their own (a defaults value, rows of a database). Nil when the write fails.
+    /// of their own (a defaults value, rows of a database). The same bytes already set aside are kept once, so
+    /// a list that stays damaged does not leave another copy at every launch. Nil when the write fails.
     @discardableResult
     public static func preserve(_ data: Data, as name: String, in folder: URL) -> URL? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for existing in names where existing.hasPrefix(name + ".corrupt-") {
+            let kept = folder.appending(path: existing)
+            if (try? Data(contentsOf: kept)) == data { return kept }
+        }
         let target = freeName(beside: folder.appending(path: name), stem: name)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: target, options: .atomic)
             return target
         } catch { return nil }
+    }
+
+    /// The same, for a list that lived only in user defaults and has no folder of its own: kept with the app's
+    /// other saved files (Caches on Apple TV, which has no persistent Application Support).
+    @discardableResult
+    public static func preserve(_ data: Data, as name: String) -> URL? {
+        #if os(tvOS)
+        let root = URL.cachesDirectory
+        #else
+        let root = URL.applicationSupportDirectory
+        #endif
+        return preserve(data, as: name, in: root.appending(path: "com.tvbox.yingxia/DamagedLists", directoryHint: .isDirectory))
     }
 
     /// Whether a `.corrupt-` copy of `file` (or of a list named `stem`) sits beside it: the list was damaged once

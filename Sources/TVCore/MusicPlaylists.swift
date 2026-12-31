@@ -156,6 +156,9 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
 /// The listener's own playlists, newest first, kept in user defaults beside the favorites (and so per profile).
 @MainActor @Observable public final class MusicPlaylists {
     public private(set) var playlists: [MusicPlaylist] = []
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list
+    /// is not saved (or synced) over it until the listener makes a playlist again.
+    @ObservationIgnored private var listWasDamaged = false
     /// Each playlist's sort on its page (#6236), when not its own order. A choice of this device, not synced.
     public private(set) var orders: [String: MusicPlaylistOrder] = [:]
     private let defaults: UserDefaults
@@ -175,7 +178,15 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     public init(defaults: UserDefaults = .standard, compresses: Bool = MusicPlaylists.compressesByDefault) {
         self.defaults = defaults
         self.compresses = compresses
-        if let saved = Storage.load(defaults) { playlists = saved }
+        let loaded = Storage.load(defaults)
+        playlists = loaded.playlists
+        listWasDamaged = loaded.blocked
+        // Bytes that couldn't be decoded are set aside beside the playlists' artwork, not read as no
+        // playlists: a readable copy beside them (the plain list under a damaged compressed one) still loads.
+        for damaged in loaded.damaged {
+            DamagedFile.preserve(damaged.data, as: damaged.name, in: MusicPlaylistArtwork.root)
+            Diagnostics.shared.record(.warning, "music", "saved playlists can't be decoded; set aside")
+        }
         let savedOrders = defaults.dictionary(forKey: Self.ordersKey) as? [String: String] ?? [:]
         orders = savedOrders.compactMapValues(MusicPlaylistOrder.init(rawValue:))
     }
@@ -344,11 +355,19 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     }
 
     private func changed() {
-        save()
-        onChange?()
+        if save() { onChange?() }
     }
 
-    fileprivate func save() { Storage.save(playlists, to: defaults, compressed: compresses) }
+    /// Whether the list was saved. Never an empty list over a damaged one: that would finish the loss the
+    /// set-aside copy was kept from, and sync the empty list to the listener's other devices. A list with
+    /// something in it saves as usual; deleting the last playlist on a readable list was never damaged, so
+    /// that empty list saves (and syncs) too.
+    @discardableResult fileprivate func save() -> Bool {
+        guard !listWasDamaged || !playlists.isEmpty else { return false }
+        Storage.save(playlists, to: defaults, compressed: compresses)
+        if !playlists.isEmpty { listWasDamaged = false }
+        return true
+    }
 
     /// The saved playlists. tvOS aborts an app whose user defaults pass 1 MB (an Apple TV simulator dies on a 1.1 MB
     /// value), and iCloud sync brings up to `MusicPlaylistSync.budget` (600 KB) of songs from the phone: an imported
@@ -362,14 +381,24 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         /// The most the compressed playlists may take in Apple TV's defaults.
         static let compressedLimit = 384 * 1024
 
-        static func load(_ defaults: UserDefaults) -> [MusicPlaylist]? {
-            if let packed = defaults.data(forKey: compressedKey),
-               let data = try? (packed as NSData).decompressed(using: .lzfse) as Data,
-               let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
-                return saved
+        /// The playlists, the saved bytes that couldn't be decoded (to set aside), and whether an empty list
+        /// must not be saved over them: it must not when nothing readable replaced the damaged bytes, nor
+        /// when the readable copy beside them is itself empty.
+        static func load(_ defaults: UserDefaults) -> (playlists: [MusicPlaylist], damaged: [(name: String, data: Data)], blocked: Bool) {
+            var damaged: [(name: String, data: Data)] = []
+            if let packed = defaults.data(forKey: compressedKey), !packed.isEmpty {
+                if let data = try? (packed as NSData).decompressed(using: .lzfse) as Data,
+                   let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+                    return (saved, [], false)
+                }
+                damaged.append((name: "musicPlaylists-compressed", data: packed))
             }
-            guard let data = defaults.data(forKey: storageKey) else { return nil }
-            return try? JSONDecoder().decode([MusicPlaylist].self, from: data)
+            guard let data = defaults.data(forKey: storageKey) else { return ([], damaged, !damaged.isEmpty) }
+            if let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+                return (saved, damaged, saved.isEmpty && !damaged.isEmpty)
+            }
+            if !data.isEmpty { damaged.append((name: "musicPlaylists-list", data: data)) }
+            return ([], damaged, !damaged.isEmpty)
         }
 
         static func save(_ playlists: [MusicPlaylist], to defaults: UserDefaults, compressed: Bool) {

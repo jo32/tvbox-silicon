@@ -32,6 +32,9 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
 /// The series the viewer follows, newest first, kept in user defaults and synced through iCloud like favorites.
 @MainActor @Observable public final class FollowedShows {
     public private(set) var shows: [FollowedShow] = []
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list
+    /// is not saved (or synced) over it until the viewer follows a series again.
+    @ObservationIgnored private var listWasDamaged = false
     private let defaults: UserDefaults
     static let storageKey = "followedShows"
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
@@ -39,9 +42,16 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([FollowedShow].self, from: data) {
+        let rawList = defaults.data(forKey: Self.storageKey)
+        if let rawList, let saved = try? JSONDecoder().decode([FollowedShow].self, from: rawList) {
             var seen = Set<Int>()
             shows = saved.filter { seen.insert($0.id).inserted }
+        } else if let rawList, !rawList.isEmpty {
+            // A list that is there but can't be decoded is not an empty list: its bytes are set aside, and no
+            // empty list is saved or synced over it (`persist`).
+            listWasDamaged = true
+            DamagedFile.preserve(rawList, as: "followed-shows-list")
+            Diagnostics.shared.record(.warning, "followed", "saved shows can't be decoded; set aside")
         }
     }
 
@@ -57,15 +67,13 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
         } else {
             shows.insert(show, at: 0)
         }
-        persist()
-        onChange?()
+        if persist() { onChange?() }
     }
 
     public func unfollow(_ id: Int) {
         guard let index = shows.firstIndex(where: { $0.id == id }) else { return }
         shows.remove(at: index)
-        persist()
-        onChange?()
+        if persist() { onChange?() }
     }
 
     public func toggle(_ item: TMDBCatalog.Item) {
@@ -90,11 +98,18 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
     public func restore(_ shows: [FollowedShow]) {
         var seen = Set<Int>()
         self.shows = shows.filter { seen.insert($0.id).inserted }
-        persist()
-        onChange?()
+        if persist() { onChange?() }
     }
 
-    private func persist() {
-        defaults.set(try? JSONEncoder().encode(shows), forKey: Self.storageKey)
+    /// Whether the list was saved. Never an empty list over a damaged one: that would finish the loss the
+    /// set-aside copy was kept from, and sync the empty list to the viewer's other devices. A list with
+    /// something in it saves as usual; unfollowing the last show on a readable list was never damaged, so
+    /// that empty list saves (and syncs) too.
+    @discardableResult private func persist() -> Bool {
+        guard !listWasDamaged || !shows.isEmpty else { return false }
+        guard let data = try? JSONEncoder().encode(shows) else { return false }
+        defaults.set(data, forKey: Self.storageKey)
+        if !shows.isEmpty { listWasDamaged = false }
+        return true
     }
 }

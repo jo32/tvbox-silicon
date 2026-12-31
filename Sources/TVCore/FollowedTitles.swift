@@ -35,6 +35,9 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
 /// The movies the viewer favorited, newest first, kept in user defaults and synced through iCloud like followed shows.
 @MainActor @Observable public final class FollowedTitles {
     public private(set) var titles: [FollowedTitle] = []
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list
+    /// is not saved (or synced) over it until the viewer favorites a movie again.
+    @ObservationIgnored private var listWasDamaged = false
     private let defaults: UserDefaults
     static let storageKey = "followedTitles"
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
@@ -42,9 +45,16 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.storageKey), let saved = try? JSONDecoder().decode([FollowedTitle].self, from: data) {
+        let rawList = defaults.data(forKey: Self.storageKey)
+        if let rawList, let saved = try? JSONDecoder().decode([FollowedTitle].self, from: rawList) {
             var seen = Set<Int>()
             titles = saved.filter { seen.insert($0.id).inserted }
+        } else if let rawList, !rawList.isEmpty {
+            // A list that is there but can't be decoded is not an empty list: its bytes are set aside, and no
+            // empty list is saved or synced over it (`persist`).
+            listWasDamaged = true
+            DamagedFile.preserve(rawList, as: "followed-titles-list")
+            Diagnostics.shared.record(.warning, "followed", "saved titles can't be decoded; set aside")
         }
     }
 
@@ -59,15 +69,13 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
         } else {
             titles.insert(title, at: 0)
         }
-        persist()
-        onChange?()
+        if persist() { onChange?() }
     }
 
     public func unfavorite(_ id: Int) {
         guard let index = titles.firstIndex(where: { $0.id == id }) else { return }
         titles.remove(at: index)
-        persist()
-        onChange?()
+        if persist() { onChange?() }
     }
 
     public func toggle(_ item: TMDBCatalog.Item) {
@@ -93,11 +101,18 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
     public func restore(_ titles: [FollowedTitle]) {
         var seen = Set<Int>()
         self.titles = titles.filter { seen.insert($0.id).inserted }
-        persist()
-        onChange?()
+        if persist() { onChange?() }
     }
 
-    private func persist() {
-        defaults.set(try? JSONEncoder().encode(titles), forKey: Self.storageKey)
+    /// Whether the list was saved. Never an empty list over a damaged one: that would finish the loss the
+    /// set-aside copy was kept from, and sync the empty list to the viewer's other devices. A list with
+    /// something in it saves as usual; unfavoriting the last movie on a readable list was never damaged, so
+    /// that empty list saves (and syncs) too.
+    @discardableResult private func persist() -> Bool {
+        guard !listWasDamaged || !titles.isEmpty else { return false }
+        guard let data = try? JSONEncoder().encode(titles) else { return false }
+        defaults.set(data, forKey: Self.storageKey)
+        if !titles.isEmpty { listWasDamaged = false }
+        return true
     }
 }

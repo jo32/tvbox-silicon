@@ -90,3 +90,30 @@ import Testing
     defer { sandbox.clean(profiles) }
     #expect(profiles.current == .main)
 }
+
+/// A profile list that can't be decoded is set aside, not read as just the main profile and then saved over:
+/// renaming the main profile writes nothing until the viewer adds a profile again. Deleting down to the main
+/// profile on a readable list still saves.
+@Test @MainActor func aDamagedProfileListIsSetAsideAndNotOverwrittenByTheMainProfileAlone() throws {
+    let sandbox = Sandbox()
+    let damaged = Data("[{\"id\":\"kid\",\"name\":\"Kid\"}".utf8)
+    sandbox.defaults.set(damaged, forKey: Profiles.listKey)
+    let profiles = sandbox.profiles()
+    defer { sandbox.clean(profiles) }
+    #expect(profiles.all == [.main])
+    let names = try FileManager.default.contentsOfDirectory(atPath: sandbox.root.path)
+    let aside = try #require(names.first { $0.hasPrefix("profiles-list.corrupt-") })
+    #expect(try Data(contentsOf: sandbox.root.appending(path: aside)) == damaged)
+    // Saving the main profile alone writes nothing over the damaged list.
+    profiles.rename(.main, to: "Home")
+    #expect(sandbox.defaults.data(forKey: Profiles.listKey) == damaged)
+    // Adding a profile is the viewer's own new list: it saves, and the set-aside copy stays.
+    let kid = profiles.add(named: "Kid")
+    let saved = try JSONDecoder().decode([Profile].self, from: #require(sandbox.defaults.data(forKey: Profiles.listKey)))
+    #expect(saved.map(\.id) == [Profile.mainID, kid.id] && saved[0].name == "Home")
+    #expect(FileManager.default.fileExists(atPath: sandbox.root.appending(path: aside).path))
+    // A readable list deleted down to the main profile saves as before.
+    profiles.remove(kid)
+    let emptied = try JSONDecoder().decode([Profile].self, from: #require(sandbox.defaults.data(forKey: Profiles.listKey)))
+    #expect(emptied.map(\.id) == [Profile.mainID])
+}
