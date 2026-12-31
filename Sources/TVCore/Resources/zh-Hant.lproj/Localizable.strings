@@ -5675,6 +5675,11 @@
 "New Project" = "新增專案";
 "Add File" = "加入檔案";
 "Copy Project Guide" = "拷貝專案指南";
+"The page needs one of these: %@." = "頁面裡至少要有其中一個：%@。";
+"Album Page" = "專輯詳情頁";
+"Artist Page" = "藝人詳情頁";
+"Book Page" = "書籍詳情頁";
+"Music Player" = "音樂播放器";
 "Title Page" = "影片詳情頁";
 "The page “%@” shows the standard layout. %@" = "頁面「%@」已改用標準版面。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone 和 iPad 上的播放器與各個頁面。版面只會改變它包含檔案的頁面。";

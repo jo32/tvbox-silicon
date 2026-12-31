@@ -78,7 +78,7 @@
     /// or `glass(false)` for none. A part that comes with glass of its own keeps that one, or has yours in its place.
     glass(value = true) {
       if (value === null) value = true;
-      const own = this.k === "part" && PLATED.has(this.o.name);
+      const own = !onPage && this.k === "part" && PLATED.has(this.o.name);
       if (value === false) { this.o.plain = true; return this; }
       if (value === true) { if (own) { this.o.plain = false; return this; } return this.with("glass"); }
       if (own) this.o.plain = true;
@@ -153,7 +153,9 @@
   });
   /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
   views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });
-  for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related"])
+  for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related",
+    "Artwork", "Songs", "Albums", "About", "Book", "Contents", "Chapters", "Bookmarks", "Source",
+    "Scrubber", "Transport", "Options", "Lyrics", "LyricLine", "Queue", "Menu", "Previous", "Shuffle", "Repeat"])
     views[name] = options => new View("part", { ...(options || {}), name });
   for (const [name, make] of Object.entries(views)) Object.defineProperty(globalThis, name, { value: make });
 
@@ -202,11 +204,16 @@
   };
   const open = item => { commands.push({ name: "open", text: String(typeof item === "string" ? item : item?.id ?? "") }); };
 
+  // What a page can do besides `open`: the music, and what the music player shows in the cover's place.
+  const does = { open, load, seek: seconds => run("seek", number(seconds, "seek()")),
+    show: panel => { commands.push({ name: "show", text: panel ? String(panel) : "" }); } };
+  for (const name of ["playPause", "next", "previous", "shuffle", "repeat", "close"]) does[name] = () => run(name);
+
   let last = {}, onPage = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
     const view = onPage
-      ? main({ page: Object.freeze({ ...last, load, open }), state })
+      ? main({ page: Object.freeze({ ...last, ...does }), state })
       : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state });
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);

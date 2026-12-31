@@ -5680,6 +5680,11 @@
 "New Project" = "新建项目";
 "Add File" = "添加文件";
 "Copy Project Guide" = "复制项目指南";
+"The page needs one of these: %@." = "页面里至少要有其中一个：%@。";
+"Album Page" = "专辑详情页";
+"Artist Page" = "艺人详情页";
+"Book Page" = "书籍详情页";
+"Music Player" = "音乐播放器";
 "Title Page" = "影片详情页";
 "The page “%@” shows the standard layout. %@" = "页面“%@”已改用标准布局。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone 和 iPad 上的播放器与各个页面。布局只改变它包含文件的页面。";

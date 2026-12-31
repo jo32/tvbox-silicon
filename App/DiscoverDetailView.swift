@@ -408,7 +408,7 @@ struct DiscoverDetailView: View {
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown && !changingSources)
                 ScrollView {
                     #if os(iOS)
-                    LayoutDetail(page: .detail, title: layoutTitle, part: { layoutPart($0, width: width) }) { blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size) }
+                    LayoutDetail(page: .detail, title: layoutTitle, part: { name, _ in layoutPart(name, width: width) }) { blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size) }
                     if PlayerLayoutLibrary.shared.project?.pages[.detail] != nil, let details {
                         Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
                             .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)

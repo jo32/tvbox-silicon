@@ -7,7 +7,7 @@ const ALL = {
   ko: { details: "상세 정보", movie: "영화", tv: "TV", resume: "이어보기", left: (n) => `${n}분 남음`, trending: "이번 주 인기", empty: "아직 아무것도 없습니다", hint: "시청한 영상과 즐겨찾기가 여기에 표시됩니다.", search: "검색" },
 };
 export function words(page) {
-  const language = page.data.language ?? "en";
+  const language = (page.data ?? page).language ?? "en";
   return ALL[/^zh/.test(language) ? (/TW|HK|Hant/.test(language) ? "hant" : "hans") : language.slice(0, 2)] ?? ALL.en;
 }
 // "2026 · Movie · Drama, Comedy"

@@ -5677,6 +5677,11 @@
 "New Project" = "新規プロジェクト";
 "Add File" = "ファイルを追加";
 "Copy Project Guide" = "プロジェクトガイドをコピー";
+"The page needs one of these: %@." = "ページには次のどれかが必要です：%@。";
+"Album Page" = "アルバムページ";
+"Artist Page" = "アーティストページ";
+"Book Page" = "本のページ";
+"Music Player" = "ミュージックプレーヤー";
 "Title Page" = "作品ページ";
 "The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone と iPad のプレーヤーと各ページ。レイアウトは、ファイルがあるページだけを変えます。";

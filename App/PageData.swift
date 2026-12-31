@@ -72,9 +72,61 @@ import TVCore
     /// What a title's or a video's page is about.
     struct Title: Equatable {
         var name = "", overview = "", kind = "", genres = "", source = "", year: Int?, rating: Double?, minutes: Double?, poster: URL?, backdrop: URL?, headers: [String: String] = [:]
+        /// Who made it, how many songs or chapters, where it stands ("Ongoing"), its tags, and where reading stopped.
+        var author = "", count: Int?, status = "", tags: [String] = [], place = ""
     }
-    func show(_ title: Title) {
-        set(["title": .object(["name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
+    /// A song or a chapter of a page's list.
+    struct Row: Equatable {
+        var name = "", artist = "", album = "", duration: Double?, poster: URL?
+        /// Read before; playing now, or where reading stopped.
+        var read = false, current = false
+    }
+    static func rows(_ tracks: [MusicTrack], playing: String? = nil) -> [Row] {
+        tracks.prefix(mostRows).map { .init(name: $0.displayTitle, artist: $0.displayArtistLine, album: $0.displayAlbum ?? "", duration: $0.duration, poster: $0.artwork, current: $0.id == playing) }
+    }
+    /// As many of a list as a script is given; the page's own part has them all.
+    static let mostRows = 300
+    private func rows(_ rows: [Row], _ kind: String, open: @escaping (Int) -> Void) -> JSONValue {
+        .array(rows.prefix(Self.mostRows).enumerated().map { index, row in
+            let id = "\(kind)/\(index)"
+            opens[id] = { open(index) }
+            return .object(["id": .string(id), "name": .string(row.name), "artist": .string(row.artist), "album": .string(row.album), "duration": row.duration.map(JSONValue.number) ?? .null,
+                            "poster": named.name(row.poster), "read": .bool(row.read), "current": .bool(row.current)])
+        })
+    }
+
+    /// What the music player is doing, but for the time, which its own parts follow.
+    struct Playing: Equatable {
+        var song = Row(), upNext: [Row] = [], first = 0
+        var playing = false, busy = false, order = "", repeats = false, podcast = false, panel: String?, sideways = false, wide = false
+    }
+    func play(_ now: Playing) {
+        let song = rows([now.song], "song") { _ in }.array?.first ?? .null
+        set(["song": song, "upNext": rows(now.upNext, "next") { [weak self] in self?.store?.music.jump(to: now.first + $0) },
+             "playing": .bool(now.playing), "busy": .bool(now.busy), "order": .string(now.order), "repeats": .bool(now.repeats), "podcast": .bool(now.podcast),
+             "panel": now.panel.map(JSONValue.string) ?? .null, "sideways": .bool(now.sideways), "wide": .bool(now.wide)])
+    }
+    @ObservationIgnored var showPanel: (String?) -> Void = { _ in }
+    /// Something a script's button asks for.
+    func run(_ command: PlayerLayoutScript.Command) {
+        guard let music = store?.music else { return }
+        switch command.name {
+        case "open": open(command.text ?? "")
+        case "show": showPanel(command.text.flatMap { $0.isEmpty ? nil : $0 })
+        case "playPause" where music.track != nil: music.toggle()
+        case "next" where music.canAdvance: music.next()
+        case "previous" where music.track != nil: music.previous()
+        case "seek" where music.track != nil: music.seek(to: min(max(0, command.value ?? 0), music.duration ?? 0))
+        case "shuffle" where music.changesPlayOrder: music.cyclePlayOrder()
+        case "repeat" where music.offersRepeat: music.toggleListRepeat()
+        case "close": music.presentsPlayer = false
+        default: break
+        }
+    }
+
+    func show(_ title: Title, items: [Row] = [], wide: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
+        set(["items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
+                               "tags": .array(title.tags.map(JSONValue.string)), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
                                "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.map(JSONValue.number) ?? .null, "minutes": title.minutes.map(JSONValue.number) ?? .null,
                                "poster": named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
     }

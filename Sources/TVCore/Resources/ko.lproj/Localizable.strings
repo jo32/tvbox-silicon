@@ -5677,6 +5677,11 @@
 "New Project" = "새 프로젝트";
 "Add File" = "파일 추가";
 "Copy Project Guide" = "프로젝트 안내 복사";
+"The page needs one of these: %@." = "페이지에 다음 중 하나가 필요합니다: %@.";
+"Album Page" = "앨범 페이지";
+"Artist Page" = "아티스트 페이지";
+"Book Page" = "책 페이지";
+"Music Player" = "음악 플레이어";
 "Title Page" = "작품 페이지";
 "The page “%@” shows the standard layout. %@" = "‘%@’ 페이지는 표준 레이아웃으로 표시됩니다. %@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone과 iPad의 플레이어와 앱 페이지입니다. 레이아웃은 파일이 있는 페이지만 바꿉니다.";
