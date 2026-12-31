@@ -23,14 +23,25 @@ public enum PlaybackBuffer {
     /// `ranges` with the one at `position` reaching `ahead` seconds further: what a cloud stream holds past the player's
     /// own reads (#8747).
     public static func extended(_ ranges: [Range<Double>], at position: Double, by ahead: Double, duration: Double) -> [Range<Double>] {
-        guard ahead.isFinite, ahead > 0, let index = ranges.firstIndex(where: { $0.lowerBound <= position + 0.5 && $0.upperBound >= position }) else { return ranges }
+        guard ahead.isFinite, ahead > 0, let index = index(ranges, at: position) else { return ranges }
         var next = ranges.map { (start: $0.lowerBound, end: $0.upperBound) }
         next[index].end += ahead
         return Self.ranges(next, duration: duration)
     }
 
-    /// Seconds of video the app itself holds past what the player has read of the stream at `url`; 0 for any other address.
-    public static func ahead(of url: URL) -> Double { max(CloudStreams.bufferedAhead(for: url), Remux.bufferedAhead(for: url)) }
+    /// Seconds of video the app itself holds past what the player has read of the stream at `url`, which ends at `end`;
+    /// 0 for any other address.
+    public static func ahead(of url: URL, after end: Double?) -> Double {
+        max(CloudStreams.bufferedAhead(for: url), Remux.bufferedAhead(for: url, after: end))
+    }
+
+    /// The range `position` plays in.
+    static func index(_ ranges: [Range<Double>], at position: Double) -> Int? {
+        ranges.firstIndex { $0.lowerBound <= position + 0.5 && $0.upperBound >= position }
+    }
+
+    /// Where the range `position` plays in ends.
+    public static func end(_ ranges: [Range<Double>], at position: Double) -> Double? { index(ranges, at: position).map { ranges[$0].upperBound } }
 
     /// mpv's `demuxer-cache-state` reports time ranges, unlike byte counters or a single buffered endpoint.
     public static func mpvRanges(_ json: String?, duration: Double) -> [Range<Double>] {

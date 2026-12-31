@@ -70,6 +70,7 @@ public final class SharedPluginRuntime {
                     if (source == null) {
                         // Make room first: spider init allocates, and a full heap fails it.
                         synchronized (this) { if (HeapBudget.low()) release(false); }
+                        HeapBudget.requireClassBlock();
                         Source opened = openSource(input, cache);
                         synchronized (this) {
                             sources.put(id, opened);
@@ -229,6 +230,7 @@ public final class SharedPluginRuntime {
             try { source.session().closeSource(); } catch (Exception error) { failure = error; }
         }
         sources.clear();
+        PluginErrors.uninstall();
         try { android.os.Looper.shutdown(); } catch (Exception error) { failure = error; }
         try { AndroidNativeRuntime.close(); } catch (Exception error) { failure = error; }
         try { CloudDriveBridge.closeStandardPort(); } catch (Exception error) { failure = error; }

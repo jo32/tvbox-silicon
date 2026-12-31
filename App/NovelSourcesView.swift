@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import UniformTypeIdentifiers
+#endif
 #if os(macOS)
 import AppKit
 #endif
@@ -16,6 +19,11 @@ struct NovelSourcesView: View {
     @State private var refreshNotice: String?
     @State private var adding: Set<URL> = []
     @State private var offerErrors: [URL: String] = [:]
+    #if !os(tvOS)
+    @State private var importingFile = false
+    @State private var importing = false
+    @State private var importMessage: String?
+    #endif
     @State private var filter = ""
     private let failures = RefreshFailures.shared
 
@@ -35,7 +43,11 @@ struct NovelSourcesView: View {
     var body: some View {
         #if os(tvOS)
         SettingsPage(title: L10n.text("Book Sources"), symbol: "text.book.closed", subtitle: about) {
-            SettingsGroup(title: L10n.text("Source Lists"), footer: store.lists.isEmpty ? L10n.text("No book source lists yet.") : nil) {
+            SettingsGroup(title: L10n.text("Source Lists")) {
+                if store.lists.isEmpty {
+                    // The page's only focusable row: with none, Back left the app (#10493).
+                    Button {} label: { TVSettingsRowLabel(title: L10n.text("No book source lists yet.")) }.buttonStyle(TVReadingRowStyle())
+                }
                 ForEach(store.lists) { list in
                     let failure = listFailure(list)
                     TVSettingsLink(title: NovelSources.title(of: list), value: failure?.reason ?? count(list), warning: failure != nil) {
@@ -111,6 +123,20 @@ struct NovelSourcesView: View {
                 if let refreshNotice { Text(refreshNotice) }
                 Text(about)
             }
+            Section {
+                // A book source list already on the device imports from the file itself, as comic
+                // sources do on their page (#10717): this page only took lists by subscription or
+                // from the offers below, so a list sent as a file had no way in here.
+                Button { importingFile = true } label: {
+                    FormLabel(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"))
+                        .foregroundStyle(.primary)
+                }
+                .disabled(importing)
+                .accessibilityIdentifier("novelSources.addFromFile")
+                if let importMessage { Text(importMessage).font(.footnote).foregroundStyle(.secondary) }
+            } footer: {
+                Text(L10n.text("A Legado book source list file (.json). Adding a file with the same name again replaces its list."))
+            }
             if !store.sources.isEmpty, filter.isEmpty {
                 Section {
                     RouteLink { NovelSourceCheckView() } label: {
@@ -135,6 +161,19 @@ struct NovelSourcesView: View {
         .pageSearchable(text: $filter, prompt: L10n.text("Filter book sources"))
         .screenTitle(L10n.text("Book Sources"))
         .onAppear { store.reloadSources() }
+        // The copying picker, as every other import uses: in a sideloaded app run inside another one
+        // (LiveContainer) the plain picker greys local files out, or Open does nothing (#3608, #3683).
+        // `.data` too, so a list the picker doesn't type isn't greyed out.
+        .copyingFileImporter(isPresented: $importingFile,
+                             allowedContentTypes: [.json, .plainText, .data],
+                             allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let files) where !files.isEmpty: importFiles(files)
+            case .success: importMessage = L10n.text("Import failed: %@", L10n.text("No file was handed over."))
+            case .failure(let error as CocoaError) where error.code == .userCancelled: break
+            case .failure(let error): importMessage = L10n.text("Import failed: %@", error.localizedDescription)
+            }
+        }
         #endif
     }
 
@@ -172,6 +211,35 @@ struct NovelSourcesView: View {
             do { try await store.add(offer) } catch { offerErrors[offer.address] = error.novelMessage }
         }
     }
+
+    #if !os(tvOS)
+    /// Installs each picked file in turn, as the comic sources page installs its files: a file that
+    /// isn't a book source list is reported and the rest still go in. The file is read and checked
+    /// before its copy replaces an earlier one of the same name, so a bad pick leaves the list that
+    /// was there untouched; the copy then gets the imported-file address a subscription's file gets,
+    /// which refresh reads again and a backup carries.
+    private func importFiles(_ files: [URL]) {
+        importing = true
+        Task {
+            defer { importing = false }
+            var installed = 0
+            var failures: [String] = []
+            for file in files {
+                do {
+                    let data = try ImportedFiles.read(file)
+                    guard let sources = NovelSource.list(from: data), !sources.isEmpty else {
+                        throw TVError.unsupported(L10n.text("This address is not a Legado book source list."))
+                    }
+                    let address = try ImportedFiles.add(file)
+                    try store.addList(address, data: data)
+                    installed += 1
+                } catch { failures.append("\(file.lastPathComponent): \(error.novelMessage)") }
+            }
+            importMessage = failures.isEmpty ? (installed > 0 ? L10n.text("Installed.") : nil)
+                : failures.joined(separator: "\n")
+        }
+    }
+    #endif
 
     /// "12 of 340 on".
     private func count(_ list: NovelSourceList) -> String {

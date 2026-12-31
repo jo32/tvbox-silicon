@@ -50,6 +50,7 @@ Scripts/build-apple-aether.sh
 
 # The three app builds run side by side, each with its own DerivedData. Run deadline-sensitive tests afterward
 # so compilation does not starve their local servers and trigger retries or timeouts.
+# They share one compile cache with every other worktree (Scripts/xcodebuild-cached.sh); COMPILE_CACHE=0 turns it off.
 # AETHER=0 builds the apps without AetherEngine (Docs/aether-engine.md), in their own DerivedData: Xcode leaves
 # frameworks an earlier build embedded in the app.
 verify=build/Verify
@@ -61,7 +62,7 @@ stop_builds() {
 trap stop_builds EXIT
 for entry in 'macOS|platform=macOS|mac' 'iOS|generic/platform=iOS|ios' 'tvOS|generic/platform=tvOS|tv'; do
   IFS='|' read -r platform destination folder <<< "$entry"
-  xcodebuild -project TVBox.xcodeproj -scheme "TVBox-$platform" \
+  Scripts/xcodebuild-cached.sh -project TVBox.xcodeproj -scheme "TVBox-$platform" \
     -destination "$destination" -derivedDataPath "$verify-$folder" \
     CODE_SIGNING_ALLOWED=NO build > "build/verify-$folder.log" 2>&1 &
   builds+=("$!|$platform|$folder")

@@ -42,7 +42,7 @@ public typealias AetherHostView = NSView
     var onEvent: ((String, String) -> Void)? { get set }
 
     /// Plays `source` from `start` seconds. `name` is the file's name (its extension names the container).
-    /// Options: "matchContent" (Bool, Apple TV: the TV switches to the video's frame rate and range).
+    /// Options: "matchContent" (Bool, Apple TV: the TV switches to the video's frame rate and range), "binaural" (Bool).
     func start(_ source: AetherByteSource, name: String, start: Double, options: [String: Any])
     func stop()
     func play()
@@ -82,6 +82,9 @@ public typealias AetherHostView = NSView
     /// Seconds the sound comes later (negative: earlier), up to two either way. A change re-anchors playback where it
     /// is, so set it once a change is settled rather than on every step.
     @objc optional func setAudioDelay(_ seconds: Double)
+    /// Surround sound as binaural stereo for headphones, or as it is (`HeadphoneSurround`; the "binaural" option sets it
+    /// for the load). A change rebuilds playback where it is, playing or paused.
+    @objc optional func setBinaural(_ on: Bool)
     /// The file's text subtitle lines that show between two times of its own clock (before any delay), each a
     /// dictionary: "start", "end" (Double seconds), "text" (String). Picture subtitles are left out.
     @objc optional func subtitleLines(from start: Double, to end: Double) -> [[String: Any]]
