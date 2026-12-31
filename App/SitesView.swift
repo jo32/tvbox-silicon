@@ -4541,6 +4541,7 @@ struct VideoDetailView: View {
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
+    @AppStorage("episodesExpanded") private var expandsEpisodes = false
     /// 选集封面: the episodes as picture tiles even when TMDB has no still for them, the source's own cover
     /// standing in, else the episode number on a plate. Off, a source TMDB doesn't know keeps its small cards.
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
@@ -5860,6 +5861,21 @@ struct VideoDetailView: View {
         .accessibilityIdentifier("episodes.reverse")
     }
 
+    /// Toggles the episode strip between a single horizontal row and a multi-row vertical grid (#11375).
+    private var episodeExpandButton: some View {
+        Button { withAnimation(.smooth(duration: 0.25)) { expandsEpisodes.toggle() } } label: {
+            Image(systemName: expandsEpisodes ? "square.grid.2x2.fill" : "square.grid.2x2")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(expandsEpisodes ? Brand.accent : Color.secondary)
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("Expand Episodes"))
+        .accessibilityLabel(L10n.text("Expand Episodes"))
+        .accessibilityAddTraits(expandsEpisodes ? .isSelected : [])
+        .accessibilityIdentifier("episodes.expand")
+    }
+
     /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
     /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
     /// Not while TMDB's own pictures are the tiles, or may still come: it would change nothing.
@@ -6892,6 +6908,7 @@ extension VideoDetailView {
         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
         if items.count > 1 {
             episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
+            episodeExpandButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
             if offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
             if offersEpisodeFileNames(items) { episodeFileNameButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
         }
@@ -6947,24 +6964,39 @@ extension VideoDetailView {
         // Once any episode in the row shows a TMDB still, every episode uses the same tile so unmatched
         // items (intros, extras) never leave a 54pt card ahead of 200pt stills (#10681).
         let pictures = !showsCompactEpisodes && (!stills.isEmpty || showsEpisodeCovers)
-        let cards = LazyHStack(alignment: .top, spacing: pictures ? 12 : 8) {
-            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id)) }
+        if expandsEpisodes {
+            let columns: [GridItem] = if pictures {
+                [GridItem(.adaptive(minimum: 160), spacing: 12, alignment: .top)]
+            } else if let tile {
+                [GridItem(.adaptive(minimum: tile), spacing: 8, alignment: .top)]
+            } else {
+                [GridItem(.adaptive(minimum: 150), spacing: 8, alignment: .top)]
+            }
+            LazyVGrid(columns: columns, spacing: pictures ? 12 : 8) {
+                ForEach(shownOrder(items)) {
+                    watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id))
+                }
+            }
+        } else {
+            let cards = LazyHStack(alignment: .top, spacing: pictures ? 12 : 8) {
+                ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id)) }
+            }
+                .scrollTargetLayout()
+                .padding(.horizontal, rowInset)
+            #if os(macOS)
+            ScrollStrip(scrollTo: currentEpisodeID, overlayArrows: true) { cards }
+                .padding(.horizontal, -rowInset)
+            #else
+            // scrollPosition rather than ScrollViewReader: scrollTo also scrolls the page's vertical
+            // scroll view, which pushed the title under the player.
+            ScrollView(.horizontal) { cards }
+                .scrollIndicators(.never)
+                .modifier(FollowsEpisode(currentEpisodeID))
+                // Edge to edge, unclipped: the tiles' glass shadow ran past the row and was cut off in a band (#293).
+                .scrollClipDisabled()
+                .padding(.horizontal, -rowInset)
+            #endif
         }
-            .scrollTargetLayout()
-            .padding(.horizontal, rowInset)
-        #if os(macOS)
-        ScrollStrip(scrollTo: currentEpisodeID, overlayArrows: true) { cards }
-            .padding(.horizontal, -rowInset)
-        #else
-        // scrollPosition rather than ScrollViewReader: scrollTo also scrolls the page's vertical
-        // scroll view, which pushed the title under the player.
-        ScrollView(.horizontal) { cards }
-            .scrollIndicators(.never)
-            .modifier(FollowsEpisode(currentEpisodeID))
-            // Edge to edge, unclipped: the tiles' glass shadow ran past the row and was cut off in a band (#293).
-            .scrollClipDisabled()
-            .padding(.horizontal, -rowInset)
-        #endif
     }
 
     /// The page's margin, which the row and the lines run past to the screen's edges.
