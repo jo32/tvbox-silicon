@@ -874,6 +874,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             NovelStore.shared.allShelves = { Profiles.shared.all.map { Profiles.shared.novelStorage(for: $0) } }
             NovelStore.shared.open(Profiles.shared.novelStorage(for: profile))
             ColorThemes.shared.open(profile)
+            Incognito.shared.open(defaults: library.defaults)
             // Live plugins are each profile's too (#10320).
             Profiles.shared.openLivePlugins(for: profile)
             livePluginPlatforms = LivePlugins.shared.platforms
@@ -1194,6 +1195,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The theme belongs to the profile (#1594): the new profile's own shows at once.
         ColorThemes.shared.open(profile)
         let library = Self.library(for: profile, base: baseDefaults)
+        Incognito.shared.open(defaults: library.defaults)
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
         MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
