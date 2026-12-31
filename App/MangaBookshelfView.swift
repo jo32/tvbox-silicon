@@ -151,10 +151,16 @@ struct MangaShelfSelectView: View {
                                    newChapters: entry.newChapters, remainingChapters: entry.progress?.remainingChapters ?? 0)
                         .contextMenu { MangaShelfMenu(entry: entry) }
                         .modifier(ReadingTick(picks: picks, id: entry.id, title: entry.comic.title))
+                        #if os(iOS)
+                        .background { if picks.editing { ShelfSwipeSelection.coverFrame(entry.id) } }
+                        #endif
                 }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+            #if os(iOS)
+            .modifier(ShelfSwipeSelection(picks: picks, shown: shown.map(\.id)))
+            #endif
         }
         .browseSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .background { Backdrop() }
