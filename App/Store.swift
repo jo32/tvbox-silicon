@@ -579,8 +579,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                              shelf: NovelStore.shared.shelf.count, offers: NovelStore.shared.offers.count) {
             hidden.append(.novels)
         }
-        // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
+        #if !os(iOS)
+        // RSS is on the Sources page (Sources › RSS) outside the phone, where More lists it (#11196); like Cloud
+        // Files, the section stays only so saved values read.
         hidden.append(.rss)
+        #endif
         return Self.withListeningPages(hidden, audiobooks: hasAudiobooks)
     }
     /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044), or an audiobook source

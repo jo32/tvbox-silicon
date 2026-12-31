@@ -32,13 +32,12 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts, .audiobooks])
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .rss, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts, .audiobooks])
     /// The iPad sidebar's order until the viewer arranges it, without the sections only the phone lists (`phoneOnly`).
-    /// RSS (#6035) is not among them: it lives on the Sources page.
     static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
     /// Pages the phone lists in More, or its tab bar, that the iPad's sidebar leaves out: Podcasts and Audiobooks are
-    /// in Music's library there, as on the Mac and Apple TV.
-    static let phoneOnly: Set<AppSection> = [.messages, .podcasts, .audiobooks]
+    /// in Music's library there, as on the Mac and Apple TV, and RSS is on the Sources page there (#11196).
+    static let phoneOnly: Set<AppSection> = [.messages, .podcasts, .audiobooks, .rss]
     var bar: [AppSection]
     var more: [AppSection]
     /// The editor saved a bar with fewer sections than its screen had places for, so it keeps that many (#3488):
@@ -60,8 +59,7 @@ struct PhoneTabs: Equatable {
 
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
-            // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.
-            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more && $0 != .rss && !AppSection.activities.contains($0) }
+            $0.split(separator: ",").compactMap { AppSection(rawValue: String($0)) }.filter { $0 != .more && !AppSection.activities.contains($0) }
         }
         guard halves.count == 2, !halves[0].isEmpty else { self = .standard; return }
         let trimmed = stored.split(separator: "|").first?.split(separator: ",").last.map(String.init) == AppSection.more.rawValue
@@ -74,10 +72,6 @@ struct PhoneTabs: Equatable {
         for section in halves[0] + halves[1] + Self.standard.more + Self.standard.bar where !bar.contains(section) && !more.contains(section) {
             more.append(section)
         }
-        // A bar that held RSS keeps its number of tabs: the first section in More takes RSS's place, rather than the
-        // bar reading as one the viewer trimmed.
-        let barHeldRSS = stored.split(separator: "|").first?.split(separator: ",").contains(Substring(AppSection.rss.rawValue)) == true
-        if barHeldRSS, bar.count < Self.wideBarSlots, !more.isEmpty { bar.append(more.removeFirst()) }
         self.init(bar: bar, more: more, trimmed: trimmed)
     }
 
@@ -155,9 +149,9 @@ extension AppSection {
     }
 
     /// Sections a long-press tab shortcut can open (#9361): places one browses from, plus Search, History and Settings.
-    /// Switches and system tabs (More, Incognito, Now Playing, RSS, website tabs) are not destinations.
+    /// Switches and system tabs (More, Incognito, Now Playing, website tabs) are not destinations.
     static let longPressTargets: [AppSection] = [
-        .home, .discover, .live, .search, .music, .manga, .novels, .sites,
+        .home, .discover, .live, .search, .music, .manga, .novels, .rss, .sites,
         .files, .history, .favorites, .downloads, .messages, .settings, .podcasts, .audiobooks,
     ]
 
@@ -516,6 +510,7 @@ struct MoreView: View {
         // Count actual installed comic sources and loaded, deduplicated book sources, not the lists advertising them.
         case .manga: MangaStore.shared.sources.count
         case .novels: NovelStore.shared.sources.count
+        case .rss: FeedStore.shared.feeds.count
         case .history: store.visibleHistory.count
         // The starred Discover movies count too while they show on the Favorites page (#6854).
         case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
