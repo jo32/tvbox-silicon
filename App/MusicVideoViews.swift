@@ -1,19 +1,93 @@
 import SwiftUI
 import TVCore
 
+/// Ordered list of songs or MV listings playing sequentially in the video player (#10945).
+struct MusicVideoQueue {
+    enum Item: Equatable {
+        case track(MusicTrack)
+        case listing(MusicVideoListing)
+
+        var title: String {
+            switch self {
+            case .track(let track): track.title
+            case .listing(let listing): listing.title
+            }
+        }
+
+        var track: MusicTrack {
+            switch self {
+            case .track(let track): track
+            case .listing(let listing):
+                MusicTrack(platform: .ext, songID: listing.id, title: listing.title,
+                           artists: listing.artist.isEmpty ? [] : [listing.artist], artwork: listing.artwork)
+            }
+        }
+    }
+
+    var items: [Item]
+    var index: Int
+    var currentChannelID: String
+
+    func neighbor(back: Bool) -> (index: Int, item: Item)? {
+        let target = index + (back ? -1 : 1)
+        guard items.indices.contains(target) else { return nil }
+        return (target, items[target])
+    }
+}
+
 extension Store {
     /// A song's music video in the video player (#3715), so a TV can sing along. The song stops as it does for any video;
     /// Now Playing closes first, as for a source's episode handed to the video player.
-    func playMusicVideo(_ video: MusicVideo, for track: MusicTrack) {
+    func playMusicVideo(_ video: MusicVideo, for track: MusicTrack, queue: [MusicVideoQueue.Item] = [], at index: Int = 0) {
         let covered = music.presentsPlayer
         music.presentsPlayer = false
         Diagnostics.shared.record(.info, "music", "music video \(video.quality ?? "-")")
         let channel = Channel(name: track.title, group: track.artistLine, url: video.url, logo: track.artwork, headers: video.headers)
+        let nextQueue = queue.count > 1 && queue.indices.contains(index)
+            ? MusicVideoQueue(items: queue, index: index, currentChannelID: channel.id)
+            : nil
         Task { @MainActor [weak self] in
             // The video player can't open while Now Playing is still closing.
             if covered { try? await Task.sleep(for: .milliseconds(700)) }
             guard let self, self.playing == nil else { return }
+            self.musicVideoQueue = nextQueue
             self.playing = channel
+        }
+    }
+
+    func musicVideoNeighbor(back: Bool, from channel: Channel) -> (index: Int, item: MusicVideoQueue.Item)? {
+        guard let queue = musicVideoQueue, queue.currentChannelID == channel.id else { return nil }
+        return queue.neighbor(back: back)
+    }
+
+    /// Resolves and plays the next (or previous) available MV in the active queue, skipping tracks without an MV (#10945).
+    func stepMusicVideo(back: Bool, from channel: Channel) {
+        guard !resolvingMusicVideo, let queue = musicVideoQueue, queue.currentChannelID == channel.id else { return }
+        resolvingMusicVideo = true
+        let direction = back ? -1 : 1
+        Task { @MainActor [weak self] in
+            defer { self?.resolvingMusicVideo = false }
+            var cursor = queue.index + direction
+            while queue.items.indices.contains(cursor) {
+                let item = queue.items[cursor]
+                let resolved: MusicVideo?
+                switch item {
+                case .track(let track): resolved = await MusicVideoFinder.shared.video(for: track)
+                case .listing(let listing): resolved = await MusicVideoFinder.shared.video(for: listing)
+                }
+                guard let self, self.playing == channel else { return }
+                if let video = resolved {
+                    let track = item.track
+                    let nextChannel = Channel(name: track.title, group: track.artistLine, url: video.url, logo: track.artwork, headers: video.headers)
+                    self.musicVideoQueue = MusicVideoQueue(items: queue.items, index: cursor, currentChannelID: nextChannel.id)
+                    self.playing = nextChannel
+                    return
+                }
+                cursor += direction
+            }
+            if let self, self.playing == channel {
+                self.error = L10n.text("No music video was found for this song.")
+            }
         }
     }
 }
@@ -44,7 +118,11 @@ struct MusicVideoButton: View {
     let video: MusicVideo
     let track: MusicTrack
     var body: some View {
-        Button { store.playMusicVideo(video, for: track) } label: {
+        Button {
+            let tracks = store.music.queue.tracks
+            let idx = tracks.firstIndex(where: { $0.id == track.id }) ?? 0
+            store.playMusicVideo(video, for: track, queue: tracks.map(MusicVideoQueue.Item.track), at: idx)
+        } label: {
             Label(L10n.text("Play Music Video"), menuIcon: "music.note.tv")
         }
         .accessibilityIdentifier("music.playVideo")
@@ -151,8 +229,14 @@ struct MusicVideosView: View {
                     #if os(macOS)
                     Text(Self.title).font(.largeTitle.weight(.bold))
                     #endif
-                    Text(L10n.text("Tap a song to play its music video."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Text(L10n.text("Tap a song to play its music video."))
+                        if !shown.isEmpty {
+                            Text("·")
+                            Text(L10n.text("%lld Music Videos", Int64(shown.count))).monospacedDigit()
+                        }
+                    }
+                    .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.bottom, 14)
                 if shown.isEmpty {
@@ -221,7 +305,9 @@ struct MusicVideosView: View {
             let video = await MusicVideoFinder.shared.video(for: track)
             lookingID = nil
             if let video {
-                store.playMusicVideo(video, for: track)
+                let items = shown
+                let idx = items.firstIndex(where: { $0.id == track.id }) ?? 0
+                store.playMusicVideo(video, for: track, queue: items.map(MusicVideoQueue.Item.track), at: idx)
             } else {
                 if case .some(.none) = await MusicVideoFinder.shared.known(track) { withoutVideo.insert(track.id) }
                 store.error = L10n.text("No music video was found for this song.")
@@ -300,7 +386,8 @@ struct MusicVideoShelf: View {
             let video = await MusicVideoFinder.shared.video(for: listing)
             lookingID = nil
             if let video {
-                store.playMusicVideo(video, for: track)
+                let idx = listings.firstIndex(where: { $0.id == listing.id }) ?? 0
+                store.playMusicVideo(video, for: track, queue: listings.map(MusicVideoQueue.Item.listing), at: idx)
             } else {
                 store.error = L10n.text("No music video was found for this song.")
             }
