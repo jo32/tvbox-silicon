@@ -3345,7 +3345,10 @@ private struct SubscriptionFileBadge: View {
             .lineLimit(1).minimumScaleFactor(0.5)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(fill, in: Capsule())
+            // Never cut short: "JS…" would read as another type.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityLabel(L10n.text("%@ file", format))
+            .accessibilitySortPriority(-1)
     }
 }
 
