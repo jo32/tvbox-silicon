@@ -235,11 +235,11 @@ struct SitesView: View {
                         }
                         #endif
                         // Counted once for every group: asking per card scanned every source for every card (#11515).
-                        let duplicatedNames = Self.duplicatedNames(in: sites)
+                        let all = AllSites(sites)
                         ForEach(visibleGroups) { group in
                             groupHeader(group)
                             if !folded.contains(group.id) {
-                                groupSites(group, config: config, duplicatedNames: duplicatedNames, groups: groups)
+                                groupSites(group, config: config, all: all, groups: groups)
                                     // Unfolds from under its header; folding only fades, as the groups below slide up.
                                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -16)), removal: .opacity))
                             }
@@ -710,10 +710,10 @@ struct SitesView: View {
 
     /// A group's sources under a summary of how they answer: one grouped list on a phone, a grid of cards on an iPad or
     /// a Mac, where the summary is one wide row above the grid (Apple TV has neither).
-    private func groupSites(_ group: SourceGroup, config: Subscription, duplicatedNames: Set<String>, groups: [SourceGroup]) -> some View {
+    private func groupSites(_ group: SourceGroup, config: Subscription, all: AllSites, groups: [SourceGroup]) -> some View {
         VStack(alignment: .leading, spacing: Layout.cardSpacing) {
             #if os(tvOS)
-            siteGrid(group, group.sites, config: config, duplicatedNames: duplicatedNames)
+            siteGrid(group, group.sites, config: config, all: all)
             #else
             let filtering = pick == nil && query.isEmpty
             if filtering {
@@ -734,14 +734,14 @@ struct SitesView: View {
                     // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
                     // column, which is the list this choice is for (#5792).
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        ForEach(shown) { site in siteButton(site, group: group, config: config, duplicatedNames: duplicatedNames, compact: true) }
+                        ForEach(shown) { site in siteButton(site, group: group, config: config, all: all, compact: true) }
                     }
                 } else {
-                    SiteList(sites: shown) { site in siteButton(site, group: group, config: config, duplicatedNames: duplicatedNames, inList: true) }
+                    SiteList(sites: shown) { site in siteButton(site, group: group, config: config, all: all, inList: true) }
                 }
                 #endif
             } else {
-                siteGrid(group, shown, config: config, duplicatedNames: duplicatedNames)
+                siteGrid(group, shown, config: config, all: all)
             }
             #endif
         }
@@ -760,17 +760,22 @@ struct SitesView: View {
     private let listed = false
     #endif
 
-    private func siteGrid(_ group: SourceGroup, _ shown: [Site], config: Subscription, duplicatedNames: Set<String>) -> some View {
+    private func siteGrid(_ group: SourceGroup, _ shown: [Site], config: Subscription, all: AllSites) -> some View {
         LazyVGrid(columns: Layout.cardColumns, spacing: Layout.cardSpacing) {
-            ForEach(shown) { site in siteButton(site, group: group, config: config, duplicatedNames: duplicatedNames) }
+            ForEach(shown) { site in siteButton(site, group: group, config: config, all: all) }
         }
     }
 
-    /// The source names more than one source in the list carries.
-    private static func duplicatedNames(in sites: [Site]) -> Set<String> {
-        var seen: Set<String> = [], duplicated: Set<String> = []
-        for site in sites where !seen.insert(site.name).inserted { duplicated.insert(site.name) }
-        return duplicated
+    /// Every source of the page in order, with the names more than one of them carries.
+    private struct AllSites {
+        let sites: [Site]
+        let duplicatedNames: Set<String>
+        init(_ sites: [Site]) {
+            var seen: Set<String> = [], duplicated: Set<String> = []
+            for site in sites where !seen.insert(site.name).inserted { duplicated.insert(site.name) }
+            self.sites = sites
+            duplicatedNames = duplicated
+        }
     }
 
     /// Names the subscription on a card when two or more sources in the list share the same name (#11475).
@@ -784,8 +789,8 @@ struct SitesView: View {
 
     /// A source's button: picks it when picking, otherwise opens it, with its menu.
     @ViewBuilder
-    private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, duplicatedNames: Set<String>, inList: Bool = false, compact: Bool = false) -> some View {
-        let subLabel = duplicateSubscriptionLabel(for: site, in: group, duplicatedNames: duplicatedNames)
+    private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, all: AllSites, inList: Bool = false, compact: Bool = false) -> some View {
+        let subLabel = duplicateSubscriptionLabel(for: site, in: group, duplicatedNames: all.duplicatedNames)
         if let pick {
             Button { pick(site); dismiss() } label: { SiteCard(site: site, namesEngine: group.kind != .builtIn, chosen: site.key == picked, inList: inList, compact: compact, subscriptionLabel: subLabel) }.tileButton()
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
@@ -817,7 +822,7 @@ struct SitesView: View {
                     SourceMediaKindMenu(site: site, origin: config.origin)
                     SourceFolderMenu(site: site, newFolder: newFolder)
                     if site.isTelegram { TelegramPromosButton(site: site) }
-                    if store.sourceOrder.enabled, group.kind != .pinned { MoveSourceButtons(site: site, sites: sites) }
+                    if store.sourceOrder.enabled, group.kind != .pinned { MoveSourceButtons(site: site, sites: all.sites) }
                     // The drag-and-drop order editor exists, but only under Edit (and a card on tvOS),
                     // so a viewer long-pressing a source only ever saw left/right (#3148).
                     Button { arranging = true } label: {

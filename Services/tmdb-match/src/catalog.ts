@@ -97,7 +97,7 @@ const laterCompanies: [number, CatalogFeed][] = [[2, "waltDisney"]];
  * most awaited first (by date it starts with dozens of titles nobody has heard of), and the list is put in order of
  * days afterwards. Two questions each: what the viewer's own country waits for (cinema dates there; series in its
  * language), and what the world does, as TMDB knows few cinema dates outside the biggest markets. At most five TMDB
- * requests, kept 30 minutes like the other lists.
+ * requests, and one for each title without a Chinese name, kept 30 minutes like the other lists.
  */
 export const UPCOMING_DAYS = 180;
 
