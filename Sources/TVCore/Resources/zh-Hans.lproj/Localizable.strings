@@ -2505,6 +2505,8 @@
 "“%@” is already added." = "“%@”已添加过。";
 "Follow Show" = "追剧";
 "Unfollow Show" = "取消追剧";
+"Mute New Episode Alerts" = "静音新集提醒";
+"Unmute New Episode Alerts" = "取消静音新集提醒";
 "Following Show" = "已追剧";
 "Favorite Movies" = "收藏的电影";
 "Favorited" = "已收藏";

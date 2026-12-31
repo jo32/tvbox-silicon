@@ -2505,6 +2505,8 @@
 "“%@” is already added." = "“%@” is already added.";
 "Follow Show" = "Follow Show";
 "Unfollow Show" = "Unfollow Show";
+"Mute New Episode Alerts" = "Mute New Episode Alerts";
+"Unmute New Episode Alerts" = "Unmute New Episode Alerts";
 "Following Show" = "Following";
 "Favorite Movies" = "Favorite Movies";
 "Favorited" = "Favorited";

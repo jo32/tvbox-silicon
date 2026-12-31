@@ -10,11 +10,15 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
     public var overview: String
     public var poster: URL?
     public var backdrop: URL?
+    /// New-episode alerts muted for this series alone (#11000); nil (every list saved before this) is not muted,
+    /// so an older list still decodes.
+    public var alertsMuted: Bool?
     public var key: String { "tv:\(id)" }
+    public var isAlertsMuted: Bool { alertsMuted == true }
 
-    public init(id: Int, name: String, originalName: String = "", year: Int? = nil, overview: String = "", poster: URL? = nil, backdrop: URL? = nil) {
+    public init(id: Int, name: String, originalName: String = "", year: Int? = nil, overview: String = "", poster: URL? = nil, backdrop: URL? = nil, alertsMuted: Bool? = nil) {
         self.id = id; self.name = name; self.originalName = originalName; self.year = year
-        self.overview = overview; self.poster = poster; self.backdrop = backdrop
+        self.overview = overview; self.poster = poster; self.backdrop = backdrop; self.alertsMuted = alertsMuted
     }
 
     public init(item: TMDBCatalog.Item) {
@@ -61,8 +65,10 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
     /// Follows a series once: following it again keeps its place and only refreshes its name and artwork.
     public func follow(_ item: TMDBCatalog.Item) {
         guard item.mediaType == .tv else { return }
-        let show = FollowedShow(item: item)
+        var show = FollowedShow(item: item)
         if let index = shows.firstIndex(where: { $0.id == item.id }) {
+            // Refreshing the name and artwork keeps the viewer's mute.
+            show.alertsMuted = shows[index].alertsMuted
             guard shows[index] != show else { return }
             shows[index] = show
         } else {
@@ -74,6 +80,13 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
     public func unfollow(_ id: Int) {
         guard let index = shows.firstIndex(where: { $0.id == id }) else { return }
         shows.remove(at: index)
+        if persist() { onChange?() }
+    }
+
+    /// Mutes or unmutes one series' new-episode alerts, keeping its place in the list.
+    public func setAlertsMuted(_ id: Int, _ muted: Bool) {
+        guard let index = shows.firstIndex(where: { $0.id == id }), shows[index].isAlertsMuted != muted else { return }
+        shows[index].alertsMuted = muted ? true : nil
         if persist() { onChange?() }
     }
 

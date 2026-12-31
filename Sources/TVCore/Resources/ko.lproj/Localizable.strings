@@ -2501,6 +2501,8 @@
 "“%@” is already added." = "‘%@’은(는) 이미 추가되어 있습니다.";
 "Follow Show" = "팔로우";
 "Unfollow Show" = "팔로우 취소";
+"Mute New Episode Alerts" = "새 에피소드 알림 음소거";
+"Unmute New Episode Alerts" = "새 에피소드 알림 음소거 해제";
 "Following Show" = "팔로잉";
 "Favorite Movies" = "즐겨찾는 영화";
 "Favorited" = "즐겨찾기됨";

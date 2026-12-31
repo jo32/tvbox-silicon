@@ -923,6 +923,13 @@ struct DiscoverFollowingLink<Label: View>: View {
                 SwiftUI.Label(L10n.text("Set Air Time"), menuIcon: "clock")
             }
             #endif
+            Button {
+                store.followedShows.setAlertsMuted(show.id, !show.isAlertsMuted)
+                Task { await FollowNotifications.planAhead(store: store) }
+            } label: {
+                SwiftUI.Label(L10n.text(show.isAlertsMuted ? "Unmute New Episode Alerts" : "Mute New Episode Alerts"),
+                              menuIcon: show.isAlertsMuted ? "bell" : "bell.slash")
+            }
             Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
                 SwiftUI.Label(L10n.text("Unfollow Show"), menuIcon: "calendar.badge.minus")
             }

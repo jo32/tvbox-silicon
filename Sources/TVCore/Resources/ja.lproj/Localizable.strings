@@ -2501,6 +2501,8 @@
 "“%@” is already added." = "「%@」は追加済みです。";
 "Follow Show" = "フォロー";
 "Unfollow Show" = "フォローを解除";
+"Mute New Episode Alerts" = "新エピソード通知をミュート";
+"Unmute New Episode Alerts" = "新エピソード通知のミュートを解除";
 "Following Show" = "フォロー中";
 "Favorite Movies" = "お気に入りの映画";
 "Favorited" = "お気に入り済み";

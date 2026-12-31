@@ -99,7 +99,9 @@ public enum FollowUpdates {
                             now: Date, timeZone: TimeZone = .current, limit: Int = 40) -> [FollowAlert] {
         let last = AirSchedule.day(now.addingTimeInterval(14 * 86_400), timeZone: timeZone)
         let alerts = shows.flatMap { show -> [FollowAlert] in
-            guard let schedule = schedules[show.id] else { return [] }
+            // A muted series plans nothing; its baseline still advances at each check, so unmuting
+            // announces only what airs after it (#11000).
+            guard !show.isAlertsMuted, let schedule = schedules[show.id] else { return [] }
             var aired = 0
             return schedule.days.compactMap { day in
                 let opens = aired == 0 && schedule.season > 1
@@ -152,7 +154,7 @@ public enum FollowUpdates {
             }
             let aired = schedule.aired(today: today)
             next[show.id] = FollowUpdateEntry(season: schedule.season, airedCount: aired, checkedDay: today)
-            guard let old = baseline[show.id] else { continue }
+            guard !show.isAlertsMuted, let old = baseline[show.id] else { continue }
             if schedule.season > old.season {
                 let episodes = schedule.days.filter { $0.date <= today }.flatMap(\.episodes).sorted()
                 if !episodes.isEmpty {

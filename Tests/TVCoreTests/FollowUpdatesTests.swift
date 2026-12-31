@@ -83,3 +83,23 @@ private func schedule(_ id: Int, season: Int, dates: [String?]) -> AirSchedule {
     #expect(plan.count == 40)
     #expect(plan.map(\.day).max() == "2026-11-24")
 }
+
+/// A muted series (#11000) announces and plans nothing, but its baseline still advances, so unmuting
+/// doesn't announce everything that aired while it was muted.
+@Test func followUpdatesMutedShowStaysSilentAndBaselineAdvances() throws {
+    let muted = FollowedShow(id: 1, name: "A", alertsMuted: true)
+    let value = schedule(1, season: 1, dates: ["2026-11-14", "2026-11-15", "2026-11-20"])
+    let baseline: [Int: FollowUpdateEntry] = [1: FollowUpdateEntry(season: 1, airedCount: 1, checkedDay: "2026-11-14")]
+    let result = FollowUpdates.evaluate(shows: [muted], schedules: [1: value], baseline: baseline, today: "2026-11-16")
+    #expect(result.updates.isEmpty)
+    #expect(result.baseline[1]?.airedCount == 2)
+    let now = try #require(AirSchedule.date("2026-11-16", timeZone: TimeZone(identifier: "UTC")!))
+    #expect(FollowUpdates.plan(shows: [muted], schedules: [1: value], baseline: result.baseline, now: now,
+                               timeZone: TimeZone(identifier: "UTC")!).isEmpty)
+    // Unmuted, the same state announces and plans as before.
+    let loud = FollowedShow(id: 1, name: "A")
+    #expect(FollowUpdates.evaluate(shows: [loud], schedules: [1: value], baseline: baseline, today: "2026-11-16")
+        .updates.first?.episodes == [2])
+    #expect(FollowUpdates.plan(shows: [loud], schedules: [1: value], baseline: result.baseline, now: now,
+                               timeZone: TimeZone(identifier: "UTC")!).map(\.episodes) == [[3]])
+}
