@@ -5793,3 +5793,6 @@
 "Use App Settings" = "使用 App 设置";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "关闭后可单独设置这个源的网盘顺序，并通过 iCloud 同步到你的其他设备。";
 "Select a drive to put it first." = "选择一个网盘即可排到最前。";
+
+/* #11375 */
+"Expand Episodes" = "展开选集";

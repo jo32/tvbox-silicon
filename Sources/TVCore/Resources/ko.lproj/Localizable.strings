@@ -5795,3 +5795,6 @@
 "Use App Settings" = "앱 설정 사용";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "끄면 이 소스만의 드라이브 순서를 정할 수 있습니다. iCloud 동기화로 다른 기기에도 적용됩니다.";
 "Select a drive to put it first." = "드라이브를 선택하면 맨 앞으로 이동합니다.";
+
+/* #11375 */
+"Expand Episodes" = "에피소드 펼치기";

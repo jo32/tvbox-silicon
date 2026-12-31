@@ -5795,3 +5795,6 @@
 "Use App Settings" = "Use App Settings";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices.";
 "Select a drive to put it first." = "Select a drive to put it first.";
+
+/* #11375 */
+"Expand Episodes" = "Expand Episodes";
