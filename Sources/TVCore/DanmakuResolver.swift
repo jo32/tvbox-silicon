@@ -274,7 +274,7 @@ public struct DanmakuResolver: Sendable {
         var mapping = saved
         logCustom("start saved=\(saved != nil) savedOnly=\(savedOnly) searchesTitle=\(lookup.searchesTitle) "
             + "fileName=\(lookup.fileName != nil) page=\(sourcePage(context) != nil) "
-            + "episode=\(CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName).map(String.init) ?? "-") "
+            + "episode=\(CatalogDanmakuMatcher.requestedEpisodeNumber(context.episodeName).map(String.init) ?? "-") "
             + "preference=\(preferredSource == .automatic ? "automatic" : preferredSource.rawValue)")
         do {
             let client = try CatalogDanmakuClient(address: dandanServer, transport: http, credentials: dandanCredentials)

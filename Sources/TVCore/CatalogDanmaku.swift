@@ -369,7 +369,7 @@ public enum CatalogDanmakuMatcher {
                                in episodes: [CatalogDanmakuEpisode]) -> CatalogDanmakuEpisode? {
         guard !isExtra(name) else { return nil }
         let candidates = episodes.filter { !isExtra($0.title) && (source == .automatic || $0.provider == source) }
-        if let number = explicitEpisodeNumber(name) {
+        if let number = requestedEpisodeNumber(name) {
             // A variety show's other cuts of an episode share its number too (#8726): never one's comments on another.
             let cut = episodeCut(name)
             let explicit = candidates.filter { explicitEpisodeNumber($0.title) == number && episodeCut($0.title) == cut }
@@ -414,6 +414,13 @@ public enum CatalogDanmakuMatcher {
         return words.contains(where: key.contains)
             || title.range(of: #"(?i)(?<![a-z])(?:trailer|preview|teaser|bonus|special|extra|ova|oad)(?![a-z])"#, options: .regularExpression) != nil
             || title.range(of: #"(?i)(?:^|[\s【\[])SP\s*\d"#, options: .regularExpression) != nil
+    }
+
+    /// When DanmakuQuery leaves a source's name as it was, don't read a bare year or picture size back as an
+    /// episode. A catalog can still name the episode "1080" when the source asks for "第1080集".
+    public static func requestedEpisodeNumber(_ name: String) -> Int? {
+        if let number = Int(name.trimmingCharacters(in: .whitespacesAndNewlines)), DanmakuNames.isYearOrResolution(number) { return nil }
+        return explicitEpisodeNumber(name)
     }
 
     public static func explicitEpisodeNumber(_ title: String) -> Int? {

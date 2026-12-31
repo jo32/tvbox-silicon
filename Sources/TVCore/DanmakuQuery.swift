@@ -37,7 +37,7 @@ public struct DanmakuQuery: Sendable, Equatable {
     public init(_ context: PlaybackHistoryContext, hint: Hint? = nil) {
         let named = DanmakuNames.title(context.videoName)
         let hinted = hint.map { DanmakuNames.title($0.title) }
-        let parsed = DanmakuNames.episode(context.episodeName)
+        let parsed = DanmakuNames.episode(context.episodeName, isMovie: hint?.isMovie == true)
         let isFile = DanmakuNames.isFileName(context.episodeName)
         // TMDB's title only where the source's names no work, or adds a sequel's number to it ("喜人奇妙夜2" for
         // 喜人奇妙夜, season 2): the sources' titles come from the same platforms as the catalogs', TMDB's don't.
@@ -178,7 +178,7 @@ enum DanmakuNames {
         CatalogDanmakuMatcher.episodeCut(core(name))
     }
 
-    static func episode(_ name: String) -> Episode {
+    static func episode(_ name: String, isMovie: Bool) -> Episode {
         var text = core(name)
         guard !CatalogDanmakuMatcher.isExtra(text) else { return Episode() }
         var found = Episode(year: year(in: name))
@@ -206,6 +206,10 @@ enum DanmakuNames {
         }
         let rest = text.replacingOccurrences(of: #"(?<!\d)(?:19|20)\d{2}(?!\d)"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "-_.·")))
+        // A long series can reach four digits ("1121_4K [2.00GB]", #11599). Take them only on their own.
+        if !isMovie, rest.count == 4, let number = Int(rest), number >= 1000, !isYearOrResolution(number) {
+            found.episode = number; return found
+        }
         if found.season == nil, let match = first(#"^(\d{1,2})\s*-\s*(\d{1,3})$"#, in: rest, groups: 2) {
             found.season = Int(match[0]); found.episode = positive(Int(match[1])); return found
         }
@@ -225,6 +229,11 @@ enum DanmakuNames {
             found.episode = positive(Int(match[0]))
         }
         return found
+    }
+
+    /// A bare 1080 or 1920 needs an episode marker to tell it apart from a picture size or a year.
+    static func isYearOrResolution(_ number: Int) -> Bool {
+        (1900...2099).contains(number) || [1080, 1280, 1440, 2160, 2560, 3840, 4096, 4320, 7680].contains(number)
     }
 
     /// The episode in a release group's file name, which starts with the group in brackets: a number alone in brackets

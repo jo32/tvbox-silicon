@@ -190,7 +190,7 @@ public struct OfficialDanmakuCatalog: Sendable {
     /// 12-episode short drama are both 新聊斋 (2026), and the series was left without comments (#10465, #10586). The ones that
     /// have the episode; then the series rather than the short drama, unless the video's own source is one of short dramas.
     private static func likelier(_ found: [CatalogDanmakuAnime], among works: [CatalogWork], context: PlaybackHistoryContext) -> [CatalogDanmakuAnime] {
-        guard let number = CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName) else { return found }
+        guard let number = CatalogDanmakuMatcher.requestedEpisodeNumber(context.episodeName) else { return found }
         let having = found.filter { anime in works.contains { $0.anime == anime && $0.tracks.contains { $0.number == number } } }
         guard having.count > 1, !context.sourceName.contains("短剧") else { return having }
         return having.filter { anime in !works.contains { $0.anime == anime && $0.short } }
@@ -272,7 +272,7 @@ public struct OfficialDanmakuCatalog: Sendable {
         let initial = try await tencentPage(cid: cid, pageContext: "cid=\(cid)&detail_page_type=1&req_from=web_vsite&req_type=0")
         var tracks = Self.tencentTracks(initial, cid: cid)
         // Fetch only the tab containing the current episode, never crawl the whole series.
-        if let number = CatalogDanmakuMatcher.episodeNumber(context.episodeName), !tracks.contains(where: { $0.number == number }) {
+        if let number = CatalogDanmakuMatcher.requestedEpisodeNumber(context.episodeName), !tracks.contains(where: { $0.number == number }) {
             let tabs = Self.tencentTabs(initial)
             if let tab = tabs.first(where: { tab in
                 let title = tab["title"] as? String ?? ""
