@@ -40,7 +40,7 @@ import AppKit
 
     /// From the player, once the song has played `minimumProgress` percent.
     func played(_ track: MusicTrack, at date: Date = Date()) {
-        guard Incognito.remembers(.of(track.source?.context)) else { return }
+        guard Incognito.remembers(music: track.source?.context) else { return }
         YearLogStore.shared.played(track, at: date)
         guard AccountStore.shared.signedIn, MusicCommunity.counts(track) else { return }
         let listen = MusicCommunity.Listen(track, at: date)
@@ -67,7 +67,7 @@ import AppKit
 
     /// Sends what waits, one batch at a time.
     func flush() {
-        guard !sending, !pending.isEmpty, Incognito.shared.remembers, let token = AccountKeychain.token() else { return }
+        guard !sending, !pending.isEmpty, Incognito.remembers(.music), let token = AccountKeychain.token() else { return }
         sending = true
         let batch = Array(pending.prefix(MusicCommunity.listensPerRequest))
         Task {

@@ -31,7 +31,7 @@ struct PlayerPanelStripPlace: ViewModifier {
 /// A page of the player panel (`PlayerPanel`): what one of its root rows or tiles opens. One level under the root, never
 /// deeper; a choice on a page is a list on that page, not another menu.
 enum PlayerPanelPage: Hashable {
-    case source, audio, subtitles, danmaku, picture, size, skip, episodes, engine, info, speed, sleep
+    case source, audio, subtitles, danmaku, picture, size, skip, episodes, engine, info, speed, sleep, playlists
 
     var title: String {
         switch self {
@@ -47,6 +47,7 @@ enum PlayerPanelPage: Hashable {
         case .info: L10n.text("On-Screen Info")
         case .speed: L10n.text("Playback Speed")
         case .sleep: L10n.text("Sleep Timer")
+        case .playlists: L10n.text("Add to Video Playlist")
         }
     }
 }
@@ -54,7 +55,7 @@ enum PlayerPanelPage: Hashable {
 /// A sheet or prompt the player itself presents for the panel, once the panel is out of the way: on an iPhone held
 /// upright the panel is a sheet, and a second sheet can't open over it.
 enum PlayerPanelAction {
-    case episodes, sources, danmakuList, danmakuSettings, subtitleSettings, skipTimes
+    case episodes, sources, sendDanmaku, danmakuList, danmakuSettings, subtitleSettings, skipTimes
     case sync(SyncKind?)
     case addSubtitleFile(ExternalSubtitles.Slot), addSubtitleAddress(ExternalSubtitles.Slot), searchSubtitles(ExternalSubtitles.Slot)
     case tvSignIn(CloudDriveQRLogin.Drive)
@@ -76,9 +77,13 @@ struct PlayerPanel: View {
     let docked: Bool
     @Binding var showsDanmaku: Bool
     @Binding var smoothsVideo: Bool
+    /// Audio Only for this sitting (`AudioOnlyPlayback`), owned by the player screen.
+    @Binding var audioOnly: Bool
     let frames: FrameSaver
-    /// Playing here rather than on another device: there is a frame to save.
+    /// Playing here rather than on another device, with its picture up: there is a frame to save.
     let canSaveFrame: Bool
+    /// Playing here rather than on another device: its sound can be kept on its own.
+    let canAudioOnly: Bool
     /// Picks a speed, ending a kept hold speed as the speed button does.
     let setSpeed: (Float) -> Void
     let perform: (PlayerPanelAction) -> Void
@@ -93,15 +98,18 @@ struct PlayerPanel: View {
     // The same two settings as Playback Settings and MobilePlayer, not a separate player preference.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
-    @StoredSetting(PlaybackTags.bottomLeftKey) private var tagsOnBottomLeft = false
+    @StoredSetting(TitleArtwork.alwaysKey) private var alwaysShowsTitleArtwork = false
+    @StoredSetting(PlaybackTags.cornerKey) private var tagsCorner = ""
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
     @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
+    @StoredSetting(PlayerStatusBadge.hourlyKey) private var hourlyShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
@@ -109,7 +117,7 @@ struct PlayerPanel: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
-         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool,
+         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, audioOnly: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool, canAudioOnly: Bool,
          setSpeed: @escaping (Float) -> Void, perform: @escaping (PlayerPanelAction) -> Void, close: @escaping () -> Void) {
         self.channel = channel
         self.session = session
@@ -117,10 +125,12 @@ struct PlayerPanel: View {
         self.docked = docked
         _showsDanmaku = showsDanmaku
         _smoothsVideo = smoothsVideo
+        _audioOnly = audioOnly
         _videoFill = videoFill
         _pictureAspect = pictureAspect
         self.frames = frames
         self.canSaveFrame = canSaveFrame
+        self.canAudioOnly = canAudioOnly
         self.setSpeed = setSpeed
         self.perform = perform
         self.close = close
@@ -171,7 +181,7 @@ struct PlayerPanel: View {
     }
 
     private func headerGlyph(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+        PlayerIcon.image(symbol).font(.system(size: 14, weight: .semibold))
             .frame(width: 30, height: 30)
             .background(.white.opacity(0.14), in: Circle())
             .contentShape(Circle())
@@ -216,7 +226,21 @@ struct PlayerPanel: View {
             page = .size
         }
         .accessibilityIdentifier("player.panel.aspect")
+        if WatchTogether.shared.offers(channel, store: store) || WatchTogether.shared.covers(channel) {
+            PlayerPanelTile(symbol: watchTogetherSymbol, tint: .pink, title: L10n.text("Watch Together"), on: WatchTogether.shared.covers(channel)) {
+                close()
+                WatchTogether.shared.open(playing: channel, at: session.currentSeconds, store: store)
+            }
+            .accessibilityIdentifier("player.watchTogether")
+        }
         sleepTimerTile
+        // Only the sound, here, locked and with the app left, for this video alone: Play Sound in
+        // Background as a sitting's choice, not a setting for every video (`AudioOnlyPlayback`).
+        PlayerPanelTile(symbol: "headphones", tint: .purple, title: L10n.text("Audio Only"), toggle: audioOnly) {
+            audioOnly.toggle()
+        }
+        .disabled(!canAudioOnly)
+        .accessibilityIdentifier("player.panel.audioOnly")
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
             PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
                 smoothsVideo.toggle()
@@ -235,12 +259,14 @@ struct PlayerPanel: View {
             PlayerPanelTile(symbol: "arrow.clockwise", tint: .green, title: L10n.text("Refresh")) { session.refreshLive() }
                 .disabled(session.loading)
                 .accessibilityIdentifier("player.liveRefresh")
-            let on = store.isFavorite(channel)
-            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
-                store.toggleFavorite(channel)
+            if !WatchTogether.shared.isLent(channel) {
+                let on = store.isFavorite(channel)
+                PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
+                    store.toggleFavorite(channel)
+                }
+                .accessibilityIdentifier("player.favoriteOption")
             }
-            .accessibilityIdentifier("player.favoriteOption")
-        } else if !inline, let context = channel.historyContext {
+        } else if !inline, let context = channel.historyContext, !LentSubscriptions.shared.contains(context.origin) {
             // The title's own Like (#6428), as the history row saves it.
             let item = context.favoriteItem()
             let on = store.favorites.contains(item)
@@ -281,12 +307,17 @@ struct PlayerPanel: View {
         }
         if PlayerAudioPicker.offered(session) { panelRow(symbol: "speaker.wave.2", tint: .pink, page: .audio) }
         panelRow(symbol: "captions.bubble", tint: .orange, page: .subtitles, value: L10n.text(subtitlesShowing ? "On" : "Off"))
-        panelRow(symbol: "text.bubble", tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
+        panelRow(symbol: DanmakuPreference.symbol, tint: .teal, page: .danmaku, value: L10n.text(showsDanmaku ? "On" : "Off"))
         panelRow(symbol: "photo", tint: .blue, page: .picture, value: videoFill.title)
         if session.canSkip && !session.isLive {
             panelRow(symbol: "arrow.right.to.line", tint: .mint, page: .skip, value: session.skipSettings.summary)
         }
         if episodesOffered { panelRow(symbol: "list.bullet", tint: .blue, page: .episodes) }
+        // Add to Video Playlist for what plays (#10261), which the Mac's menu has had since #6024.
+        if let item = playlistItem {
+            let holding = store.videoPlaylists.holding(item).map(\.name)
+            panelRow(symbol: "text.badge.plus", tint: .teal, page: .playlists, value: holding.isEmpty ? nil : holding.joined(separator: ", "))
+        }
         if !session.isLive { panelRow(symbol: "cpu", tint: .teal, page: .engine, value: PlayerEngine.chosen.title) }
         panelRow(symbol: "slider.horizontal.below.rectangle", tint: .indigo, page: .info)
         // With a seek bar the speed has its own button beside it.
@@ -302,9 +333,16 @@ struct PlayerPanel: View {
         .accessibilityIdentifier("player.panel.\(target)")
     }
 
+    /// What the Like tile saves, when a video playlist takes it: a Cloud Files file or a whole title. Offered where
+    /// that tile is; a watch page has the title's own buttons.
+    private var playlistItem: FavoriteItem? {
+        guard !session.isLive, !inline, let item = channel.historyContext?.favoriteItem(), VideoPlaylists.accepts(item) else { return nil }
+        return item
+    }
+
     private var sourceOffered: Bool {
         PlayerSourcesSheet.offered(for: channel, in: store) || session.lines.count > 1 || PlayerQualityItems.offered(channel, session)
-            || (session.playsDriveCopy && DriveTVSignIn.offered(for: channel) != nil)
+            || (session.playsDriveCopy && DriveTVSignIn.offered(for: channel) != nil) || VideoEnhancement.offered
     }
 
     private var lineValue: String? {
@@ -338,6 +376,8 @@ struct PlayerPanel: View {
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
         case .info: infoPage
         case .speed: speedPage
+        case .playlists:
+            if let item = playlistItem { form { PlayerPanelPlaylists(item: item) } }
         case .sleep:
             form {
                 VideoSleepTimerCountdown()
@@ -393,16 +433,31 @@ struct PlayerPanel: View {
                         .accessibilityIdentifier("player.tvSignIn")
                 }
             }
+            // Sharper Picture, SDR to HDR and Smooth Motion sit with the source and quality they enhance (#11018).
+            if VideoEnhancement.offered {
+                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
+                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
+                if VideoEnhancement.canSmooth {
+                    Section {
+                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
+                            .settingsSwitch()
+                    } footer: {
+                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
+                    }
+                }
+            }
         }
     }
 
     private var subtitlesPage: some View {
         let subtitles = session.externalSubtitles
         return form {
-            EmbeddedSubtitlePicker(session: session)
+            // Each set is named once: this one here, the second line's over its own tracks (#10514).
+            EmbeddedSubtitlePicker(session: session, title: L10n.text("Primary Subtitles"))
             ExternalSubtitleMenu(subtitles: subtitles, addFile: { perform(.addSubtitleFile(.primary)) },
                                  addAddress: { perform(.addSubtitleAddress(.primary)) },
-                                 searchOnline: { perform(.searchSubtitles(.primary)) })
+                                 searchOnline: { perform(.searchSubtitles(.primary)) },
+                                 heading: EmbeddedSubtitlePicker.shows(session) ? nil : L10n.text("Primary Subtitles"))
             // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
             if SyncPanel.offered(session) {
                 Section {
@@ -428,9 +483,12 @@ struct PlayerPanel: View {
     private var danmakuPage: some View {
         form {
             Section {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                     .settingsSwitch()
                     .accessibilityIdentifier("player.panel.showDanmaku")
+                SendDanmakuButton(model: session.viewerDanmaku) { perform(.sendDanmaku) }
+                // What is loaded, one tap from finding another (#8962).
+                DanmakuFindButton(session: session) { perform(.danmakuSettings) }
             }
             Section {
                 Picker(selection: $danmakuArea) {
@@ -440,7 +498,6 @@ struct PlayerPanel: View {
                 DanmakuStylePickers(model: session.catalogDanmaku)
             }
             Section {
-                Button { perform(.danmakuSettings) } label: { Label(L10n.text("Danmaku Settings…"), menuIcon: "slider.horizontal.3") }
                 // Reads the comments in a view of its own: a live room's chat doesn't redraw the page.
                 PlayerDanmakuListButton(session: session, frozenEmpty: nil) { perform(.danmakuList) }
             }
@@ -451,29 +508,17 @@ struct PlayerPanel: View {
         form {
             // Change the existing gesture without leaving the player (#9101). Both control styles open this panel.
             Section {
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     Label(L10n.text("Slide Up or Down"), menuIcon: "arrow.up.and.down")
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("player.panel.slide")
-            }
-            // iPhone and iPad on OS 26: Sharper Picture, SDR to HDR and Smooth Motion.
-            if VideoEnhancement.offered {
-                if VideoEnhancement.canUpscale { PlayerUpscalerMenu(inline: true) }
-                if VideoEnhancement.canConvertHDR { PlayerHDRMenu(inline: true) }
-                if VideoEnhancement.canSmooth {
-                    Section {
-                        Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), menuIcon: "film.stack") }
-                            .settingsSwitch()
-                    } footer: {
-                        EnhancementPausedNote().foregroundStyle(Color.white.opacity(0.85))
-                    }
-                }
             }
             sizePickers
         }
@@ -534,8 +579,13 @@ struct PlayerPanel: View {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }.settingsSwitch()
                     Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsTags)
-                    Toggle(isOn: $tagsOnBottomLeft) { Label(L10n.text("Video Tags on Bottom Left"), menuIcon: "arrow.left.to.line.compact") }
+                    Picker(selection: Binding(get: { PlaybackTags.Corner(rawValue: tagsCorner) ?? PlaybackTags.corner() },
+                                              set: { tagsCorner = $0.rawValue })) {
+                        ForEach(PlaybackTags.Corner.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: { Label(L10n.text("Video Tags Corner"), menuIcon: "arrow.up.left.and.arrow.down.right") }
                         .settingsSwitch().disabled(!showsTags || !alwaysShowsTags)
+                    Toggle(isOn: $alwaysShowsTitleArtwork) { Label(L10n.text("Always Show Title Artwork"), menuIcon: "pin") }
+                        .settingsSwitch()
                 }
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()
@@ -546,13 +596,16 @@ struct PlayerPanel: View {
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
+                    // On the hour alone, for viewers who don't want it kept there (#7925).
+                    Toggle(isOn: $hourlyShowsStatus) { Label(L10n.text("Show Time on the Hour"), menuIcon: "clock") }
+                        .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || (!alwaysShowsStatus && !hourlyShowsStatus))
                     // One dimmed line with the network speed, when both stay on the picture (#7551).
                     Toggle(isOn: $compactStatus) { Label(L10n.text("Compact Corner Readout"), menuIcon: "rectangle.fill") }
                         .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus || !showsNetworkSpeed || !alwaysShowsNetworkSpeed)
                     Toggle(isOn: $statusOnTopLeft) { Label(L10n.text("Show on Top Left"), menuIcon: "rectangle.tophalf.inset.filled") }
-                        .settingsSwitch().disabled(!showsStatus || !alwaysShowsStatus)
+                        .settingsSwitch().disabled(!showsStatus || (!alwaysShowsStatus && !hourlyShowsStatus))
                 }
             }
         }
@@ -580,6 +633,50 @@ struct PlayerPanel: View {
         .contentMargins(.top, 6, for: .scrollContent)
         .contentMargins(.bottom, Self.inset, for: .scrollContent)
     }
+}
+
+/// The player panel's Add to Video Playlist page: a switch per playlist and a new one holding `item`, as
+/// `VideoPlaylistMenuItems` offers in a menu. Why one couldn't be saved is said here, since an alert from the store
+/// would come up behind the player.
+private struct PlayerPanelPlaylists: View {
+    let item: FavoriteItem
+    @Environment(Store.self) private var store
+    @State private var failure: String?
+
+    var body: some View {
+        let lists = store.videoPlaylists
+        if !lists.playlists.isEmpty {
+            Section {
+                ForEach(lists.playlists) { playlist in
+                    Toggle(isOn: Binding(get: { lists.contains(item, in: playlist.id) }, set: { on in
+                        failure = nil
+                        guard on else { lists.remove(item.key, from: playlist.id); return }
+                        switch lists.add(item, to: playlist.id) {
+                        case .added, .alreadyThere, .unsupported: break
+                        case .full: failure = L10n.text("This video playlist is full.")
+                        case .notSaved: failure = notSaved
+                        }
+                    })) { Label(playlist.name, menuIcon: "list.bullet.rectangle") }
+                    .settingsSwitch()
+                }
+            }
+        }
+        Section {
+            Button {
+                failure = nil
+                guard lists.playlists.count < VideoPlaylists.maxPlaylists else {
+                    failure = L10n.text("You can have up to %d video playlists.", VideoPlaylists.maxPlaylists)
+                    return
+                }
+                if lists.create(named: "", fallback: L10n.text("Video Playlist"), with: [item]) == nil { failure = notSaved }
+            } label: { Label(L10n.text("New Video Playlist"), menuIcon: "plus") }
+            .accessibilityIdentifier("player.panel.newPlaylist")
+        } footer: {
+            if let failure { Text(failure).foregroundStyle(Brand.rose) }
+        }
+    }
+
+    private var notSaved: String { store.videoPlaylists.persistenceError ?? L10n.text("The playlist is too large to save.") }
 }
 
 /// A quick setting at the top of the player panel, Control Center style: an icon over one line, every tile the same
@@ -653,7 +750,7 @@ struct PlayerPanelRow: View {
             FormLabel(symbol: symbol, tint: tint, title: title).lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             if let value, !value.isEmpty { Text(value).lineLimit(1).foregroundStyle(.secondary) }
-            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            PlayerIcon.image("chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
         }
         .foregroundStyle(.primary)
         .contentShape(Rectangle())
@@ -777,7 +874,7 @@ struct PlayerFineSpeedSlider: View {
                     Rectangle().fill(.white).frame(height: length * CGFloat(FineSpeedSlider.fraction(for: shown)))
                 }
                 .overlay(alignment: .bottom) {
-                    Image(systemName: "speedometer")
+                    PlayerIcon.image("speedometer")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.black.opacity(0.55))
                         .padding(.bottom, 14)

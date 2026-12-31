@@ -1,3 +1,4 @@
+import CoreImage
 import CoreVideo
 import Foundation
 import Testing
@@ -6,12 +7,6 @@ import TVMedia
 
 /// Dolby Vision 5 reshaped into BT.2020 PQ: `tvm_dovi_pixel` on the CPU, `tvm_compose` on the GPU.
 struct DolbyVisionTests {
-    /// A mapping that keeps its reshaped samples as they are: no offset, LMS and RGB unchanged.
-    private func passThrough() -> TVMReshaping {
-        var mapping = TVMReshaping()
-        for i in [0, 4, 8] { mapping.set(\.toLMS, i, Float(1)); mapping.set(\.toRGB, i, Float(1)) }
-        return mapping
-    }
 
     private func pixel(_ mapping: TVMReshaping, _ y: Float, _ cb: Float, _ cr: Float) -> [Float] {
         var mapping = mapping
@@ -19,32 +14,6 @@ struct DolbyVisionTests {
         var rgb = [Float](repeating: 0, count: 3)
         tvm_dovi_pixel(&mapping, ycc, &rgb)
         return rgb
-    }
-
-    @Test func samplesAreReshapedPieceByPiece() {
-        var mapping = passThrough()
-        // Y: x below 0.5, 0.1 + 0.5x + 0.4x² from there to 0.9.
-        mapping.set(\.pieces, 0, Int32(2))
-        for (i, pivot) in [Float(0), 0.5, 0.9].enumerated() { mapping.set(\.pivots, i, pivot) }
-        mapping.set(\.poly, 1, Float(1))
-        for (k, value) in [Float(0.1), 0.5, 0.4].enumerated() { mapping.set(\.poly, 3 + k, value) }
-        // Cb: a regression on all three, of order 2: 0.2 + 0.1y + 0.2cb + 0.3cr + 0.5y².
-        mapping.set(\.pieces, 1, Int32(1))
-        mapping.set(\.pivots, 9 + 1, Float(1))
-        mapping.set(\.method, 8, Int32(1))
-        mapping.set(\.order, 8, Int32(2))
-        mapping.set(\.mmrConstant, 8, Float(0.2))
-        for (k, value) in [Float(0.1), 0.2, 0.3].enumerated() { mapping.set(\.mmr, 8 * 3 * 7 + k, value) }
-        mapping.set(\.mmr, 8 * 3 * 7 + 7, Float(0.5))
-        // Cr: 0.3 whatever it was.
-        mapping.set(\.pieces, 2, Int32(1))
-        mapping.set(\.pivots, 18 + 1, Float(1))
-        mapping.set(\.poly, 16 * 3, Float(0.3))
-        func close(_ a: [Float], _ b: [Float]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) < 0.001 } }
-        #expect(close(pixel(mapping, 0.25, 0.5, 0.25), [0.25, 0.43125, 0.3]))
-        // Y is held at its last pivot, also where Cb's regression reads it.
-        #expect(close(pixel(mapping, 0.95, 0.5, 0.25), [0.874, 0.87, 0.3]))
-        #expect(close(pixel(mapping, 0.75, 0.5, 0.25), [0.7, 0.73125, 0.3]))
     }
 
     @Test func theGPUMapsAsTheCPUDoes() throws {

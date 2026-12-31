@@ -339,6 +339,16 @@ const globals = {
     s2t: text => text, t2s: text => text
 };
 const context = vm.createContext(globals);
+// Node's encoder returns a host-realm view. Keep the script's Uint8Array
+// identity so byte-oriented code doesn't fall back to encoding String(bytes).
+vm.runInContext(`
+    globalThis.TextEncoder = class TextEncoder extends globalThis.TextEncoder {
+        encode(input = '') {
+            const bytes = super.encode(input);
+            return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        }
+    };
+`, context);
 // Scripts assign the undeclared global `__JS_SPIDER__`, which strict module code allows only once it exists.
 vm.runInContext('globalThis.global = globalThis; globalThis.window = globalThis; globalThis.self = globalThis; globalThis.__JS_SPIDER__ = undefined;', context);
 const modules = new Map();
@@ -600,7 +610,25 @@ function playable(text) {
 // POST /spider/<key>/<type>/{init,home,category,detail,play,search}. The server only listens on loopback.
 let catServer, catProxyTouched = 0;
 const catStarted = new Map(); // source route → its init call
+// A bundle writes its settings database in place, so an app ended in the middle of a write leaves half a file, or an
+// empty one, and every later start failed with "Can't Load Database" (#11090). Before a start, a database that reads is
+// copied beside itself, and one that doesn't gives way to that copy, or to a new one without it. Mirrored in NodeHost/main.mjs.
+async function mendDatabases(profile) {
+    const reads = file => { try { JSON.parse(fs.readFileSync(file, 'utf8')); return true; } catch { return false; } };
+    let names = [];
+    try { names = fs.readdirSync(profile).filter(name => /(^|\.)db\.json$/.test(name)); } catch { }
+    for (const name of names) try {
+        const file = path.join(profile, name), copy = file + '.good';
+        // Read again after a moment: another worker of this bundle may be writing it now.
+        if (!reads(file)) await new Promise(resolve => setTimeout(resolve, 200));
+        if (reads(file)) { fs.copyFileSync(file, copy + '.new'); fs.renameSync(copy + '.new', copy); continue; }
+        const kept = reads(copy);
+        if (kept) fs.copyFileSync(copy, file); else fs.rmSync(file, { force: true });
+        log('CATPAW_DATABASE', name, kept ? 'was cut short: its last copy is back' : 'was cut short: started again');
+    } catch (error) { log('CATPAW_DATABASE', name, error.message); }
+}
 async function startCatPaw() {
+    await mendDatabases(profile);
     process.env.NODE_ENV = 'development'; // Fastify then skips its per-request logger
     process.env.NODE_PATH = profile; // where the bundle keeps its settings database
     // Bundles log with console.log; stdout carries the one-shot answer, so their logs join the host's on stderr.

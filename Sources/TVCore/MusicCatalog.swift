@@ -17,6 +17,17 @@ public struct QQMusicCatalog: MusicCatalogSource {
     public init(transport: MusicTransport = URLSessionMusicTransport()) { self.transport = transport }
 
     public func search(_ query: String, page: Int) async throws -> [MusicTrack] {
+        do {
+            return try Self.parse(try await fetch(query, page: page))
+        } catch MusicProviderError.invalidResponse(let text) where text == "QQ search code 2001" {
+            // The mobile method still answers 2001 now and then (Docs/DEVELOPMENT.md); one more
+            // ask under a fresh search ID usually gets through. A timeout is not retried: it has
+            // already spent the whole budget, and the other catalogs are answering meanwhile.
+            return try Self.parse(try await fetch(query, page: page))
+        }
+    }
+
+    private func fetch(_ query: String, page: Int) async throws -> JSONValue {
         let body: [String: Any] = [
             "comm": ["ct": 11, "cv": "1003006", "uin": "0"],
             "req": ["module": "music.search.SearchCgiService", "method": "DoSearchForQQMusicMobile",
@@ -28,7 +39,7 @@ public struct QQMusicCatalog: MusicCatalogSource {
                                         headers: ["Referer": "https://y.qq.com/", "Content-Type": "application/json"])
         request.httpMethod = "POST"
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return try Self.parse(try await MusicHTTP.json(transport, request, timeout: Self.timeout))
+        return try await MusicHTTP.json(transport, request, timeout: Self.timeout)
     }
 
     static func parse(_ json: JSONValue) throws -> [MusicTrack] {
