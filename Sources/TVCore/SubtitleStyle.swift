@@ -168,6 +168,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public var hdrBrightness = 2.0
     /// Apply custom subtitle color, font, and size over authored ASS/SSA styles (#10649, #11008).
     public var overridesASS = false
+    /// Allow subtitles to be placed in the black letterbox bars outside the fitted video picture (#11460).
+    public var usesScreenMargins = false
     /// The script the lines are shown in (#2725): a Simplified Chinese subtitle can be read in Traditional characters,
     /// and the other way round. Converted after `lines(_:)` has broken the cues up, by `NovelScript`'s own transform.
     public var script = NovelScript.original
@@ -288,7 +290,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case x, y, size, font, bold, italic, color, edge, backdrop, script, positionWasChosen
         case opacity, usesCustomStyle, customColor, backgroundColor, outlineColor, shadowColor, outlineWidth, shadowRadius, correctsPGSAspectRatio
-        case hdrEnabled, hdrBrightness, overridesASS, followsPrimary
+        case hdrEnabled, hdrBrightness, overridesASS, usesScreenMargins, followsPrimary
     }
 
     /// Fields a newer or older app didn't save keep their standard values, and unknown choices fall back to them.
@@ -317,6 +319,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         hdrEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .hdrEnabled)) ?? standard.hdrEnabled
         hdrBrightness = (try? container.decodeIfPresent(Double.self, forKey: .hdrBrightness)) ?? standard.hdrBrightness
         overridesASS = (try? container.decodeIfPresent(Bool.self, forKey: .overridesASS)) ?? standard.overridesASS
+        usesScreenMargins = (try? container.decodeIfPresent(Bool.self, forKey: .usesScreenMargins)) ?? standard.usesScreenMargins
         // Saved before #2725, so the key is missing: the subtitle keeps the script it arrived in.
         script = (try? container.decodeIfPresent(NovelScript.self, forKey: .script)) ?? standard.script
         followsPrimary = (try? container.decodeIfPresent(Bool.self, forKey: .followsPrimary)) ?? false
@@ -372,6 +375,8 @@ extension SubtitleStyle {
         let foot = style.y + (1 - style.y) * style.size / 100 * 1.25
         properties.append(("sub-pos", followsSourcePosition ? "100" : number(min(max(foot * 100, 0), 100))))
         properties.append(("sub-ass-override", overridesASS ? "force" : "scale"))
+        properties.append(("sub-use-margins", usesScreenMargins ? "yes" : "no"))
+        properties.append(("sub-ass-force-margins", usesScreenMargins ? "yes" : "no"))
         return properties
     }
 }

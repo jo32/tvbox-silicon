@@ -51,4 +51,17 @@ struct SubtitleStyleTests {
         #expect(style.foregroundRGBA == SubtitleStyle.RGBA(red: 0.62, green: 0.62, blue: 0.62))
     }
 
+    @Test func screenMarginsRoundTripAndMpvProperties() throws {
+        var style = SubtitleStyle()
+        #expect(!style.usesScreenMargins)
+        #expect(style.mpvProperties.first { $0.name == "sub-use-margins" }?.value == "no")
+        #expect(style.mpvProperties.first { $0.name == "sub-ass-force-margins" }?.value == "no")
+        style.usesScreenMargins = true
+        let data = try JSONEncoder().encode(style)
+        let decoded = try JSONDecoder().decode(SubtitleStyle.self, from: data)
+        #expect(decoded.usesScreenMargins)
+        #expect(decoded.mpvProperties.first { $0.name == "sub-use-margins" }?.value == "yes")
+        #expect(decoded.mpvProperties.first { $0.name == "sub-ass-force-margins" }?.value == "yes")
+    }
+
 }
