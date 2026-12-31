@@ -12,7 +12,7 @@ export default ({ page }) => {
   return VStack({ spacing: look.gap },
     Book({ size: 190 }).padding({ top: 16 }),
     words,
-    side(Actions()),
+    side(Actions().maxWidth(520)),
     side(Facts()),
     title.overview && side(card(page, Overview())),
     side(Tags()),

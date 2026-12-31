@@ -13,7 +13,7 @@ export default ({ page }) => {
     Book({ size: 190 }).padding({ top: 16 }),
     words,
     pills(page, [title.status, ...(title.tags ?? [])]),
-    side(Actions()),
+    side(Actions().maxWidth(520)),
     title.overview && side(card(page, Overview())),
     side(VStack({ spacing: 12 }, page.wide ? Chapters() : Contents(), Source())),
   ).padding({ bottom: 40 });
