@@ -50,6 +50,8 @@ struct BackupSettingsView: View {
     @State private var exportFile: BackupFile?
     @State private var exporting = false
     @State private var preparing = false
+    /// Reading and decoding a picked backup file, off the main thread (`open`).
+    @State private var opening = false
     @State private var importing = false
     @State private var fileMessage: String?
     #endif
@@ -65,9 +67,9 @@ struct BackupSettingsView: View {
                 .formRowButton().tint(.primary).disabled(preparing)
                 .accessibilityIdentifier("backup.export")
                 Button { importing = true } label: {
-                    BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"))
+                    BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"), busy: opening)
                 }
-                .formRowButton().tint(.primary)
+                .formRowButton().tint(.primary).disabled(opening)
                 .accessibilityIdentifier("backup.import")
             }
             SettingsGroup(title: L10n.text("Subscription List"),
@@ -227,13 +229,24 @@ struct BackupSettingsView: View {
             return
         }
         let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let document = try BackupDocument.decode(Data(contentsOf: url))
-            openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
-        } catch {
-            Diagnostics.shared.failure("backup", "import file", error)
-            fileMessage = (error as? BackupError)?.localizedDescription ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
+        opening = true
+        Task {
+            defer {
+                opening = false
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                // Off the main thread, as exporting already encodes there: a backup holding every
+                // profile is megabytes of JSON, and reading and decoding it here froze the page.
+                // The security scope is held until the read is done, then given back above.
+                let document = try await Task.detached(priority: .userInitiated) {
+                    try BackupDocument.decode(Data(contentsOf: url))
+                }.value
+                openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
+            } catch {
+                Diagnostics.shared.failure("backup", "import file", error)
+                fileMessage = (error as? BackupError)?.localizedDescription ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
+            }
         }
     }
     #endif
