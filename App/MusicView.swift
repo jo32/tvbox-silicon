@@ -696,6 +696,41 @@ private struct MusicHome: View {
         .focusSection()
         .padding(.bottom, 20)
         #endif
+        #if os(iOS)
+        let shown = MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)
+        LayoutSections(page: .music, sections: ["continue"] + shown.map(\.rawValue) + ["foot"], part: { name, _ in
+            switch name {
+            case "continue": AnyView(continueCards(resumable, listening))
+            case "foot": AnyView(foot(empty))
+            default: MusicHomeSection(rawValue: name).map { AnyView(sectionView($0, browse, resumable, library)) }
+            }
+        }) {
+            continueCards(resumable, listening)
+            ForEach(shown) { sectionView($0, browse, resumable, library) }
+            foot(empty)
+        }
+        #else
+        continueCards(resumable, listening)
+        #if os(tvOS)
+        // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
+        // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
+        MusicLibraryShelf(items: MusicLibraryItem.current(store)).padding(.bottom, 20)
+            .focused($homeFocus, equals: .library)
+        // The newest MVs a music source lists, and nothing when none does.
+        MusicVideoShelf().padding(.bottom, 20)
+        // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
+        MusicHotShelves()
+        sourceShelves(browse, resumable)
+        recentlyPlayed(library)
+        #else
+        // In the viewer's own order, less the ones switched off (#9128).
+        ForEach(MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)) { sectionView($0, browse, resumable, library) }
+        #endif
+        foot(empty)
+        #endif
+    }
+
+    @ViewBuilder private func continueCards(_ resumable: MusicResumePoint?, _ listening: MusicResumePoint?) -> some View {
         // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
@@ -710,38 +745,29 @@ private struct MusicHome: View {
                 .focused($homeFocus, equals: .book)
                 #endif
         }
-        #if os(tvOS)
-        // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
-        // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
-        MusicLibraryShelf(items: MusicLibraryItem.current(store)).padding(.bottom, 20)
-            .focused($homeFocus, equals: .library)
-        // The newest MVs a music source lists, and nothing when none does.
-        MusicVideoShelf().padding(.bottom, 20)
-        // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
-        MusicHotShelves()
-        sourceShelves(browse, resumable)
-        recentlyPlayed(library)
-        #else
-        // In the viewer's own order, less the ones switched off (#9128).
-        ForEach(MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)) { section in
-            switch section {
-            case .library:
-                // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
-                // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
-                MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
-            case .popular:
-                // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
-                MusicHotShelves()
-            case .videos:
-                // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
-                MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
-            case .source:
-                sourceShelves(browse, resumable)
-            case .recent:
-                recentlyPlayed(library)
-            }
+    }
+    #if !os(tvOS)
+    @ViewBuilder private func sectionView(_ section: MusicHomeSection, _ browse: MusicBrowseModel, _ resumable: MusicResumePoint?, _ library: MusicLibrary) -> some View {
+        switch section {
+        case .library:
+            // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
+            // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
+            MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
+        case .popular:
+            // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
+            MusicHotShelves()
+        case .videos:
+            // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
+            MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+        case .source:
+            sourceShelves(browse, resumable)
+        case .recent:
+            recentlyPlayed(library)
         }
-        #endif
+    }
+    #endif
+
+    @ViewBuilder private func foot(_ empty: Bool) -> some View {
         if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
                       message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
@@ -1598,7 +1624,7 @@ struct MusicArtistView: View {
         let top = Array(tracks.prefix(Self.topCount))
         ScrollView {
             #if os(iOS)
-            if search?.failed == true, PlayerLayoutLibrary.shared.drawing(.artist) != nil { waiting(tracks).padding(.horizontal, Layout.gutter) }
+            if search?.failed == true, PlayerLayoutLibrary.shared.redraws(.artist) != nil { waiting(tracks).padding(.horizontal, Layout.gutter) }
             LayoutDetail(page: .artist, title: layoutTitle(tracks), items: PageData.rows(tracks, playing: store.music.track?.id), open: { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) },
                          part: { layoutPart($0, size: $1, tracks: tracks) }) { blocks(tracks) }
             #else
@@ -1639,7 +1665,29 @@ struct MusicArtistView: View {
         #endif
     }
 
-    private func blocks(_ tracks: [MusicTrack]) -> some View {
+    @ViewBuilder private func blocks(_ tracks: [MusicTrack]) -> some View {
+        #if os(iOS)
+        let top = Array(tracks.prefix(Self.topCount))
+        LayoutSections(page: .artist, title: layoutTitle(tracks), part: { name, size in
+            switch name {
+            case "header": AnyView(header(tracks).padding(.bottom, 20))
+            case "waiting": AnyView(waiting(tracks))
+            case "songs": AnyView(LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                if !top.isEmpty { topSongsHeading(more: tracks.count > top.count) }
+                songs(top, of: tracks)
+            })
+            case "albums": releases.map { AnyView(MusicDiscographyShelves(discography: $0)) }
+            case "about": layoutPart("About", size: nil, tracks: tracks)
+            default: layoutPart(name, size: size, tracks: tracks)
+            }
+        }) { lines(tracks) }
+        .glassRowInsets()
+        .pageContainer()
+        #else
+        lines(tracks).glassRowInsets().pageContainer()
+        #endif
+    }
+    private func lines(_ tracks: [MusicTrack]) -> some View {
         let top = Array(tracks.prefix(Self.topCount))
         return LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
             #if os(tvOS)
@@ -1661,8 +1709,6 @@ struct MusicArtistView: View {
             if let releases { MusicDiscographyShelves(discography: releases) }
             if let apple, MusicAppleArtistAbout.shows(apple) { MusicAppleArtistAbout(artist: apple) }
         }
-        .glassRowInsets()
-        .pageContainer()
     }
     @ViewBuilder private func waiting(_ tracks: [MusicTrack]) -> some View {
         if let search {
@@ -1961,7 +2007,7 @@ struct MusicCollectionView: View {
     var body: some View {
         ScrollView {
             #if os(iOS)
-            if error != nil, PlayerLayoutLibrary.shared.drawing(.album) != nil { waiting.padding(.horizontal, Layout.gutter) }
+            if error != nil, PlayerLayoutLibrary.shared.redraws(.album) != nil { waiting.padding(.horizontal, Layout.gutter) }
             LayoutDetail(page: .album, title: layoutTitle, items: PageData.rows(tracks, playing: store.music.track?.id), open: { play($0) }, part: layoutPart) { blocks }
             #else
             blocks
@@ -2021,7 +2067,25 @@ struct MusicCollectionView: View {
         collection.subtitle?.components(separatedBy: " / ").first.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    private var blocks: some View {
+    @ViewBuilder private var blocks: some View {
+        #if os(iOS)
+        LayoutSections(page: .album, title: layoutTitle, part: { name, size in
+            switch name {
+            case "header": AnyView(header.padding(.bottom, 24))
+            case "waiting": AnyView(waiting)
+            case "songs": AnyView(LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) { songs })
+            case "about": layoutPart("About", size: nil)
+            case "related": layoutPart("Related", size: nil)
+            default: layoutPart(name, size: size)
+            }
+        }) { lines }
+        .glassRowInsets()
+        .pageContainer()
+        #else
+        lines.glassRowInsets().pageContainer()
+        #endif
+    }
+    private var lines: some View {
         LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
             #if os(tvOS)
             MusicNowPlayingButton()
@@ -2046,8 +2110,6 @@ struct MusicCollectionView: View {
                 MusicReleaseShelf(title: L10n.text("More by %@", ContentText.display(artist)), releases: more)
             }
         }
-        .glassRowInsets()
-        .pageContainer()
     }
 
     @ViewBuilder private var waiting: some View {

@@ -90,6 +90,15 @@ import Testing
         #expect(again.project == nil && left == ["layouts.json"])
     }
 
+    /// The app's own pages as a project: what everybody's first change starts from has to hold together, every page of it.
+    @Test func theStandardProjectWorks() async throws {
+        let standard = try #require(LayoutProject.standard)
+        #expect(standard.pages.count == LayoutProject.Page.allCases.count && standard.pages.values.filter(\.standard).count == standard.pages.count - 1)
+        _ = try await PlayerLayoutScript.check(standard)
+        // A page of the app's own still has to leave a way to play.
+        await #expect(throws: PlayerLayoutError.noEpisodes) { _ = try await PlayerLayoutScript.check(standard.with("pages/watch.js", "export default () => Section('heading')")) }
+    }
+
     @MainActor @Test func aDamagedLayoutListIsSetAside() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))

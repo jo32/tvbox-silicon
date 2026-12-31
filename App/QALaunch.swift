@@ -684,6 +684,16 @@ enum QALaunch {
         } else if section == self.section, page == "account" {
             // `-qaPage account`: Settings › Account; `-qaAccounts <url>` for a local server (yingxia-accounts test/serve.mjs).
             AccountView()
+        } else if section == self.section, page == "layouts" {
+            // `-qaPage layouts`: Sources › Layouts, with `-qaAccounts` and `-qaAccountToken` for a store of its own.
+            #if os(iOS)
+            PlayerLayoutsView()
+            #endif
+        } else if section == self.section, page == "layout-shots" {
+            // `-qaPage layout-shots -qaLayoutShots <folder>`: takes the pictures of every layout project in that folder, into its `shots`.
+            #if os(iOS) && DEBUG
+            QALayoutShots()
+            #endif
         } else if section == self.section, page == "account-feedback" {
             // `-qaPage account-feedback`: Settings › Account › Your Feedback (with `-qaAccounts` and `-qaAccountToken`).
             QAAccountFeedback()
@@ -925,7 +935,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page == "open-empty" || page.hasPrefix("downloads-show:") { return true }
-        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "layouts", "layout-shots", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 

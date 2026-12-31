@@ -6,107 +6,56 @@ import UniformTypeIdentifiers
 /// Sources › Layouts: how the player and the app's pages look on iPhone and iPad. The app's own, player layouts of one script
 /// (ScriptAssets/player/guide.md) and projects of many (ScriptAssets/layouts/guide.md), one in use at a time.
 struct PlayerLayoutsView: View {
+    @State private var desk = LayoutDesk()
     @State private var address = ""
-    @State private var adding = false
+    @State private var linking = false
     @State private var choosing = false
-    @State private var editing: PlayerLayoutDraft?
-    @State private var project: LayoutProjectDraft?
-    @State private var updating: String?
-    @State private var noting: PlayerLayoutLibrary.Item?
-    @State private var noteDraft = ""
-    @State private var failure: String?
     @State private var copied: String?
+    @State private var width: CGFloat = 0
+    @State private var top: CGFloat = 0
+    @State private var past = false
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
 
     private var library: PlayerLayoutLibrary { .shared }
+    private var shop: LayoutShop { .shared }
+    private var current: LayoutPick { library.items.first { $0.id == library.chosen }.map(LayoutPick.mine) ?? .standard }
 
     var body: some View {
-        Form {
-            Section {
-                row(nil, name: L10n.text("Standard"), detail: nil)
-                    .contextMenu {
-                        Button { edit(nil) } label: { Label(L10n.text("Edit a Copy"), menuIcon: "square.and.pencil") }
-                    }
-                ForEach(library.items) { item in
-                    row(item.id, name: item.displayName, detail: Self.detail(item))
-                        .swipeActions {
-                            // Red without the role: on iOS 17 the role takes the row out itself, and taking it out again quit the app (#11377).
-                            Button(L10n.text("Remove")) { library.remove(item.id) }.tint(.red)
-                            if item.address != nil { Button(L10n.text("Update")) { update(item) }.tint(.blue) }
-                            else { Button(L10n.text("Edit")) { edit(item) }.tint(.blue) }
-                        }
-                        .contextMenu {
-                            Button { noteDraft = item.note ?? ""; noting = item } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
-                            Button { edit(item) } label: { Label(L10n.text(item.address == nil ? "Edit" : "Edit a Copy"), menuIcon: "square.and.pencil") }
-                            if let address = item.address {
-                                Button { update(item) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
-                                Button { UIPasteboard.general.string = address.absoluteString } label: { Label(L10n.text("Copy Address"), menuIcon: "doc.on.doc") }
-                            }
-                            Button(role: .destructive) { library.remove(item.id) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
-                        }
-                }
-            } footer: {
-                if let failed = library.failure {
-                    Text(L10n.text("The player shows the standard layout. %@", failed)).foregroundStyle(Brand.rose)
-                } else if let failed = library.pageFailures.min(by: { $0.key.rawValue < $1.key.rawValue }) {
-                    Text(L10n.text("The page “%@” shows the standard layout. %@", Self.name(failed.key), failed.value)).foregroundStyle(Brand.rose)
-                } else if !newControls, library.project?.pages[.player] != nil {
-                    Text(L10n.text("Layouts need New Player Controls, in Settings › Playback.")).foregroundStyle(Brand.amber)
-                } else {
-                    Text(L10n.text("The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for."))
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 38) {
+                if width > 0 { LayoutHero(pick: current, desk: desk, width: width, top: top).modifier(LayoutPast(past: $past)) }
+                notices
+                mine
+                if !shop.themes.isEmpty { themes }
+                store
+                make
             }
-            Section {
-                SettingsActionRow(symbol: "pencil", tint: .gray, title: L10n.text("Paste or Write")) { editing = PlayerLayoutDraft(id: nil, text: "") }
-                    .accessibilityIdentifier("playerLayouts.write")
-                SettingsActionRow(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("New Project")) { project = LayoutProject.example.map { LayoutProjectDraft(id: nil, project: $0) } }
-                    .accessibilityIdentifier("playerLayouts.project")
-                SettingsActionRow(symbol: "folder", tint: .blue, title: L10n.text("Choose File…")) { choosing = true }
-                    .accessibilityIdentifier("playerLayouts.file")
-                TextField(L10n.text("Layout Address"), text: $address, prompt: Text("https://…"))
-                    .keyboardType(.URL).textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onSubmit(add)
-                    .accessibilityIdentifier("playerLayouts.address")
-                SettingsActionRow(symbol: "plus", tint: .green, title: L10n.text("Add"), busy: adding) { add() }
-                    .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
-                    .accessibilityIdentifier("playerLayouts.add")
-            } header: {
-                Text(L10n.text("Add a Layout"))
-            } footer: {
-                if let failure { Text(failure).foregroundStyle(Brand.rose) } else {
-                    Text(L10n.text("A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows."))
-                }
-            }
-            Section {
-                copyRow("Copy Template") { PlayerLayoutLibrary.template }.accessibilityIdentifier("playerLayouts.template")
-                copyRow("Copy Guide") { PlayerLayoutLibrary.guide }.accessibilityIdentifier("playerLayouts.guide")
-                copyRow("Copy Project Guide") { LayoutProject.guide }.accessibilityIdentifier("playerLayouts.projectGuide")
-            } header: {
-                Text(L10n.text("Make Your Own"))
-            } footer: {
-                Text(L10n.text("The template is the standard player as a script. New Project starts from an example whose pages, books and music player are in 3D. The guides explain both; or tell the assistant what you want and it writes the layout."))
-            }
+            .padding(.bottom, 40)
         }
-        .formStyle(.grouped)
-        .alert(L10n.text("Rename"), isPresented: Binding(get: { noting != nil }, set: { if !$0 { noting = nil } })) {
-            TextField(L10n.text("Name"), text: $noteDraft, prompt: Text(noting?.name ?? ""))
+        .ignoresSafeArea(.container, edges: .top)
+        .background { Backdrop() }
+        .onGeometryChange(for: CGSize.self) { CGSize(width: $0.size.width, height: $0.safeAreaInsets.top) } action: { width = $0.width; top = max(top, $0.height) }
+        .navigationTitle(L10n.text("Layouts")).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .primaryAction) { addMenu } }
+        .modifier(LayoutBar(past: past))
+        .refreshable { await shop.load(again: true) }
+        .task { await shop.load() }
+        .onChange(of: AccountStore.shared.signedIn) { Task { await shop.loadMine() } }
+        .layoutDesk(desk)
+        .alert(L10n.text("Layout Address"), isPresented: $linking) {
+            TextField("https://…", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("playerLayouts.address")
             Button(L10n.text("Cancel"), role: .cancel) {}
-            Button(L10n.text("Save")) { if let noting { library.note(noting.id, noteDraft) } }
-        }
-        .navigationTitle(L10n.text("Layouts"))
+            Button(L10n.text("Add")) { add() }.accessibilityIdentifier("playerLayouts.add")
+        } message: { Text(L10n.text("A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows.")) }
         .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types) { result in
-            failure = nil
-            Task {
+            desk.run("file") {
                 do {
                     guard let url = try result.get().first else { return }
                     let item = try await library.keep(PlayerLayoutLibrary.project(fileAt: url), named: url.deletingPathExtension().lastPathComponent)
                     library.choose(item.id)
-                } catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
+                } catch { throw TVError.unsupported(L10n.text("The layout wasn't added. %@", error.localizedDescription)) }
             }
         }
-        .sheet(item: $editing) { PlayerLayoutEditor(draft: $0) }
-        .sheet(item: $project) { LayoutProjectEditor(draft: $0) }
         .task(id: copied) {
             guard copied != nil else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -114,29 +63,123 @@ struct PlayerLayoutsView: View {
         }
     }
 
-    private func copyRow(_ title: String, _ text: @escaping () -> String) -> some View {
-        SettingsActionRow(symbol: copied == title ? "checkmark" : "doc.on.doc", tint: .blue, title: L10n.text(copied == title ? "Copied" : title)) {
-            UIPasteboard.general.string = text()
-            copied = title
+    // MARK: What is wrong
+
+    @ViewBuilder private var notices: some View {
+        let words: (String, Color)? = if let failure = desk.failure { (failure, Brand.rose) }
+            else if let failed = library.failure { (L10n.text("The player shows the standard layout. %@", failed), Brand.rose) }
+            else if let failed = library.pageFailures.min(by: { $0.key.rawValue < $1.key.rawValue }) { (L10n.text("The page “%@” shows the standard layout. %@", Self.name(failed.key), failed.value), Brand.rose) }
+            else if !newControls, library.project?.pages[.player] != nil { (L10n.text("Layouts need New Player Controls, in Settings › Playback."), Brand.amber) }
+            else { nil }
+        if let words {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(words.1)
+                Text(words.0).font(.subheadline).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(16).background(words.1.opacity(0.14), in: .rect(cornerRadius: 20, style: .continuous)).padding(.horizontal, 20)
+            .accessibilityElement(children: .combine).accessibilityIdentifier("playerLayouts.failure")
         }
     }
 
-    /// The viewer's own layout, or a copy of one that isn't.
-    private func edit(_ item: PlayerLayoutLibrary.Item?) {
-        failure = nil
-        // A layout whose file can't be read says so, instead of opening an empty editor whose Save would
-        // write over what is still there (or doing nothing at all, for a project).
-        if let item, item.pages != nil {
-            guard let existing = library.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
-            project = LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: existing)
-            return
+    // MARK: Shelves
+
+    private func title(_ words: String) -> some View { Text(words).font(.title2.weight(.bold)).padding(.horizontal, 20).accessibilityAddTraits(.isHeader) }
+
+    private var mine: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title(L10n.text("My Layouts"))
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach([.standard] + library.items.map(LayoutPick.mine)) { pick in
+                        RouteLink { LayoutDetailPage(pick) } label: { LayoutCard(pick: pick).frame(width: 172) }.buttonStyle(.plain)
+                            .contextMenu {
+                                if !pick.inUse { Button { desk.use(pick) } label: { Label(L10n.text("Use"), menuIcon: "checkmark") } }
+                                LayoutMenu(pick: pick, desk: desk)
+                            }
+                    }
+                    Button { desk.picking = true } label: {
+                        VStack(spacing: 12) { Image(systemName: "plus").font(.system(size: 30, weight: .medium)); Text(L10n.text("New Project")).font(.headline) }
+                            .frame(width: 172, height: 268).background(.primary.opacity(0.05), in: .rect(cornerRadius: 24, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1.5, dash: [7, 6])) }
+                            .contentShape(.rect)
+                    }.buttonStyle(.plain).accessibilityIdentifier("playerLayouts.project")
+                }.scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
         }
-        if let item {
-            guard let text = library.text(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
-            editing = PlayerLayoutDraft(id: item.address == nil ? item.id : nil, text: text)
-            return
+    }
+    private var themes: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title(L10n.text("Themes by Yingxia"))
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 14) {
+                    ForEach(shop.themes) { theme in RouteLink { LayoutDetailPage(.store(theme)) } label: { LayoutThemeCard(pick: .store(theme)).frame(width: min(max(width - 40, 100), 400)) }.buttonStyle(.plain) }
+                }.scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
         }
-        editing = PlayerLayoutDraft(id: nil, text: PlayerLayoutLibrary.template)
+    }
+    @ViewBuilder private var store: some View {
+        if !shop.popular.isEmpty { shelf(L10n.text("Popular in the Store"), .popular, Array(shop.popular.prefix(width > 700 ? 8 : 4))) }
+        // With only a few in the store both lists are the same.
+        if shop.popular.count > 4 { shelf(L10n.text("New in the Store"), .new, Array(shop.fresh.prefix(width > 700 ? 8 : 4))) }
+        if shop.popular.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                title(L10n.text("Layout Store"))
+                VStack(spacing: 10) {
+                    if shop.loading { ProgressView() } else {
+                        Text(L10n.text(shop.failure == nil ? "No layouts here yet" : "The store can't be reached")).font(.headline)
+                        Text(shop.failure ?? L10n.text("Make one and publish it: it could be the first.")).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if shop.failure != nil { Button(L10n.text("Try Again")) { Task { await shop.load(again: true) } }.controlButton() }
+                    }
+                }.padding(24).frame(maxWidth: .infinity, minHeight: 150).background(.primary.opacity(0.05), in: .rect(cornerRadius: 24, style: .continuous)).padding(.horizontal, 20)
+            }
+        }
+    }
+    private func shelf(_ words: String, _ sort: LayoutStore.Sort, _ layouts: [LayoutStore.Layout]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            RouteLink { LayoutStorePage(sort: sort) } label: { HStack(spacing: 6) { Text(words).font(.title2.weight(.bold)); Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary) }.contentShape(.rect) }
+                .buttonStyle(.plain).padding(.horizontal, 20)
+            LayoutGrid(layouts: layouts).padding(.horizontal, 20)
+        }
+    }
+
+    // MARK: Adding
+
+    private var addMenu: some View {
+        Menu {
+            Button { desk.picking = true } label: { Label(L10n.text("New Project"), menuIcon: "plus") }
+            Button { desk.script = PlayerLayoutDraft(id: nil, text: "") } label: { Label(L10n.text("Paste or Write"), menuIcon: "pencil") }.accessibilityIdentifier("playerLayouts.write")
+            Button { choosing = true } label: { Label(L10n.text("Choose File…"), menuIcon: "folder") }.accessibilityIdentifier("playerLayouts.file")
+            Button { address = ""; linking = true } label: { Label(L10n.text("Add by Address"), menuIcon: "link") }
+        } label: { if desk.busy == "address" || desk.busy == "file" { ProgressView() } else { Label(L10n.text("Add a Layout"), systemImage: "plus") } }
+        .accessibilityIdentifier("playerLayouts.more")
+    }
+    private var make: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title(L10n.text("Make Your Own"))
+            VStack(spacing: 0) {
+                copyRow("Copy Project Guide") { LayoutProject.guide }.accessibilityIdentifier("playerLayouts.projectGuide")
+                Divider().padding(.leading, 52)
+                copyRow("Copy Guide") { PlayerLayoutLibrary.guide }.accessibilityIdentifier("playerLayouts.guide")
+                Divider().padding(.leading, 52)
+                copyRow("Copy Template") { PlayerLayoutLibrary.template }.accessibilityIdentifier("playerLayouts.template")
+            }.background(.primary.opacity(0.05), in: .rect(cornerRadius: 24, style: .continuous)).padding(.horizontal, 20)
+            Text(L10n.text("Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 24)
+        }
+    }
+    private func copyRow(_ title: String, _ text: @escaping () -> String) -> some View {
+        Button { UIPasteboard.general.string = text(); copied = title } label: {
+            HStack(spacing: 14) {
+                MenuIcon.image(copied == title ? "checkmark" : "doc.on.doc").frame(width: 24)
+                Text(L10n.text(copied == title ? "Copied" : title)); Spacer(minLength: 0)
+            }.padding(.horizontal, 14).frame(minHeight: 52).contentShape(.rect)
+        }.buttonStyle(.plain)
+    }
+    private func add() {
+        let text = address
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        desk.run("address") { do { try await library.add(text) } catch { throw TVError.unsupported(L10n.text("The layout wasn't added. %@", error.localizedDescription)) } }
     }
 
     static func name(_ page: LayoutProject.Page) -> String {
@@ -154,50 +197,6 @@ struct PlayerLayoutsView: View {
         case .music: L10n.text("Music")
         case .comics: L10n.text("Manga")
         case .books: L10n.text("Novels")
-        }
-    }
-    /// Who made it, and what a project draws.
-    private static func detail(_ item: PlayerLayoutLibrary.Item) -> String? {
-        // Under the viewer's own name, the script's name stays to be seen (#11145).
-        let words = [item.displayName == item.name ? nil : item.name,
-                     item.author.isEmpty ? item.address?.host() : item.author, item.pages.map { $0.compactMap(LayoutProject.Page.init(rawValue:)).map(name).joined(separator: ", ") }].compactMap { $0 }
-        return words.isEmpty ? nil : words.joined(separator: " · ")
-    }
-
-    private func row(_ id: String?, name: String, detail: String?) -> some View {
-        Button { library.choose(id) } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(.primary)
-                    if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
-                }
-                Spacer(minLength: 0)
-                if let id, updating == id { ProgressView() }
-                else if library.chosen == id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(library.chosen == id ? .isSelected : [])
-    }
-
-    private func add() {
-        guard !adding, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        adding = true; failure = nil
-        Task {
-            do { try await library.add(address); address = "" }
-            catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
-            adding = false
-        }
-    }
-
-    private func update(_ item: PlayerLayoutLibrary.Item) {
-        guard updating == nil else { return }
-        updating = item.id; failure = nil
-        Task {
-            do { try await library.update(item.id) }
-            catch { failure = L10n.text("%@ could not be refreshed; its last copy stays in use.", item.name) + " " + error.localizedDescription }
-            updating = nil
         }
     }
 }
@@ -218,7 +217,7 @@ struct PlayerLayoutDraft: Identifiable {
 
 /// Where a layout is written, pasted or replaced from a file. Save tries it first; one that doesn't work stays here with
 /// what is wrong with it, and the player keeps the layout it has.
-private struct PlayerLayoutEditor: View {
+struct PlayerLayoutEditor: View {
     let draft: PlayerLayoutDraft
     @State private var text: String
     @State private var failure: String?
@@ -277,38 +276,47 @@ private struct PlayerLayoutEditor: View {
 }
 
 /// A project on its way into the library, as `PlayerLayoutDraft`.
-private struct LayoutProjectDraft: Identifiable {
+struct LayoutProjectDraft: Identifiable {
     let id: String?
     let project: LayoutProject
 }
 
 /// A project's files. Save tries all of them together.
-private struct LayoutProjectEditor: View {
+struct LayoutProjectEditor: View {
     let draft: LayoutProjectDraft
     @State private var files: [String: String]
     @State private var failure: String?
     @State private var saving = false
     @State private var naming = false
     @State private var fresh = ""
+    /// What the last look at it was taken of, so pictures don't change while someone types.
+    @State private var tried: LayoutProject?
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     init(draft: LayoutProjectDraft) { self.draft = draft; _files = State(initialValue: draft.project.files) }
 
     var body: some View {
         NavigationStack {
             List {
+                if let failure { Section { Text(failure).foregroundStyle(Brand.rose).textSelection(.enabled).accessibilityIdentifier("playerLayouts.failure") } }
                 Section {
-                    ForEach(files.keys.sorted(), id: \.self) { file in
-                        NavigationLink {
-                            CodeField(text: Binding(get: { files[file] ?? "" }, set: { if files[file] != nil { files[file] = $0 } }))
-                                .ignoresSafeArea(.container, edges: .bottom)
-                                .navigationTitle(file).navigationBarTitleDisplayMode(.inline)
-                        } label: { Text(file).font(.callout.monospaced()) }
-                        .swipeActions { if file != LayoutProject.manifest { Button(L10n.text("Remove")) { files[file] = nil }.tint(.red) } }
+                    ForEach(pages, id: \.page) { one in
+                        NavigationLink { code(one.file, one.page) } label: {
+                            HStack(spacing: 16) {
+                                LayoutPhone(url: shots[one.page], page: one.page, width: one.page == .player ? 30 : 52, failure: problems[one.page]).frame(width: 68)
+                                VStack(alignment: .leading, spacing: 3) { Text(PlayerLayoutsView.name(one.page)).font(.headline); Text(one.file).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                } header: { Text(L10n.text("Pages")) }
+                Section {
+                    ForEach(files.keys.sorted().filter { file in !pages.contains { $0.file == file } }, id: \.self) { file in
+                        NavigationLink { code(file, nil) } label: { Text(file).font(.callout.monospaced()) }
+                            .swipeActions { if file != LayoutProject.manifest { Button(L10n.text("Remove")) { files[file] = nil }.tint(.red) } }
                     }
                     ForEach(draft.project.assets.keys.sorted(), id: \.self) { Text($0).font(.callout.monospaced()).foregroundStyle(.secondary) }
-                } footer: {
-                    if let failure { Text(failure).foregroundStyle(Brand.rose).textSelection(.enabled).accessibilityIdentifier("playerLayouts.failure") }
-                }
+                } header: { Text(L10n.text("Files")) }
                 Section { SettingsActionRow(symbol: "plus", tint: .green, title: L10n.text("Add File")) { fresh = ""; naming = true } }
             }
             .navigationTitle(L10n.text(draft.id == nil ? "New Project" : "Edit Layout")).navigationBarTitleDisplayMode(.inline)
@@ -323,7 +331,28 @@ private struct LayoutProjectEditor: View {
             }
         }
         .interactiveDismissDisabled(files != draft.project.files)
+        .task(id: tried?.files ?? [:]) {
+            if tried == nil { tried = draft.project; return }
+            if let tried { await LayoutShots.shared.take(tried, dark: scheme == .dark, store: store) }
+        }
     }
+    /// The pages there are, by what was last tried: a manifest half typed says nothing.
+    private var pages: [(page: LayoutProject.Page, file: String)] {
+        let known = tried ?? draft.project
+        return LayoutShots.order.compactMap { page in known.pages[page].flatMap { files[$0.file] == nil ? nil : (page, $0.file) } }
+    }
+    private var key: String? { tried.map { LayoutShots.key($0, dark: scheme == .dark) } }
+    private var shots: [LayoutProject.Page: URL] { key.flatMap { LayoutShots.shared.taken[$0] } ?? [:] }
+    private var problems: [LayoutProject.Page: String] { key.flatMap { LayoutShots.shared.failures[$0] } ?? [:] }
+    private func code(_ file: String, _ page: LayoutProject.Page?) -> some View {
+        CodeField(text: Binding(get: { files[file] ?? "" }, set: { if files[file] != nil { files[file] = $0 } }))
+            .ignoresSafeArea(.container, edges: .bottom)
+            .navigationTitle(page.map(PlayerLayoutsView.name) ?? file).navigationBarTitleDisplayMode(.inline)
+            .toolbar { if let page { ToolbarItem(placement: .primaryAction) { Button { look = page } label: { Label(L10n.text("Preview"), systemImage: "eye") }.accessibilityIdentifier("playerLayouts.preview") } } }
+            .sheet(item: Binding(get: { look.map { Look(page: $0) } }, set: { look = $0?.page })) { LayoutLook(files: files, assets: draft.project.assets, page: $0.page) { tried = $0 } }
+    }
+    @State private var look: LayoutProject.Page?
+    private struct Look: Identifiable { let page: LayoutProject.Page; var id: String { page.rawValue } }
 
     private func save() {
         saving = true; failure = nil
@@ -334,6 +363,40 @@ private struct LayoutProjectEditor: View {
                 dismiss()
             } catch { failure = error.localizedDescription }
             saving = false
+        }
+    }
+}
+
+/// A page as it is written now, before it is saved.
+private struct LayoutLook: View {
+    let files: [String: String], assets: [String: Data], page: LayoutProject.Page
+    let tried: (LayoutProject) -> Void
+    @State private var url: URL?
+    @State private var failure: String?
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            GeometryReader { room in
+                VStack(spacing: 18) {
+                    let side = page == .player
+                    LayoutPhone(url: url, page: page, width: side ? min(room.size.width * 0.42, 260) : min(room.size.width * 0.78, (room.size.height - 90) / 2.3))
+                        .shadow(color: .black.opacity(0.35), radius: 22, y: 14)
+                    if let failure { Text(failure).font(.footnote).foregroundStyle(Brand.rose).textSelection(.enabled).padding(.horizontal, 24) }
+                }.frame(width: room.size.width, height: room.size.height)
+            }
+            .background { LayoutGlow(url: url).ignoresSafeArea() }
+            .navigationTitle(PlayerLayoutsView.name(page)).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
+        }
+        .task {
+            do {
+                let project = try PlayerLayoutLibrary.project(files, assets: assets)
+                url = await LayoutShots.shared.take(project, [page], dark: scheme == .dark, store: store)[page]
+                failure = LayoutShots.shared.failures[LayoutShots.key(project, dark: scheme == .dark)]?[page]
+                tried(project)
+            } catch { failure = error.localizedDescription }
         }
     }
 }

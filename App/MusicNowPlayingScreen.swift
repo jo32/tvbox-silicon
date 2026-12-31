@@ -48,7 +48,7 @@ struct MusicNowPlayingScreen: View {
         let music = store.music
         Group {
             // A layout project's own player goes before any style.
-            if let project = PlayerLayoutLibrary.shared.drawing(.musicPlayer) {
+            if let project = PlayerLayoutLibrary.shared.redraws(.musicPlayer) {
                 laidOut(project, music)
             } else
             // The style picked in Music Settings › Player Style, upright; sideways, the standard layout's two columns.
@@ -159,21 +159,7 @@ struct MusicNowPlayingScreen: View {
                 }
                 .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { lyricsInsets = $0 }
             } else {
-                VStack(spacing: 0) {
-                    if let panel {
-                        header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone && panel != .lyrics))
-                        panelView(panel, music)
-                    } else {
-                        Spacer(minLength: 12)
-                        coverPlace(music)
-                        Spacer(minLength: 12)
-                        header(music, compact: false)
-                        if lyricsUnderCover {
-                            MusicCoverLyrics { withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics } }
-                        }
-                    }
-                    VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
-                }
+                LayoutSections(page: .musicPlayer, panel: panel.map { $0 == .lyrics ? "lyrics" : "queue" }, fills: true, part: { layoutSection($0, music) ?? layoutPart($0, size: $1, music) }) { upright(music) }
             }
         }
         // Over a whole iPad the scrubber, the buttons and the lines would run from edge to edge: they keep a column.
@@ -212,8 +198,38 @@ struct MusicNowPlayingScreen: View {
         .nowPlayingSheetGround { backdrop }
     }
 
+    private func upright(_ music: MusicPlaybackSession) -> some View {
+        VStack(spacing: 0) {
+            if let panel {
+                header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone && panel != .lyrics))
+                panelView(panel, music)
+            } else {
+                Spacer(minLength: 12)
+                coverPlace(music)
+                Spacer(minLength: 12)
+                header(music, compact: false)
+                if lyricsUnderCover {
+                    MusicCoverLyrics { withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics } }
+                }
+            }
+            VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
+        }
+    }
+
     // MARK: Layout projects (ScriptAssets/layouts/guide.md)
 
+    /// The sections of the standard player held upright, for a script whose base is standard. The cover moves to wherever its place is.
+    private func layoutSection(_ name: String, _ music: MusicPlaybackSession) -> AnyView? {
+        switch name {
+        case "space": return AnyView(Spacer(minLength: 12))
+        case "cover": return panel == nil ? AnyView(coverPlace(music)) : nil
+        case "heading": return AnyView(header(music, compact: panel != nil).modifier(MusicChromeFade(hidden: lyricsAlone && panel != nil && panel != .lyrics)))
+        case "lyrics": return lyricsUnderCover ? layoutPart("LyricLine", size: nil, music) : nil
+        case "panel": return panel.map { AnyView(panelView($0, music)) }
+        case "controls": return AnyView(VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone)))
+        default: return nil
+        }
+    }
     /// The player where a project's script draws it: the way out, the ground and the menus stay the app's.
     private func laidOut(_ project: LayoutProject, _ music: MusicPlaybackSession) -> some View {
         let queue = music.queue, next = (queue?.index ?? 0) + 1
@@ -292,7 +308,7 @@ struct MusicNowPlayingScreen: View {
     /// stay between the title and them.
     private var fullLyrics: Bool { hidesControls && !sideways && panel == .lyrics }
     /// A layout project's player keeps its controls where its script put them.
-    private var hidesControls: Bool { lyricsAutoHide && PlayerLayoutLibrary.shared.drawing(.musicPlayer) == nil }
+    private var hidesControls: Bool { lyricsAutoHide && PlayerLayoutLibrary.shared.redraws(.musicPlayer) == nil }
     /// Over the title or a sideways cover: clear of the close button's row where there is one.
     private var panelTop: CGFloat { coversScreen ? 56 : 30 }
     /// How far the title reaches down, and the controls up, over full-height lyrics.
@@ -1025,7 +1041,7 @@ private struct MusicNowPlayingOpening<Player: View>: View {
     /// switching to another style later cannot strand the player on the wait screen.
     private var needsWait: Bool {
         // Nor does a layout project's player.
-        guard PlayerLayoutLibrary.shared.drawing(.musicPlayer) == nil else { return false }
+        guard PlayerLayoutLibrary.shared.redraws(.musicPlayer) == nil else { return false }
         let skin = MusicSkinAccess.shared.showing
         let shown = verticalSizeClass == .compact && skin != .turntable ? MusicPlayerSkin.standard : skin
         return shown != .standard

@@ -1842,6 +1842,11 @@ struct PosterFile {
     }
 }
 
+extension PosterImage {
+    /// Has the picture at hand before it is shown, for one that is drawn from a single frame.
+    nonisolated static func fetch(_ url: URL) async { _ = try? await PosterLoader.shared.load(PosterResource(url: url)) }
+}
+
 private actor PosterLoader {
     static let shared = PosterLoader()
     /// NSCache is safe to use from any thread, which `cached` does.
