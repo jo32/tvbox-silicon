@@ -115,9 +115,6 @@ struct ReadingSelectionBar: View {
     let action: String
     let question: String
     let confirm: String
-    /// Caching the picked comics whole (#11446), where the page offers it: its label, and what tapping does.
-    var cacheLabel: String? = nil
-    var cache: (() -> Void)? = nil
     let delete: () -> Void
     @State private var confirming = false
     var body: some View {
@@ -128,12 +125,6 @@ struct ReadingSelectionBar: View {
                     if all { picks.selected.subtract(shown) } else { picks.selected.formUnion(shown) }
                 }
                 .controlButton().disabled(shown.isEmpty).accessibilityIdentifier("reading.selectAll")
-                if let cacheLabel, let cache {
-                    Button { cache() } label: {
-                        Label(cacheLabel, systemImage: "arrow.down.circle").lineLimit(1).fixedSize().monospacedDigit()
-                    }
-                    .controlButton().disabled(picks.selected.isEmpty).accessibilityIdentifier("reading.cacheSelected")
-                }
                 Button { confirming = true } label: {
                     Label(action, systemImage: "trash").lineLimit(1).fixedSize().monospacedDigit()
                 }

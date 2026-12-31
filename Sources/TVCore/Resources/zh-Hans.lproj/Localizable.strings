@@ -5332,10 +5332,6 @@
 "Select Books" = "选择图书";
 "Select Comics" = "选择漫画";
 "Remove %lld comics" = "移除 %lld 部漫画";
-"Cache all chapters of %lld comics?" = "缓存 %lld 部漫画的全部章节？";
-"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
-"%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
-"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
 "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要从书架移除 %lld 部漫画？它们的收藏、阅读历史和书签会一并移除；缓存章节会保留。";
 "Imported Books" = "导入的图书";
 "Books you add stand on this shelf." = "加入的图书会放在这个书架上。";
