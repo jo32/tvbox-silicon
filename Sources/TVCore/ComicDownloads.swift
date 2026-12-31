@@ -631,7 +631,12 @@ public enum ComicDownloadRetry {
             let staged = coverFile.deletingLastPathComponent().appending(path: ".cover-\(run.uuidString).tmp")
             defer { try? FileManager.default.removeItem(at: staged) }
             var stagedCover = false
-            do { try await Task.detached { try cover.write(to: staged) }.value; stagedCover = true } catch {}
+            do {
+                try await Task.detached { try cover.write(to: staged) }.value
+                stagedCover = true
+            } catch {
+                Diagnostics.shared.record(.warning, "comic.download", "cover staging failed: \(error.localizedDescription)")
+            }
             guard isCurrent(id, run) else { throw CancellationError() }
             if stagedCover { try? FileManager.default.moveItem(at: staged, to: coverFile) }
         }

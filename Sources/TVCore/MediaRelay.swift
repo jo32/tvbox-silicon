@@ -469,7 +469,11 @@ final class RelaySession: @unchecked Sendable {
             while let data = try await upstream.next() { try await RelayHTTP.write(data, to: connection); wrote += Int64(data.count) }
             // A piece that broke off early would put the rest at the wrong place.
             if let rest, wrote == upstream.length { try await passthrough(route, from: rest.lowerBound, through: rest.upperBound, to: connection) }
-        } catch {}
+        } catch {
+            if !(error is CancellationError) {
+                Diagnostics.shared.record(.warning, "relay", "passthrough write failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// What a segment or file is called to AVPlayer: its server's media type, unless it names none (a `.php` relay's

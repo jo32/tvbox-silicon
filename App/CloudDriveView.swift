@@ -676,7 +676,11 @@ extension CloudProvider {
         if self == .quark {
             // The cookie is the login every other plugin uses, so a missing or failed ticket does not stop the save.
             if let ticket, !ticket.isEmpty {
-                do { accounts.quarkServiceTicket = try await CloudDriveQRLogin.quarkMobileTicket(ticket, cookie: cookie) } catch {}
+                do {
+                    accounts.quarkServiceTicket = try await CloudDriveQRLogin.quarkMobileTicket(ticket, cookie: cookie)
+                } catch {
+                    Diagnostics.shared.record(.warning, "cloud.signin", "quark mobile ticket exchange failed: \(error.localizedDescription)")
+                }
             }
             Diagnostics.shared.record(.info, "cloud.signin", "quark login saved mobileTicket=\(accounts.quarkServiceTicket != nil)")
         }
