@@ -2931,7 +2931,9 @@ struct SeekBar<Accessory: View>: View {
                 }
                 if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
             }
-            .font(.footnote.monospacedDigit().weight(.medium))
+            // Held, the time is what the finger is aiming at: footnote was too small to read while
+            // scrubbing (#11532), so it grows for the drag and settles back on release.
+            .font((held ? Font.title3 : .footnote).monospacedDigit().weight(held ? .semibold : .medium))
             .padding(.horizontal, 10).padding(.vertical, 5)
             .playerSurface(.regular, in: Capsule())
             .frame(height: Self.timeRow)
@@ -3111,7 +3113,8 @@ struct SlideScrubBar: View {
                     Text(SeekBar<EmptyView>.format(target) + " / " + SeekBar<EmptyView>.format(duration))
                     Text((moved < 0 ? "\u{2212}" : "+") + SeekBar<EmptyView>.format(abs(moved))).foregroundStyle(.white.opacity(0.7))
                 }
-                .font((compact ? Font.caption : .footnote).monospacedDigit().weight(.semibold))
+                // As on the seek bar (#11532): the time a slide is aiming at, large enough to read mid-slide.
+                .font((compact ? Font.headline : .title3).monospacedDigit().weight(.semibold))
                 .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 3 : 5)
                 .playerSurface(.regular, in: Capsule(), backed: true)
             }
