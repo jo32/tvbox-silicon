@@ -170,6 +170,8 @@ private extension NSView {
     /// The page it opens, from the moment the page is built until it goes.
     @ObservationIgnored private var route: UUID?
     @ObservationIgnored private var coming = false
+    /// Where the cover stood when its page was opened. A reader folds the sidebar away, which moves the cover before it flies.
+    @ObservationIgnored private var start: CGRect?
     /// The cover is on its way back to its place, which stays empty until then.
     fileprivate private(set) var away = false
     private var arrivals = 0
@@ -182,11 +184,12 @@ private extension NSView {
         route = page
         landing = nil
         coming = flies && !MacMotion.reduced
+        start = coming ? place?() : nil
     }
 
     fileprivate func arrive(over page: CGRect) {
         guard coming else { return }
-        guard let start = place?(), MacCoverFlights.shared.sees(start), let picture = large ?? picture ?? drawing?(start.size) else { arrived(); return }
+        guard let start = start ?? place?(), MacCoverFlights.shared.sees(start), let picture = large ?? picture ?? drawing?(start.size) else { arrived(); return }
         let flies = if let landing, MacCoverFlights.shared.sees(landing.frame) {
             MacCoverFlights.shared.fly(picture, from: start, radius: radius, to: landing.frame, radius: landing.radius) { [weak self] in self?.arrived() }
         } else {
