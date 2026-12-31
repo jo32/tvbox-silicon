@@ -350,7 +350,7 @@ struct WatchStation {
             restoreAhead(for: fresh.title)
             // Back after a gap: what was said meanwhile, without what is here already.
             let known = Set(lines.map(\.id))
-            lines += fresh.messages.map(Line.message).filter { !known.contains($0.id) }
+            lines += fresh.messages.filter { !muted.contains($0.by) }.map(Line.message).filter { !known.contains($0.id) }
             sync.roomChanged(at: now)
             asksToLend = nil
             if agreed == nil, isHost, lends, let shared = fresh.shared, shared.lends { agreed = shared.address }

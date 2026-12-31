@@ -76,7 +76,7 @@ struct NovelDetailView: View {
     }
     /// The shelf's copy, found by the filled-in details too: a list entry without the author doesn't match the shelf's.
     private var entry: NovelLibrary.ShelfBook? { store.shelfBook(original) ?? store.shelfBook(book) }
-    private func toggleShelf() { store.toggleShelf(entry?.book ?? original, count: chapters.count) }
+    private func toggleShelf() { store.toggleShelf(entry?.book ?? original, chapters: chapters) }
     private var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
 
     var body: some View {

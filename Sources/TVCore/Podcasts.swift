@@ -100,7 +100,14 @@ public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
 public enum PodcastFeedError: LocalizedError, Equatable {
     /// The host answered with something other than a feed: a web page (often a refusal), or text that doesn't parse.
     case noEpisodeList
-    public var errorDescription: String? { L10n.text("This podcast's host didn't send its episode list.") }
+    case noPlayableEpisodes
+
+    public var errorDescription: String? {
+        switch self {
+        case .noEpisodeList: L10n.text("This podcast's host didn't send its episode list.")
+        case .noPlayableEpisodes: L10n.text("This feed has items but no playable audio or video.")
+        }
+    }
 }
 
 /// Turns a parsed feed (`FeedParser`) into a show and its episodes.
@@ -122,6 +129,8 @@ public enum PodcastFeed {
             throw PodcastFeedError.noEpisodeList
         }
         let episodes = Self.episodes(document, feed: feed)
+        // Only a feed with no items should replace saved episodes with an empty list (#10453).
+        if !document.items.isEmpty && episodes.isEmpty { throw PodcastFeedError.noPlayableEpisodes }
         return (Self.show(document, feed: feed, episodes: episodes), episodes)
     }
 
@@ -561,6 +570,18 @@ public final class PodcastStore: @unchecked Sendable {
                     throw error
                 }
                 Diagnostics.shared.record(.info, "podcasts", "feed unreadable host=\(feed.host() ?? "-") (\(error)); \(parsed.episodes.count) episodes from the directory")
+                // Apple lists only the newest 300. Keep saved episodes it leaves out, even before the show's page opens.
+                var stored: [PodcastEpisode]?
+                if episodes[key] == nil, let store, isSubscribed(feed) {
+                    stored = try await Task.detached { try store.episodes(feed: feed) }.value
+                }
+                if let saved = episodes[key] ?? stored, !saved.isEmpty, isSubscribed(feed) {
+                    var seen = Set<String>()
+                    let merged = (parsed.episodes + saved).filter { seen.insert($0.guid).inserted }
+                    parsed.episodes = Array(merged.sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }
+                        .prefix(PodcastFeed.episodeLimit))
+                    parsed.show.latest = parsed.episodes.first?.published
+                }
             }
             try Task.checkCancellation()
             parsed.show.appleID = appleID
