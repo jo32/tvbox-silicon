@@ -26,7 +26,19 @@ public struct NovelProfileStorage: Hashable, Sendable {
     }
 
     public func shelf() -> [NovelLibrary.ShelfBook] {
-        NovelLibrary.distinct(load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
+        let file = root.appendingPathComponent("shelf.json")
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        if let saved = try? JSONDecoder().decode([NovelLibrary.ShelfBook].self, from: data) {
+            return NovelLibrary.distinct(saved)
+        }
+        // A shelf that is there but can't be decoded — truncated by a crash, or written by a
+        // newer build — is not an empty shelf: set its bytes aside before the next save
+        // writes a new shelf over them, as the download lists do (`DamagedFile`).
+        if !data.isEmpty {
+            DamagedFile.setAside(file)
+            Diagnostics.shared.record(.warning, "novel", "saved shelf can't be decoded; set aside")
+        }
+        return []
     }
 
     public func save(shelf: [NovelLibrary.ShelfBook]) { save(shelf, as: "shelf.json") }
