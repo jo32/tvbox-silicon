@@ -446,7 +446,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// What Launch Page asks for now.
     private var chosenLaunchSection: AppSection? { launchesOnLastPage ? openedOnLastPage : launchSection }
     func launchOnLastPage() {
-        openedOnLastPage = lastOpenablePage ?? openingSection
+        // Switching to a fixed page and back restores the page noted before the switch, not the one open now (#10999 B-15).
+        openedOnLastPage = LastOpenedPage.remembered(defaults, valid: { raw in
+            guard let section = AppSection(rawValue: raw) else { return false }
+            return AppSection.launchChoices.contains(section)
+        }).flatMap(AppSection.init(rawValue:)) ?? lastOpenablePage ?? openingSection
         launchesOnLastPage = true
         launchSection = nil
         if let page = openedOnLastPage { LastOpenedPage.remember(page.rawValue, in: defaults) }

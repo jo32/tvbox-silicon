@@ -16,4 +16,12 @@ public enum LastOpenedPage {
 
     /// The page to open on, or nil when another launch page is chosen or none was noted yet.
     public static func page(in defaults: UserDefaults) -> String? { isChosen(defaults) ? defaults.string(forKey: key) : nil }
+
+    /// The page noted before another launch page was chosen, when it is still a valid launch choice. Choosing a
+    /// fixed page does not erase this, so switching back to "Last Opened Page" restores it instead of the page
+    /// open now (item B-15 of #10999).
+    public static func remembered(_ defaults: UserDefaults, valid: (String) -> Bool) -> String? {
+        guard let page = defaults.string(forKey: key), valid(page) else { return nil }
+        return page
+    }
 }
