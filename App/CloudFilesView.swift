@@ -393,6 +393,12 @@ struct CloudFolderView: View {
                             .contextMenu {
                                 if file.isFolder {
                                     FavoriteMenuButton(item: favorite(file), name: file.name)
+                                    // A folder of comics met among the posters (#10446): the list row offers
+                                    // Read as Comic, and without it here a manga folder matched as a show
+                                    // could only be opened further into the poster grid, never read.
+                                    Button(L10n.text("Read as Comic"), menuIcon: "book") {
+                                        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                                    }
                                     comicLibraryButton(file)
                                     homeFolderButton(file)
                                 }
@@ -1168,7 +1174,9 @@ struct AListServerForm: View {
                     probed = await AList.probe(url)
                     if probed?.isOwnWebDAV == true,
                        let share = try? await WebDAV.shared.probe(url, username: username, password: server.password) { probed = share }
-                    if probed == nil { probed = await Emby.probe(url) }
+                    // The account goes with the probe (#10736): a server that refuses the anonymous
+                    // probe is tried signed in once, instead of reading as no server at this address.
+                    if probed == nil { probed = await Emby.probe(url, username: username, password: server.password) }
                     if probed == nil { probed = await FnOS.probe(url) }
                     if probed == nil { probed = await Plex.probe(url) }
                     if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
