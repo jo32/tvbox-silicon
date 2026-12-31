@@ -5,10 +5,10 @@ import UIKit
 /// Draws a recap film's 3D scenes with ThreeRT (three.js on Metal, no browser), under the recap's own page, which sends
 /// where everything is, frame by frame. The scenes are the website's (website/src/recap/native.ts). The store's stage is
 /// another such scene (App/StoreView.swift, website/src/store/native.ts).
-@MainActor final class RecapFilmView: UIView {
+@MainActor class RecapFilmView: UIView {
     /// Whether this build has it.
     static let isAvailable = ThreeRTLibrary.folder.map { FileManager.default.fileExists(atPath: $0.appending(path: "ThreeRT").path) } ?? false
-    override static var layerClass: AnyClass { CAMetalLayer.self }
+    override class var layerClass: AnyClass { CAMetalLayer.self }
     /// It can't draw: the page is to be shown as in a browser.
     var failed: ((String) -> Void)?
     var ready: (() -> Void)?
@@ -40,6 +40,8 @@ import UIKit
     }
     func draw(_ shot: String) { engine?.draw(#"{"type":"film","draw":"# + shot + "}") }
     func send(_ event: String) { if let engine { engine.draw(event) } else if waiting != nil { early.append(event) } }
+    func rest(_ on: Bool) { resting = on; engine?.visible(!on) }
+    private var resting = false
     func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
@@ -84,9 +86,15 @@ import UIKit
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak engine] _ in engine?.visible(false) },
-            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak engine] _ in engine?.visible(true) },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self, weak engine] _ in MainActor.assumeIsolated { if self?.resting != true { engine?.visible(true) } } },
         ]
     }
+}
+
+/// The same over something else, a video: ThreeRT makes its layer opaque whenever its size changes.
+final class ClearFilmView: RecapFilmView {
+    private final class Layer: CAMetalLayer { override var isOpaque: Bool { get { false } set { super.isOpaque = false } } }
+    override class var layerClass: AnyClass { Layer.self }
 }
 
 /// ThreeRT's calls (ios/Shell/threert.h), from the framework Scripts/build-apple-threert.sh makes. Loaded when a recap

@@ -85,7 +85,7 @@ struct PlayerLayoutsView: View {
             } header: {
                 Text(L10n.text("Make Your Own"))
             } footer: {
-                Text(L10n.text("The template is the standard player as a script. New Project starts from an example with Watch Now and Discover in 3D. The guides explain both; or tell the assistant what you want and it writes the layout."))
+                Text(L10n.text("The template is the standard player as a script. New Project starts from an example whose pages, books and music player are in 3D. The guides explain both; or tell the assistant what you want and it writes the layout."))
             }
         }
         .formStyle(.grouped)

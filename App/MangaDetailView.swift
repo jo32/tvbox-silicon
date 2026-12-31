@@ -896,7 +896,7 @@ struct MangaDetailView: View {
                 ScrollView {
                     #if os(iOS)
                     if failure != nil, details == nil, PlayerLayoutLibrary.shared.drawing(.comic) != nil { chapterPart(wide: false, columns: 1).padding(.horizontal, DiscoverLayout.gutter) }
-                    LayoutDetail(page: .comic, title: layoutTitle, items: layoutChapters, wide: wide, open: { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) },
+                    LayoutDetail(page: .comic, title: layoutTitle, items: layoutChapters, wide: wide, open: { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) }, read: { if details != nil { readOn() } },
                                  part: { layoutPart($0, size: $1, width: width, reader: reader) }) { blocks(geometry.size, reader) }
                     #else
                     blocks(geometry.size, reader)

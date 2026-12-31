@@ -5694,7 +5694,7 @@
 "The page “%@” shows the standard layout. %@" = "页面“%@”已改用标准布局。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone 和 iPad 上的播放器与各个页面。布局只改变它包含文件的页面。";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "布局无法使用网络、你的文件或账号。播放器布局不知道你在看什么；页面布局能看到该页面显示的内容。";
-"The template is the standard player as a script. New Project starts from an example with Watch Now and Discover in 3D. The guides explain both; or tell the assistant what you want and it writes the layout." = "模板是写成脚本的标准播放器。新建项目会从一个示例开始，其中“现在观看”和“发现”是 3D 页面。两份指南分别说明写法；也可以告诉助手你想要什么，由它来写。";
+"The template is the standard player as a script. New Project starts from an example whose pages, books and music player are in 3D. The guides explain both; or tell the assistant what you want and it writes the layout." = "模板是写成脚本的标准播放器。新建项目会从一个示例开始，其中的页面、书和音乐播放器都是 3D 的。两份指南分别说明写法；也可以告诉助手你想要什么，由它来写。";
 "The layout's script failed: %@" = "布局脚本出错：%@";
 "The layout's script took too long." = "布局脚本运行时间过长。";
 "The layout has no Back button." = "这个布局没有返回按钮。";

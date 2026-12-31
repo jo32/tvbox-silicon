@@ -24,14 +24,17 @@ struct PageScene: UIViewRepresentable {
     static func dismantleUIView(_ view: SceneView, coordinator: ()) { view.close() }
 
     final class SceneView: UIView {
-        private let film = RecapFilmView(), project: LayoutProject, entry: String, source: PageData
+        private let film: RecapFilmView, project: LayoutProject, entry: String, source: PageData
         private let failed: @MainActor (String) -> Void, night: @MainActor (Bool?) -> Void
         private var data: JSONValue?, look: Look?, opened = false, over = false
         private var asking: [Int: Task<Void, Never>] = [:]
+        private var place: CGRect?, moment: [Double]?
         private struct Look: Equatable { var dark: Bool, still: Bool, safe: EdgeInsets }
 
-        init(project: LayoutProject, entry: String, source: PageData, freed: @escaping @MainActor () -> Void = {}, night: @escaping @MainActor (Bool?) -> Void = { _ in }, ready: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
+        /// `clear`: what is under it is seen where nothing is drawn.
+        init(project: LayoutProject, entry: String, source: PageData, clear: Bool = false, freed: @escaping @MainActor () -> Void = {}, night: @escaping @MainActor (Bool?) -> Void = { _ in }, ready: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
             self.project = project; self.entry = entry; self.source = source; self.failed = failed; self.night = night
+            film = clear ? ClearFilmView() : RecapFilmView()
             super.init(frame: .zero)
             isMultipleTouchEnabled = false
             film.isUserInteractionEnabled = false
@@ -66,6 +69,8 @@ struct PageScene: UIViewRepresentable {
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
         private func fail(_ reason: String) { guard !over else { return }; over = true; close(); failed(reason) }
+        /// No frames for now, whatever the script asks for.
+        func rest(_ on: Bool) { film.rest(on) }
         func close() { film.close(); asking.values.forEach { $0.cancel() }; asking = [:] }
 
         // MARK: To the script
@@ -87,11 +92,23 @@ struct PageScene: UIViewRepresentable {
                 var fields = Self.fields(now)
                 fields["files"] = .object(project.files.mapValues(JSONValue.string)); fields["entry"] = .string(entry); fields["data"] = asked.data
                 if let kept = source.kept { fields["kept"] = kept }
+                if let place { fields["place"] = Self.place(place) }
+                if let moment { fields["moment"] = .array(moment.map(JSONValue.number)) }
                 film.open(Self.json(.object(fields)), from: URL(string: "https://layout.local/")!, scene: "pages")
                 return
             }
             if now != look { look = now; send(["look": .object(Self.fields(now))]) }
             if asked.data != data { data = asked.data; send(["data": asked.data]) }
+        }
+
+        /// Behind a page of views: the room they leave for it, and where the song is.
+        func show(place now: CGRect) { guard now != place else { return }; place = now; if opened { send(["place": Self.place(now)]) } }
+        func show(moment now: [Double]) { guard now != moment else { return }; moment = now; if opened { send(["moment": .array(now.map(JSONValue.number))]) } }
+        private static func place(_ rect: CGRect) -> JSONValue { .array([rect.minX, rect.minY, rect.width, rect.height].map { .number(Double($0)) }) }
+        /// A finger in that room: `down`, `move`, `up` or `cancel`.
+        func touch(_ name: String, _ point: CGPoint) {
+            let time = JSONValue.number(CACurrentMediaTime() * 1000)
+            send(name == "up" || name == "cancel" ? [name: .bool(true), "time": time] : [name: .array([.number(point.x), .number(point.y)]), "time": time])
         }
 
         // MARK: From the script
@@ -109,6 +126,7 @@ struct PageScene: UIViewRepresentable {
                 }
             }
             if let id = said["open"]?.string { source.open(id) }
+            if let name = said["run"]?.string { source.run(.init(name: name, value: said["value"]?.number, text: said["text"]?.string)) }
             if said["haptic"] != nil { UISelectionFeedbackGenerator().selectionChanged() }
             if let list = said["targets"]?.array { describe(list) }
             if let kept = said["kept"] { source.kept = kept }
@@ -167,19 +185,20 @@ struct PageScene: UIViewRepresentable {
     static var running = false
     static func over() async { while running { try? await Task.sleep(for: .milliseconds(100)) } }
     static func run(_ project: LayoutProject, _ page: LayoutProject.Page) async -> Outcome {
-        guard let entry = project.pages[page], entry.draw == .scene else { return .untested("It isn't a 3D page.") }
+        guard let entry = project.pages[page], let file = entry.drawnInSpace else { return .untested("It isn't a 3D page.") }
         guard RecapFilmView.isAvailable else { return .untested("This device can't draw 3D pages, so it shows the app's own.") }
         guard UIApplication.shared.applicationState == .active, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
             return .untested("Yingxia isn't on the screen now, so the 3D page wasn't run.")
         }
         let data = PageData(page)
         var outcome: Outcome?
-        let view = PageScene.SceneView(project: project, entry: entry.file, source: data, ready: { outcome = outcome ?? .works }, failed: { outcome = .fails($0) })
+        let view = PageScene.SceneView(project: project, entry: file, source: data, ready: { outcome = outcome ?? .works }, failed: { outcome = .fails($0) })
         view.frame = window.bounds
         view.isUserInteractionEnabled = false; view.accessibilityElementsHidden = true
         window.insertSubview(view, at: 0)
         defer { view.close(); view.removeFromSuperview() }
         // Before anything loaded, as after a launch, then with titles.
+        if entry.draw == .views { view.show(place: CGRect(x: 0, y: 116, width: view.bounds.width, height: 360)) }
         view.show(data: data.value, dark: true, still: false, safe: .init(top: 116, leading: 0, bottom: 90, trailing: 0))
         for _ in 0..<1000 where outcome == nil { try? await Task.sleep(for: .milliseconds(10)) }
         guard case .works? = outcome else { return outcome ?? .fails("The page didn't start within 10 seconds.") }

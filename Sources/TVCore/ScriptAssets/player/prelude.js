@@ -154,7 +154,7 @@
   /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
   views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });
   for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related",
-    "Artwork", "Songs", "Albums", "About", "Book", "Contents", "Chapters", "Bookmarks", "Source",
+    "SceneSpace", "Format", "Artwork", "Songs", "Albums", "About", "Book", "Contents", "Chapters", "Bookmarks", "Source",
     "Scrubber", "Transport", "Options", "Lyrics", "LyricLine", "Queue", "Menu", "Previous", "Shuffle", "Repeat"])
     views[name] = options => new View("part", { ...(options || {}), name });
   for (const [name, make] of Object.entries(views)) Object.defineProperty(globalThis, name, { value: make });

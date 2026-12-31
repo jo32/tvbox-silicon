@@ -30,6 +30,7 @@ private struct LayoutPageScreen: View {
     @State private var searches = false
     @State private var night: Bool?
     @State private var starts = 0
+    @State private var stage = LayoutStage()
     @State private var runner = LayoutRunner()
 
     init(page: LayoutProject.Page, project: LayoutProject, entry: LayoutProject.Entry) {
@@ -40,7 +41,10 @@ private struct LayoutPageScreen: View {
     var body: some View {
         Group {
             if entry.draw == .views {
-                ScrollView { LayoutBlocks(page: page, project: project, data: data, runner: runner, ownsPage: true) }.scrollIndicators(.hidden)
+                ScrollView {
+                    LayoutBlocks(page: page, project: project, data: data, runner: runner, ownsPage: true, stage: stage.file(project, page) == nil ? nil : stage)
+                        .modifier(LayoutScene(project: project, page: page, data: data, stage: stage))
+                }.scrollIndicators(.hidden)
                     .background { ZStack { Backdrop(); LayoutBlocks.background(runner, data, project) }.ignoresSafeArea() }
             } else {
                 GeometryReader { room in
@@ -88,31 +92,35 @@ private struct LayoutPageScreen: View {
 struct LayoutDetail<Standard: View>: View {
     /// The page's own blocks by name, and the size a script asks for; nil for one there is nothing for.
     typealias Part = (String, CGFloat?) -> AnyView?
-    private struct Content: Equatable { let title: PageData.Title, items: [PageData.Row], wide: Bool }
+    private struct Content: Equatable { let title: PageData.Title, items: [PageData.Row], wide: Bool, playing: Bool }
     private let page: LayoutProject.Page
-    private let content: () -> Content
+    private let content: (Bool) -> Content
     private let open: (Int) -> Void
+    private let read: () -> Void
     private let part: Part
     private let standard: () -> Standard
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var data: PageData
     @State private var runner = LayoutRunner()
+    @State private var stage = LayoutStage()
     private var library: PlayerLayoutLibrary { .shared }
 
     /// `items`: its songs or chapters, which `open` plays or reads from.
     init(page: LayoutProject.Page, title: @autoclosure @escaping () -> PageData.Title, items: @autoclosure @escaping () -> [PageData.Row] = [], wide: Bool = false,
-         open: @escaping (Int) -> Void = { _ in }, part: @escaping Part, @ViewBuilder standard: @escaping () -> Standard) {
-        self.page = page; self.open = open; self.part = part; self.standard = standard
-        content = { Content(title: title(), items: items(), wide: wide) }
+         open: @escaping (Int) -> Void = { _ in }, read: @escaping () -> Void = {}, part: @escaping Part, @ViewBuilder standard: @escaping () -> Standard) {
+        self.page = page; self.open = open; self.read = read; self.part = part; self.standard = standard
+        content = { Content(title: title(), items: items(), wide: wide, playing: $0) }
         _data = State(initialValue: PageData(page))
     }
 
     var body: some View {
         if let project = library.drawing(page) {
-            LayoutBlocks(page: page, project: project, data: data, runner: runner, part: part).id(library.revision)
-                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}) }
-                .onChange(of: content(), initial: true) { _, now in data.show(now.title, items: now.items, wide: now.wide, open: open) }
+            LayoutBlocks(page: page, project: project, data: data, runner: runner, stage: stage.file(project, page) == nil ? nil : stage, part: part)
+                .modifier(LayoutScene(project: project, page: page, data: data, stage: stage))
+                .id(library.revision)
+                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.read = read }
+                .onChange(of: content((page == .album || page == .artist) && store.music.isPlaying), initial: true) { _, now in data.show(now.title, items: now.items, wide: now.wide, playing: now.playing, open: open) }
         } else { standard() }
     }
 }
@@ -132,13 +140,56 @@ struct LayoutMusicPlayer<Ground: View>: View {
     @Environment(\.openRoute) private var openRoute
     @State private var data = PageData(.musicPlayer)
     @State private var runner = LayoutRunner()
+    @State private var stage = LayoutStage()
 
     var body: some View {
-        LayoutBlocks(page: .musicPlayer, project: project, data: data, runner: runner, fills: true, ownsPage: true, part: part).id(PlayerLayoutLibrary.shared.revision)
+        let scene = stage.file(project, .musicPlayer)
+        LayoutBlocks(page: .musicPlayer, project: project, data: data, runner: runner, fills: true, ownsPage: true, stage: scene == nil ? nil : stage, part: part).id(PlayerLayoutLibrary.shared.revision)
             .padding(.top, top).padding(.bottom, 6)
-            .background { ZStack { ground(); LayoutBlocks.background(runner, data, project) }.ignoresSafeArea() }
+            .background {
+                ZStack {
+                    if let scene {
+                        Color.black
+                        LayoutSceneGround(project: project, page: .musicPlayer, file: scene, data: data, stage: stage)
+                        SongClock(music: store.music, stage: stage)
+                    } else { ground(); LayoutBlocks.background(runner, data, project) }
+                }.ignoresSafeArea()
+            }
             .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.showPanel = show }
             .onChange(of: now, initial: true) { _, now in data.play(now) }
+    }
+
+    /// Tells the scene where the song is, every few seconds and after a jump, without drawing the player again.
+    private struct SongClock: View {
+        let music: MusicPlaybackSession, stage: LayoutStage
+        var body: some View { Color.clear.onChange(of: [(music.position / 2).rounded(.down) * 2, music.duration ?? 0], initial: true) { _, now in stage.tell(now) } }
+    }
+}
+
+/// The 3D scene behind a page of views that scrolls, and its darkness.
+private struct LayoutScene: ViewModifier {
+    let project: LayoutProject, page: LayoutProject.Page, data: PageData, stage: LayoutStage
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let scene = stage.file(project, page), dark = scene != nil && project.pages[page]?.dark == true
+        content
+            .background(alignment: .top) {
+                if let scene {
+                    ZStack {
+                        // Before the scene is there.
+                        if dark { Color.black.padding(-1500) }
+                        LayoutSceneGround(project: project, page: page, file: scene, data: data, stage: stage)
+                    }
+                }
+            }
+            .environment(\.colorScheme, dark ? .dark : scheme)
+            .barsColorScheme(dark ? .dark : nil)
+            .modifier(DarkBar(on: dark))
+    }
+    /// What scrolls under the bar of a dark page stays dark there in the light appearance too.
+    private struct DarkBar: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View { if on { content.toolbarBackground(Color.black.opacity(0.72), for: .navigationBar) } else { content } }
     }
 }
 
@@ -153,6 +204,8 @@ private struct LayoutBlocks: View {
     var fills = false
     /// The outermost view's background is behind the whole page, which draws it (`background`).
     var ownsPage = false
+    /// The 3D scene behind it, while there is one.
+    var stage: LayoutStage?
     var part: (String, CGFloat?) -> AnyView? = { _, _ in nil }
     @Environment(\.colorScheme) private var scheme
 
@@ -165,11 +218,12 @@ private struct LayoutBlocks: View {
     var body: some View {
         Group {
             if let view = runner.answer?.view {
-                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills, ownsPage: ownsPage, draw: .init(part: part, call: runner.call, named: data.named, project: project))
+                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills, ownsPage: ownsPage, draw: .init(part: part, call: runner.call, named: data.named, project: project, stage: stage))
             } else { Color.clear.frame(height: 1) }
         }
         .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
-        .onAppear { runner.dark = scheme == .dark; runner.start(project, page, data) }
+        .onAppear { runner.dark = scheme == .dark; runner.scene = stage != nil; runner.start(project, page, data) }
+        .onChange(of: stage != nil) { _, there in runner.scene = there; runner.update() }
         .onChange(of: scheme) { runner.dark = scheme == .dark; runner.update() }
         .onChange(of: data.value) { runner.update() }
         .onDisappear { runner.pause() }
@@ -186,6 +240,7 @@ private struct LayoutBlocks: View {
     @ObservationIgnored private var page = LayoutProject.Page.explore
     @ObservationIgnored private var stale = true
     @ObservationIgnored var dark = false
+    @ObservationIgnored var scene = false
 
     func start(_ project: LayoutProject, _ page: LayoutProject.Page, _ data: PageData) {
         self.data = data; self.page = page
@@ -210,7 +265,7 @@ private struct LayoutBlocks: View {
     private func advance() {
         guard work == nil, let script, let data, stale || !waiting.isEmpty else { return }
         var known = data.value.object ?? [:]
-        known["dark"] = .bool(dark)
+        known["dark"] = .bool(dark); known["scene"] = .bool(scene)
         let value = JSONValue.object(known), next: (PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer
         if stale { stale = false; next = { try await $0.render(page: value) } } else { next = waiting.removeFirst() }
         work = Task { [weak self] in
@@ -245,6 +300,7 @@ private struct LayoutBlocks: View {
 private struct LayoutNodeView: View {
     struct Draw {
         let part: (String, CGFloat?) -> AnyView?, call: (Int) -> Void, named: PageData.Covers, project: LayoutProject
+        var stage: LayoutStage?
     }
     let node: PlayerLayoutNode
     let level: Int
@@ -313,6 +369,7 @@ private struct LayoutNodeView: View {
         case .cover: cover(options)
         case .button:
             Button { tapped(options["action"] ?? .null) } label: { children }.buttonStyle(.plain).accessibilityLabel(options["label"]?.string ?? "")
+        case .part where node.part == "SceneSpace": if let stage = draw.stage { LayoutSceneSpace(stage: stage) } else { Color.clear }
         case .part: if let name = node.part, let view = draw.part(name, length(options["size"]).map { min(2000, max(10, $0)) }) { view }
         case .shade: EmptyView()
         }

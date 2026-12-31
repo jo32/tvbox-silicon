@@ -35,6 +35,11 @@ if [ ! -f "$FRAMEWORK/pages.js" ]; then
   fi
   echo "warning: ThreeRT in $FRAMEWORK is too old (no pages.js): 3D layout pages won't work. Run Scripts/build-apple-threert.sh --film."
 fi
+# Nor is one from before scenes stood behind the pages' views (page.place, page.run).
+if [ -f "$FRAMEWORK/pages.js" ] && ! grep -q moment "$FRAMEWORK/pages.js"; then
+  if [ "${CONFIGURATION:-}" = Release ]; then echo "error: pages.js in $FRAMEWORK is too old. Run Scripts/build-apple-threert.sh --film."; exit 1; fi
+  echo "warning: pages.js in $FRAMEWORK is too old: scenes behind pages won't work. Run Scripts/build-apple-threert.sh --film."
+fi
 SIGN=
 if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then SIGN=yes; fi
 KEY=$({

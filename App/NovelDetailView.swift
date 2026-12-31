@@ -262,7 +262,7 @@ struct NovelDetailView: View {
             ScrollView {
                 #if os(iOS)
                 if failure != nil, PlayerLayoutLibrary.shared.drawing(.book) != nil { status.padding(.horizontal, DiscoverLayout.gutter) }
-                LayoutDetail(page: .book, title: layoutTitle, items: layoutChapters, wide: wide, open: { openChapter(readable[$0].index) },
+                LayoutDetail(page: .book, title: layoutTitle, items: layoutChapters, wide: wide, open: { openChapter(readable[$0].index) }, read: { if !chapters.isEmpty { readOn() } },
                              part: { layoutPart($0, size: $1, width: width) }) { blocks(geometry.size) }
                 #else
                 blocks(geometry.size)

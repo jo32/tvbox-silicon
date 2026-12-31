@@ -10,7 +10,8 @@ export default ({ page }) => {
     title.place && Text(title.place, { align: "center", lines: 1 }).font(14, "semibold").color(look.accent),
   ).padding({ horizontal: look.side }).width("fill");
   return VStack({ spacing: look.gap },
-    Book({ size: 190 }).padding({ top: 16 }),
+    page.scene ? SceneSpace().height(page.wide ? 470 : 380)
+      : Book({ size: 190 }).padding({ top: 16 }),
     words,
     pills(page, [title.status, ...(title.tags ?? [])]),
     side(Actions().maxWidth(520)),
