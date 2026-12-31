@@ -21,9 +21,16 @@ public enum SourceVariables {
     public static let changed = Notification.Name("SourceVariablesChanged")
     static let vault = SecretVault(store: SecretStores.app, account: "source-variables", legacyFile: nil)
 
+    /// Throws when the Keychain can't be read. A copy that reads but is damaged is set aside and starts
+    /// empty, as AList's servers are (`AListServers.loadOrThrow`): read as empty with no copy kept, the
+    /// next save of one value would replace every saved sign-in.
     public static func load() throws -> [SourceVariable] {
         guard let data = try vault.read() else { return [] }
-        return (try? JSONDecoder().decode([SourceVariable].self, from: data)) ?? []
+        do { return try JSONDecoder().decode([SourceVariable].self, from: data) } catch {
+            Diagnostics.shared.record(.error, "secrets", "saved source variables damaged, set aside: \(error)")
+            vault.setAside(data)
+            return []
+        }
     }
 
     public static func save(_ variables: [SourceVariable]) throws {
