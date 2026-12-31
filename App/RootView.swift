@@ -234,7 +234,7 @@ struct RootView: View {
         Group {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
-                // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
+                // Re-selecting a section goes back to its first page (#3694). Settings toggles its categories instead.
                 MacSidebar(reselect: { detailPath = NavigationPath() },
                            openSettingsCategory: { category in
                                // Another category is beside this one, not a page back from here.
@@ -1339,6 +1339,7 @@ private struct MacSidebarWidthObserver: NSViewRepresentable {
 private struct MacSidebar: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
+    @State private var settingsCollapsed = false
     /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
     let reselect: () -> Void
     /// Selecting a Settings category returns to the root form before changing its visible group.
@@ -1358,11 +1359,14 @@ private struct MacSidebar: View {
     }
 
     var body: some View {
-        let ordered = groups.flatMap(\.items)
+        let sections = groups
+        let ordered = sections.flatMap(\.items)
+        let showsCategories = store.section == .settings && !settingsCollapsed
         let decor = ColorThemes.shared.current.palette.regions?.decor
+        let highlight = ColorThemes.shared.tintsChrome ? Brand.accent.opacity(0.2) : Color.primary.opacity(0.11)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(groups, id: \.title) { group in
+                ForEach(sections, id: \.title) { group in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.title)
                             .font(.system(size: 11, weight: .semibold))
@@ -1372,55 +1376,81 @@ private struct MacSidebar: View {
                         ForEach(group.items) { item in
                             // Incognito is a switch in the list, never the page on screen (#3021).
                             let toggles = item == .incognito
-                            SidebarRow(section: item, selected: !toggles && store.section == item,
-                                       switchedOn: toggles ? Incognito.shared.isOn : nil,
-                                       decor: decor.map { $0[(ordered.firstIndex(of: item) ?? 0) % $0.count] },
-                                       badge: item.showsUpdateBadge && !updates.available.isEmpty,
-                                       shortcut: (ordered.firstIndex(of: item).map { $0 + 1 }).flatMap { $0 < 10 ? Character(String($0)) : nil }) {
+                            let selected = !toggles && store.section == item
+                            let index = ordered.firstIndex(of: item)
+                            let row = SidebarRow(section: item, selected: selected,
+                                                 switchedOn: toggles ? Incognito.shared.isOn : nil,
+                                                 expanded: item == .settings ? showsCategories : nil,
+                                                 decor: decor.map { $0[(index ?? 0) % $0.count] },
+                                                 badge: item.showsUpdateBadge && !updates.available.isEmpty,
+                                                 shortcut: index.flatMap { $0 < 9 ? Character(String($0 + 1)) : nil }) {
                                 if toggles { Incognito.shared.toggle() }
-                                else if store.section == item { reselect() }
+                                else if selected && item == .settings { settingsCollapsed.toggle() }
+                                else if selected { reselect() }
                                 else { store.section = item }
                             }
-                            .macSelected(!toggles && store.section == item, id: item.rawValue, in: "section")
+                            .macSelected(selected, id: item.rawValue, in: "section")
                             .contextMenu { if toggles { IncognitoScopeToggles() } }
+                            if item == .settings {
+                                // Keep the fading categories inside Settings as Holidays and other rows move up.
+                                VStack(alignment: .leading, spacing: 2) {
+                                    row
+                                    if showsCategories {
+                                        settingsCategories
+                                            .macHighlights(["category"], color: highlight, radius: 8)
+                                            .padding(.leading, 16)
+                                            .transition(ContinuousMotion.panelTransition)
+                                    }
+                                }
+                                .clipped()
+                            } else { row }
                         }
                     }
-                }
-                // Under Settings, show its categories in the same sidebar, as System Settings does.
-                if store.section == .settings {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.text("Categories"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(decor == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Brand.accent.opacity(0.85)))
-                            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(MacSettingsCategory.allCases) { category in
-                            MacSettingsCategoryRow(category: category, selected: store.macSettingsCategory == category) {
-                                openSettingsCategory(category)
-                            }
-                            .macSelected(store.macSettingsCategory == category, id: category.rawValue, in: "category")
-                        }
-                    }
-                    .transition(ContinuousMotion.panelTransition)
                 }
             }
-            .animation(ContinuousMotion.settle, value: store.section == .settings)
-            .macHighlights(["section", "category"], color: ColorThemes.shared.tintsChrome ? Brand.accent.opacity(0.2) : Color.primary.opacity(0.11), radius: 8)
+            .animation(ContinuousMotion.settle, value: showsCategories)
+            .macHighlights(["section"], color: highlight, radius: 8)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 20)
         }
         .scrollIndicators(.never)
-        // In a short window the rows fade out over the version and never run behind it (#10022), so it needs no plate of
-        // its own, which stood out as a block over a page's artwork.
-        .mask {
-            VStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 20)
-            }
-            .ignoresSafeArea(edges: .top)
-        }
+        .onChange(of: store.section == .settings) { settingsCollapsed = false }
+        .modifier(MacSidebarEdges())
         .padding(.bottom, SidebarStatus.height)
         .overlay(alignment: .bottom) { SidebarStatus() }
         .background { ThemedSidebarFill() }
+    }
+
+    private var settingsCategories: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(MacSettingsCategory.allCases) { category in
+                MacSettingsCategoryRow(category: category, selected: store.macSettingsCategory == category) {
+                    openSettingsCategory(category)
+                }
+                .macSelected(store.macSettingsCategory == category, id: category.rawValue, in: "category")
+            }
+        }
+    }
+}
+
+private struct MacSidebarEdges: ViewModifier {
+    @State private var moreBelow = false
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height > geometry.visibleRect.maxY + 1
+            } action: { _, below in moreBelow = below }
+            // Keep rows below the window controls and fade them out above the version (#10022).
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 6)
+                    Rectangle()
+                    // Span two rows even when the edge falls in a gap. At the end only the padding fades.
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: moreBelow ? 64 : 20)
+                }
+            }
+            .contentShape(Rectangle())
     }
 }
 
@@ -1443,7 +1473,7 @@ private struct MacSettingsCategoryRow: View {
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(themed && selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                     .lineLimit(1)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
@@ -1467,6 +1497,7 @@ private struct SidebarRow: View {
     let selected: Bool
     /// A row that is a switch (Incognito): whether it is on, shown as a small switch at its end.
     var switchedOn: Bool? = nil
+    var expanded: Bool? = nil
     /// A mixed theme's icon colour for this row.
     var decor: Color? = nil
     var badge = false
@@ -1490,6 +1521,12 @@ private struct SidebarRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if badge { NewBadge() }
+                if let expanded {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
                 if let switchedOn {
                     // The row is the button; the switch only shows the state. Its tint keeps the on/off difference
                     // readable on a dark sidebar, as in iOS Settings (#4109).
@@ -1508,11 +1545,14 @@ private struct SidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Move the whole row together. SidebarIcon suppresses animation between its hover frames.
+        .geometryGroup()
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         .keyboardShortcut(shortcut.map { KeyboardShortcut(KeyEquivalent($0), modifiers: .command) })
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .accessibilityValue(switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
+        .accessibilityValue(expanded.map { L10n.text($0 ? "Expanded" : "Collapsed") }
+                            ?? switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
     }
 }
 
