@@ -27,7 +27,7 @@ enum LayoutPick: Hashable, Identifiable {
     @MainActor var author: String {
         switch self {
         case .standard, .example: L10n.text("Yingxia")
-        case .mine(let item): item.isOwn ? L10n.text("Made by you") : item.author.isEmpty ? item.address?.host() ?? "" : item.author
+        case .mine(let item): item.isOwn ? L10n.text("Made by you") : !item.author.isEmpty ? item.author : item.store != nil ? L10n.text("Yingxia") : item.address?.host() ?? ""
         case .store(let layout): layout.person?.shownName ?? L10n.text("Yingxia")
         }
     }
@@ -164,6 +164,7 @@ struct LayoutCard: View {
                 }
             }
             .frame(height: height)
+            .accessibilityHidden(true)
             .clipShape(.rect(cornerRadius: 24, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1) }
             .overlay(alignment: .topTrailing) { if pick.inUse { LayoutBadge(text: L10n.text("In Use"), symbol: "checkmark").padding(10) } }

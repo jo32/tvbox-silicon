@@ -5689,7 +5689,7 @@
 "Use Standard Layout" = "Use Standard Layout";
 "New Project" = "New Project";
 "Add File" = "Add File";
-"Copy Project Guide" = "Copy Project Guide";
+"Copy Page Guide" = "Copy Page Guide";
 "The page needs one of these: %@." = "The page needs one of these: %@.";
 "Album Page" = "Album Page";
 "Artist Page" = "Artist Page";
@@ -5707,7 +5707,6 @@
 "Layouts need New Player Controls, in Settings › Playback." = "Layouts need New Player Controls, in Settings › Playback.";
 "Layout Address" = "Layout Address";
 "Add a Layout" = "Add a Layout";
-"Copy Template" = "Copy Template";
 "Make Your Own" = "Make Your Own";
 "The layout wasn't added. %@" = "The layout wasn't added. %@";
 "Button" = "Button";
@@ -5715,7 +5714,7 @@
 "My Layout" = "My Layout";
 "New Layout" = "New Layout";
 "Paste or Write" = "Paste or Write";
-"Copy Guide" = "Copy Guide";
+"Copy Player Guide" = "Copy Player Guide";
 "Changing the layout…" = "Changing the layout…";
 "Changed the layout" = "Changed the layout";
 "Testing the layout…" = "Testing the layout…";

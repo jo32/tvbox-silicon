@@ -13,7 +13,7 @@ struct PlayerLayoutsView: View {
     @State private var copied: String?
     @State private var width: CGFloat = 0
     @State private var top: CGFloat = 0
-    @State private var past = false
+    @State private var past = LayoutTop.rest
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
 
     private var library: PlayerLayoutLibrary { .shared }
@@ -39,6 +39,7 @@ struct PlayerLayoutsView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { addMenu } }
         .modifier(LayoutBar(past: past))
         .refreshable { await shop.load(again: true) }
+        .task { await AccountStore.shared.refresh(); await shop.loadMine() }
         .task { await shop.load() }
         .onChange(of: AccountStore.shared.signedIn) { Task { await shop.loadMine() } }
         .layoutDesk(desk)
@@ -119,10 +120,11 @@ struct PlayerLayoutsView: View {
             .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
         }
     }
+    private var shown: Int { width > 700 ? 8 : 4 }
     @ViewBuilder private var store: some View {
-        if !shop.popular.isEmpty { shelf(L10n.text("Popular in the Store"), .popular, Array(shop.popular.prefix(width > 700 ? 8 : 4))) }
+        if !shop.popular.isEmpty { shelf(L10n.text("Popular in the Store"), .popular, Array(shop.popular.prefix(shown))) }
         // With only a few in the store both lists are the same.
-        if shop.popular.count > 4 { shelf(L10n.text("New in the Store"), .new, Array(shop.fresh.prefix(width > 700 ? 8 : 4))) }
+        if Set(shop.popular.prefix(shown).map(\.id)) != Set(shop.fresh.prefix(shown).map(\.id)) { shelf(L10n.text("New in the Store"), .new, Array(shop.fresh.prefix(shown))) }
         if shop.popular.isEmpty {
             VStack(alignment: .leading, spacing: 14) {
                 title(L10n.text("Layout Store"))
@@ -159,11 +161,9 @@ struct PlayerLayoutsView: View {
         VStack(alignment: .leading, spacing: 14) {
             title(L10n.text("Make Your Own"))
             VStack(spacing: 0) {
-                copyRow("Copy Project Guide") { LayoutProject.guide }.accessibilityIdentifier("playerLayouts.projectGuide")
+                copyRow("Copy Page Guide") { LayoutProject.guide }.accessibilityIdentifier("playerLayouts.projectGuide")
                 Divider().padding(.leading, 52)
-                copyRow("Copy Guide") { PlayerLayoutLibrary.guide }.accessibilityIdentifier("playerLayouts.guide")
-                Divider().padding(.leading, 52)
-                copyRow("Copy Template") { PlayerLayoutLibrary.template }.accessibilityIdentifier("playerLayouts.template")
+                copyRow("Copy Player Guide") { PlayerLayoutLibrary.guide }.accessibilityIdentifier("playerLayouts.guide")
             }.background(.primary.opacity(0.05), in: .rect(cornerRadius: 24, style: .continuous)).padding(.horizontal, 20)
             Text(L10n.text("Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written.")).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 24)
         }

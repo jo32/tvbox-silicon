@@ -14,7 +14,7 @@ import TVCore
     @ObservationIgnored private var asked: Set<String> = []
     private static let folder = URL.cachesDirectory.appending(path: "com.tvbox.yingxia/LayoutShots", directoryHint: .isDirectory)
     /// Another number after a change of what the samples look like.
-    private static let look = 1
+    private static let look = 2
 
     static func key(_ project: LayoutProject, dark: Bool) -> String {
         let text = project.files.sorted { $0.key < $1.key }.map { $0.key + "\0" + $0.value }.joined(separator: "\0") + project.assets.sorted { $0.key < $1.key }.map { $0.key + "\($0.value.count)" }.joined()
@@ -40,7 +40,8 @@ import TVCore
                 await LayoutSamples.shared.prepare()
                 switch await Self.picture(project, page, dark: dark, store: store) {
                 case .success(let data):
-                    let file = home.appending(path: page.rawValue + ".jpg")
+                    // With drawn films for want of a network it is only for now.
+                    let home = LayoutSamples.shared.real ? home : URL.temporaryDirectory.appending(path: "LayoutShots/" + key, directoryHint: .isDirectory), file = home.appending(path: page.rawValue + ".jpg")
                     try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
                     guard (try? data.write(to: file, options: .atomic)) != nil else { return }
                     withAnimation(.smooth(duration: 0.3)) { taken[key, default: [:]][page] = file }
@@ -101,6 +102,8 @@ struct QALayoutShots: View {
                 do {
                     let project = try name == "standard" ? LayoutProject.standard : name == "gallery" ? LayoutProject.example : LayoutProject(folder: home.appending(path: name))
                     guard let project else { continue }
+                    // As when someone puts it in use: with little or nothing in its data.
+                    _ = try await PlayerLayoutScript.check(project)
                     let shots = await LayoutShots.shared.take(project, dark: dark, store: store), out = home.appending(path: "shots/\(name)")
                     try? FileManager.default.removeItem(at: out); try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
                     for (page, url) in shots { try FileManager.default.copyItem(at: url, to: out.appending(path: page.rawValue + ".jpg")) }

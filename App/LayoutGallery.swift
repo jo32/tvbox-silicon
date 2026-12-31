@@ -38,7 +38,12 @@ import TVCore
     }
     /// Makes the viewer's own from it, puts it in use and opens it.
     func copy(_ pick: LayoutPick, named name: String) { run(pick.id) { self.edit(try await LayoutShop.copy(pick, named: name)) } }
-    func publish(_ item: PlayerLayoutLibrary.Item) { if AccountStore.shared.signedIn { publishing = item } else { signingIn = true } }
+    func publish(_ item: PlayerLayoutLibrary.Item) { signedIn { self.publishing = item } }
+    /// Does it now, or shows where to sign in. Right after a launch the account may not be known yet.
+    func signedIn(_ then: @escaping @MainActor () -> Void) {
+        if AccountStore.shared.signedIn { return then() }
+        Task { await AccountStore.shared.refresh(); if AccountStore.shared.signedIn { then() } else { signingIn = true } }
+    }
     func takeDown(_ layout: LayoutStore.Layout) { run(layout.id) { try await AccountStore.shared.removeLayout(layout.id); await LayoutShop.shared.changed() } }
 }
 
@@ -141,17 +146,21 @@ struct LayoutLight: View {
     }
 }
 
-/// Whether the picture at the top of a page has gone under the bar.
+/// How far the picture at the top of a page has gone under the bar.
+enum LayoutTop { case rest, under, past }
 struct LayoutPast: ViewModifier {
-    @Binding var past: Bool
-    func body(content: Content) -> some View { content.onGeometryChange(for: Bool.self) { $0.frame(in: .scrollView).maxY < 150 } action: { now in withAnimation(.easeOut(duration: 0.2)) { past = now } } }
+    @Binding var past: LayoutTop
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: LayoutTop.self) { room in let place = room.frame(in: .scrollView); return place.maxY < 110 ? .past : place.minY < -24 ? .under : .rest } action: { now in withAnimation(.easeOut(duration: 0.2)) { past = now } }
+    }
 }
 /// The bar over it: nothing of its own while the picture is under it.
 struct LayoutBar: ViewModifier {
-    let past: Bool
+    let past: LayoutTop
+    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        let base = content.barsColorScheme(past ? nil : .dark)
-        if #available(iOS 26, *) { base.scrollEdgeEffectStyle(.soft, for: .top).scrollEdgeEffectHidden(!past, for: .top) } else { base.toolbarBackground(past ? .automatic : .hidden, for: .navigationBar) }
+        let base = content.barsColorScheme(past == .past ? scheme : .dark)
+        if #available(iOS 26, *) { base.scrollEdgeEffectStyle(.soft, for: .top).scrollEdgeEffectHidden(past == .rest, for: .top) } else { base.toolbarBackground(past == .rest ? .hidden : .automatic, for: .navigationBar) }
     }
 }
 
@@ -216,7 +225,7 @@ struct LayoutThemeCard: View {
                                 .offset(x: [0, -phone * 0.72, phone * 0.72][index], y: index == 0 ? 0 : phone * 0.24)
                                 .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
                         }
-                    }.frame(width: room.size.width).offset(y: 26)
+                    }.frame(width: room.size.width).offset(y: 26).accessibilityHidden(true)
                 }
                 LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.78), location: 0.82)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 5) {
@@ -241,7 +250,7 @@ struct LayoutDetailPage: View {
     @State private var url: URL?
     @State private var width: CGFloat = 0
     @State private var tall: CGFloat = 760
-    @State private var past = false
+    @State private var past = LayoutTop.rest
     @State private var reporting = false
     @State private var reported = false
     @Environment(\.dismiss) private var dismiss
@@ -253,8 +262,8 @@ struct LayoutDetailPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 26) {
-                    LayoutStage3(pick: pick, phone: min(max(width * 0.62, 180), 290), shown: $shown) { url = $0 }
                     head.padding(.horizontal, 24)
+                    LayoutStage3(pick: pick, phone: min(max(width * 0.58, 180), 270), shown: $shown) { url = $0 }
                 }
                 .padding(.top, 12).padding(.bottom, 40)
                 .environment(\.colorScheme, .dark)
@@ -268,13 +277,13 @@ struct LayoutDetailPage: View {
         .background { Backdrop() }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .modifier(LayoutBar(past: past))
-        .navigationTitle(past ? pick.name : "").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(past == .past ? pick.name : "").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if pick.item != nil || layout?.person != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         LayoutMenu(pick: pick, desk: desk)
-                        if layout?.person != nil, layout?.local == nil { Button { if AccountStore.shared.signedIn { reporting = true } else { desk.signingIn = true } } label: { Label(L10n.text("Report"), menuIcon: "flag") } }
+                        if layout?.person != nil, layout?.local == nil { Button { desk.signedIn { reporting = true } } label: { Label(L10n.text("Report"), menuIcon: "flag") } }
                     } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 }
             }
@@ -286,7 +295,7 @@ struct LayoutDetailPage: View {
             }
         }
         .alert(L10n.text("Thank you. We'll look at it."), isPresented: $reported) { Button(L10n.text("OK")) {} }
-        .task { if let layout { fresh = try? await LayoutStore.layout(layout.id) } }
+        .task(id: pick.inUse) { if let layout, let now = try? await LayoutStore.layout(layout.id) { fresh = now } }
         // A layout only kept here is gone once it is removed.
         .onChange(of: PlayerLayoutLibrary.shared.items) { if case .mine = first, pick.item == nil { dismiss() } }
     }
@@ -299,7 +308,6 @@ struct LayoutDetailPage: View {
                     HStack(spacing: 8) { AudienceAvatar(person: person, size: 26); Text(person.shownName).font(.subheadline.weight(.semibold)); Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.6) }.foregroundStyle(.white)
                 }.buttonStyle(.plain)
             } else { Text(pick.author).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)) }
-            if !pick.about.isEmpty { Text(pick.about).font(.body).foregroundStyle(.white.opacity(0.9)).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 10) {
                 Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUse { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUse ? "In Use" : "Use")) }.frame(minWidth: 70) }
                     .buttonStyle(LayoutButtonStyle()).disabled(pick.inUse && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
@@ -313,8 +321,7 @@ struct LayoutDetailPage: View {
     private func heart(_ layout: LayoutStore.Layout) -> some View {
         let on = LayoutShop.shared.liked.contains(layout.id)
         return Button {
-            guard AccountStore.shared.signedIn else { desk.signingIn = true; return }
-            Task { do { try await LayoutShop.shared.like(layout.id, !on) } catch { desk.failure = error.localizedDescription } }
+            desk.signedIn { Task { do { try await LayoutShop.shared.like(layout.id, !on) } catch { desk.failure = error.localizedDescription } } }
         } label: {
             Image(systemName: on ? "heart.fill" : "heart").font(.headline).foregroundStyle(on ? Brand.rose : .white).frame(width: 48, height: 48).background(.white.opacity(0.2), in: Circle()).symbolEffect(.bounce, value: on)
         }.buttonStyle(.plain).accessibilityLabel(L10n.text("Like")).accessibilityAddTraits(on ? .isSelected : [])
@@ -322,10 +329,11 @@ struct LayoutDetailPage: View {
 
     @ViewBuilder private var facts: some View {
         VStack(alignment: .leading, spacing: 28) {
+            if !pick.about.isEmpty { Text(pick.about).font(.title3).fixedSize(horizontal: false, vertical: true) }
             if let layout {
                 HStack(spacing: 0) {
-                    fact(layout.uses.formatted(.number.notation(.compactName)), L10n.text("People Use It"))
-                    fact(layout.likes.formatted(.number.notation(.compactName)), L10n.text("Likes"))
+                    if layout.uses > 0 { fact(layout.uses.formatted(.number.notation(.compactName)), L10n.text("People Use It")) }
+                    if layout.likes > 0 { fact(layout.likes.formatted(.number.notation(.compactName)), L10n.text("Likes")) }
                     fact("\(layout.version)", L10n.text("Version"))
                     fact(Date(timeIntervalSince1970: layout.updated > 1e11 ? layout.updated / 1000 : layout.updated).formatted(.dateTime.month(.abbreviated).day()), L10n.text("Updated"))
                 }
@@ -445,7 +453,7 @@ struct LayoutPicker: View {
     @FocusState private var typing: Bool
     @Environment(\.dismiss) private var dismiss
     private var shop: LayoutShop { .shared }
-    private var own: [LayoutPick] { PlayerLayoutLibrary.shared.items.map(LayoutPick.mine).filter(\.copies) }
+    private var own: [LayoutPick] { PlayerLayoutLibrary.shared.items.filter { $0.isOwn || $0.store == nil }.map(LayoutPick.mine) }
     private var store: [LayoutStore.Layout] { (query.isEmpty ? shop.popular + shop.fresh.filter { one in !shop.popular.contains { $0.id == one.id } } : found).filter(\.copies) }
     var body: some View {
         NavigationStack {
@@ -552,7 +560,7 @@ struct LayoutPublishView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 8)], spacing: 8) {
                         ForEach(Self.tags, id: \.self) { tag in
                             let on = tags.contains(tag)
-                            Button { if on { tags.remove(tag) } else { tags.insert(tag) } } label: { Text(Self.tagName(tag)).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(on ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity).frame(height: 36).background(on ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule()) }
+                            Button { if on { tags.remove(tag) } else if tags.count < 5 { tags.insert(tag) } } label: { Text(Self.tagName(tag)).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(on ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity).frame(height: 36).background(on ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule()) }
                                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }.padding(.vertical, 4)

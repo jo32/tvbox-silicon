@@ -19,10 +19,11 @@ import TVCore
             AppTool("layout_read", .read, """
                 Reads a file of a layout, numbered (`  12| code`), or only the lines with `find` in them (in every file, unless `file` \
                 is given), the quickest way to a place. A project without `file` answers with its files. Before the first change read \
-                `guide` for the player, `project_guide` for pages and projects. `standard` is the app's own player layout as a script, `example` a project with \
+                `guide` for the player, `project_guide` for pages and projects. `standard` is the app's own player layout as a script, `standard_pages` a \
+                project with the player and every page exactly as the app has them: start from it for small changes. `example` is a project in 3D with \
                 every page but the player. When `truncated` is true, read on from `last_line + 1`.
                 """, Schema.object([
-                    "layout": Schema.string("A layout's id or name from layouts_list, `standard`, `example`, `guide` or `project_guide`."),
+                    "layout": Schema.string("A layout's id or name from layouts_list, `standard`, `standard_pages`, `example`, `guide` or `project_guide`."),
                     "file": Schema.string("A file of a project, such as `pages/explore.js`."),
                     "find": Schema.string("Only the lines with these words, whatever their case."),
                     "start_line": Schema.integer("First line (default 1).", minimum: 1),
@@ -32,7 +33,7 @@ import TVCore
             AppTool("layout_edit", .change, """
                 Changes a layout, tries every page it draws and puts it in use at once. Give `edits` (each with its `file` in a project) \
                 and `files` to write or remove whole files, all in one call; for a player layout of one script written anew, its `content`. Without `layout` \
-                a new one is made: a project needs `project.json`. A player layout becomes a project when you add `project.json`; its script is `player.js`. `standard`, \
+                a new one is made: a project needs `project.json`. A player layout becomes a project when you add `project.json`; its script is `player.js`. `standard`, `standard_pages`, \
                 `example` and layouts added by address stay as they are: the change becomes a copy, whose id is in the answer; give it a \
                 name of its own. Act on the `problems` in the answer. When `ok` is false the app keeps what it had, and what you wrote is \
                 kept as a draft under the id in the answer: mend it with `edits`, don't send it all again.
@@ -80,7 +81,7 @@ import TVCore
             AppTool("layout_use", .change, "Puts a layout in use; `standard` goes back to the app's own player and pages.", Schema.object(["layout": layout], required: ["layout"]),
                 summary: { args in (L10n.text("Use the layout “%@”?", name(args, context)), nil) }) { args in
                     let found = try find(args.requiredString("layout"), context)
-                    guard found.kind != .draft, found.id != "example" else { throw AgentToolError("A draft doesn't work yet, and the example has to be copied first: change it with layout_edit.") }
+                    guard found.kind != .draft, !["example", "standard_pages"].contains(found.id) else { throw AgentToolError("A draft doesn't work yet, and `example` and `standard_pages` have to be copied first: change it with layout_edit.") }
                     library.choose(found.kind == .standard ? nil : found.id)
                     return list(context)
                 },
@@ -117,6 +118,7 @@ import TVCore
 
     private static func find(_ words: String, _ context: AgentToolContext) throws -> Found {
         if words.caseInsensitiveCompare("standard") == .orderedSame { return Found(id: "standard", name: L10n.text("Standard"), files: ["player.js": PlayerLayoutLibrary.template], assets: [:], kind: .standard) }
+        if words == "standard_pages", let pages = LayoutProject.standard { return Found(id: words, name: L10n.text("Standard"), files: pages.files, assets: pages.assets, kind: .standard) }
         if words == "example", let example = LayoutProject.example { return Found(id: "example", name: example.info.name, files: example.files, assets: example.assets, kind: .standard) }
         let item = library.items.first { $0.id == words } ?? library.items.first { $0.name.caseInsensitiveCompare(words) == .orderedSame }
         func called(_ files: [String: String]) -> String { files[LayoutProject.manifest].flatMap(JSONValue.parse)?.object?["name"]?.string ?? "" }

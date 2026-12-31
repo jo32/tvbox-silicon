@@ -5689,7 +5689,7 @@
 "Use Standard Layout" = "使用标准布局";
 "New Project" = "新建项目";
 "Add File" = "添加文件";
-"Copy Project Guide" = "复制项目指南";
+"Copy Page Guide" = "复制页面指南";
 "The page needs one of these: %@." = "页面里至少要有其中一个：%@。";
 "Album Page" = "专辑详情页";
 "Artist Page" = "艺人详情页";
@@ -5707,7 +5707,6 @@
 "Layouts need New Player Controls, in Settings › Playback." = "布局需要先在“设置 › 播放”中打开新播放器控件。";
 "Layout Address" = "布局地址";
 "Add a Layout" = "添加布局";
-"Copy Template" = "拷贝模板";
 "Make Your Own" = "自己制作";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
@@ -5715,7 +5714,7 @@
 "My Layout" = "我的布局";
 "New Layout" = "新布局";
 "Paste or Write" = "粘贴或编写";
-"Copy Guide" = "拷贝编写指南";
+"Copy Player Guide" = "复制播放器指南";
 "Changing the layout…" = "正在修改布局…";
 "Changed the layout" = "修改了布局";
 "Testing the layout…" = "正在测试布局…";

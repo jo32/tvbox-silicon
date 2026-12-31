@@ -1,8 +1,9 @@
 # Layout projects
 
 A layout project is a folder of scripts that draws pages of Yingxia on iPhone and iPad: the player, Watch Now, Explore
-(the Discover tab), the Music tab, the bookshelves of Manga and Novels, the pages of a title, a video, an album, an artist, a book and a comic, and the music player. Make one in **Sources › Layouts › New Project**, open a zipped one
-there, or add the web address of a zip. The assistant, and agents connected to Yingxia, can write one too. One layout is in
+(the Discover tab), the Music tab, the bookshelves of Manga and Novels, the pages of a title, a video, an album, an artist, a book and a comic, and the music player. Make one in **Sources › Layouts › New Project**, which asks for the
+template to start from (Standard has the app's own pages, section by section), open a zipped one there, or add the web address of a zip.
+What you made can be published in the Layout Store there; the app takes the pictures of its pages, with sample titles in them. The assistant, and agents connected to Yingxia, can write one too. One layout is in
 use at a time. A page it has no file for stays the app's own, and so does one whose script fails. The ••• button on Watch
 Now, Explore, Music and the shelves goes back to the standard layout.
 
@@ -40,7 +41,7 @@ pictures/shelf.webp     png, jpg or webp
 
 Views are drawn natively by the app (SwiftUI, from a script that QuickJS runs). 3D is three.js, drawn by ThreeRT on Metal. Every
 page can have both: `"scene"` names the file of the 3D scene that goes with the page's views (see "Views and a scene
-together"), `"dark": true` makes such a page dark in the light appearance too. `"draw": "scene"` gives a scene the whole page,
+together"), `"dark": true` makes a page of views dark in the light appearance too. `"draw": "scene"` gives a scene the whole page,
 where the table says so; the other pages hold what only the app has, such as the video, the episodes or the lyrics.
 
 ```json
@@ -107,6 +108,28 @@ book and a comic opened from a shelf whose book already stands in the page's pla
 `browse`, `all` (no filter), `refresh` on a shelf; `read`, `favorite`, `select` (choose chapters to download) on a comic that is all scene;
 `read`, `favorite` (on or off the shelf), `contents`, `source` on such a book.
 
+## The app's own pages, rearranged
+
+With `"base": "standard"` a page is the app's own, and its script says which section goes where:
+
+```js
+// "explore": { "file": "pages/explore.js", "base": "standard" }
+export default ({ page }) => VStack({ spacing: 30, align: "leading" },
+  page.sections.filter(name => name !== "people").map(name => Section(name)),   // Discover without the people
+  Text("That's all for today").font(13).color("secondary").padding({ horizontal: 20 }));
+```
+
+`Section(name)` is a section just as the app draws it, with all it can do; one there is nothing for takes no room. Views of your own can stand
+between them. New Project › Standard has every page written this way, looking exactly as the app does, with the names in the comments:
+change a line, or take `"base"` away and draw the page anew.
+
+- `page.sections`: what Explore, Watch Now and Music show now, in the order set in Edit Layout. The first `page.eager` are laid out at once; put the
+  others into `VStack({ lazy: true }, …)`, as `shared/column.js` does, or the page is slow to open.
+- `page.wide`: an iPad's room. Detail, book and comic then have one section `top` instead of several. `page.panel`: `lyrics` or `queue` in the music player.
+- `detail`: `art, title, facts, actions, overview, ratings, audience, loading, failure, episodes, cast, crew, studios, genres, stills, trailer, notes, about, related, link`.
+- `watch`: `heading, extras, actions, banner, tmdb, overview, episodes, related`. `album`: `header, waiting, songs, about, related`. `artist`: `header, waiting, songs, albums, about`.
+- `book`, `comic`: `book, heading, actions, about, chapters`, and `related` for a comic. `comics`, `books`: `shelf`. `music-player`: `space, cover, heading, lyrics, panel, controls`.
+
 ## Pages of views
 
 ```js
@@ -128,10 +151,10 @@ At most 4,000 views. The page scrolls by itself. The views, their modifiers and 
 of the player, `Shade`, `onDrag` and `animation`. More here:
 
 - `Rail(…)` scrolls sideways. `{ spacing, inset }`; `inset` (20) is the room at its ends.
-- `Cover(item, { wide, ratio, radius })` fills the width it gets. `Picture("pictures/shelf.webp", { ratio, radius })`.
-- A width in percent is of the page. Text takes `{ lines, align: "center" }`. Colours also `primary`, `secondary`, `accent`;
+- `Cover(item, { wide, ratio, radius, blur })` fills the width it gets; `blur` in points, for a cover as light behind others. `Picture("pictures/shelf.webp", { ratio, radius })`.
+- A width in percent is of the page. Text takes `{ lines, align: "center" }`, and `.font(32, "bold", "serif")` also `rounded` and `monospaced`. Colours also `primary`, `secondary`, `accent`;
   the first two follow the appearance, and `page.dark` says which it is.
-- On `explore` and `watch-now`, `background` on the outermost view is behind the whole page. `page.open("search")` opens the search.
+- `background` on the outermost view is behind the whole page; on `detail` and `watch` it begins where the picture or the video ends. `page.open("search")` opens the search.
 
 `detail` and `watch` place the page's own blocks, which work as they always do. One there is nothing for takes no room.
 `Episodes()` has to be there: it is how the video is played.
@@ -270,7 +293,7 @@ left out. Shaders can be GLSL (`ShaderMaterial`) or TSL. These addons are there:
 
 ### The example
 
-Gallery, which New Project starts from, has Explore and Watch Now as pages that scroll, with rows that go sideways:
+Gallery, one of the templates of New Project, has Explore and Watch Now as pages that scroll, with rows that go sideways:
 
 - `shared/look.js`: margins, corners and the colours of light and dark. Start here.
 - `shared/cards.js`: the kinds of cards (`poster`, `ranked`, `wide`, `story`, `watching`). Another kind is another function.

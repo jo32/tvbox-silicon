@@ -5686,7 +5686,7 @@
 "Use Standard Layout" = "표준 레이아웃 사용";
 "New Project" = "새 프로젝트";
 "Add File" = "파일 추가";
-"Copy Project Guide" = "프로젝트 안내 복사";
+"Copy Page Guide" = "페이지 가이드 복사";
 "The page needs one of these: %@." = "페이지에 다음 중 하나가 필요합니다: %@.";
 "Album Page" = "앨범 페이지";
 "Artist Page" = "아티스트 페이지";
@@ -5704,7 +5704,6 @@
 "Layouts need New Player Controls, in Settings › Playback." = "레이아웃을 사용하려면 설정 › 재생에서 새 플레이어 컨트롤을 켜세요.";
 "Layout Address" = "레이아웃 주소";
 "Add a Layout" = "레이아웃 추가";
-"Copy Template" = "템플릿 복사";
 "Make Your Own" = "직접 만들기";
 "The layout wasn't added. %@" = "레이아웃을 추가하지 못했습니다. %@";
 "Button" = "버튼";
@@ -5712,7 +5711,7 @@
 "My Layout" = "내 레이아웃";
 "New Layout" = "새 레이아웃";
 "Paste or Write" = "붙여넣기 또는 작성";
-"Copy Guide" = "가이드 복사";
+"Copy Player Guide" = "플레이어 가이드 복사";
 "Changing the layout…" = "레이아웃 변경 중…";
 "Changed the layout" = "레이아웃을 변경함";
 "Testing the layout…" = "레이아웃 테스트 중…";

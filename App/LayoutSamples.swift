@@ -7,6 +7,8 @@ import TVCore
 @MainActor @Observable final class LayoutSamples {
     static let shared = LayoutSamples()
     private(set) var ready = false
+    /// The films are there, not drawn.
+    @ObservationIgnored private(set) var real = false
     @ObservationIgnored private(set) var titles: [TMDBCatalog.Item] = []
     @ObservationIgnored private(set) var books: [Work] = []
     @ObservationIgnored private(set) var songs: [Work] = []
@@ -41,7 +43,7 @@ import TVCore
                 await withTaskGroup(of: Void.self) { group in
                     for url in titles.flatMap({ [$0.poster, $0.backdrop] }).compactMap({ $0 }) { group.addTask { await PosterImage.fetch(url) } }
                 }
-                ready = true
+                ready = true; real = found.count > 5
                 // Without a network they were drawn: the films are asked for again next time.
                 if found.count <= 5 { work = nil }
             }

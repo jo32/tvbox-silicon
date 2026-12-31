@@ -99,6 +99,15 @@ import Testing
         await #expect(throws: PlayerLayoutError.noEpisodes) { _ = try await PlayerLayoutScript.check(standard.with("pages/watch.js", "export default () => Section('heading')")) }
     }
 
+    /// What is published is what others get: every file under the name it is checked by, and a player layout of one file as a project.
+    @Test func aLayoutIsPublishedWhole() throws {
+        var listing = LayoutStore.Listing(); listing.title = "Mine"; listing.shots = [(.player, Data([0xFF, 0xD8, 0xFF]))]
+        let (body, files) = try LayoutStore.parcel(LayoutProject(player: PlayerLayoutLibrary.template), local: "one", listing)
+        let said = try #require(JSONDecoder().decode(JSONValue.self, from: body).object), source = try JSONDecoder().decode(LayoutStore.Source.self, from: Data(#require(said["source"]?.string).utf8))
+        #expect(try LayoutProject(files: source.files).pages.keys.map(\.self) == [.player] && files.count == 1)
+        #expect(files.allSatisfy { $0.key.prefix(64) == PluginChecksum.sha256($0.value) } && said["shots"]?.array?.first?.object?["name"]?.string == files.keys.first)
+    }
+
     @MainActor @Test func aDamagedLayoutListIsSetAside() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))

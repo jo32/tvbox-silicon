@@ -5684,7 +5684,7 @@
 "Use Standard Layout" = "使用標準版面";
 "New Project" = "新增專案";
 "Add File" = "加入檔案";
-"Copy Project Guide" = "拷貝專案指南";
+"Copy Page Guide" = "複製頁面指南";
 "The page needs one of these: %@." = "頁面裡至少要有其中一個：%@。";
 "Album Page" = "專輯詳情頁";
 "Artist Page" = "藝人詳情頁";
@@ -5702,7 +5702,6 @@
 "Layouts need New Player Controls, in Settings › Playback." = "版面需要先在「設定 › 播放」中開啟新播放器控制項。";
 "Layout Address" = "版面位址";
 "Add a Layout" = "加入版面";
-"Copy Template" = "拷貝範本";
 "Make Your Own" = "自己製作";
 "The layout wasn't added. %@" = "版面未加入。%@";
 "Button" = "按鈕";
@@ -5710,7 +5709,7 @@
 "My Layout" = "我的版面";
 "New Layout" = "新版面";
 "Paste or Write" = "貼上或編寫";
-"Copy Guide" = "拷貝編寫指南";
+"Copy Player Guide" = "複製播放器指南";
 "Changing the layout…" = "正在修改版面…";
 "Changed the layout" = "修改了版面";
 "Testing the layout…" = "正在測試版面…";
