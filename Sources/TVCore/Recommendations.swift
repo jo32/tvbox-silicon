@@ -79,13 +79,6 @@ public struct Recommendation: Identifiable, Hashable, Sendable, Codable {
     public enum Destination: Hashable, Sendable, Codable {
         case search(String)
         case detail(Video)
-
-        fileprivate var id: String {
-            switch self {
-            case .search(let keyword): "search:" + keyword
-            case .detail(let video): "video:" + video.id
-            }
-        }
     }
     public let id: String
     public let name: String
@@ -104,11 +97,10 @@ public struct Recommendation: Identifiable, Hashable, Sendable, Codable {
         remarks = json["vod_remarks"]?.string ?? ""
         // An index source's titles are searched for across sources; its lists (folders) still open (#3739).
         if let video, !isIndex || video.isFolder {
-            destination = .detail(video)
+            id = "video:" + video.id; destination = .detail(video)
         } else {
-            destination = .search(title)
+            id = "search:" + title; destination = .search(title)
         }
-        id = destination.id
     }
 }
 
@@ -126,23 +118,42 @@ public struct RecommendationHome: Codable, Sendable {
 /// repeating an earlier one. Only an exact repeat goes: a row holding anything of its own, or only part of an
 /// earlier row, stays, and an empty row (still loading, or nothing to show) is left to its own empty handling.
 public enum DuplicateRows {
+    /// What a cover opens. A plugin can reuse a folder's ID for several different actions.
+    private enum Cover: Hashable {
+        case search(String), video(String), folder(String), action(String, String)
+
+        init(_ destination: Recommendation.Destination) {
+            switch destination {
+            case .search(let keyword): self = .search(keyword)
+            case .detail(let video):
+                if let action = video.action { self = .action(video.id, action) }
+                else if video.isFolder { self = .folder(video.id) }
+                else { self = .video(video.id) }
+            }
+        }
+    }
+
     /// An index source's picks and category covers search for the same titles even when their video IDs differ
-    /// (#11328). Folders and plugin settings still open by ID, as do an ordinary source's videos.
+    /// (#11328). Its folders and plugin settings still open directly.
     public static func keepingCategories(picks: [Recommendation], categories: [[Video]], isIndex: Bool) -> [Int] {
         let rows = categories.map { videos in
             videos.prefix(20).map { video in
-                let destination: Recommendation.Destination = isIndex && video.namesTitle ? .search(video.name) : .detail(video)
-                return destination.id
+                Cover(isIndex && video.namesTitle ? .search(video.name) : .detail(video))
             }
         }
-        return keepingFirst([picks.map(\.id)] + rows).dropFirst().map { $0 - 1 }
+        return uniqueRows([picks.map { Cover($0.destination) }] + rows).dropFirst().map { $0 - 1 }
     }
 
-    /// The indices of `rows` to keep, in order. Count each cover: two films can share a search term.
+    /// The indices of `rows` to keep, in order.
     public static func keepingFirst(_ rows: [[String]]) -> [Int] {
-        var shown: [[String: Int]] = []
+        uniqueRows(rows)
+    }
+
+    /// Count each cover: two films can share a search term.
+    private static func uniqueRows<Key: Hashable>(_ rows: [[Key]]) -> [Int] {
+        var shown: [[Key: Int]] = []
         return rows.enumerated().compactMap { index, row in
-            let ids = row.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+            let ids = row.reduce(into: [Key: Int]()) { $0[$1, default: 0] += 1 }
             guard !ids.isEmpty else { return index }
             defer { shown.append(ids) }
             return shown.contains(ids) ? nil : index

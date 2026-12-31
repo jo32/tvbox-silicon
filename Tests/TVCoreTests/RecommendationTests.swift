@@ -54,3 +54,11 @@ import Testing
                 [folder, film, Video(id: "2", name: "Dune")], [film]]
     #expect(DuplicateRows.keepingCategories(picks: [pick, chart], categories: rows, isIndex: true) == [1, 2, 3])
 }
+
+@Test func watchNowIndexRowsKeepDifferentActionsWithTheSameID() {
+    let folder = Video(id: "drive", name: "Drive", category: "folder")
+    let login = Video(id: "drive", name: "Login", action: "LoginShow")
+    let clean = Video(id: "drive", name: "Clean", action: "quarkClean")
+    let rows = [[folder], [login], [clean], [login]]
+    #expect(DuplicateRows.keepingCategories(picks: [], categories: rows, isIndex: true) == [0, 1, 2])
+}
