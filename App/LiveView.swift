@@ -1056,7 +1056,8 @@ struct FavoritesView: View {
     @State private var playlistNaming: VideoPlaylistNaming?
     #endif
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
-    @StoredSetting(LiveStatusProbe.hidesOfflineKey) private var hidesOfflineLive = false
+    @StoredSetting(LiveStatusProbe.hidesOfflineKey) private var hidesOfflineLive = false        
+    @AppStorage(LiveRoomNotifications.alertsEnabledKey) private var liveRoomAlerts = false
     /// Live room statuses probed while Hide Off-Air Rooms is on (#11085).
     @State private var liveStatuses: [URL: LiveStatusProbe.Status] = [:]
     /// The chosen folder while it exists.
