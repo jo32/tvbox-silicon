@@ -641,16 +641,22 @@ struct ChannelListView: View {
         if let target { scrollTarget = target.id }
     }
     private var groupPinScope: String { PinnedTabs.scope(kind: "live", owner: source.id) }
-    private func filterBar(_ list: ChannelGroups) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ChipRow(scrollTo: group) {
+    #if !os(tvOS)
+    private func groupTitle(_ value: String) -> String {
+        value.isEmpty ? L10n.text("Ungrouped") : ContentText.display(value)
+    }
+
+    private func groupBar(_ list: ChannelGroups) -> some View {
+        let groups = store.pinnedTabs.arrange(list.shownGroups, scope: groupPinScope, id: \.self)
+        return HStack(spacing: 8) {
+            ChipRow(scrollTo: group.map { "group:" + $0 } ?? "all", followsSelectionOnMac: true) {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
-                        Chip(title: L10n.text("All"), selected: group == nil) { group = nil }
-                        ForEach(store.pinnedTabs.arrange(list.shownGroups, scope: groupPinScope, id: \.self), id: \.self) { value in
+                        Chip(title: L10n.text("All"), selected: group == nil) { group = nil }.id("all")
+                        ForEach(groups, id: \.self) { value in
                             let pinned = store.pinnedTabs.contains(scope: groupPinScope, id: value)
-                            Chip(title: value.isEmpty ? L10n.text("Ungrouped") : ContentText.display(value), selected: group == value, symbol: pinned ? "pin.fill" : nil) { group = value }
-                                .id(value)
+                            Chip(title: groupTitle(value), selected: group == value, symbol: pinned ? "pin.fill" : nil) { group = value }
+                                .id("group:" + value)
                                 .contextMenu {
                                     PinTabButton(pinned: pinned) {
                                         store.pinnedTabs.toggle(scope: groupPinScope, id: value)
@@ -659,18 +665,26 @@ struct ChannelListView: View {
                                     Button { hideGroup(value, groups: list.groups) } label: { Label(L10n.text("Hide"), menuIcon: "eye.slash") }
                                 }
                         }
-                        // Apple TV shows its own Hidden category in TVChannelGuide; this menu is for the other platforms.
-                        #if !os(tvOS)
                         if !list.hiddenGroups.isEmpty { hiddenGroupMenu(list) }
-                        #endif
                     }
+                    #if os(macOS)
+                    .scrollTargetLayout()
+                    #endif
                 }.padding(.vertical, 4)
             }
+            if groups.count > 4 { allGroupsMenu(groups) }
+        }
+    }
+
+    private func filterBar(_ list: ChannelGroups) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            groupBar(list)
             Text(L10n.text("Channels: %lld", list.filtered.count)).font(.caption).foregroundStyle(.secondary)
             if let guideNote { Text(guideNote).font(.caption).foregroundStyle(Brand.amber) }
             LineCheckNote().font(.caption).foregroundStyle(.secondary)
         }
     }
+    #endif
     /// Plays a channel with the whole playlist to switch through in the player (#1010), and its guide (#802).
     private func watch(_ channel: Channel) { store.watch(channel, in: LiveLineup(title: source.name, channels: channels), guide: guide, source: source) }
 
@@ -708,11 +722,33 @@ struct ChannelListView: View {
 
 #if !os(tvOS)
 extension ChannelListView {
+    /// The same groups in a vertical menu at the end of a long row, as on a video source (#10388).
+    private func allGroupsMenu(_ groups: [String]) -> some View {
+        Menu {
+            Picker(L10n.text("Categories"), selection: $group) {
+                Text(L10n.text("All")).tag(String?.none)
+                ForEach(groups, id: \.self) { value in
+                    Text(verbatim: groupTitle(value)).tag(String?.some(value))
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                .glassSurface(.regular.interactive(), in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(L10n.text("Categories"))
+        .accessibilityIdentifier("live.groups.all")
+    }
+
     /// The row's hidden groups, to bring one (or all) back, as a source's hidden categories do (#5562).
     @ViewBuilder fileprivate func hiddenGroupMenu(_ list: ChannelGroups) -> some View {
         Menu {
             ForEach(list.hiddenGroups, id: \.self) { value in
-                Button(value.isEmpty ? L10n.text("Ungrouped") : ContentText.display(value)) {
+                Button(groupTitle(value)) {
                     store.tabLayout.setHidden(scope: groupPinScope, id: value, false, current: list.groups)
                 }
             }
