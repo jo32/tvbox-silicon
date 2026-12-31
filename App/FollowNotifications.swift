@@ -269,6 +269,8 @@ enum FollowNotifications {
             await PodcastNotifications.checkNow(store: Store.shared)
             // And the Bookshelf's and favorite comics' new chapters (#8139).
             await ShelfNotifications.checkNow()
+            // And favorited live rooms that came on air (#11044), when the viewer asked for those alerts.
+            await LiveRoomNotifications.checkNow(store: Store.shared)
             finish(success: true)
         }
     }
@@ -492,6 +494,82 @@ enum FollowNotifications {
     private static func send(_ content: UNMutableNotificationContent, id: String) {
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         sending.append(Task { try? await UNUserNotificationCenter.current().add(request) })
+    }
+    #endif
+}
+
+/// Telling the viewer when a favorited live room comes on air (#11044): a local notification, worked out by
+/// comparing `LiveStatusProbe`'s answers with the last check's baseline (`LiveOnAirTransitions`). It runs at the
+/// follow check's moments and no others — when the app comes to the front, and on iOS inside the follow check's
+/// background refresh — so there is no second background task and no polling of its own: an alert can come a
+/// while after the room started, and only for rooms a platform answers for (`LiveStatusProbe.probes`); playlist
+/// channels are never asked. Off unless the viewer turns it on in Favorites' View Options; turning it on takes
+/// the baseline silently, so rooms already broadcasting are not announced.
+@MainActor enum LiveRoomNotifications {
+    static let alertsEnabledKey = "liveRoomAlertsEnabled"
+    static var alertsEnabled: Bool { UserDefaults.standard.bool(forKey: alertsEnabledKey) }
+
+    private static let baselineKey = "liveRoomAlertsBaseline"
+    private static let lastCheckKey = "liveRoomAlertsLastCheck"
+    /// Checks are at most this frequent in the foreground; the probe keeps an answer for five minutes, and a
+    /// room's stream lookup is the platform's own call, not a cheap one.
+    private static let checkInterval: TimeInterval = 15 * 60
+    /// The most rooms one check asks about, in favorites order; past that the rest wait for a later check.
+    private static let mostRooms = 30
+    /// This many get a notification of their own in one check; the rest share one.
+    private static let ownAlerts = 3
+
+    /// The View Options switch: turning it on asks for notification permission while the intent is plainest,
+    /// and forgets the old baseline and check time so the next check starts from what is on air then.
+    static func setEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: alertsEnabledKey)
+        UserDefaults.standard.removeObject(forKey: baselineKey)
+        UserDefaults.standard.removeObject(forKey: lastCheckKey)
+        if enabled { FollowNotifications.requestAuthorizationIfNeeded() }
+    }
+
+    static func checkNow(store: Store) async {
+        #if os(iOS) || os(macOS)
+        guard alertsEnabled else { return }
+        let defaults = UserDefaults.standard
+        if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
+        defaults.set(Date(), forKey: lastCheckKey)
+        let rooms = Array(store.favorites.liveChannels.filter(LiveStatusProbe.probes).prefix(mostRooms))
+        guard !rooms.isEmpty else { return }
+        var current: [(channel: Channel, status: LiveStatusProbe.Status?)] = []
+        for room in rooms {
+            current.append((room, await LiveStatusProbe.shared.probe(room, evenWhenBadgesOff: true)))
+        }
+        let previous = (defaults.dictionary(forKey: baselineKey) as? [String: String] ?? [:])
+            .compactMapValues { LiveStatusProbe.Status(rawValue: $0) }
+        let result = LiveOnAirTransitions.evaluate(previous: previous, current: current)
+        defaults.set(result.baseline.mapValues(\.rawValue), forKey: baselineKey)
+        guard !result.started.isEmpty else { return }
+        await deliver(result.started)
+        #endif
+    }
+
+    #if os(iOS) || os(macOS)
+    private static func deliver(_ started: [Channel]) async {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        if started.count > ownAlerts {
+            let content = UNMutableNotificationContent()
+            content.title = L10n.text("Live TV")
+            content.body = L10n.text("%lld favorite live rooms are on air", started.count)
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: "live-room-summary", content: content, trigger: nil))
+            return
+        }
+        for room in started {
+            let content = UNMutableNotificationContent()
+            content.title = room.name
+            content.body = L10n.text("This live room is on air now")
+            content.sound = .default
+            try? await center.add(UNNotificationRequest(identifier: "live-room-\(room.url.absoluteString)",
+                                                        content: content, trigger: nil))
+        }
     }
     #endif
 }

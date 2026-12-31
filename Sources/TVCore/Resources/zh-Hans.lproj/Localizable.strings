@@ -5806,3 +5806,6 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
 "%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
+"Notify When Favorite Rooms Go Live" = "收藏主播开播时通知我";
+"This live room is on air now" = "这个直播间正在直播";
+"%lld favorite live rooms are on air" = "%lld 个收藏的直播间正在直播";

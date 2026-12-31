@@ -5808,3 +5808,6 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
 "%lld comics queued for caching." = "%lld comics queued for caching.";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";
+"Notify When Favorite Rooms Go Live" = "Notify When Favorite Rooms Go Live";
+"This live room is on air now" = "This live room is on air now";
+"%lld favorite live rooms are on air" = "%lld favorite live rooms are on air";

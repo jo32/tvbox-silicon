@@ -1272,6 +1272,12 @@ struct FavoritesView: View {
                 Toggle(L10n.text("Hide Off-Air Rooms"), menuIcon: "eye.slash", isOn: $hidesOfflineLive)
                     .accessibilityIdentifier("favorites.hideOfflineLive")
             }
+            if hasProbeableLive {
+                Toggle(L10n.text("Notify When Favorite Rooms Go Live"), menuIcon: "bell", isOn: Binding(
+                    get: { liveRoomAlerts },
+                    set: { liveRoomAlerts = $0; LiveRoomNotifications.setEnabled($0) }))
+                    .accessibilityIdentifier("favorites.liveRoomAlerts")
+            }
             Divider()
             Button(L10n.text("New Folder…"), menuIcon: "folder.badge.plus") { naming = .new([]) }
                 .accessibilityIdentifier("favorites.newFolder")

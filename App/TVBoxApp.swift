@@ -256,6 +256,7 @@ import TVCore
                             #endif
                             await PodcastNotifications.checkNow(store: store)
                             await ShelfNotifications.checkNow()
+                            await LiveRoomNotifications.checkNow(store: store)
                         }
                     }
                 }

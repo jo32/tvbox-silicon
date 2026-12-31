@@ -6,7 +6,8 @@ import Foundation
 /// only while its card is on screen and only with On-Air Badges on: opening Favorites never asks every platform at once.
 /// Playlist channels are never asked: an address that answers says nothing about whether anything is on.
 public actor LiveStatusProbe {
-    public enum Status: Equatable, Sendable {
+    /// The raw values are what a kept baseline stores (`LiveOnAirTransitions`).
+    public enum Status: String, Equatable, Sendable {
         /// The platform gave the room a stream.
         case live
         /// The platform said the room isn't broadcasting (a plugin's `NOT_LIVE`).
@@ -69,8 +70,10 @@ public actor LiveStatusProbe {
 
     /// The channel's status, kept or asked; nil for a channel it doesn't ask, with On-Air Badges off, when the platform
     /// didn't say, or when the caller went away (the card scrolled off) before its turn came.
-    public func probe(_ channel: Channel) async -> Status? {
-        guard enabled(), Self.probes(channel) else { return nil }
+    /// `evenWhenBadgesOff`: a caller with its own opt-in (live-room notifications) asks even with On-Air Badges
+    /// off; the badges' switch governs the badges, not that caller's.
+    public func probe(_ channel: Channel, evenWhenBadgesOff: Bool = false) async -> Status? {
+        guard evenWhenBadgesOff || enabled(), Self.probes(channel) else { return nil }
         let key = channel.url.absoluteString
         if let kept = kept(key) { return kept }
         // A few at a time; one whose card left the screen while it waited gives up its turn.
@@ -113,5 +116,32 @@ public actor LiveStatusProbe {
     /// Hands the turn to the next probe waiting, if any.
     private func done() {
         if waiting.isEmpty { active -= 1 } else { waiting.removeFirst().turn.resume(returning: true) }
+    }
+}
+
+/// Which favorited rooms have come on air since the last check (#11044), for the notifications the app sends
+/// about them. Only a room last seen off air and now live counts: a room first seen live is the baseline being
+/// taken (switching the alerts on never announces rooms already broadcasting), and a room the platform gave no
+/// answer for keeps its last known state, so a failed check neither announces nor re-arms a room. Rooms no
+/// longer favorited drop out of the baseline.
+public enum LiveOnAirTransitions {
+    /// `previous`: the last check's states by room address. `current`: this check's answers, nil where the
+    /// platform didn't say. Answers the rooms that came on air, in `current`'s order, and the new baseline.
+    public static func evaluate(previous: [String: LiveStatusProbe.Status],
+                                current: [(channel: Channel, status: LiveStatusProbe.Status?)])
+        -> (started: [Channel], baseline: [String: LiveStatusProbe.Status]) {
+        var baseline: [String: LiveStatusProbe.Status] = [:]
+        var started: [Channel] = []
+        for (channel, status) in current {
+            let key = channel.url.absoluteString
+            guard baseline[key] == nil else { continue }
+            if let status {
+                baseline[key] = status
+                if status == .live, previous[key] == .offline { started.append(channel) }
+            } else if let known = previous[key] {
+                baseline[key] = known
+            }
+        }
+        return (started, baseline)
     }
 }
