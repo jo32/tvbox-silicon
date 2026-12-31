@@ -104,7 +104,8 @@ typealias MusicTrack = TVCore.MusicTrack
         // Each opening in Glass or Studio is one of a free member's tries.
         didSet {
             guard presentsPlayer != oldValue else { return }
-            if presentsPlayer { MusicSkinAccess.shared.opened() } else { MusicSkinAccess.shared.closed() }
+            if presentsPlayer { MusicSkinAccess.shared.opened(returningFromVideo: beforeMusicVideo != nil) }
+            else { MusicSkinAccess.shared.closed() }
         }
     }
     #endif
@@ -226,7 +227,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Background time while Similar Songs finds its next songs (#9162). The queue can end before a batch comes, and
     /// nothing plays then, so the app would be suspended with the asks still out and the radio would stop for good.
     private let radioGrace = BackgroundGrace(name: "Similar songs")
-    private var generation = UUID()
+    private(set) var generation = UUID()
     private var task: Task<Void, Never>?
     private var startWatch: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
@@ -301,8 +302,9 @@ typealias MusicTrack = TVCore.MusicTrack
     @ObservationIgnored private var sourcePreparationFailed: (track: String, at: Date)?
     @ObservationIgnored private var sourcePreparation: Task<Void, Never>?
     private var pictureObservation: NSKeyValueObservation?
-    /// The Sleep Timer stopped playback at the end of a song: the next one is cued, and loads when Play is pressed.
-    private var cued = false
+    /// After the Sleep Timer or a music video, the song loads only when Play is pressed.
+    private(set) var cued = false
+    @ObservationIgnored private var beforeMusicVideo: (video: Channel, point: MusicResumePoint, duration: Double?, radioSeed: MusicTrack?)?
 
     // MARK: Sound (Docs/music-audio-effects.md)
 
@@ -599,6 +601,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// unless `keepingOrder` (a saved queue played again as it was).
     func play(_ queue: MusicQueue, at position: Double? = nil, stream: Channel? = nil, keepingOrder: Bool = false) {
         guard let current = queue.current else { return }
+        beforeMusicVideo = nil
         // Something else chosen: Similar Songs stops filling (#7286).
         endRadio()
         givenStream = stream.map { (current.id, $0) }
@@ -967,7 +970,13 @@ typealias MusicTrack = TVCore.MusicTrack
         switch phase {
         case .playing, .loading: pause()
         case .paused:
-            if cued { cued = false; loadCurrent(at: nil, consumingPreparation: true); return }
+            if cued {
+                // After a music video this is still the same listen: what was counted before it isn't counted again.
+                let counted = (scrobbled, listenCounted)
+                loadCurrent(at: position > 0 ? position : nil, consumingPreparation: true)
+                (scrobbled, listenCounted) = counted
+                return
+            }
             activateAudioSession(); player.play(); phase = .loading
         case .failed: if player.rate > 0 { pause() } else { retry() }
         case .resolving: if player.rate > 0 { pause() }
@@ -989,7 +998,9 @@ typealias MusicTrack = TVCore.MusicTrack
 
     func seek(to seconds: Double) {
         let target = max(0, min(seconds, (duration ?? seconds) - 0.5))
-        position = target; seekingTo = target
+        position = target
+        if cued { saveResumePoint(force: true); return }
+        seekingTo = target
         saveResumePoint(force: true)
         endTail(quick: true)
         learnLanding(at: target, tap: sound.tap(for: player.currentItem))
@@ -1037,8 +1048,43 @@ typealias MusicTrack = TVCore.MusicTrack
         stop()
     }
 
+    #if os(iOS)
+    /// Only a video opened from Now Playing takes the listener back there (#7915). Keep the queue here:
+    /// in private listening the library's last saved song can be a different one.
+    func stopForMusicVideo(_ video: Channel) {
+        guard let queue else { return }
+        let point = MusicResumePoint(queue: queue, position: position, shuffled: shuffled, unshuffled: unshuffled)
+        let length = duration, seed = radio?.seed
+        stop()
+        beforeMusicVideo = (video, point, length, seed)
+    }
+
+    func returnFromMusicVideo() {
+        guard let saved = beforeMusicVideo else { return }
+        defer { beforeMusicVideo = nil }
+        guard queue == nil else { return }
+        let point = saved.point
+        queue = point.queue
+        position = point.position; duration = saved.duration
+        shuffled = point.shuffled; unshuffled = point.unshuffled
+        if let seed = saved.radioSeed { radio = MusicRadioRun(seed: seed) }
+        lyricsLoading = false
+        phase = .paused; cued = true
+        presentsPlayer = true
+    }
+    #endif
+
+    /// Stop already ran for this video. Another song or Stop (including a profile switch) cancels the return.
+    func stoppedForMusicVideo(_ video: Channel) -> Bool { beforeMusicVideo?.video == video }
+
+    /// The next video in the queue (#10945) still returns to the song the first one was opened from.
+    func musicVideoAdvanced(from video: Channel, to next: Channel) {
+        if stoppedForMusicVideo(video) { beforeMusicVideo?.video = next }
+    }
+
     /// Stops and hides the player. Where listening was stays saved, to continue from the Music page.
     func stop() {
+        beforeMusicVideo = nil
         playingCloudStream(nil, fading: false)
         saveResumePoint(force: true)
         generation = UUID()
@@ -1152,6 +1198,7 @@ typealias MusicTrack = TVCore.MusicTrack
     // MARK: - Playback
 
     private var currentSeconds: Double {
+        if cued { return position }
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? seconds : position
     }
@@ -1927,7 +1974,7 @@ typealias MusicTrack = TVCore.MusicTrack
         selection = nil; attempts = []; failureDetail = nil; sourceStream = nil
         position = 0; duration = queue.current?.duration; seekingTo = nil
         lyrics = nil; lyricsLoading = false; lyricsFor = nil
-        lastSavedPosition = 0
+        lastSavedPosition = 0; scrobbled = false; listenCounted = false
         library.saveResumePoint(MusicResumePoint(queue: queue, position: 0, shuffled: shuffled, unshuffled: unshuffled))
         phase = .paused
         cued = true
@@ -2062,7 +2109,7 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     private func tick(_ time: CMTime) {
-        guard time.seconds.isFinite, track != nil, seekingTo == nil else { return }
+        guard time.seconds.isFinite, track != nil, seekingTo == nil, !cued else { return }
         position = time.seconds
         if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0, duration != itemDuration {
             let learned = duration == nil
@@ -2177,7 +2224,7 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     private func statusChanged(_ status: AVPlayer.TimeControlStatus) {
-        guard track != nil else { return }
+        guard track != nil, !cued else { return }
         switch status {
         case .playing:
             if !sleepFade.isActive, sleepFadeRevision != nil { cancelSleepFade() }

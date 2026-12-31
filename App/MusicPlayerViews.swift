@@ -341,6 +341,7 @@ struct MusicNowPlaying: View {
                 } else {
                     Button { showsChannels = true } label: { Image(systemName: "antenna.radiowaves.left.and.right") }
                         .controlButton().accessibilityLabel(L10n.text("Audio Source"))
+                        .disabled(music.cued)
                 }
                 Button {
                     #if os(tvOS)
@@ -371,6 +372,7 @@ struct MusicNowPlaying: View {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
                 Button { showsChannels = true } label: { Label(L10n.text("Audio Source"), menuIcon: "antenna.radiowaves.left.and.right") }
+                    .disabled(music.cued)
             }
             #if !os(tvOS)
             // A book's intro and outro, for all its chapters (#1486); never a song's.

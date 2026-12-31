@@ -104,9 +104,9 @@ enum MusicPlayerSkin: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Now Playing opened (MusicPlaybackSession.presentsPlayer).
-    func opened() {
+    func opened(returningFromVideo: Bool = false) {
         open = true
-        triedThisOpening = []
+        if !returningFromVideo { triedThisOpening = [] }
         showing = admit(chosen)
     }
 
