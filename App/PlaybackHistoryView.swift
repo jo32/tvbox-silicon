@@ -422,11 +422,14 @@ enum HistoryFormat {
             : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
     }
 
-    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00" (#4391); the
-    /// status when it is finished or its length isn't known.
+    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00", and how
+    /// many episodes the line has when history kept it, "· 共 40 集" (#4391); the status when it is finished or
+    /// its length isn't known.
     static func watched(_ entry: PlaybackHistoryEntry) -> String {
         guard !entry.isWatched, !entry.completed, entry.duration > 0 else { return status(entry) }
-        return EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+        let times = EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+        guard let total = entry.context.episodeTotal, total > 1 else { return times }
+        return times + " · " + L10n.text("%@ Episodes", String(total))
     }
 }
 
