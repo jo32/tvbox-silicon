@@ -83,6 +83,18 @@ private func ttml(_ content: String) -> String {
     }
 }
 
+@Test func importedLRCKeepsAnOpeningSingerLabel() throws {
+    let lyrics = try #require(MusicLyrics.parseImportedLRC(Data("[00:01]男：你好\n[00:02]下一句".utf8)))
+    #expect(lyrics.lines.map(\.text) == ["男：你好", "下一句"])
+}
+
+@Test func importedLRCSkipsTheWholeLineWhenARepeatedStampIsInvalid() {
+    let bad = "[00:01][00:75]"
+    #expect(MusicLyrics.parseImportedLRC(Data(bad.utf8)) == nil)
+    let lyrics = MusicLyrics.parseImportedLRC(Data("\(bad)Broken\n[00:03]Next".utf8))
+    #expect(lyrics?.plainText == "Next")
+}
+
 @Test func activeLyricsRetainLegacyLRCIntervalsAndSimultaneousTimestamps() throws {
     let lyrics = try #require(MusicLyrics.parse("[00:01.00]First voice\n[00:01.00]Second voice\n[00:04.00]Next line", platform: .qq))
     #expect(lyrics.activeIndices(at: 0).isEmpty)
