@@ -5814,6 +5814,7 @@ struct TVSettingsView: View {
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
     @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
 
     @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
@@ -5945,10 +5946,11 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
             TVSettingsSection(footer: PreferredCloudLine.note) {
-                let mode = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
-                TVSettingsAction(title: L10n.text("Preferred Cloud Line"), value: mode.title) {
-                    let all = PreferredCloudLine.allCases
-                    preferredCloudLine = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
+                // The same drive order the phone arranges (#11039), not only a single first choice (#11335).
+                let order = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                              rawOrder: preferredCloudOrder)
+                TVSettingsLink(title: L10n.text("Preferred Cloud Line"), value: PreferredCloudLine.summary(for: order)) {
+                    TVPreferredCloudLinePage()
                 }
                 .accessibilityIdentifier("settings.preferredCloudLine")
             }
@@ -7632,6 +7634,42 @@ private struct PreferredCloudLineSheet: View {
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 420)
         #endif
+    }
+}
+#else
+/// Apple TV's Preferred Cloud Line (#11335): the phone's drive order (#11039), arranged as a source's own
+/// Cloud Drive Lines are here — select a drive to put it first, Automatic clears the order.
+private struct TVPreferredCloudLinePage: View {
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
+
+    private var order: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+
+    private func save(_ drives: [PreferredCloudLine]) {
+        preferredCloudOrder = PreferredCloudLine.encodeOrder(drives)
+        preferredCloudLine = (drives.first ?? .automatic).rawValue
+    }
+
+    var body: some View {
+        TVSettingsListPage(symbol: "cloud", title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note) {
+            TVSettingsSection(footer: L10n.text("Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos.")) {
+                TVSettingsAction(title: L10n.text("Automatic"), value: order.isEmpty ? L10n.text("On") : nil) { save([]) }
+                    .accessibilityIdentifier("settings.preferredCloudLine.automatic")
+            }
+            TVSettingsSection(title: L10n.text("Priority Order"), footer: L10n.text("Select a drive to put it first.")) {
+                ForEach(order + PreferredCloudLine.drives.filter { !order.contains($0) }, id: \.self) { drive in
+                    let place = order.firstIndex(of: drive)
+                    TVSettingsAction(title: drive.title, value: place.map { String($0 + 1) }) {
+                        save([drive] + order.filter { $0 != drive })
+                    }
+                    .accessibilityIdentifier("settings.preferredCloudLine." + drive.rawValue)
+                }
+            }
+        }
+        .screenBackdrop()
     }
 }
 #endif
