@@ -96,5 +96,5 @@ extension FollowedShow {
 }
 
 extension FollowedTitle {
-    public var ratingTitle: LibraryRatings.Title { .init(type: .movie, id: id, name: name, originalName: originalName, year: year) }
+    public var ratingTitle: LibraryRatings.Title { .init(type: mediaType, id: id, name: name, originalName: originalName, year: year) }
 }
