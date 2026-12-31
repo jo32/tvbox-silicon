@@ -118,11 +118,42 @@ public struct RecommendationHome: Codable, Sendable {
 /// repeating an earlier one. Only an exact repeat goes: a row holding anything of its own, or only part of an
 /// earlier row, stays, and an empty row (still loading, or nothing to show) is left to its own empty handling.
 public enum DuplicateRows {
-    /// The indices of `rows` to keep, in order: the first of each set of title IDs, and every empty row.
+    /// What a cover opens. A plugin can reuse a folder's ID for several different actions.
+    private enum Cover: Hashable {
+        case search(String), video(String), folder(String), action(String, String)
+
+        init(_ destination: Recommendation.Destination) {
+            switch destination {
+            case .search(let keyword): self = .search(keyword)
+            case .detail(let video):
+                if let action = video.action { self = .action(video.id, action) }
+                else if video.isFolder { self = .folder(video.id) }
+                else { self = .video(video.id) }
+            }
+        }
+    }
+
+    /// An index source's picks and category covers search for the same titles even when their video IDs differ
+    /// (#11328). Its folders and plugin settings still open directly.
+    public static func keepingCategories(picks: [Recommendation], categories: [[Video]], isIndex: Bool) -> [Int] {
+        let rows = categories.map { videos in
+            videos.prefix(20).map { video in
+                Cover(isIndex && video.namesTitle ? .search(video.name) : .detail(video))
+            }
+        }
+        return uniqueRows([picks.map { Cover($0.destination) }] + rows).dropFirst().map { $0 - 1 }
+    }
+
+    /// The indices of `rows` to keep, in order.
     public static func keepingFirst(_ rows: [[String]]) -> [Int] {
-        var shown: [Set<String>] = []
+        uniqueRows(rows)
+    }
+
+    /// Count each cover: two films can share a search term.
+    private static func uniqueRows<Key: Hashable>(_ rows: [[Key]]) -> [Int] {
+        var shown: [[Key: Int]] = []
         return rows.enumerated().compactMap { index, row in
-            let ids = Set(row)
+            let ids = row.reduce(into: [Key: Int]()) { $0[$1, default: 0] += 1 }
             guard !ids.isEmpty else { return index }
             defer { shown.append(ids) }
             return shown.contains(ids) ? nil : index
