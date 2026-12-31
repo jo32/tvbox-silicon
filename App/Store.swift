@@ -164,6 +164,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 else if let queue = savedListeningQueue(for: channel) { playing = nil; listen(queue, from: channel, streaming: false) }
             } else {
                 lineFallback.reset()
+                musicVideoQueue = nil
             }
             if let playing { rememberLiveChannel(playing); countRecentLive(playing); loadRoomsAhead(of: playing) }
             // A Watch Together room follows what plays, and is there again when the player closes. Not from a page's
@@ -339,6 +340,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var playbackCatalog: PlaybackCatalog?
     /// The Cloud Files folder the playing file came from; its next file plays after it.
     var filesFolder: CloudFilesFolder?
+    /// The music video queue currently playing, so Previous/Next and auto-advance step through it (#10945).
+    var musicVideoQueue: MusicVideoQueue?
+    var resolvingMusicVideo = false
     var resolvingEpisode: Episode?
     var episodeError: String?
     /// Bounded automatic line switching for the playing catalog episode (#2560).
@@ -1198,7 +1202,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
         precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheNeedsSignIn = nil; precacheProgressOwner = nil
         recentLiveTask?.cancel(); liveBase = nil; liveShelf = nil
-        liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
+        liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; musicVideoQueue = nil; resolvingMusicVideo = false; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
         Profiles.shared.select(target)
