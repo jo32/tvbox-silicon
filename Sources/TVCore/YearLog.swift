@@ -131,7 +131,7 @@ public struct YearLog: Codable, Equatable, Sendable {
 
     public func log(_ year: Int) -> YearLog {
         if let log = logs[year] { return log }
-        let log = (try? Data(contentsOf: file(year))).flatMap { try? JSONDecoder().decode(YearLog.self, from: $0) } ?? YearLog(year: year)
+        let log = DamagedFile.list(YearLog.self, from: file(year)) ?? YearLog(year: year)
         logs[year] = log
         return log
     }
@@ -156,7 +156,13 @@ public struct YearLog: Codable, Equatable, Sendable {
     public func save() {
         saving?.cancel(); saving = nil
         guard !changed.isEmpty else { return }
-        let files = changed.compactMap { year in logs[year].map { (file(year), $0) } }
+        let files = changed.compactMap { year -> (URL, YearLog)? in
+            guard let log = logs[year] else { return nil }
+            let target = file(year)
+            // A damaged year was set aside; don't overwrite the original file with an empty log.
+            if log.items.isEmpty, DamagedFile.exists(beside: target) { return nil }
+            return (target, log)
+        }
         changed = []
         let folder = folder, before = writing
         writing = Task.detached(priority: .utility) {
