@@ -50,17 +50,21 @@ import Testing
     @Test func neverHoldsSecrets() throws {
         var document = sample()
         document.profiles[0].favorites = [.live(Channel(name: "Room", url: URL(string: "https://live.example/2.flv")!,
-                                                         headers: ["Cookie": "SESSDATA=abc", "Authorization": "Bearer x", "Referer": "https://live.example"]))]
+                                                         headers: ["Cookie": "SESSDATA=abc", "Authorization": "Bearer x", "Referer": "https://live.example", "X-Auth": "auth-value", "Session-Id": "session-value", "Private-Key": "private-value"]))]
         document.servers = [BackupServer(AListServer(name: "DAV", address: "https://me:pw@dav.example", username: "me", password: "pw",
                                                      folderPassword: "1234", kind: .webdav))]
         let text = String(decoding: try document.encoded(), as: UTF8.self)
-        for secret in ["SESSDATA", "Bearer", "pw@", "1234", "password", "secret"] { #expect(!text.contains(secret), "\(secret) leaked") }
+        for secret in ["SESSDATA", "Bearer", "pw@", "1234", "password", "secret", "auth-value", "session-value", "private-value"] { #expect(!text.contains(secret), "\(secret) leaked") }
         #expect(text.contains("Referer"))
         let read = try BackupDocument.decode(document.encoded())
         if case .live(let channel) = read.profiles[0].favorites.first { #expect(channel.headers == ["Referer": "https://live.example"]) }
         else { Issue.record("the live favorite didn't restore") }
         #expect(read.servers.first?.server.password == "")
         #expect(read.servers.first?.address == "https://dav.example")
+        // Auth and session name a secret as a word of their own; author does not.
+        #expect(BackupScrubber.isSecret("X-Auth"))
+        #expect(BackupScrubber.isSecret("authKey"))
+        #expect(!BackupScrubber.isSecret("author"))
     }
 
     /// A newer build's fields and item kinds are skipped; what this build knows still restores.
