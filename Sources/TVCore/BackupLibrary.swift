@@ -82,6 +82,7 @@ import Foundation
         backup.playlists = playlists.playlists
         backup.videoPlaylists = videoPlaylists.playlists
         backup.history = history.entries
+        backup.historyDismissals = history.currentDismissals.sorted()
         backup.followedShows = followedShows.shows
         backup.followedTitles = followedTitles.titles
         backup.pinnedSources = pinned.savedKeys
@@ -117,6 +118,10 @@ import Foundation
         if parts.contains(.history) {
             // Continue Watching keeps the newer place of a title watched on both devices.
             history.adopt(BackupMerge.apply(mode, local: history.entries, backup: backup.history, key: \.id, changed: \.updatedAt))
+            if let saved = backup.historyDismissals {
+                let keys = mode == .replace ? Set(saved) : history.dismissed.union(saved)
+                history.setDismissed(keys.intersection(history.entries.map(\.dismissalKey)))
+            }
             history.onChange?()
         }
         if parts.contains(.sourceSettings) { restoreSourceSettings(backup, mode: mode) }

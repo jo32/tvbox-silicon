@@ -417,6 +417,8 @@ enum HistoryMetrics {
 }
 
 enum HistoryFormat {
+    static var removeFromContinueWatching: String { L10n.text("Remove from “%@”", L10n.text("Continue Watching")) }
+
     static func status(_ entry: PlaybackHistoryEntry) -> String {
         entry.isWatched ? L10n.text("Watched")
             : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
@@ -665,11 +667,14 @@ struct HistoryCard: View {
         libraryPoster = found.poster ?? found.heroPoster ?? found.backdrop
     }
 
-    /// Remove control, rose under the pointer. A pointer shows it; the context menu stays for touch and the remote.
+    /// The pointer's × removes the card from its own page. Only Playback History forgets the place.
     private var historyRemove: some View {
-        ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
+        ArtworkBadgeButton(symbol: "xmark", label: details ? L10n.text("Remove from history") : HistoryFormat.removeFromContinueWatching, destructive: details) {
             guard drag?.active != true else { return }
-            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) }
+            withAnimation(ContinuousMotion.rows) {
+                if details { store.removeHistory([entry.id], folded: removesFolded) }
+                else { store.removeFromContinueWatching(entry) }
+            }
         }
         .allowsHitTesting(drag?.active != true)
     }
@@ -844,6 +849,11 @@ struct HistoryCard: View {
         #endif
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
+        if !details {
+            Button(HistoryFormat.removeFromContinueWatching, menuIcon: "minus.circle") {
+                withAnimation(ContinuousMotion.rows) { store.removeFromContinueWatching(entry) }
+            }
+        }
         Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) } }
     }
 }

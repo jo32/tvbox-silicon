@@ -86,7 +86,7 @@ extension ProfileBackup {
             copy.musicCollections = musicCollections; copy.musicArtists = musicArtists; copy.playlists = playlists
             copy.videoPlaylists = videoPlaylists
         }
-        if picked.contains(.history) { copy.history = history }
+        if picked.contains(.history) { copy.history = history; copy.historyDismissals = historyDismissals }
         if picked.contains(.followed) { copy.followedShows = followedShows; copy.followedTitles = followedTitles }
         if picked.contains(.sourceSettings) {
             copy.pinnedSources = pinnedSources; copy.hiddenSources = hiddenSources

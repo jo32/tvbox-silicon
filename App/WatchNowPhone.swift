@@ -22,7 +22,7 @@ struct WatchNowPhonePage: View {
     /// The newest titles Continue Watching lists, for the hero (#7932).
     private var upNext: [PlaybackHistoryEntry] {
         guard sections.contains(.upNext) else { return [] }
-        return WatchNowQueue.upNext(store.visibleHistory)
+        return WatchNowQueue.upNext(store.visibleHistory, excluding: store.playbackHistory.dismissed)
     }
 
     /// What restarts the hero's covers: its titles, or the hero turning wide or upright.
@@ -555,6 +555,9 @@ private struct WatchNowPhoneHero: View {
             }
             if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSourceFor = entry }
+            }
+            Button(HistoryFormat.removeFromContinueWatching, menuIcon: "minus.circle") {
+                store.removeFromContinueWatching(entry)
             }
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.removeHistory([entry.id])

@@ -116,6 +116,22 @@ import Testing
         return BackupLibrary(defaults: defaults, playback: defaults, history: history)
     }
 
+    @Test func continueWatchingDismissalFollowsTheSavedPlayOnly() throws {
+        let first = library(), second = library(), saved = history("1", at: 100)
+        first.history.adopt([saved])
+        first.history.dismiss([saved.id])
+        var document = BackupDocument(device: "Mac", appVersion: "1")
+        document.profiles = [first.snapshot(.main, subscriptions: [])]
+        let backup = try BackupDocument.decode(document.only([.history]).encoded()).profiles[0]
+        let restored = second.history
+        _ = second.restore(backup, subscriptions: [], mode: .replace)
+        #expect(restored.entries == [saved])
+        #expect(WatchNowQueue.continueWatching(restored.entries, excluding: restored.dismissed).isEmpty)
+        restored.record(saved.context, position: saved.position, duration: saved.duration)
+        _ = second.restore(backup, subscriptions: [], mode: .merge)
+        #expect(WatchNowQueue.continueWatching(restored.entries, excluding: restored.dismissed).first?.resumePosition == saved.position)
+    }
+
     @Test func hiddenHistoryFollowsItsProfileAndBackup() throws {
         let first = library(), second = library()
         first.hiddenHistory.adopt(["origin|source"])

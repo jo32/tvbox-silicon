@@ -193,6 +193,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// Video playlists (#6024); nil in a backup from before them, which then leaves this device's as they are.
     public var videoPlaylists: [VideoPlaylist]?
     public var history: [PlaybackHistoryEntry] = []
+    /// Plays removed from Continue Watching only (#10676). Absent in older backups.
+    public var historyDismissals: [String]?
     public var followedShows: [FollowedShow] = []
     public var followedTitles: [FollowedTitle] = []
     public var pinnedSources: [String] = []
@@ -240,7 +242,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles, bookShelf,
-             pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
+             historyDismissals, pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics, livePlugins
     }
 
@@ -260,6 +262,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         playlists = c.lossy(.playlists)
         videoPlaylists = c.contains(.videoPlaylists) ? c.lossy(.videoPlaylists) : nil
         history = c.lossy(.history)
+        historyDismissals = c.contains(.historyDismissals) ? c.lossy(.historyDismissals) : nil
         followedShows = c.lossy(.followedShows)
         followedTitles = c.lossy(.followedTitles)
         pinnedSources = c.lossy(.pinnedSources)

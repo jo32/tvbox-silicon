@@ -82,7 +82,7 @@ import Testing
     private let suite = "history-sync." + UUID().uuidString
 
     init(_ cloud: MemoryCloud) {
-        history = PlaybackHistory(file: directory.appending(path: "history.json"))
+        history = PlaybackHistory(file: directory.appending(path: "history.json"), defaults: UserDefaults(suiteName: suite)!)
         sync = CloudSync(cloud: cloud, directory: directory.appending(path: "sync"), defaults: UserDefaults(suiteName: suite)!)
         let history = history
         sync.register("history", modifiedAt: { $0.updatedAt }, current: { Dictionary(uniqueKeysWithValues: history.entries.map { ($0.id, $0) }) },
@@ -99,6 +99,28 @@ import Testing
         try? FileManager.default.removeItem(at: directory)
         UserDefaults.standard.removePersistentDomain(forName: suite)
     }
+}
+
+@Test @MainActor func dismissingKeepsThePlaceUntilAnOlderDevicePlaysAgain() throws {
+    let cloud = MemoryCloud(), start = Date(timeIntervalSince1970: 4_000_000)
+    let phone = HistoryDevice(cloud), tv = HistoryDevice(cloud), older = HistoryDevice(cloud)
+    defer { phone.clean(); tv.clean(); older.clean() }
+    // The older device knows only the original history channel.
+    phone.history.syncDismissals(with: phone.sync)
+    tv.history.syncDismissals(with: tv.sync)
+    phone.record("17", at: start)
+    let saved = try #require(phone.history.entries.first)
+    phone.history.dismiss([saved.id])
+    phone.sync.flush(now: start)
+    tv.sync.flush(now: start)
+    older.sync.flush(now: start)
+    #expect(older.history.entries == [saved])
+    #expect(tv.history.entries == [saved])
+    #expect(WatchNowQueue.upNext(tv.history.entries, excluding: tv.history.dismissed).isEmpty)
+    older.record("17", position: 90, at: start.addingTimeInterval(30))
+    older.sync.flush(now: start.addingTimeInterval(60))
+    phone.sync.flush(now: start.addingTimeInterval(90))
+    #expect(WatchNowQueue.continueWatching(phone.history.entries, excluding: phone.history.dismissed).first?.resumePosition == 90)
 }
 
 @Test @MainActor func aDelayedHistoryUploadDoesNotReplaceMoreRecentViewing() {

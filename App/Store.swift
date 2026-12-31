@@ -751,8 +751,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                                    opens: historyLineOpens)
         playbackHistory.remove(PlaybackHistory.foldedCopies(of: ids, in: lines, since: since))
     }
-    /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
-    var continueWatching: [PlaybackHistoryEntry] { WatchNowQueue.continueWatching(visibleHistory) }
+    func removeFromContinueWatching(_ entry: PlaybackHistoryEntry) {
+        let ids: Set<String> = [entry.id]
+        playbackHistory.dismiss(mergesHistorySources ? PlaybackHistory.foldedCopies(of: ids, in: unmergedHistory) : ids)
+    }
+    /// Titles dismissed or marked watched leave Continue Watching until played again.
+    var continueWatching: [PlaybackHistoryEntry] { WatchNowQueue.continueWatching(visibleHistory, excluding: playbackHistory.dismissed) }
     /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
     /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
@@ -2460,6 +2464,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("history", delay: .seconds(30), modifiedAt: { $0.updatedAt },
                       current: { Dictionary(history.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { history.adopt($0.map(\.value)) })
+        history.syncDismissals(with: sync)
         sync.register("subscriptions", current: { [weak self] in self?.syncedSubscriptions ?? [:] }, apply: { [weak self] in self?.adoptSubscriptions($0) })
         // After the list, so a file arrives in the same merge as the subscription that names it (#1235).
         // Files take what the other kinds leave of iCloud's room, from 160 KB up to 512 KB compressed.

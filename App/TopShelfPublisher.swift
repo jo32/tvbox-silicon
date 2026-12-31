@@ -70,7 +70,7 @@ import UniformTypeIdentifiers
             if !slides.isEmpty { return TopShelfSnapshot(profile: profile, sections: [], carousel: slides) }
         }
         var watching: [TopShelfItem] = []
-        for entry in store.visibleHistory.prefix(rowLimit) {
+        for entry in store.continueWatching.prefix(rowLimit) {
             let context = entry.context
             var poster = context.poster
             // A Cloud Files folder's entry carries no poster: the one its title was matched to, as its card shows.

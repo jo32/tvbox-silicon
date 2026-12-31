@@ -15,7 +15,7 @@ struct WatchNowTVPage: View {
     /// The newest titles Continue Watching lists, for the hero (#7932).
     private var upNext: [PlaybackHistoryEntry] {
         guard sections.contains(.upNext) else { return [] }
-        return WatchNowQueue.upNext(store.visibleHistory)
+        return WatchNowQueue.upNext(store.visibleHistory, excluding: store.playbackHistory.dismissed)
     }
 
     var body: some View {

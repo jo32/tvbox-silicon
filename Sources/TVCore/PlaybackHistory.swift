@@ -250,6 +250,9 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
         return duration >= 600 && remaining <= 120 && position / duration >= 0.92
     }
     public var isWatched: Bool { watched == true && completed }
+    /// Just this play of this title (#10676). A later play, even on an older device, has another date.
+    /// Keep the title and subscription address out of the list of dismissals.
+    var dismissalKey: String { AgentToolKit.digest("\(updatedAt.timeIntervalSinceReferenceDate.bitPattern)|\(context.titleKey)") }
     public var resumePosition: Double { completed ? 0 : position }
     public var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
 
@@ -342,16 +345,16 @@ extension PlaybackHistoryEntry {
 }
 
 /// Watch Now's Up Next hero and Continue Watching shelf (#7932), worked out together so they always list the same
-/// titles: every visible record not marked watched as a whole, newest first. An episode played to its end is
+/// titles: every visible record not dismissed or marked watched as a whole, newest first. An episode played to its end is
 /// finished (`completed`) but stays in Continue Watching until the whole title is marked watched (`isWatched`), so
 /// Up Next keeps it instead of dropping it and showing an earlier, unfinished episode in its place.
 public enum WatchNowQueue {
-    public static func continueWatching(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
-        entries.filter { !$0.isWatched }
+    public static func continueWatching(_ entries: [PlaybackHistoryEntry], excluding dismissed: Set<String> = []) -> [PlaybackHistoryEntry] {
+        entries.filter { !$0.isWatched && (dismissed.isEmpty || !dismissed.contains($0.dismissalKey)) }
     }
 
-    public static func upNext(_ entries: [PlaybackHistoryEntry], limit: Int = 5) -> [PlaybackHistoryEntry] {
-        Array(continueWatching(entries).prefix(limit))
+    public static func upNext(_ entries: [PlaybackHistoryEntry], excluding dismissed: Set<String> = [], limit: Int = 5) -> [PlaybackHistoryEntry] {
+        Array(continueWatching(entries, excluding: dismissed).prefix(limit))
     }
 }
 
@@ -374,6 +377,11 @@ public enum WatchNowQueue {
     private let defaults: UserDefaults
     /// Called after the history changes here (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
+    /// Separate from history: dismissing must never give an old position a newer sync date, and an older
+    /// build writing its history back must not bring the card back with it.
+    private static let dismissedKey = "history.dismissed.v1"
+    public private(set) var dismissed: Set<String> = []
+    @ObservationIgnored private var onDismissalsChange: (@MainActor () -> Void)?
     /// While it is on, playing records nothing: no entry, no resume position, nothing for sync (#3021).
     @ObservationIgnored public var incognito = Incognito.shared
 
@@ -390,6 +398,7 @@ public enum WatchNowQueue {
         #endif
         self.file = file ?? directory.appending(path: "playback-history-v1.json")
         self.persistence = PlaybackHistoryPersistence.writer(for: self.file, database: file == nil ? database ?? UserDatabase.mainURL : database, log: log)
+        dismissed = Set(defaults.stringArray(forKey: Self.dismissedKey) ?? [])
         if let latest = persistence.latestEntries {
             entries = latest; entriesRevision = persistence.latestRevision
         } else if let saved = persistence.load() {
@@ -419,8 +428,8 @@ public enum WatchNowQueue {
                                          duration: duration, updatedAt: changedAt).carryingWatchedEpisodes(from: previous)
         guard Self.valid(entry) else { return skipped(context.sourceKey.isEmpty ? "no source" : context.videoID.isEmpty ? "no video id" : "no valid time") }
         skippedFor = nil
-        if let old = previous, old.context == context,
-           abs(old.position - entry.position) < 0.25, old.duration == duration { return }
+        if let old = previous, old.context == context, abs(old.position - entry.position) < 0.25, old.duration == duration,
+           dismissed.isEmpty || !dismissed.contains(old.dismissalKey) { return }
         insert(entry)
     }
 
@@ -498,8 +507,42 @@ public enum WatchNowQueue {
     public func markUnwatched(_ id: String) {
         refreshPendingEntries()
         guard let title = entries.first(where: { $0.id == id })?.context.titleKey else { return }
-        entries.removeAll { $0.id == id || $0.context.titleKey == title }
+        removeEntries { $0.id == id || $0.context.titleKey == title }
         persist(); onChange?()
+    }
+
+    /// Remove from Continue Watching only, including the copies the card stood for. Playback History,
+    /// Favorites and the title's own page still have the episode and its place.
+    public func dismiss(_ ids: Set<String>) {
+        refreshPendingEntries()
+        let titles = Set(entries.filter { ids.contains($0.id) }.map(\.context.titleKey))
+        let keys = entries.filter { titles.contains($0.context.titleKey) }.map(\.dismissalKey)
+        // A dismissal can arrive before its history. Keep it too, within the history's own limit.
+        let next = dismissed.union(keys)
+        setDismissed(next.count > Self.limit ? currentDismissals.union(keys) : next)
+    }
+
+    var currentDismissals: Set<String> {
+        dismissed.isEmpty ? [] : dismissed.intersection(entries.map(\.dismissalKey))
+    }
+
+    private func removeEntries(where removed: (PlaybackHistoryEntry) -> Bool) {
+        if !dismissed.isEmpty { setDismissed(dismissed.subtracting(entries.filter(removed).map(\.dismissalKey))) }
+        entries.removeAll(where: removed)
+    }
+
+    func setDismissed(_ keys: Set<String>, fromSync: Bool = false) {
+        guard keys != dismissed else { return }
+        dismissed = keys
+        defaults.set(keys.sorted(), forKey: Self.dismissedKey)
+        revision &+= 1
+        if !fromSync { onDismissalsChange?() }
+    }
+
+    public func syncDismissals(with sync: CloudSync) {
+        sync.register("historyDismissals", current: { Dictionary(uniqueKeysWithValues: self.dismissed.map { ($0, true) }) },
+                      apply: { self.setDismissed(Set($0.map(\.id)), fromSync: true) })
+        onDismissalsChange = { [weak sync] in sync?.changed("historyDismissals") }
     }
 
     public func remove(_ id: String) { remove(Set([id])) }
@@ -509,7 +552,7 @@ public enum WatchNowQueue {
         guard !ids.isEmpty else { return }
         year?.forgetVideos(entries.filter { ids.contains($0.id) }.map(\.context))
         for entry in entries where ids.contains(entry.id) { clean(entry) }
-        entries.removeAll { ids.contains($0.id) }
+        removeEntries { ids.contains($0.id) }
         persist(); onChange?()
     }
     /// Removing a line removes the title's copies under other addresses too, which the line stood for (#2064).
@@ -519,9 +562,9 @@ public enum WatchNowQueue {
         let removed = { (entry: PlaybackHistoryEntry) in ids.contains(entry.id) || titles.contains(entry.context.titleKey) }
         year?.forgetVideos(entries.filter(removed).map(\.context))
         for entry in entries where removed(entry) { clean(entry) }
-        entries.removeAll(where: removed); persist(); onChange?()
+        removeEntries(where: removed); persist(); onChange?()
     }
-    public func clear() { refreshPendingEntries(); year?.forgetAll(.video); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
+    public func clear() { refreshPendingEntries(); year?.forgetAll(.video); for entry in entries { clean(entry) }; entries.removeAll(); setDismissed([]); persist(); onChange?() }
 
     /// Watched titles whose source is not hidden, and whose source the viewer did not hide from the history only
     /// (`HiddenHistorySources`, #4497), one line per title (#2064). When a title sits under two subscription addresses,
