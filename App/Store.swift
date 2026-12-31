@@ -341,7 +341,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// When a source's lines have all failed, the same episode is looked for on the other sources and
     /// played from the first that answers (#10757), instead of stopping at the failure screen for the
-    /// viewer to change source by hand. Off until turned on in the player's menu: it searches every source.
+    /// viewer to change source by hand. Off until turned on (the player's menu; Settings › Playback on
+    /// Apple TV, whose player has no such menu): it searches every source.
     var autoSwitchSource: Bool {
         didSet { if persistsChanges { defaults.set(autoSwitchSource, forKey: "autoSwitchSourceOnFailure") } }
     }
@@ -3757,9 +3758,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
         // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
         let wasDead = PlaybackSession.current?.error != nil || position == nil
-        #if !os(tvOS)
         cancelAutoSourceSwitch()
-        #endif
         sourceSwitchTask?.cancel()
         sourceSwitchTask = Task { [weak self] in
             await self?.attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: wasDead)
@@ -3820,20 +3819,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
     }
 
-    #if !os(tvOS)
     @ObservationIgnored private var autoSourceTask: Task<Void, Never>?
     @ObservationIgnored private var autoSourceSearch: PlayerSources?
-    #endif
 
     /// Every safe line of the source playing has failed: look for the same episode on the other sources and
     /// play it from the first that answers (#10757), at most `PlaybackSourceFallback.limit` of them. Returns
     /// what the waiting screen names, or nil when automatic switching is off, spent, or not for this channel —
-    /// the failure screen then shows as before, with Change Source by hand. Change Source itself is not on
-    /// Apple TV (`PlayerSources`), so neither is this.
+    /// the failure screen then shows as before. Apple TV has no Change Source sheet, but the search behind
+    /// it (`PlayerSources`) runs there too, so this does as well (#6967).
     private func autoSwitchSourceAfterFailure(from channel: Channel, session: PlaybackSession) -> String? {
-        #if os(tvOS)
-        return nil
-        #else
         guard autoSwitchSource, autoSourceTask == nil, playing == channel, subscription != nil,
               catalog(for: channel) != nil, let context = channel.historyContext,
               !context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -3847,10 +3841,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             await self?.runAutoSourceSwitch(from: channel, scope: scope, position: position, session: session)
         }
         return L10n.text("another source")
-        #endif
     }
 
-    #if !os(tvOS)
     /// Searches the other sources for the title, as Change Source's sheet does, and tries their copies best
     /// first. A copy that resolves but then won't play fails in the player again, which comes back here for
     /// the next source within the same budget; a copy that won't even resolve is passed over at once.
@@ -3913,9 +3905,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func cancelSourceSwitch() {
         sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
-        #if !os(tvOS)
         cancelAutoSourceSwitch()
-        #endif
     }
 
     #if os(tvOS)

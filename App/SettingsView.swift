@@ -5933,6 +5933,11 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
                     .accessibilityIdentifier("settings.hideFastLines")
+                // The player's menu switch on iPhone, iPad and Mac; Apple TV's player has no such menu, so it
+                // lives here (#6967). Off at first, as there: it searches every source.
+                TVSettingsToggle(title: L10n.text("Switch source automatically when playback fails"),
+                                 isOn: Binding(get: { store.autoSwitchSource }, set: { store.autoSwitchSource = $0 }))
+                    .accessibilityIdentifier("settings.autoSwitchSource")
                 // A ratio for landscape videos and another for portrait ones (#10776).
                 TVSettingsToggle(title: L10n.text("Aspect Ratio by Orientation"), isOn: $aspectByOrientation)
                     .accessibilityIdentifier("settings.aspectByOrientation")
