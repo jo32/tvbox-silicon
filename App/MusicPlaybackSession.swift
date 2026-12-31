@@ -600,7 +600,7 @@ typealias MusicTrack = TVCore.MusicTrack
             unshuffled = queue.tracks
             var others = queue.tracks
             others.remove(at: queue.index)
-            self.queue = MusicQueue(tracks: [current] + others.shuffled(), start: 0, source: queue.source, collection: queue.collection)
+            self.queue = MusicQueue(tracks: [current] + others.shuffled(), start: 0, source: queue.source, collection: queue.collection, playlistID: queue.playlistID)
             shuffled = true
         } else {
             self.queue = queue
@@ -714,12 +714,12 @@ typealias MusicTrack = TVCore.MusicTrack
     func toggleShuffle() {
         guard let queue, let current = queue.current else { return }
         if shuffled, let original = unshuffled {
-            self.queue = MusicQueue(tracks: original, start: original.firstIndex(of: current) ?? 0, source: queue.source, collection: queue.collection)
+            self.queue = MusicQueue(tracks: original, start: original.firstIndex(of: current) ?? 0, source: queue.source, collection: queue.collection, playlistID: queue.playlistID)
             unshuffled = nil
         } else {
             unshuffled = queue.tracks
             let upcoming = queue.tracks[(queue.index + 1)...].shuffled()
-            self.queue = MusicQueue(tracks: Array(queue.tracks[...queue.index]) + upcoming, start: queue.index, source: queue.source, collection: queue.collection)
+            self.queue = MusicQueue(tracks: Array(queue.tracks[...queue.index]) + upcoming, start: queue.index, source: queue.source, collection: queue.collection, playlistID: queue.playlistID)
         }
         shuffled.toggle()
         // Turned on or off while songs play, it's how the next list starts too (#5180).
@@ -896,6 +896,18 @@ typealias MusicTrack = TVCore.MusicTrack
         guard next.removeUpcoming(at: position) else { return false }
         // One copy: a song queued twice keeps its other place.
         if let copy = unshuffled?.firstIndex(where: { $0.id == track.id }) { unshuffled?.remove(at: copy) }
+        dropPrepared(); dropIncoming()
+        queue = next
+        saveResumePoint(force: true)
+        return true
+    }
+
+    /// Moves a song that still plays later one place in the queue (#11198), as Up Next's menu offers.
+    /// Only the queue as it plays changes: the order shuffle returns to (`unshuffled`) is the list as
+    /// it was, so turning shuffle off still restores it.
+    @discardableResult
+    func moveInUpNext(at position: Int, by step: Int) -> Bool {
+        guard var next = queue, next.moveUpcoming(at: position, by: step) else { return false }
         dropPrepared(); dropIncoming()
         queue = next
         saveResumePoint(force: true)

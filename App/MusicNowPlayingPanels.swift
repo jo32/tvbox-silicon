@@ -568,6 +568,18 @@ private func list(_ rows: [MusicQueueRow], music: MusicPlaybackSession) -> some 
                     // a song or chapter already heard, or playing, is not the queue's to drop.
                     .contextMenu {
                         if row.state == .upcoming {
+                            // The queue's order is the viewer's to change (#11198): one place at a time,
+                            // as a playlist is arranged. The song playing and the ones heard stay put.
+                            if index > (music.queue?.index ?? 0) + 1 {
+                                Button { music.moveInUpNext(at: index, by: -1) } label: {
+                                    Label(L10n.text("Move Up"), menuIcon: "arrow.up")
+                                }
+                            }
+                            if index < rows.count - 1 {
+                                Button { music.moveInUpNext(at: index, by: 1) } label: {
+                                    Label(L10n.text("Move Down"), menuIcon: "arrow.down")
+                                }
+                            }
                             Button(role: .destructive) {
                                 music.removeFromUpNext(at: index)
                             } label: {
