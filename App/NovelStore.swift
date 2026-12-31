@@ -708,12 +708,14 @@ import TVCore
     /// The entry when it now has more new chapters than before, for `ShelfNotifications` (#8139).
     @discardableResult
     func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) -> NovelLibrary.ShelfBook? {
-        guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
-              shelf[index].chapterCount != chapters.count else { return nil }
-        let before = shelf[index].newChapters
-        shelf[index].found(chapters: chapters)
+        guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }) else { return nil }
+        let before = shelf[index]
+        var entry = before
+        entry.found(chapters: chapters)
+        guard entry.chapterCount != before.chapterCount || entry.book.lastChapter != before.book.lastChapter else { return nil }
+        shelf[index] = entry
         saveShelf(deferDiskWrite: true)
-        return shelf[index].newChapters > before ? shelf[index] : nil
+        return entry.newChapters > before.newChapters ? entry : nil
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.
