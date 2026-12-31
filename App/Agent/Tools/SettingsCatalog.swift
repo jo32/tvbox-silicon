@@ -332,6 +332,10 @@ import TVCore
             keywords: ["next episode", "autoplay", "连播", "自动播放"],
             read: { .bool($0.autoPlayNext) }, write: { store, value in store.autoPlayNext = AgentArguments.flag(value) ?? true }))
         list.append(AgentSetting(
+            id: "repeat_current_video", key: nil, title: { L10n.text("Repeat Current Video") }, titleKey: "Repeat Current Video", page: playback, kind: .bool,
+            keywords: ["repeat", "loop", "again", "循环", "重复播放", "单集循环"],
+            read: { .bool($0.repeatCurrentVideo) }, write: { store, value in store.repeatCurrentVideo = AgentArguments.flag(value) ?? false }))
+        list.append(AgentSetting(
             id: "skip_intro_outro", key: nil, title: { L10n.text("Automatically skip intro and outro") }, titleKey: "Automatically skip intro and outro", page: playback,
             kind: .bool, keywords: ["intro", "outro", "opening", "片头", "片尾", "跳过"], anchor: "skipIntroOutro",
             read: { .bool(EpisodeSkipSettings.isAutomatic(defaults: $0.playbackDefaults)) },

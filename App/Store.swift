@@ -333,6 +333,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var autoPlayNext: Bool {
         didSet { if persistsChanges { defaults.set(autoPlayNext, forKey: "autoPlayNextEpisode") } }
     }
+    /// Repeat Current Video (#11402): the playing video starts over at its end instead of the next episode
+    /// or file. Its own switch in the player's menu, off until turned on; Auto-play Next is left as it is.
+    var repeatCurrentVideo: Bool {
+        didSet { if persistsChanges { defaults.set(repeatCurrentVideo, forKey: "repeatCurrentVideo") } }
+    }
     /// When a source's lines have all failed, the same episode is looked for on the other sources and
     /// played from the first that answers (#10757), instead of stopping at the failure screen for the
     /// viewer to change source by hand. Off until turned on in the player's menu: it searches every source.
@@ -911,6 +916,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        repeatCurrentVideo = library.defaults.bool(forKey: "repeatCurrentVideo")
         autoSwitchSource = library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
@@ -1213,6 +1219,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
+        repeatCurrentVideo = library.defaults.bool(forKey: "repeatCurrentVideo")
         autoSwitchSource = library.defaults.bool(forKey: "autoSwitchSourceOnFailure")
         precacheNext = library.defaults.object(forKey: "precacheNextEpisode") == nil || library.defaults.bool(forKey: "precacheNextEpisode")
         precacheMinutes = StreamPrecache.minutes(library.defaults)
@@ -2822,6 +2829,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 replaceSubscriptions(with: openLibrary.restore(backup, subscriptions: subscriptions, mode: mode, parts: parts))
                 // What the profile's preferences are now.
                 autoPlayNext = defaults.object(forKey: "autoPlayNextEpisode") == nil || defaults.bool(forKey: "autoPlayNextEpisode")
+                repeatCurrentVideo = defaults.bool(forKey: "repeatCurrentVideo")
                 autoSwitchSource = defaults.bool(forKey: "autoSwitchSourceOnFailure")
                 precacheNext = defaults.object(forKey: "precacheNextEpisode") == nil || defaults.bool(forKey: "precacheNextEpisode")
                 precacheMinutes = StreamPrecache.minutes(defaults)

@@ -93,13 +93,17 @@ struct CatalogPlaybackItems<Middle: View>: View {
                     Label(L10n.text("Auto-play next episode"), menuIcon: "forward.end")
                 }
                 .settingsSwitch()
+                Toggle(isOn: Binding(get: { store.repeatCurrentVideo }, set: { store.repeatCurrentVideo = $0 })) {
+                    Label(L10n.text("Repeat Current Video"), menuIcon: "repeat")
+                }
+                .settingsSwitch()
                 #if !os(tvOS)
                 Toggle(isOn: Binding(get: { store.autoSwitchSource }, set: { store.autoSwitchSource = $0 })) {
                     Label(L10n.text("Switch source automatically when playback fails"), menuIcon: "arrow.triangle.2.circlepath")
                 }
                 .settingsSwitch()
                 #endif
-                if store.autoPlayNext {
+                if store.autoPlayNext && !store.repeatCurrentVideo {
                     Toggle(isOn: Binding(get: { store.precacheNext }, set: { store.precacheNext = $0 })) {
                         Label(L10n.text("Precache next episode"), menuIcon: "arrow.down.circle")
                     }

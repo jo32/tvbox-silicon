@@ -746,6 +746,7 @@
 "%lld titles" = "%lld作品";
 "Removing a title also clears its cached content and skip times." = "履歴を削除すると、その作品のキャッシュとスキップ時間も削除します。";
 "Auto-play next episode" = "次のエピソードを自動再生";
+"Repeat Current Video" = "現在の動画を繰り返す";
 "Precache next episode" = "次のエピソードを先読み";
 "Precache Size" = "先読みサイズ";
 "Start Precaching" = "先読みを開始";

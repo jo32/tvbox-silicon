@@ -747,6 +747,7 @@
 "%lld titles" = "%lld titles";
 "Removing a title also clears its cached content and skip times." = "Removing a title also clears its cached content and skip times.";
 "Auto-play next episode" = "Auto-play next episode";
+"Repeat Current Video" = "Repeat Current Video";
 "Precache next episode" = "Precache next episode";
 "Switch source automatically when playback fails" = "Switch source automatically when playback fails";
 "Precache Size" = "Precache Size";
