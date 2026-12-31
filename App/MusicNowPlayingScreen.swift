@@ -77,9 +77,8 @@ struct MusicNowPlayingScreen: View {
         }
         .onChange(of: skin) { _, skin in MusicSkinAccess.shared.chose(skin) }
         .modifier(MusicSkinRefusalToast())
-        // Add to Playlist › New Playlist… asks for its name here, over the root's (#3551).
-        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(bottomPadding: 140))
-        .musicInstrumentalChoices()
+        // Playlist prompts, toasts, and instrumental choices live on MusicNowPlayingStack so pages
+        // pushed onto its NavigationStack (Artist, Album) can present them without being blocked (#11169).
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
@@ -997,6 +996,9 @@ private struct MusicNowPlayingStack: View {
         }
         .environment(\.openRoute, stack.opener)
         .environment(\.hidesMusicStrip, true)
+        // Host alerts and toasts on the NavigationStack itself so pushed Artist/Album pages can present them (#11169).
+        .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(bottomPadding: 140))
+        .musicInstrumentalChoices()
     }
 }
 
