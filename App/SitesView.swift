@@ -4524,8 +4524,10 @@ struct VideoDetailView: View {
     @State private var playerSession: PlaybackSession?
     /// Settings › Playback: a video started on its page goes Full Screen at once (#1065).
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
-    /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
-    @State private var fullScreenOnStart = false
+    /// The viewer can choose before the source has even found a link (#5015). That choice takes precedence
+    /// over Start in Full Screen for this start only.
+    private enum StartScreen { case fullScreenWhenReady, fullScreen, inline }
+    @State private var startScreen: StartScreen?
     /// iPad: the page's room, inside the safe area (`padPage`).
     @State private var padSize = CGSize.zero
     #endif
@@ -6392,7 +6394,7 @@ struct VideoDetailView: View {
             // inner display hands playback over to the full-screen cover instead (#1967, #1528, #2103).
             if !unfolded {
                 if watchChannel != nil { store.playing = nil }
-                if let id = store.resumingHistoryID, watchScopes.contains(id) { store.cancelResume() }
+                if resumingHere { store.cancelResume() }
             }
             store.watchPageScopes.subtract(watchScopes)
             store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
@@ -6402,22 +6404,6 @@ struct VideoDetailView: View {
             }
             turnedFullScreen = false
             PlayerOrientation.holdPortrait(false)
-        }
-        .onChange(of: watchChannel == nil) { _, ended in
-            playerStarted = false
-            if ended { playerSession = nil }
-            if ended && fullScreen { setFullScreen(landscape: false) }
-            // Started with the phone already sideways: Full Screen at once, as turning it would.
-            if !ended { fullScreenOnStart = startsFullScreen && !fullScreen; phoneTurned() }
-        }
-        // Start in Full Screen: once the picture shows, so the phone turns for a picture wider than tall and stays
-        // upright for a portrait one, as the Full Screen button does. Another episode starting in the page's player
-        // (Next, auto-play) leaves the page as the viewer left it.
-        .onChange(of: playerStarted) { _, started in
-            guard started, fullScreenOnStart else { return }
-            fullScreenOnStart = false
-            guard !fullScreen, let session = playerSession, session.error == nil else { return }
-            setFullScreen(landscape: FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
     }
@@ -6491,18 +6477,10 @@ struct VideoDetailView: View {
         // Leaving the page ends its playback, as on the iPhone.
         .onDisappear {
             if watchChannel != nil { store.playing = nil }
+            if resumingHere { store.cancelResume() }
             store.watchPageScopes.subtract(watchScopes)
             store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
             fullScreen = false
-        }
-        .onChange(of: watchChannel == nil) { _, ended in
-            playerStarted = false
-            if ended { playerSession = nil; fullScreen = false } else { fullScreenOnStart = startsFullScreen && !fullScreen }
-        }
-        .onChange(of: playerStarted) { _, started in
-            guard started, fullScreenOnStart else { return }
-            fullScreenOnStart = false
-            if !fullScreen, let session = playerSession, session.error == nil { setFullScreen(landscape: false) }
         }
     }
 
@@ -6540,6 +6518,7 @@ struct VideoDetailView: View {
     /// The X on the page's player: the video, or the wait for it, ends and the cover is back.
     private func stopPadPlayer() {
         requestTask?.cancel()
+        if resumingHere { store.cancelResume() }
         store.cancelEpisodeSelection()
         if watchChannel != nil { store.playing = nil }
     }
@@ -6551,9 +6530,16 @@ struct VideoDetailView: View {
     /// Stops any in-flight load, history resume, or active playback right away when leaving the watch page (#10937).
     private func leaveWatchPage() {
         requestTask?.cancel()
-        if let id = store.resumingHistoryID, watchScopes.contains(id) { store.cancelResume() }
+        if resumingHere { store.cancelResume() }
         dismiss()
     }
+
+    private var resumingHere: Bool {
+        store.resumingHistoryID.map { watchScopes.contains($0) } == true
+    }
+
+    /// An episode or a resume on this page, not just the title's details coming in.
+    private var resolvingPlayback: Bool { loadingEpisode != nil || resumingHere }
 
     @ViewBuilder private var watchPlayer: some View {
         // One cover from opening the page to the first picture: the player's own wait stays under it, so nothing
@@ -6561,13 +6547,61 @@ struct VideoDetailView: View {
         let covered = watchChannel == nil || (!playerStarted && !fullScreen)
         ZStack {
             if let channel = watchChannel {
-                PlaybackView(channel: channel, watch: WatchPlayback(fullScreen: fullScreen, toggleFullScreen: setFullScreen,
+                PlaybackView(channel: channel, watch: WatchPlayback(fullScreen: fullScreen, toggleFullScreen: toggleWatchFullScreen,
                                                                     leave: { if showsPadPage { stopPadPlayer() } else { leaveWatchPage() } }, stops: showsPadPage,
                                                                     started: { playerStarted = $0 }, opened: { playerSession = $0 }))
             }
             if covered { watchCover.transition(.opacity) }
         }
         .animation(covered ? .easeOut(duration: 0.35) : nil, value: covered)
+        .onChange(of: watchChannel?.id) { old, new in
+            // Next and auto-play leave the screen as the viewer left it, even if the last picture had no size.
+            if old != nil, new != nil { startScreen = nil; return }
+            playerStarted = false
+            if new == nil {
+                playerSession = nil
+                if fullScreen { setFullScreen(landscape: false) }
+                startScreen = nil
+            } else if startScreen == nil {
+                if startsFullScreen && !fullScreen { startScreen = .fullScreenWhenReady }
+                // Started with the phone already sideways: Full Screen at once, as turning it would.
+                if watchLayout { phoneTurned() }
+            }
+        }
+        // A failed link or a cancelled choice leaves its message and the episode list back on the page.
+        .onChange(of: resolvingPlayback) { _, resolving in
+            guard !resolving, watchChannel == nil else { return }
+            if fullScreen { setFullScreen(landscape: false) }
+            startScreen = nil
+        }
+        // The viewer turned the player while it waited. Even if they turn it back, leave it their way.
+        .onChange(of: verticalSizeClass) { _, size in
+            if size == .compact, startScreen == .fullScreen { startScreen = nil }
+        }
+        .onChange(of: startLandscape) { _, landscape in
+            guard let landscape, let session = playerSession else { return }
+            defer { startScreen = nil }
+            if session.error != nil {
+                if fullScreen && startScreen == .fullScreen { setFullScreen(landscape: false) }
+            } else if startScreen == .fullScreenWhenReady && !fullScreen {
+                setFullScreen(landscape: landscape)
+            } else if startScreen == .fullScreen, fullScreen, landscape, !PlayerOrientation.holding, PlayerOrientation.mask != .landscape {
+                PlayerOrientation.set(landscape: true)
+            }
+        }
+        .onDisappear { startScreen = nil }
+    }
+
+    /// A picture can arrive before its size. If the cover already fills the screen, wait for the size too
+    /// before deciding which way to turn (#5015).
+    private var startLandscape: Bool? {
+        guard playerStarted, let startScreen, let session = playerSession else { return nil }
+        guard watchLayout, startScreen != .inline, session.error == nil else { return false }
+        let orientation = FullScreenOrientation.current()
+        if startScreen == .fullScreen, orientation == .automatic {
+            return session.pictureLandscape ?? PictureShape.landscape(session.subtitles.pictureSize)
+        }
+        return orientation.landscape(pictureLandscape: session.pictureLandscape)
     }
 
     /// The cover's words while it waits: the source finding the episode's link, then the page's player getting it ready.
@@ -6577,6 +6611,12 @@ struct VideoDetailView: View {
         }
         let progress = LoadingProgress.source(client.site, origin: client.origin, title: busyTitle)
         return PlaybackWait(message: progress.title, detail: progress.detail)
+    }
+
+    /// Only the viewer's Back or Full Screen button overrides Start in Full Screen for this start.
+    private func toggleWatchFullScreen(landscape: Bool) {
+        startScreen = playerStarted ? nil : (fullScreen ? .inline : .fullScreen)
+        setFullScreen(landscape: landscape)
     }
 
     private func setFullScreen(landscape: Bool) {
@@ -6598,7 +6638,7 @@ struct VideoDetailView: View {
         guard watchChannel != nil, PlayerOrientation.available, !PlayerOrientation.holding, scenePhase == .active else { return }
         switch UIDevice.current.orientation {
         case .landscapeLeft, .landscapeRight:
-            guard !fullScreen else { return }
+            guard !fullScreen, startScreen != .inline else { return }
             turnedFullScreen = true
             setFullScreen(landscape: true)
         case .portrait:
@@ -6646,15 +6686,29 @@ struct VideoDetailView: View {
                 // Always there, while an episode starts too: hidden until a tap, Back took two (#801). An iPad's page
                 // has the navigation bar's Back, so its player only offers to stop what is starting.
                 if !showsPadPage {
-                    Button { leaveWatchPage() } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 22, height: 22) }
+                    Button {
+                        if fullScreen { toggleWatchFullScreen(landscape: false) } else { leaveWatchPage() }
+                    } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 22, height: 22) }
                         .chromeButton()
                         .accessibilityLabel(L10n.text("Back"))
                         .padding(8)
-                } else if watchChannel != nil || loadingEpisode != nil {
+                } else if watchChannel != nil || resolvingPlayback {
                     Button { stopPadPlayer() } label: { Image(systemName: "xmark").font(.headline).frame(width: 22, height: 22) }
                         .chromeButton()
                         .accessibilityLabel(L10n.text("Stop"))
                         .padding(8)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if resolvingPlayback || watchChannel != nil {
+                    Button { toggleWatchFullScreen(landscape: false) } label: {
+                        PlayerIcon.image(fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                            .font(.headline).frame(width: 22, height: 22)
+                    }
+                    .chromeButton()
+                    .accessibilityLabel(L10n.text(fullScreen ? "Exit Full Screen" : "Full Screen"))
+                    .accessibilityIdentifier("watch.fullScreen")
+                    .padding(8)
                 }
             }
             .foregroundStyle(.white)
