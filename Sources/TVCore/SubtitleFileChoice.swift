@@ -163,7 +163,8 @@ public enum SubtitleFileChoiceStore {
     private static func entryKey(_ scope: String?, episode: String?) -> String? {
         guard let scope, !scope.isEmpty else { return nil }
         guard let episode, !episode.isEmpty else { return scope }
-        return String(data: try! JSONEncoder().encode([scope, episode]), encoding: .utf8)!
+        guard let data = try? JSONEncoder().encode([scope, episode]) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     private static func save(_ kept: [String: Entry], _ defaults: UserDefaults) {
