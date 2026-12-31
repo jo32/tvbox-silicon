@@ -16,13 +16,18 @@ import Testing
         #expect(ServerPass.isOurs(url))
     }
 
-    /// The Sources page leaves a copied prompt's address alone, and still takes a subscription's (fd35ffdc7592).
+    /// The Sources page leaves a copied prompt's address and Yingxia's own pages alone, and still takes a subscription's
+    /// (fd35ffdc7592, 82133bd4d0ce).
     @Test func anAgentAddressIsNotASource() throws {
         for address in [AgentRelay.address(for: "key"), "https://two-words.trycloudflare.com/mcp", AgentServerAddresses.url("192.168.1.5")] {
             #expect(AgentServerAddresses.isAgentAddress(try #require(URL(string: address))))
         }
         for address in ["https://example.com/tv.json", "https://example.com/mcp/tv.json", "https://example.com"] {
             #expect(!AgentServerAddresses.isAgentAddress(try #require(URL(string: address))))
+            #expect(!AppLink.isOwnPage(try #require(URL(string: address))))
+        }
+        for page in [WatchRoom.link("K7PQ2M9X"), Audience.shareURL(recommendation: "abc"), try #require(URL(string: "https://yingxia.getmegaportal.com/altstore.json"))] {
+            #expect(AppLink.isOwnPage(page))
         }
     }
 

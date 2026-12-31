@@ -5064,7 +5064,9 @@ private struct ClipboardSubscriptions: ViewModifier {
               // A copied Telegram link is a chat being shared; a channel is added on purpose, in Add a Source (#6652).
               !TelegramSource.isTelegramAddress(url),
               // Connect Agents' own address, in the prompt just copied for an agent (fd35ffdc7592).
-              !AgentServerAddresses.isAgentAddress(url) else { return }
+              !AgentServerAddresses.isAgentAddress(url),
+              // A Watch Together invitation, or a page shared from Yingxia (82133bd4d0ce).
+              !AppLink.isOwnPage(url) else { return }
         let tried = UserDefaults.standard.stringArray(forKey: Self.triedKey) ?? []
         guard !tried.contains(link),
               !store.subscriptions.contains(where: { $0.address == link }),
