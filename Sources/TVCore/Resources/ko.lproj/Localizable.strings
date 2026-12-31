@@ -5808,3 +5808,8 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "선택한 만화의 모든 회차가 캐시 대기열에 추가됩니다. 이미 캐시된 회차는 건너뜁니다.";
 "%lld comics queued for caching." = "만화 %lld개를 캐시 대기열에 추가했습니다.";
 "%lld comics could not be queued for caching. Check their sources and try again." = "만화 %lld개를 캐시 대기열에 추가하지 못했습니다. 소스를 확인하고 다시 시도하세요.";
+
+/* #11007 */
+"Create the script “%@”?" = "스크립트 “%@”을(를) 생성할까요?";
+"Set source variable “%@”?" = "소스 변수 “%@”을(를) 설정할까요?";
+"Remove source variable “%@”?" = "소스 변수 “%@”을(를) 삭제할까요?";

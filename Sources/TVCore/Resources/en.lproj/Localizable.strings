@@ -5808,3 +5808,8 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
 "%lld comics queued for caching." = "%lld comics queued for caching.";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";
+
+/* #11007 */
+"Create the script “%@”?" = "Create the script “%@”?";
+"Set source variable “%@”?" = "Set source variable “%@”?";
+"Remove source variable “%@”?" = "Remove source variable “%@”?";

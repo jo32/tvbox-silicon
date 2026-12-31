@@ -5806,3 +5806,8 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
 "%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
+
+/* #11007 */
+"Create the script “%@”?" = "要新建脚本“%@”吗？";
+"Set source variable “%@”?" = "要设置源变量“%@”吗？";
+"Remove source variable “%@”?" = "要移除源变量“%@”吗？";
