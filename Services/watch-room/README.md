@@ -30,6 +30,10 @@ with the room. Their apps use it in that room only, and add it to nothing. The h
 - Ten seats. A dropped connection keeps its seat for 45 seconds. When the host leaves, whoever has been there longest is host.
   If the room empties, the first person back becomes host. In a new room the creator is host even if a guest arrives first.
 - Everyone may pause, skip and change the episode, unless the host keeps that to themselves.
+- When `hello.room.canMute` is true, only the host may send `{ "type": "mute", "person": "<id>", "on": true }` for someone
+  else in the room. Use `false` to let them speak again. Both `hello.room.people` and `people` carry each person's `muted` flag.
+  The room ignores their `chat` and `react` even after they reconnect, leave and return, or the host changes. Becoming host
+  lifts that person's mute.
 - The host's Play starts 6.5 seconds later for everyone: three to count down, the rest for slow players to open.
 - Live TV is live: `play` does nothing in a room that watches a channel; changing the channel takes everyone along.
 - The last 60 messages are kept while the room is open. A room is deleted, with everything in it, 30 minutes after the last

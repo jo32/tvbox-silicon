@@ -5589,6 +5589,8 @@
 "Watching" = "正在觀看";
 "Show Messages" = "顯示 TA 的訊息";
 "Hide Messages" = "不看 TA 的訊息";
+"Mute in Room" = "禁言";
+"Allow Messages in Room" = "允許發言";
 "Make Host" = "設為房主";
 "Remove from Room" = "移出房間";
 "Invite" = "邀請";
@@ -5600,6 +5602,7 @@
 "Fire" = "太燃了";
 "Say hi while everyone gets ready." = "大家準備的時候，先打個招呼吧。";
 "Say something…" = "說點什麼…";
+"The host muted you." = "你已被房主禁言。";
 "%@ joined" = "%@ 來了";
 "%@ left the room" = "%@ 離開了";
 "You're the host now" = "你現在是房主";

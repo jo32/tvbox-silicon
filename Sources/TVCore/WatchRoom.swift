@@ -171,6 +171,8 @@ public struct WatchPerson: Codable, Hashable, Sendable, Identifiable {
     /// Their connection is gone, and their seat kept for a moment.
     public var away: Double?
     public var isAway: Bool { away != nil }
+    /// The host stopped their messages and reactions for the room.
+    public var muted: Bool?
 
     public init(id: String, name: String, avatar: URL? = nil, status: Status = .choosing, away: Double? = nil) {
         self.id = id; self.name = name; self.avatar = avatar; self.status = status; self.away = away
@@ -217,6 +219,8 @@ public struct WatchRoom: Codable, Equatable, Sendable {
     public var play: WatchPlay
     public var people: [WatchPerson]
     public var messages: [WatchMessage]
+    /// An older server lets everyone speak.
+    public var canMute: Bool?
     /// The host's subscription, for whoever doesn't have the title.
     public var shared: WatchShared?
     /// The room lets the host choose who gets it. An older server gives it to everyone, so nothing is lent there.
@@ -335,6 +339,7 @@ public enum WatchEvent: Equatable, Sendable {
 public enum WatchCommand: Sendable {
     case status(WatchPerson.Status), start(position: Double), play(playing: Bool, position: Double, seek: Bool), title(WatchTitle)
     case chat(String), react(WatchReaction), lock(Bool), host(String), remove(String), leave, time(Double)
+    case mute(String, on: Bool)
     case tracks(WatchTitle, WatchTracks)
     /// Nil takes it back. Only the people the host said yes to get the subscription in it.
     case share(WatchShared?)
@@ -346,6 +351,7 @@ public enum WatchCommand: Sendable {
         var tracks: WatchTracks?
         var status: String?, position: Double?, playing: Bool?, seek: Bool?, title: WatchTitle?, text: String?, reaction: String?
         var locked: Bool?, person: String?, sent: Double?, shared: WatchShared?, granted: Bool?
+        var on: Bool?
     }
     var text: String {
         let wire: Wire = switch self {
@@ -356,6 +362,7 @@ public enum WatchCommand: Sendable {
         case .title(let title): Wire(type: "title", title: title)
         case .chat(let text): Wire(type: "chat", text: text)
         case .react(let reaction): Wire(type: "react", reaction: reaction.rawValue)
+        case .mute(let person, let on): Wire(type: "mute", person: person, on: on)
         case .lock(let locked): Wire(type: "lock", locked: locked)
         case .host(let person): Wire(type: "host", person: person)
         case .remove(let person): Wire(type: "remove", person: person)

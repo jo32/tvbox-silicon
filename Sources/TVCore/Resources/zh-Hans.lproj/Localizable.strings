@@ -5592,6 +5592,8 @@
 "Watching" = "正在观看";
 "Show Messages" = "显示 TA 的消息";
 "Hide Messages" = "不看 TA 的消息";
+"Mute in Room" = "禁言";
+"Allow Messages in Room" = "允许发言";
 "Make Host" = "设为房主";
 "Remove from Room" = "移出房间";
 "Invite" = "邀请";
@@ -5603,6 +5605,7 @@
 "Fire" = "太燃了";
 "Say hi while everyone gets ready." = "大家准备的时候，先打个招呼吧。";
 "Say something…" = "说点什么…";
+"The host muted you." = "你已被房主禁言。";
 "%@ joined" = "%@ 来了";
 "%@ left the room" = "%@ 离开了";
 "You're the host now" = "你现在是房主";

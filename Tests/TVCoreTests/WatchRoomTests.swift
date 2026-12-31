@@ -178,6 +178,18 @@ struct WatchRoomTests {
         let hello = #"{"type":"hello","you":"a","now":5,"room":{"code":"K7PQ2M9X","pass":"p","title":{"name":"X"},"host":"b","locked":false,"started":true,"play":{"playing":true,"position":3,"at":1000},"people":[{"id":"a","name":"A","status":"dancing","joined":1},{"id":"b","name":"B","status":"ready","joined":2,"away":9}],"messages":[]}}"#
         guard case .hello(let you, let room)? = try #require(WatchEvent.read(hello)).event else { Issue.record("no hello"); return }
         #expect(you == "a" && room.seated.map(\.id) == ["b", "a"] && room.people[0].status == .choosing && room.people[1].isAway)
+        #expect(room.canMute == nil && room.people[0].muted == nil)
+        let current = hello.replacingOccurrences(of: #""host":"b""#, with: #""host":"b","canMute":true"#)
+            .replacingOccurrences(of: #""id":"a""#, with: #""id":"a","muted":true"#)
+        guard case .hello(_, let fresh)? = WatchEvent.read(current)?.event else { Issue.record("no hello"); return }
+        #expect(fresh.canMute == true && fresh.people[0].muted == true)
+        let update = #"{"type":"people","host":"b","people":[{"id":"a","name":"A","status":"ready","muted":false}]}"#
+        guard case .people(let people, _)? = WatchEvent.read(update)?.event else { Issue.record("no people"); return }
+        #expect(people.first?.muted == false)
+        for on in [true, false] {
+            let command = try JSONDecoder().decode(JSONValue.self, from: Data(WatchCommand.mute("a", on: on).text.utf8))
+            #expect(command == .object(["type": .string("mute"), "person": .string("a"), "on": .bool(on)]))
+        }
         #expect(try #require(WatchEvent.read(#"{"type":"party"}"#)).event == nil)
         #expect(WatchEvent.read("pong") == nil)
     }

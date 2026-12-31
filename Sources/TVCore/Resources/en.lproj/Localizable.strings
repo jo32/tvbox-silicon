@@ -5594,6 +5594,8 @@
 "Watching" = "Watching";
 "Show Messages" = "Show Messages";
 "Hide Messages" = "Hide Messages";
+"Mute in Room" = "Mute in Room";
+"Allow Messages in Room" = "Allow Messages in Room";
 "Make Host" = "Make Host";
 "Remove from Room" = "Remove from Room";
 "Invite" = "Invite";
@@ -5605,6 +5607,7 @@
 "Fire" = "Fire";
 "Say hi while everyone gets ready." = "Say hi while everyone gets ready.";
 "Say something…" = "Say something…";
+"The host muted you." = "The host muted you.";
 "%@ joined" = "%@ joined";
 "%@ left the room" = "%@ left the room";
 "You're the host now" = "You're the host now";

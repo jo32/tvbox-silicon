@@ -228,16 +228,22 @@ private struct SpeechShape: Shape {
     }
 }
 
-/// What can be done about someone: the host gives the room away or asks them out; anyone may stop reading them.
+/// Anyone may stop reading someone. Only the host can mute them for the room.
 struct WatchPersonMenu: View {
     let person: WatchPerson
     var inPlayer = false
     @State private var together = WatchTogether.shared
     var body: some View {
         Text("\(WatchTogether.name(person)) · \(WatchFace.words(person.status))")
-        let muted = together.muted.contains(person.id)
-        Button(muted ? L10n.text("Show Messages") : L10n.text("Hide Messages"), menuIcon: muted ? "eye" : "eye.slash") { together.mute(person, !muted) }
+        let hidden = together.muted.contains(person.id)
+        Button(hidden ? L10n.text("Show Messages") : L10n.text("Hide Messages"), menuIcon: hidden ? "eye" : "eye.slash") { together.mute(person, !hidden) }
         if together.isHost {
+            if together.room?.canMute == true {
+                let muted = person.muted == true
+                Button(muted ? L10n.text("Allow Messages in Room") : L10n.text("Mute in Room"), menuIcon: muted ? "text.bubble" : "mic.slash") {
+                    together.muteInRoom(person, !muted)
+                }
+            }
             if together.lends(to: person) {
                 Button(L10n.text("Stop Lending My Source"), menuIcon: "minus.circle") { together.takeBack(from: person) }
             } else if together.canLend {
@@ -385,6 +391,8 @@ struct WatchReactions: View {
                 .accessibilityIdentifier("watch.react.\(reaction.rawValue)")
             }
         }
+        .disabled(together.isMuted)
+        .opacity(together.isMuted ? 0.35 : 1)
         #if os(iOS)
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         #endif
@@ -416,7 +424,7 @@ struct WatchLines: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if together.lines.isEmpty {
+                if together.lines.isEmpty, !together.isMuted {
                     Text(L10n.text("Say hi while everyone gets ready."))
                         .font(.system(size: WatchLook.small)).foregroundStyle(.white.opacity(0.55))
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -527,6 +535,16 @@ struct WatchComposer: View {
     }
 
     var body: some View {
+        if together.isMuted {
+            Text(L10n.text("The host muted you."))
+                .font(.system(size: WatchLook.small)).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        } else {
+            field
+        }
+    }
+
+    private var field: some View {
         HStack(spacing: 8) {
             TextField(L10n.text("Say something\u{2026}"), text: $text, prompt: Text(L10n.text("Say something\u{2026}")).foregroundStyle(.white.opacity(0.55)))
                 .font(.system(size: WatchLook.words))

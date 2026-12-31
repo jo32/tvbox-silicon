@@ -184,6 +184,37 @@ test("ten seats, and someone removed stays out", () => {
   assert.ok(Array.isArray(join(room, who("late"), 100)));
 });
 
+test("only the host can mute someone, and leaving does not let them speak again", () => {
+  const room = filled("a", "b", "c"), mute = { type: "mute", person: "b", on: true };
+  const chat = { type: "chat", text: "hi" }, react = { type: "react", reaction: "heart" };
+  assert.deepEqual(act(room, "c", mute, 3), []);
+  for (const change of [{ person: "a" }, { person: "d" }, { on: "true" }]) assert.deepEqual(act(room, "a", { ...mute, ...change }, 3), []);
+  const [out] = act(room, "a", mute, 4);
+  assert.equal(out.message.type, "people");
+  assert.equal((out.message.people as any[])[1].muted, true);
+  assert.deepEqual(act(room, "b", chat, 5), []);
+  assert.deepEqual(act(room, "b", react, 5), []);
+  assert.equal(room.messages.length, 0);
+  assert.equal(act(room, "c", chat, 5)[0].to, "all");
+  drop(room, "b", 6); join(room, who("b"), 7);
+  const back = snapshot(room, "b", 7).room as any;
+  assert.ok(back.canMute && back.people[1].muted);
+  assert.deepEqual(act(room, "b", react, 8), []);
+  leave(room, "b"); join(room, who("b"), 9);
+  act(room, "a", { type: "host", person: "c" }, 10);
+  assert.deepEqual(act(room, "b", chat, 11), []);
+  act(room, "c", { ...mute, on: false }, 12);
+  assert.equal(act(room, "b", react, 13)[0].to, "others");
+  act(room, "c", mute, 14);
+  act(room, "c", { type: "host", person: "b" }, 15);
+  assert.equal(room.host, "b");
+  assert.equal(act(room, "b", react, 16)[0].to, "others");
+  act(room, "b", { ...mute, person: "a" }, 17);
+  leave(room, "b");
+  assert.equal(room.host, "a");
+  assert.equal(act(room, "a", chat, 18)[0].to, "all");
+});
+
 test("only the last messages are kept", () => {
   const room = filled("a");
   for (let index = 0; index < KEPT_MESSAGES + 5; index++) act(room, "a", { type: "chat", text: `m${index}` }, index);

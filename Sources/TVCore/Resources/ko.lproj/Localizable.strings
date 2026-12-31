@@ -5591,6 +5591,8 @@
 "Watching" = "시청 중";
 "Show Messages" = "메시지 표시";
 "Hide Messages" = "메시지 숨기기";
+"Mute in Room" = "방에서 발언 금지";
+"Allow Messages in Room" = "방에서 발언 허용";
 "Make Host" = "호스트로 지정";
 "Remove from Room" = "방에서 내보내기";
 "Invite" = "초대";
@@ -5602,6 +5604,7 @@
 "Fire" = "최고";
 "Say hi while everyone gets ready." = "모두 준비하는 동안 인사를 나눠 보세요.";
 "Say something…" = "메시지 입력…";
+"The host muted you." = "호스트가 내 발언을 제한했습니다.";
 "%@ joined" = "%@님이 들어왔습니다";
 "%@ left the room" = "%@님이 나갔습니다";
 "You're the host now" = "이제 내가 호스트입니다";

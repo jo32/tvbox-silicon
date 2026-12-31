@@ -81,6 +81,8 @@ export interface Room {
   next: number;
   /// People the host removed.
   removed: string[];
+  /// People the host muted, even if they leave and come back.
+  muted?: string[];
 }
 
 /// What the room sends: to everyone, to everyone but the sender, or only back.
@@ -170,12 +172,15 @@ export function create(code: string, pass: string, title: Title, host: string, n
 }
 
 export const present = (room: Room): Person[] => room.people.filter((person) => person.away === undefined);
-const people = (room: Room): Out => ({ to: "all", message: { type: "people", people: room.people, host: room.host } });
+/// Only the people still in the room are shown.
+const seats = (room: Room) => room.people.map((person) => ({ ...person, muted: room.muted?.includes(person.id) ?? false }));
+const people = (room: Room): Out => ({ to: "all", message: { type: "people", people: seats(room), host: room.host } });
 
 /// Everything someone needs who just came in.
 export function snapshot(room: Room, id: string, now: number): Record<string, unknown> {
-  const { removed: _, next: __, ...shown } = room;
-  return { type: "hello", you: id, now, room: { ...shown, canGrant: true, shared: visible(room, id), grants: id === room.host ? room.grants : undefined } };
+  const { removed: _, next: __, muted: ___, ...shown } = room;
+  return { type: "hello", you: id, now, room: { ...shown, people: seats(room), canMute: true,
+    canGrant: true, shared: visible(room, id), grants: id === room.host ? room.grants : undefined } };
 }
 
 /// Takes a seat, or takes back the one still kept. Nothing when the room is full or the host removed them.
@@ -232,9 +237,16 @@ function passOn(room: Room): void {
   if (!room.needsHost && room.people.some((person) => person.id === room.host)) return;
   const next = present(room)[0];
   if (!next) { room.needsHost = true; return; }
-  if (room.host !== next.id) { delete room.tracks; if (room.grants) room.grants = []; }
-  room.host = next.id;
+  makeHost(room, next.id);
   delete room.needsHost;
+}
+
+function makeHost(room: Room, id: string): void {
+  if (room.host === id) return;
+  delete room.tracks;
+  if (room.grants) room.grants = [];
+  if (room.muted) room.muted = room.muted.filter((person) => person !== id);
+  room.host = id;
 }
 
 const position = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 360_000 ? value : undefined);
@@ -324,6 +336,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       return [{ to: "all", message: { type: "tracks", tracks: room.tracks } }];
     }
     case "chat": {
+      if (room.muted?.includes(id)) return [];
       const words = text(message.text, TEXT_LIMIT);
       if (!words) return [];
       const said: Message = { id: room.next++, by: id, name: me.name, avatar: me.avatar, text: words, at: now };
@@ -332,8 +345,17 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
       return [{ to: "all", message: { type: "chat", message: said } }];
     }
     case "react": {
+      if (room.muted?.includes(id)) return [];
       const reaction = REACTIONS.find((reaction) => reaction === message.reaction);
       return reaction ? [{ to: "others", message: { type: "react", by: id, reaction } }] : [];
+    }
+    case "mute": {
+      const { person, on } = message;
+      if (!isHost || typeof on !== "boolean" || typeof person !== "string" || person === id || !room.people.some((other) => other.id === person)) return [];
+      const muted = room.muted ?? [];
+      if (muted.includes(person) === on) return [];
+      room.muted = on ? [...muted, person] : muted.filter((other) => other !== person);
+      return [people(room)];
     }
     case "lock":
       if (!isHost || typeof message.locked !== "boolean") return [];
@@ -342,8 +364,7 @@ export function act(room: Room, id: string, message: Record<string, unknown>, no
     case "host": {
       const next = room.people.find((person) => person.id === message.person);
       if (!isHost || !next || next.away !== undefined) return [];
-      if (next.id !== id) { delete room.tracks; if (room.grants) room.grants = []; }
-      room.host = next.id;
+      makeHost(room, next.id);
       return [people(room), ...takeBack(room)];
     }
     case "remove":

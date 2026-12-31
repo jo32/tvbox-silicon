@@ -238,11 +238,17 @@ extension WatchTogether {
                 UIAction(title: L10n.text("Follow Host Audio"), image: PlayerIcon.uiImage("speaker.wave.2"), state: together.followsAudio ? .on : .off) { _ in together.followsAudio.toggle() }
             ])
         }
-        let reactions = UIMenu(options: .displayInline, children: [follow] + WatchReaction.allCases.map { reaction in
-            UIAction(title: "\(reaction.emoji)  \(WatchReactions.name(reaction))") { _ in together.react(reaction) }
-        })
-        let words = UIMenu(options: .displayInline, children: quickWords.map { words in UIAction(title: words) { _ in together.send(words) } })
-        return UIMenu(title: L10n.text("Watch Together"), image: PlayerIcon.uiImage(watchTogetherSymbol), children: [reactions, words])
+        let chat = UIDeferredMenuElement.uncached { complete in
+            if together.isMuted {
+                return complete([UIAction(title: L10n.text("The host muted you."), attributes: .disabled) { _ in }])
+            }
+            let reactions = UIMenu(options: .displayInline, children: WatchReaction.allCases.map { reaction in
+                UIAction(title: "\(reaction.emoji)  \(WatchReactions.name(reaction))") { _ in together.react(reaction) }
+            })
+            let words = UIMenu(options: .displayInline, children: quickWords.map { words in UIAction(title: words) { _ in together.send(words) } })
+            complete([reactions, words])
+        }
+        return UIMenu(title: L10n.text("Watch Together"), image: PlayerIcon.uiImage(watchTogetherSymbol), children: [follow, chat])
     }
     private static var quickWords: [String] {
         [L10n.text("Haha!"), L10n.text("Did you see that?"), L10n.text("Pause for a moment, please"), L10n.text("I'm back"), L10n.text("This is so good")]

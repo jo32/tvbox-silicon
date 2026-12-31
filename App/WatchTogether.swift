@@ -132,6 +132,7 @@ struct WatchStation {
 
     var title: WatchTitle? { room?.title ?? wanted }
     var isHost: Bool { room?.host == you }
+    var isMuted: Bool { person(you)?.muted == true }
     var controls: Bool { isHost || room?.locked == false }
     var people: [WatchPerson] { room?.seated ?? [] }
     var others: [WatchPerson] { people.filter { $0.id != you } }
@@ -480,14 +481,17 @@ struct WatchStation {
     // MARK: What the viewer does
 
     func send(_ text: String) {
+        guard !isMuted else { return }
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty { connection?.send(.chat(String(words.prefix(WatchRoom.textLimit)))) }
     }
     func react(_ reaction: WatchReaction) {
+        guard !isMuted else { return }
         connection?.send(.react(reaction))
         // Shown at once here; the room tells only the others.
         wave(you, reaction)
     }
+    func muteInRoom(_ person: WatchPerson, _ on: Bool) { connection?.send(.mute(person.id, on: on)) }
     func setLocked(_ locked: Bool) { connection?.send(.lock(locked)) }
     func makeHost(_ person: WatchPerson) { connection?.send(.host(person.id)) }
     func remove(_ person: WatchPerson) { connection?.send(.remove(person.id)) }
