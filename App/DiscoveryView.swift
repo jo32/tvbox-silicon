@@ -2445,8 +2445,12 @@ struct RecommendationsView: View {
                 }
                 #endif
                 }
-                Spacer(minLength: 0)
+                // The spacer keeps the pill away from the picker on Apple TV, where nothing else does it. On iPhone
+                // and the Mac the callers space this themselves and wrap it in `fixedSize`, which measured the spacer
+                // wider than the screen on iOS 26 (#11417): the whole row, the holiday banner above it included,
+                // stretched past the phone's edge, and the refresh circle went missing beyond it.
                 #if os(tvOS)
+                Spacer(minLength: 0)
                 Button { refresh() } label: {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -2584,6 +2588,8 @@ struct RecommendationsView: View {
                     } actions: { key in
                         AnyView(sites.first(where: { $0.key == key }).map { sourceActions($0) })
                     }
+                    // The controls no longer carry their own spacer (#11417): this row pushes the refresh right.
+                    Spacer(minLength: 0)
                     recommendationControls.fixedSize()
                 }
             } else {
