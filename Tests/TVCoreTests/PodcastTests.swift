@@ -284,3 +284,31 @@ https://radio.example/a.m3u8
 #EXTINF:-1 group-title="广东" radio="TRUE",广东新闻
 https://radio.example/b.mp3
 """
+
+/// A saved show this build can't decode is left out of the list, but saving that list
+/// (subscribing or unsubscribing another show) doesn't delete its row; subscribing the
+/// same feed again replaces it.
+@Test func unreadableShowRowSurvivesSavingTheList() throws {
+    let (store, url) = try temporaryStore()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let damagedFeed = "https://damaged.example.com/feed"
+    let damaged = Data("{\"feed\":".utf8)
+    try store.database.write { db in
+        try db.execute("INSERT INTO shows(feed, ord, show) VALUES (?, ?, ?)", [.text(damagedFeed), .init(0), .init(damaged)])
+    }
+    #expect(try store.loadShows().isEmpty)
+
+    store.save(shows: [PodcastShow(feed: feedURL, title: "Show")])
+    store.flush()
+    let reopened = try PodcastStore(url: url)
+    #expect(try reopened.loadShows().map(\.title) == ["Show"])
+    let feeds = try reopened.database.read { db in
+        try db.query("SELECT feed, show FROM shows ORDER BY ord") { row in (row.string(0) ?? "", row.data(1)) }
+    }
+    #expect(feeds.map(\.0) == [feedURL.absoluteString, damagedFeed])
+    #expect(feeds.last?.1 == damaged)
+
+    reopened.save(shows: [PodcastShow(feed: URL(string: damagedFeed)!, title: "Back")])
+    reopened.flush()
+    #expect(try reopened.loadShows().map(\.title) == ["Back"])
+}
