@@ -51,7 +51,21 @@ public actor SubtitleSourceLibrary {
         let folder = folder ?? Self.defaultFolder
         self.folder = folder; self.credentials = credentials
         self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: SubtitleSourceLibrary.largestScript) }
-        saved = (try? JSONDecoder().decode([SubtitleSourceItem].self, from: Data(contentsOf: folder.appendingPathComponent("sources.json")))) ?? []
+        saved = Self.saved(in: folder)
+    }
+
+    /// A list this build can't decode — truncated by a crash, or written by a newer build — is set aside
+    /// (`DamagedFile`) instead of reading as empty: listing the built-ins would otherwise save over it
+    /// whole before the viewer touches anything.
+    static func saved(in folder: URL) -> [SubtitleSourceItem] {
+        let file = folder.appendingPathComponent("sources.json")
+        guard let data = try? Data(contentsOf: file) else { return [] }
+        if let decoded = try? JSONDecoder().decode([SubtitleSourceItem].self, from: data) { return decoded }
+        if !data.isEmpty {
+            DamagedFile.setAside(file)
+            Diagnostics.shared.record(.warning, "subtitles", "sources.json can't be decoded; set aside")
+        }
+        return []
     }
 
     /// Every source, the app's first.
