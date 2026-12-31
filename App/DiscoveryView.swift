@@ -641,6 +641,7 @@ struct GlobalSearchView: View {
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(model.preferredYear ?? 0)", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+            + "|\(model.orderRevision)"
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
@@ -1107,6 +1108,24 @@ struct GlobalSearchView: View {
             #else
             .pageContainer()
             #endif
+        }
+        .onChange(of: store.sourceOrder.revision, initial: true) { _, _ in
+            guard let config = store.subscription else { return }
+            let previous = cardCache.value.cards
+            guard model.refreshSourceOrder(config: config), model.selectedSource == nil else { return }
+            // At the top, show the new first card. Further down, keep the card the viewer was reading.
+            if model.scrollID == previous.first?.id {
+                model.scrollID = displayed.cards.first?.id
+            } else if merged, let id = model.scrollID, let card = previous.first(where: { $0.id == id }) {
+                // A work's id takes the first year seen, which can change when another source leads.
+                let cards = displayed.cards
+                guard !cards.contains(where: { $0.id == id }) else { return }
+                let copies = Set(card.posters.map(\.id))
+                // In Best Copy Only the copy that used to lead may now be hidden.
+                let works = bestCopyOnly ? SearchCard.cards(posters, merged: true, sourceRank: [:], memo: cardCache.works) : cards
+                let replacement = works.first { work in work.posters.contains { copies.contains($0.id) } }
+                model.scrollID = cards.first { $0.id == replacement?.id }?.id
+            }
         }
         #if os(iOS)
         .modifier(GridScrollMargins())

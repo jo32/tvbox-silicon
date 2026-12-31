@@ -297,6 +297,38 @@ private actor SearchCollector {
     #expect(!model.canLoadMore("p") && model.batches.count == 2)
 }
 
+@Test @MainActor func returningToSearchFollowsTheNewSourceOrderAndKeepsLaterPages() async throws {
+    let suite = "order." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let order = SourceOrder(defaults: defaults)
+    let base = URL(string: "https://order-\(UUID().uuidString).example/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/paged"},{"key":"b","type":4,"api":"/paged"}]}"#.utf8), origin: base)
+    order.save(sub.sites, origin: base)
+    order.enabled = true
+    let model = SearchModel(http: client(), store: nil)
+    model.order = order
+    model.search("x", config: sub)
+    await model.task?.value
+    model.loadMore(nil, config: sub)
+    await model.moreTask?.value
+    #expect(model.matches.map(\.id) == ["a", "b"])
+    model.leave()
+    // A background refresh changed the subscription's own order. Turning off the viewer's order
+    // should restore the order this search started with.
+    let refreshed = Subscription(origin: base, importedAt: sub.importedAt.addingTimeInterval(60),
+                                 sites: [sub.sites[1], sub.sites[0]], lives: [], raw: [:])
+    order.save(refreshed.sites, origin: base)
+    model.refreshSourceOrder(config: refreshed)
+    model.resumeSuspended(config: refreshed)
+    #expect(model.matches.map(\.id) == ["b", "a"])
+    #expect(model.batches.map(\.source) == ["a", "b"])
+    #expect(model.task == nil && model.moreTask == nil)
+    order.enabled = false
+    model.refreshSourceOrder(config: refreshed)
+    #expect(model.matches.map(\.id) == ["a", "b"])
+}
+
 @Test @MainActor func leavingCompletedSearchCancelsPaginationWithoutLosingItsCursor() async throws {
     let base = URL(string: "https://example.com/config")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"p","type":4,"api":"/paged"}]}"#.utf8), origin: base)
