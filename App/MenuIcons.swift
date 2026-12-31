@@ -34,6 +34,8 @@ enum MenuIcon {
         "arrow.triangle.2.circlepath": "rotate-cw",
         "arrow.counterclockwise": "rotate-ccw",
         "arrow.down": "arrow-down",
+        "arrow.left.arrow.right": "arrow-left-right",
+        "pip.enter": "picture-in-picture",
         "arrow.down.circle": "circle-arrow-down",
         "arrow.down.circle.fill": "circle-arrow-down",
         "arrow.down.circle.dotted": "download",

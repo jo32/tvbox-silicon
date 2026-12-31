@@ -164,6 +164,10 @@ struct RootView: View {
         detailPath.removeLast()
     }
     @State private var nowPlayingShown = false
+    @State private var musicWindow: ObjectIdentifier?
+    private var showsNowPlaying: Bool {
+        store.music.track != nil && store.music.windows.showsPlayer(in: musicWindow)
+    }
     @State private var hidesToolbar = false
     /// The stack is changing because the section did.
     @State private var changesSection = false
@@ -248,6 +252,7 @@ struct RootView: View {
                 NavigationStack(path: $detailPath) { content(store.section).musicBar().macPage().routeDestinations() }
                     .macCrossfade("\(store.section.rawValue) \(store.section == .settings ? String(describing: store.macSettingsCategory) : "")", column: true)
                     .environment(\.openRoute, RouteOpener { detailPath.append($0) })
+                    .environment(\.swapRoute, RouteOpener { if !detailPath.isEmpty { detailPath.removeLast() }; detailPath.append($0) })
                     // A page the assistant opened, for the section on screen.
                     .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
                     .overlay {
@@ -258,7 +263,7 @@ struct RootView: View {
                     // a sideways swipe scrubs instead.
                     .background {
                         MacSwipeBack(isEnabled: { !detailPath.isEmpty && store.playing == nil
-                                                    && !(store.music.presentsPlayer && store.music.track != nil) },
+                                                    && !showsNowPlaying },
                                      goBack: swipeBack)
                     }
             }
@@ -285,15 +290,15 @@ struct RootView: View {
                 withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
             }
             .overlay {
-                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: MusicMacBar.cover, fades: false) }
+                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: store.music.windows.cover, fades: false) }
             }
             // Now Playing fades in over the window while the bar's cover grows into its place.
             .macCrossfade(nowPlayingShown)
             .overlay { WatchLobbyOverlay() }
             .overlay { MacFlightLayer().ignoresSafeArea() }
             .background { NowPlayingWindowChrome(active: hidesToolbar || store.watchLobbyPresented, store: store) }
-            .background { MusicMiniPlayerTrigger() }
-            .onChange(of: store.music.presentsPlayer && store.music.track != nil, initial: true) { before, show in
+            .background { MusicMiniPlayerTrigger(windowID: $musicWindow) }
+            .onChange(of: showsNowPlaying, initial: true) { before, show in
                 // The song and panel outlive the window (#10792). On reopening there is no bar to
                 // animate from, and the first click must act on the panel the listener actually sees.
                 if before == show {
@@ -304,7 +309,7 @@ struct RootView: View {
                 // Hiding the toolbar moves the page under it. The player covers the window first and
                 // the toolbar goes then; closing brings the toolbar back before the player goes.
                 if show {
-                    MusicMacBar.cover?.prepare(UUID())
+                    store.music.windows.cover?.prepare(UUID())
                     nowPlayingShown = true
                     Task {
                         try? await Task.sleep(for: .seconds(MacMotion.flight))
@@ -384,7 +389,12 @@ struct RootView: View {
         }
         #if !os(tvOS)
         .overlay(alignment: .bottomTrailing) {
-            WatchTogetherPill().padding(.trailing, 16).padding(.bottom, store.music.track == nil ? 66 : 126)
+            WatchTogetherPill().padding(.trailing, 16)
+                #if os(macOS)
+                .padding(.bottom, store.music.showsStrip(videoPlaying: store.playing != nil) ? 126 : 66)
+                #else
+                .padding(.bottom, store.music.track == nil ? 66 : 126)
+                #endif
         }
         #endif
         .modifier(NovelListeningHost(covers: covers))
@@ -752,6 +762,7 @@ struct RootView: View {
                     }
             }
             .environment(\.openRoute, moreStack.opener)
+            .environment(\.swapRoute, moreStack.swapper)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
             .onAppear {
                 moreShown = true
@@ -1751,23 +1762,31 @@ struct Route: Hashable, @unchecked Sendable {
 struct RouteLink<Label: View>: View {
     private let route: Route
     private let label: Label
+    /// The page opened takes the place of the one the link sits on, instead of stacking on it: chains of pages
+    /// that replace each other (Bilibili's related videos, #11408) keep Back one press from where the chain began,
+    /// instead of once per video watched. With no swapper in reach, the link pushes as usual.
+    private let replaces: Bool
     #if os(macOS)
     @Environment(\.stripDrag) private var drag
     @Environment(\.openRoute) private var openRoute
     #endif
+    @Environment(\.swapRoute) private var swapRoute
     #if !os(tvOS)
     @State private var cover = CoverZoom()
     #endif
-    init<Destination: View>(@ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
+    init<Destination: View>(replaces: Bool = false, @ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
         route = Route(page: Destination.self) { AnyView(destination()) }
+        self.replaces = replaces
         self.label = label()
     }
     var body: some View {
         #if os(macOS)
-        // In a strip the link under the pointer gets the mouse-up that ends a drag, which must not open it.
         var route = route
         let _ = route.cover = cover
-        if let drag, let openRoute {
+        if replaces, let swapRoute {
+            Button { [route] in if drag?.active != true { swapRoute(route) } } label: { label.environment(\.coverZoom, cover) }
+        } else if let drag, let openRoute {
+            // In a strip the link under the pointer gets the mouse-up that ends a drag, which must not open it.
             Button { [route] in if !drag.active { openRoute(route) } } label: { label.environment(\.coverZoom, cover) }
         } else {
             NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
@@ -1775,9 +1794,17 @@ struct RouteLink<Label: View>: View {
         #elseif os(iOS)
         var route = route
         let _ = route.cover = cover
-        NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
+        if replaces, let swapRoute {
+            Button { [route] in swapRoute(route) } label: { label.environment(\.coverZoom, cover) }
+        } else {
+            NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
+        }
         #else
-        NavigationLink(value: route) { label }
+        if replaces, let swapRoute {
+            Button { swapRoute(route) } label: { label }
+        } else {
+            NavigationLink(value: route) { label }
+        }
         #endif
     }
 }
@@ -1786,6 +1813,11 @@ extension EnvironmentValues {
     /// Pushes a page onto the enclosing stack's path. A page opened with `navigationDestination(item:)` is not on the
     /// path, so a `RouteLink` on it pushed underneath it: the new page only showed after Back.
     @Entry var openRoute: RouteOpener? = nil
+    /// Swaps the enclosing stack's top page for the pushed one (`RoutePath.swapper`), for links whose page takes
+    /// another's place (`RouteLink(replaces:)`). A page opened with `navigationDestination(item:)` is not on the
+    /// path, so a swap offered there would take the wrong page's place: with no swapper in reach, such a link
+    /// pushes as usual.
+    @Entry var swapRoute: RouteOpener? = nil
     /// The pushed page's route (`Route.id`), for a page to find again what it had loaded when it is built anew.
     @Entry var routePage: UUID? = nil
 }
@@ -1806,6 +1838,7 @@ private struct RouteStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
+            .environment(\.swapRoute, stack.swapper)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
             // A search for a video shows its results, not a page left pushed on Search's stack (`Store.videoSearches`).
             .onChange(of: store.videoSearches) { if section == .search { stack.path = NavigationPath() } }
@@ -1816,6 +1849,14 @@ private struct RouteStack<Root: View>: View {
 @MainActor @Observable final class RoutePath {
     var path = NavigationPath()
     @ObservationIgnored private(set) lazy var opener = RouteOpener { [weak self] in self?.path.append($0) }
+    /// Swaps the stack's top page for the one pushed: chains of pages that take each other's place (Bilibili's
+    /// related videos, #11408) keep Back one press from where the chain began, instead of once per video watched.
+    /// With nothing on the path to take the place of, it pushes as usual.
+    @ObservationIgnored private(set) lazy var swapper = RouteOpener { [weak self] in
+        guard let self else { return }
+        if self.path.isEmpty { self.path.append($0) }
+        else { self.path.removeLast(); self.path.append($0) }
+    }
 }
 
 /// Every section's navigation path, kept in RootView so switching tabs does not throw away the pages left on
@@ -1853,6 +1894,9 @@ private struct RouteStack<Root: View>: View {
     private let windows = NSHashTable<NSWindow>.weakObjects()
     private var saved: Paths?
 
+    /// Only library windows can host Now Playing or trigger the automatic mini player.
+    var libraryWindows: [NSWindow] { windows.allObjects.filter { $0.isVisible || $0.isMiniaturized } }
+
     fileprivate func opened(_ window: NSWindow) { windows.add(window) }
 
     fileprivate func closing(_ window: NSWindow, paths: () -> Paths) {
@@ -1860,7 +1904,7 @@ private struct RouteStack<Root: View>: View {
         windows.remove(window)
         // Switching profiles can rebuild the content of a window AppKit already closed.
         // It has an observer again, but only an open or minimized window keeps its place.
-        guard !windows.allObjects.contains(where: { $0.isVisible || $0.isMiniaturized }) else { return }
+        guard libraryWindows.isEmpty else { return }
         saved = paths()
     }
 
@@ -1930,13 +1974,14 @@ extension View {
 /// #7612).
 private struct PhoneRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.swapRoute) private var swapRoute
     @Environment(\.coverZoomSpace) private var covers
     @Environment(\.hidesMusicStrip) private var hidesMusicStrip
     func body(content: Content) -> some View {
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
             // `hidesMusicStrip` rides along for the same reason (#7915): Now Playing's stack sets it, and its
             // pushed pages are built here, where the stack's environment does not reach.
-            route.build().environment(\.openRoute, openRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
+            route.build().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
                 .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
                 .grows(from: route.cover).environment(\.coverZoomSpace, covers)
@@ -1950,16 +1995,17 @@ private struct PhoneRouteDestinations: ViewModifier {
 /// destinations build, so a page opened from code (Discover's search, a person from it) pushed nothing.
 private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.swapRoute) private var swapRoute
     func body(content: Content) -> some View {
         #if os(macOS)
         content.navigationDestination(for: Route.self) { route in
             let _ = route.cover?.prepare(route.id)
-            route.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage()
+            route.build().musicBar().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id).assistantPushedPage()
                 .macPage(from: route.cover)
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id)
+            route.build().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id)
                 .modifier(TVEmptyPageBack()).onAppear { ScreenTrail.page(route.name) }
         }
         #endif

@@ -466,10 +466,11 @@ struct AccountView: View {
         }
     }
 
-    /// A code adds Pro time; in gold, the page's one way to Pro.
+    /// A code adds Pro time; in gold, the page's one way to Pro. The notes under it sell Pro to someone who
+    /// hasn't got it (#6358): once Pro, they go, and the field alone stays so a code can still add time.
     @ViewBuilder private func redeemSection(_ account: Account) -> some View {
         SettingsGroup(title: L10n.text("Redeem Code"),
-                      footer: [L10n.text("Bought Pro on ifdian? Enter the order number (订单号) here instead of a code."),
+                      footer: accounts.isPro ? nil : [L10n.text("Bought Pro on ifdian? Enter the order number (订单号) here instead of a code."),
                                account.feedback.rewardDays > 0
                                 ? L10n.text("Each message the developer adopts also gives %lld days of Pro.", account.feedback.rewardDays) : nil]
                         .compactMap { $0 }.joined(separator: " ")) {

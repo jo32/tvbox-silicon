@@ -544,6 +544,24 @@ public final class FeedLibrary: @unchecked Sendable {
         return removed.count
     }
 
+    /// Moves a feed one place among the feeds in its own folder (#11200), keeping the order the
+    /// picker lists. Feeds in other folders keep their places, so a move never regroups anything.
+    /// False for a feed that isn't subscribed, or already first or last in its folder.
+    @discardableResult
+    public func move(_ address: URL, by step: Int) -> Bool {
+        let moved: Bool = lock.withLock {
+            guard let index = listed.firstIndex(where: { $0.address == address }) else { return false }
+            let folder = listed[index].folder
+            let peers = listed.indices.filter { listed[$0].folder == folder }
+            guard let place = peers.firstIndex(of: index), peers.indices.contains(place + step) else { return false }
+            listed.swapAt(index, peers[place + step])
+            saveLocked()
+            return true
+        }
+        if moved { changed(articles: false) }
+        return moved
+    }
+
     /// Turns a feed on or off. An off feed is not refreshed and its saved articles leave All Feeds
     /// (they stay cached, and the Off filter still shows them).
     public func setEnabled(_ address: URL, _ enabled: Bool) {

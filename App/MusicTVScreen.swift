@@ -135,12 +135,15 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             }
             if MusicAlbumLookup.canLook(track) {
                 items.append(UIAction(title: L10n.text("Go to Album"), subtitle: track.displayAlbum, image: MenuIcon.uiImage("square.stack")) { _ in
-                    open(Route { AnyView(MusicTrackAlbumView(track: track)) })
+                    // Already on that album's page under the player: close onto it (#8675).
+                    if MusicCurrentPage.isCurrent(albumOf: track) { music.presentsPlayer = false }
+                    else { open(Route { AnyView(MusicTrackAlbumView(track: track)) }) }
                 })
             }
             if let target = MusicQueuePlaylistMenu.target(store) {
                 items.append(UIAction(title: L10n.text("Go to Playlist"), subtitle: target.title, image: MenuIcon.uiImage("music.note.list")) { _ in
-                    open(target.route)
+                    if MusicCurrentPage.isCurrent(playlistOrigin: music.queue?.playlistOrigin) { music.presentsPlayer = false }
+                    else { open(target.route) }
                 })
             }
             // Similar Songs (#7286) and the song's instrumental version (#7432), as in the song's menu elsewhere.

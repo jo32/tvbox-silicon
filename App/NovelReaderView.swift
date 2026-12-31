@@ -852,6 +852,8 @@ struct NovelReaderView: View {
     @State private var customFontActions = false
     #endif
     @State private var backgroundFailed = false
+    /// Reset in the text panel asks first (#11226): it puts every reader setting back, not just the text ones.
+    @State private var confirmingReset = false
     /// The purification rule being typed in the text panel (#8868).
     @State private var purifyDraft = ""
     /// The sentence a press asked to remove from every chapter, which the reader can cut down first (#8868).
@@ -2453,6 +2455,20 @@ struct NovelReaderView: View {
                         get: { highlight }, set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }))
                     if highlight { dialogueColorRows }
                 }
+                // #11226: the reader settings can be put back to their defaults from the text panel, as they
+                // already can from the Novels section (#7901); asking first, since every reader setting goes.
+                TVSettingsSection {
+                    TVSettingsAction(title: L10n.text("Reset Reader Settings"), destructive: true) { confirmingReset = true }
+                }
+        }
+        .alert(L10n.text("Reset all reader settings?"), isPresented: $confirmingReset) {
+            Button(L10n.text("Reset"), role: .destructive) {
+                store.resetReaderSettings()
+                model.reconvert()
+            }
+            Button(L10n.text("Cancel"), role: .cancel) { }
+        } message: {
+            Text(L10n.text("Text, colors, background and page turning go back to how they came. Your books and places stay."))
         }
     }
 
@@ -2957,6 +2973,21 @@ struct NovelReaderView: View {
                 Text(L10n.text("This font can't be used.")).font(.caption).opacity(0.75)
             }
             #endif
+            // #11226: the reader settings can be put back to their defaults from here, as they already can
+            // from the Novels section (#7901); asking first, since every reader setting goes, not just text.
+            Button(L10n.text("Reset Reader Settings"), role: .destructive) { confirmingReset = true }
+                .font(.caption)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("novel.reader.reset")
+        }
+        .alert(L10n.text("Reset all reader settings?"), isPresented: $confirmingReset) {
+            Button(L10n.text("Reset"), role: .destructive) {
+                store.resetReaderSettings()
+                model.reconvert()
+            }
+            Button(L10n.text("Cancel"), role: .cancel) { }
+        } message: {
+            Text(L10n.text("Text, colors, background and page turning go back to how they came. Your books and places stay."))
         }
     }
 

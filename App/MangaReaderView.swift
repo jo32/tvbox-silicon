@@ -2260,7 +2260,14 @@ private struct MangaReaderChrome: View {
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
-                if !model.single { Section { MangaBookmarkToggle(model: model) } }
+                Section {
+                    let saved = store.isFavorite(model.comic)
+                    Button(L10n.text(saved ? "Remove from Favorites" : "Favorite"), menuIcon: saved ? "heart.slash" : "heart") { store.toggleFavorite(model.comic) }
+                        .accessibilityIdentifier("manga.reader.favorite")
+                    if !model.single { MangaBookmarkToggle(model: model) }
+                    MangaReaderCacheMenu(comic: model.comic, chapter: model.chapters.indices.contains(model.position.chapter) ? model.chapters[model.position.chapter] : nil,
+                                         chapters: model.chapters)
+                }
                 Button(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles") { adjustingUpscaling = true }
                 Menu { MangaColoringEnginePicker(coloring: model.coloring).pickerStyle(.inline) } label: { Label(L10n.text("AI Coloring"), menuIcon: "paintpalette") }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers

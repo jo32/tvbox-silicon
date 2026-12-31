@@ -4,7 +4,7 @@ import Foundation
 /// wait for the slowest: with a long list that took minutes, while the titles it opens are popular ones the first
 /// sources asked already have. With limits it asks the first sources only, in the order a search asks them (the
 /// viewer's own Source Order when it is on), and gives each a set time to answer. The sources left out are one tap
-/// away, on the page or in Global Search, which still asks every source with no time limit of its own.
+/// away, on the page or in Global Search, which asks every source with a longer limit of its own (`global`).
 public struct SearchLimits: Equatable, Sendable {
     /// Sources asked at most; the rest wait for the viewer to ask for them.
     public let sources: Int
@@ -18,6 +18,15 @@ public struct SearchLimits: Equatable, Sendable {
 
     /// Discover's title page: the first 30 sources, 20 seconds each (#4925).
     public static let discover = SearchLimits(sources: 30, perSource: .seconds(20))
+
+    /// Global Search asks every source, but each now has this long to answer. With no limit at all a lane's
+    /// places were held by its slowest sources until their own runtimes gave up — minutes for a script source —
+    /// and every source queued behind them waited too, so a search ran to about 90% and then crawled. A source
+    /// cut off here is reported as not answering in time, like Discover's, and Retry asks it again with no limit
+    /// (`SearchModel`), so a source that is merely slow is one tap from its full time. Sixty seconds is the
+    /// request timeout a source's own web requests already live under; a cold Java runtime keeps its allowance
+    /// (`deadline(for:)`). Only the per-source time is read for this one: `sources` is every source there is.
+    public static let global = SearchLimits(sources: Int.max, perSource: .seconds(60))
 
     /// The sources asked and the ones left out, both in the order given. `keeping` (the source a title last played
     /// from, #4726) is asked wherever it comes in the order and takes one of the places, so the page can still open on

@@ -287,7 +287,9 @@ struct PlaybackView: View {
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
                                  speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) },
                                  fills: fillsScreen, aspect: pictureAspectBinding, danmakuArea: $danmakuArea,
-                                 external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
+                                 external: session.externalSubtitles, subtitleTracks: session.mediaTracks.legible,
+                                 selectedSubtitle: session.mediaTracks.legible.flatMap { session.mediaTracks.selected(in: $0) },
+                                 chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
                                  skipping: session.canSkip ? session.skipSettings : nil, setSkipping: { session.applySkipSettings($0) },
@@ -301,6 +303,7 @@ struct PlaybackView: View {
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
                                  replaySeekSession: session.canSeekReplay ? session : nil,
                                  syncSession: session.isLive ? nil : session, syncOffered: SyncPanel.offered(session),
+                                 looping: session.looping,
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder, viewers: session.viewerDanmaku, sendsDanmaku: session.viewerDanmaku.sends, position: { session.currentSeconds },
                                  onReadyForDisplay: { session.setDisplayReady($0) },
@@ -1743,10 +1746,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     @AppStorage(SubtitleStyle.key) private var subtitleStyleData: Data?
     @StoredSetting(SubtitleStyle.Slot.secondary.key) private var secondarySubtitleStyleData = Data()
     #endif
-    /// Subtitle files beside the video (#576); the item's own are in AVKit's Subtitles menu.
     var external: ExternalSubtitles? = nil
-    /// The item has subtitle tracks of its own: Subtitle Files says where they are (#1524).
-    var ownSubtitles = false
+    var subtitleTracks: MediaTracks.Group? = nil
+    var selectedSubtitle: AVMediaSelectionOption? = nil
     var chooseSubtitle: ((AVMediaSelectionOption?, AVMediaSelectionGroup) -> Void)?
     var secondarySubtitleTracks: [SubtitleCues.SecondaryTrack] = []
     var secondarySubtitleTrack: String? = nil
@@ -1787,6 +1789,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The session Subtitle & Sound Sync (`SyncPanel`) works on, and whether it has anything to sync now.
     var syncSession: PlaybackSession? = nil
     var syncOffered = false
+    var looping = false
     /// The title's logo and the video's tags, over the transport bar while it shows (#758).
     var titleRow: AnyView? = nil
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
@@ -2311,16 +2314,6 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let title = mpvAudio.firstIndex(where: \.selected).map { L10n.text("Audio") + " · " + names[$0] } ?? L10n.text("Audio")
             audioMenu = UIMenu(title: title, image: PlayerIcon.uiImage("speaker.wave.2"), children: options)
         }
-        // mpv's subtitles: AVKit's own Subtitles button has none to offer for the stand-in item.
-        if !mpvSubtitles.isEmpty {
-            let chooseMPVSubtitle = chooseMPVSubtitle, names = MPVTrack.names(mpvSubtitles)
-            let off = UIAction(title: L10n.text("Off"), state: mpvSubtitle == nil ? .on : .off) { _ in chooseMPVSubtitle(nil) }
-            let options = mpvSubtitles.indices.map { index in
-                UIAction(title: names[index], state: mpvSubtitles[index].id == mpvSubtitle ? .on : .off) { [id = mpvSubtitles[index].id] _ in chooseMPVSubtitle(id) }
-            }
-            let title = mpvSubtitles.firstIndex(where: { $0.id == mpvSubtitle }).map { L10n.text("Subtitles") + " · " + names[$0] } ?? L10n.text("Subtitles")
-            items.append(UIMenu(title: title, image: PlayerIcon.uiImage("captions.bubble"), children: [off] + options))
-        }
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
             let chooseAudioTrack = chooseAudioTrack
             let selected = selectedAudioTrack
@@ -2338,14 +2331,14 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
             audioMenu = UIMenu(title: current, image: PlayerIcon.uiImage("speaker.wave.2"), children: options)
         }
-        // Always there (but for live): adding a file by its address starts here (#576).
-        var subtitleFiles: UIMenuElement?
-        if let external, !live {
-            let menu = Self.subtitleFilesMenu(external, ownSubtitles: ownSubtitles, secondaryTracks: secondarySubtitleTracks,
-                                              secondaryTrack: secondarySubtitleTrack, chooseSecondary: chooseSecondarySubtitleTrack, presenter: controller)
-            items.append(menu)
-            subtitleFiles = menu
-        }
+        // Leave native controls available until we have the item's tracks, and on live AVKit streams.
+        let files = live ? nil : external
+        #if os(tvOS)
+        let languages: [String]? = files != nil && subtitleTracks?.options.isEmpty == false ? [] : nil
+        if controller.allowedSubtitleOptionLanguages != languages { controller.allowedSubtitleOptionLanguages = languages }
+        #endif
+        let subtitlesMenu = subtitlesMenu(files, presenter: controller)
+        if let subtitlesMenu { items.append(subtitlesMenu) }
         // The look of the subtitles, changed on the playing video (#3734, #3560). This used to open Settings' editor over
         // the player: a full-screen page takes the player off screen, which stopped the video and loaded it again.
         #if os(tvOS)
@@ -2431,6 +2424,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 if let controller { Self.presentSync(syncSession, from: controller) }
             }, at: 0)
         }
+        if let syncSession, !live {
+            let isLooping = looping
+            more.append(UIAction(title: L10n.text("Loop Playback"), image: MenuIcon.uiImage("repeat.1"),
+                                 state: isLooping ? .on : .off) { _ in syncSession.looping.toggle() })
+        }
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         if !live {
             let chooseEngine = chooseEngine, engine = PlayerEngine.chosen
@@ -2445,11 +2443,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         let speedOn = UserDefaults.standard.bool(forKey: NetworkSpeedReadout.key)
         more.append(UIAction(title: L10n.text("Show Network Speed"), image: MenuIcon.uiImage("speedometer"),
                              state: speedOn ? .on : .off) { _ in UserDefaults.standard.set(!speedOn, forKey: NetworkSpeedReadout.key) })
-        // Our Audio goes on the bar, after the subtitle files, while the bar has room for it and More: behind More nobody
+        // Our Audio goes on the bar, after subtitles, while the bar has room for it and More: behind More nobody
         // found the track details, only AVKit's language-only list. On a full bar it leads More.
         if let audioMenu {
             if items.count + 2 <= 8 {
-                let after = subtitleFiles.flatMap { files in items.firstIndex { $0 === files } }
+                let after = subtitlesMenu.flatMap { menu in items.firstIndex { $0 === menu } }
                 items.insert(audioMenu, at: after.map { $0 + 1 } ?? items.count)
             } else {
                 more.insert(audioMenu, at: 0)
@@ -2491,17 +2489,54 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         #endif
     }
 
-    /// Off and the files, then the chosen one's timing, frame rate and encoding. A file comes from the source (a drive's
-    /// folder), a subtitle source, or an address typed with the remote or an iPhone's keyboard; there is no file panel here.
-    private static func subtitleFilesMenu(_ external: ExternalSubtitles, ownSubtitles: Bool,
-                                          secondaryTracks: [SubtitleCues.SecondaryTrack], secondaryTrack: String?,
-                                          chooseSecondary: @escaping @MainActor (String?) -> Void, presenter: UIViewController) -> UIMenu {
-        let files: [UIMenuElement] = [UIAction(title: L10n.text("Off"), state: external.selected == nil ? .on : .off) { _ in external.select(nil) }]
-            + subtitleFileChoices(external, slot: .primary)
-        // The video's own subtitles are in AVKit's Subtitles menu; keep the explanation beside the primary files.
-        var children: [UIMenuElement] = [UIMenu(title: ownSubtitles ? L10n.text(Self.ownSubtitlesNote) : "", options: .displayInline, children: files)]
-        children += subtitleFileActions(external, slot: .primary, presenter: presenter)
+    private func subtitlesMenu(_ files: ExternalSubtitles?, presenter: AVPlayerViewController) -> UIMenu? {
+        var primary: [UIMenuElement] = []
+        let fileSelected = files?.selected != nil
+        var current: String?
+        if !mpvSubtitles.isEmpty {
+            let choose = chooseMPVSubtitle, names = MPVTrack.names(mpvSubtitles)
+            primary.append(UIAction(title: L10n.text("Off"), state: !fileSelected && mpvSubtitle == nil ? .on : .off) { _ in choose(nil) })
+            for (track, name) in zip(mpvSubtitles, names) {
+                let selected = !fileSelected && track.id == mpvSubtitle
+                if selected { current = name }
+                primary.append(UIAction(title: name, state: selected ? .on : .off) { [id = track.id] _ in choose(id) })
+            }
+        } else if let files, let tracks = subtitleTracks, !tracks.options.isEmpty, let choose = chooseSubtitle {
+            let group = tracks.group
+            if group.allowsEmptySelection {
+                primary.append(UIAction(title: L10n.text("Off"), state: !fileSelected && selectedSubtitle == nil ? .on : .off) { _ in choose(nil, group) })
+                primary.append(UIAction(title: L10n.text("Auto")) { [weak item = presenter.player?.currentItem] _ in
+                    guard let item else { return }
+                    files.viewerChoseNative()
+                    item.selectMediaOptionAutomatically(in: group)
+                })
+            }
+            for option in tracks.options {
+                let selected = !fileSelected && option == selectedSubtitle
+                let name = tracks.name(option)
+                if selected { current = name }
+                primary.append(UIAction(title: name, state: selected ? .on : .off) { _ in choose(option, group) })
+            }
+        } else if let files {
+            primary.append(UIAction(title: L10n.text("Off"), state: fileSelected ? .off : .on) { _ in files.select(nil) })
+        } else {
+            return nil
+        }
+        let title = L10n.text("Subtitles") + (current.map { " · " + $0 } ?? "")
+        let active = current != nil || fileSelected || files?.secondarySelected != nil || secondarySubtitleTrack != nil
+        let image = PlayerIcon.uiImage(active ? "captions.bubble.fill" : "captions.bubble")
+        guard let files else { return UIMenu(title: title, image: image, children: primary) }
+        primary += Self.subtitleFileChoices(files, slot: .primary)
+        var children: [UIMenuElement] = [UIMenu(options: .displayInline, children: primary)]
+        children += Self.subtitleFileActions(files, slot: .primary, presenter: presenter)
+        children.append(Self.secondaryMenu(files, tracks: secondarySubtitleTracks, selected: secondarySubtitleTrack,
+                                           choose: chooseSecondarySubtitleTrack, presenter: presenter))
+        return UIMenu(title: title, image: image, children: children)
+    }
 
+    private static func secondaryMenu(_ external: ExternalSubtitles, tracks secondaryTracks: [SubtitleCues.SecondaryTrack],
+                                      selected secondaryTrack: String?, choose chooseSecondary: @escaping @MainActor (String?) -> Void,
+                                      presenter: UIViewController) -> UIMenu {
         var secondary: [UIMenuElement] = [UIAction(title: L10n.text("Off"), state: secondaryTrack == nil && external.secondarySelected == nil ? .on : .off) { _ in chooseSecondary(nil) }]
         secondary += secondaryTracks.map { track in
             UIAction(title: track.title, state: secondaryTrack == track.id ? .on : .off) { _ in chooseSecondary(track.id) }
@@ -2509,10 +2544,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         secondary += subtitleFileChoices(external, slot: .secondary)
         var secondaryChildren: [UIMenuElement] = [UIMenu(options: .displayInline, children: secondary)]
         secondaryChildren += subtitleFileActions(external, slot: .secondary, hasEmbeddedSelection: secondaryTrack != nil, presenter: presenter)
-        children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: MenuIcon.uiImage("captions.bubble"), children: secondaryChildren))
-        // A file icon distinguishes this menu from AVKit's Audio and Subtitles speech bubble.
-        let active = external.selected != nil || external.secondarySelected != nil || secondaryTrack != nil
-        return UIMenu(title: L10n.text("Subtitle Files"), image: PlayerIcon.uiImage(active ? "doc.text.fill" : "doc.text"), children: children)
+        return UIMenu(title: L10n.text("Secondary Subtitles"), image: MenuIcon.uiImage("captions.bubble"), children: secondaryChildren)
     }
 
     private static func subtitleFileChoices(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot) -> [UIMenuElement] {
@@ -2569,8 +2601,6 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         return children
     }
-
-    static let ownSubtitlesNote = "The video's own subtitles are under the speech bubble button."
 
     /// Asks for a subtitle file's address (an SRT, WebVTT or ASS file, or a ZIP archive). The text field takes the
     /// remote's keyboard, dictation, or a nearby iPhone's keyboard, which the system offers by itself.
@@ -4975,12 +5005,15 @@ struct PlaybackInfoPanel: View {
 /// sample (every engine fills it), so it asks the network for nothing and redraws at most once a second.
 struct PlaybackSpeedReadout: View {
     let session: PlaybackSession
+    /// Joined to the time and battery on one line (`PlayerStatusCorner`): the corner's own size and weight, so
+    /// the line reads as one readout (#11228).
+    var joined = false
     @State private var text: String?
 
     var body: some View {
         Text(text ?? " ")
-            .font(.system(size: Metrics.font, weight: .medium)).monospacedDigit()
-            .foregroundStyle(.white.opacity(0.92))
+            .font(.system(size: joined ? 13 : Metrics.font, weight: joined ? .semibold : .medium)).monospacedDigit()
+            .foregroundStyle(.white.opacity(joined ? 1 : 0.92))
             .lineLimit(1)
             // Each letter outlined, as the info panel's lines are (#5376): readable over a white scene without a box.
             .shadow(color: .black, radius: Metrics.edge)

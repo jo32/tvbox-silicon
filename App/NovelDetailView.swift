@@ -14,7 +14,12 @@ struct NovelReading: Identifiable {
 /// A book's page: cover, author, intro, the latest chapter, Read / Continue, the table of contents and the source it is
 /// read from, which can be switched to another that has the same book.
 struct NovelDetailView: View {
+    #if !os(tvOS)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The cover on its way to the shelf button, and how many have landed there (`ShelfFlight`).
+    @State private var flight: Int?
+    @State private var landings = 0
+    #endif
     @State private var book: NovelBook
     @State private var alternatives: [NovelBook]
     @State private var store = NovelStore.shared
@@ -310,6 +315,27 @@ struct NovelDetailView: View {
             }
         }
         .padding(.bottom, 56)
+        .modifier(ShelfFlight(cover: heroCover, flight: flight, landed: land))
+    }
+
+    /// The book is on the shelf from the tap on; the button says so when its cover gets there.
+    private func shelve() {
+        let adds = entry == nil
+        if adds, !reduceMotion {
+            #if os(iOS)
+            // A layout project draws the page's parts itself, so there is no way from one to the other.
+            if PlayerLayoutLibrary.shared.drawing(.book) != nil { toggleShelf(); return land() }
+            #endif
+            toggleShelf()
+            flight = landings + 1
+        } else {
+            flight = nil
+            withAnimation(ContinuousMotion.settle) { toggleShelf() }
+        }
+    }
+    private func land() {
+        flight = nil
+        landings += 1
     }
 
     #if os(iOS)
@@ -362,6 +388,7 @@ struct NovelDetailView: View {
 
     private func volume(width: CGFloat) -> some View {
         MangaBook3D(cover: heroCover, title: current.name, width: width, chapters: readable.count, swingsIn: swingsIn)
+            .shelfPlace(.book)
             #if os(iOS)
             // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
             .padding(44)
@@ -431,7 +458,7 @@ struct NovelDetailView: View {
     /// Read, or Continue where reading stopped, in the cover's colour; beside it one glass group: contents, the shelf, the
     /// source.
     private var actionRow: some View {
-        let shelved = entry != nil, tint = heroTint ?? .plain
+        let shelved = entry != nil && flight == nil, tint = heroTint ?? .plain
         return HStack(spacing: 12) {
             Button(action: readOn) {
                 HStack(spacing: 10) {
@@ -455,12 +482,13 @@ struct NovelDetailView: View {
                 RouteLink { NovelTOCView(book: original, chapters: chapters) } label: { groupIcon("list.bullet") }
                     .buttonStyle(.plain).disabled(chapters.isEmpty)
                     .help(L10n.text("Contents")).accessibilityLabel(L10n.text("Contents"))
-                Button { withAnimation(.smooth) { toggleShelf() } } label: {
+                Button(action: shelve) {
                     groupIcon(shelved ? "books.vertical.fill" : "plus")
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                        .contentTransition(.symbolEffect(.replace))
-                        // The shelf mark springs when the book is shelved or unshelved (#4629).
-                        .symbolEffect(.bounce, value: shelved && !reduceMotion)
+                        // A landing swaps the symbol at once, under the cover: replacing it left the button empty for a moment.
+                        .contentTransition(shelved && !reduceMotion ? .identity : .symbolEffect(.replace))
+                        .modifier(ShelfLanding(landings: landings, colors: [tint.button(scheme), Brand.accent, .yellow]))
+                        .shelfPlace(.mark)
                 }
                 .buttonStyle(.plain)
                 .help(shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"))

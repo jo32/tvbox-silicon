@@ -737,8 +737,6 @@ import CoreAudio
     private(set) var audioChoice: CMPersistentTrackID?
     /// Those of the tracks that nothing here decodes (TrueHD in an MP4, `PlayableSound`): never the one kept playing.
     @ObservationIgnored private var ungroupedUnplayable: Set<CMPersistentTrackID> = []
-    /// The item has subtitle tracks of its own (shown in AVKit's Subtitles menu, not with the subtitle files).
-    var hasOwnSubtitles: Bool { mediaTracks.legible?.options.isEmpty == false }
     /// A live stream: played at the live edge, without scrubbing.
     private(set) var isLive = false
     /// The ready item has a positive, finite duration for the seek controls.

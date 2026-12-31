@@ -324,11 +324,9 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertFalse(player.exists, "The second Back did not close the player")
     }
 
-    /// Subtitle Files lists files only; it says where the video's own subtitles are, which people looked for here (#1524).
-    func testSubtitleFilesSaysWhereTheVideosOwnSubtitlesAre() throws {
+    /// A stream with an English subtitle track served on port 8777 (#1524).
+    func testUnifiedSubtitles() throws {
         let app = XCUIApplication()
-        // A stream with subtitle tracks of its own, served on port 8777 (an HLS stream from the remuxer, say); the plain QA
-        // clip has none, and then there is no note.
         let stream = "http://127.0.0.1:8777/master.m3u8"
         guard (try? Data(contentsOf: URL(string: stream)!)) != nil else { throw XCTSkip("Serve a stream with subtitle tracks at \(stream)") }
         app.launchArguments = ["-qaSection", "home", "-qaPlayURL", stream, "-qaIsolatedData", "1",
@@ -345,14 +343,15 @@ final class TVNavigationUITests: XCTestCase {
         // The bar's buttons are above the timeline: Up reaches them, Right walks along them.
         remote.press(.up); sleep(2)
         var trail = [focus()]
-        for _ in 0..<12 where !focus().hasPrefix("Subtitle Files") { remote.press(.right); sleep(1); trail.append(focus()) }
+        for _ in 0..<12 where !focus().hasPrefix("Subtitles") { remote.press(.right); sleep(1); trail.append(focus()) }
         snap("bar")
-        XCTAssertTrue(focus().hasPrefix("Subtitle Files"), "Subtitle Files was not reached: \(trail)")
+        XCTAssertTrue(focus().hasPrefix("Subtitles"), "Subtitles was not reached: \(trail)")
         remote.press(.select); sleep(2)
         snap("subtitle-files")
-        let note = "The video's own subtitles are under the speech bubble button."
-        XCTAssertTrue(app.descendants(matching: .any)[note].exists || app.staticTexts.containing(NSPredicate(format: "label == %@", note)).count > 0,
-                      "The note is missing")
+        for label in ["English", "Add Subtitles from Address", "Secondary Subtitles"] {
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch.exists,
+                          "Missing \(label) in the shared menu")
+        }
     }
 
     /// Subtitle Style in the transport bar changes the look on the playing video (#3734, #3560): it used to open

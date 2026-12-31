@@ -2889,6 +2889,8 @@
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "Match This Title…";
+"Match This Title" = "Match This Title";
+"Try another name, or paste a TMDB or Douban link." = "Try another name, or paste a TMDB or Douban link.";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "This video isn't matched to a TMDB title, so there is nothing to look up.";
 "No intro or outro times found for this episode." = "No intro or outro times found for this episode.";
@@ -5795,3 +5797,14 @@
 "Use App Settings" = "Use App Settings";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices.";
 "Select a drive to put it first." = "Select a drive to put it first.";
+"Start Without Waiting" = "Start Without Waiting";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has.";
+"Title, or a TMDB or Douban link" = "Title, or a TMDB or Douban link";
+"Nothing was found at that link." = "Nothing was found at that link.";
+"Reset Reader Settings" = "Reset Reader Settings";
+"Reset all reader settings?" = "Reset all reader settings?";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "Text, colors, background and page turning go back to how they came. Your books and places stay.";
+"Cache all chapters of %lld comics?" = "Cache all chapters of %lld comics?";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
+"%lld comics queued for caching." = "%lld comics queued for caching.";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";

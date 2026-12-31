@@ -193,6 +193,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         playing = channel
         refreshLiveLineIndex()
     }
+    /// The rest of the playlist for a channel that started before it had loaded, if it still plays and is listed.
+    func fillLineup(of channel: Channel, from playlist: LivePlaylist, source: LiveSource) {
+        guard playing?.id == channel.id, liveLineupSource == source.id, liveShelf == nil, liveLineup?.channels.count == 1 else { return }
+        let lineup = LiveLineup(title: source.name, channels: playlist.channels)
+        guard lineup.position(of: channel) != nil else { return }
+        let guide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: self)
+        liveBase = LiveBase(lineup: lineup, guide: guide, source: source)
+        liveLineup = lineup
+        liveGuide = guide
+        refreshLiveLineIndex()
+    }
     /// The viewer's own lists of channels, which the player's channel list always offers beside the playlists (#10109).
     enum LiveShelf: String, CaseIterable, Identifiable {
         case favorites, recents
@@ -341,7 +352,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// When a source's lines have all failed, the same episode is looked for on the other sources and
     /// played from the first that answers (#10757), instead of stopping at the failure screen for the
-    /// viewer to change source by hand. Off until turned on in the player's menu: it searches every source.
+    /// viewer to change source by hand. Off until turned on (the player's menu; Settings › Playback on
+    /// Apple TV, whose player has no such menu): it searches every source.
     var autoSwitchSource: Bool {
         didSet { if persistsChanges { defaults.set(autoSwitchSource, forKey: "autoSwitchSourceOnFailure") } }
     }
@@ -3757,9 +3769,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
         // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
         let wasDead = PlaybackSession.current?.error != nil || position == nil
-        #if !os(tvOS)
         cancelAutoSourceSwitch()
-        #endif
         sourceSwitchTask?.cancel()
         sourceSwitchTask = Task { [weak self] in
             await self?.attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: wasDead)
@@ -3820,20 +3830,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
     }
 
-    #if !os(tvOS)
     @ObservationIgnored private var autoSourceTask: Task<Void, Never>?
     @ObservationIgnored private var autoSourceSearch: PlayerSources?
-    #endif
 
     /// Every safe line of the source playing has failed: look for the same episode on the other sources and
     /// play it from the first that answers (#10757), at most `PlaybackSourceFallback.limit` of them. Returns
     /// what the waiting screen names, or nil when automatic switching is off, spent, or not for this channel —
-    /// the failure screen then shows as before, with Change Source by hand. Change Source itself is not on
-    /// Apple TV (`PlayerSources`), so neither is this.
+    /// the failure screen then shows as before. Apple TV has no Change Source sheet, but the search behind
+    /// it (`PlayerSources`) runs there too, so this does as well (#6967).
     private func autoSwitchSourceAfterFailure(from channel: Channel, session: PlaybackSession) -> String? {
-        #if os(tvOS)
-        return nil
-        #else
         guard autoSwitchSource, autoSourceTask == nil, playing == channel, subscription != nil,
               catalog(for: channel) != nil, let context = channel.historyContext,
               !context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -3847,10 +3852,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             await self?.runAutoSourceSwitch(from: channel, scope: scope, position: position, session: session)
         }
         return L10n.text("another source")
-        #endif
     }
 
-    #if !os(tvOS)
     /// Searches the other sources for the title, as Change Source's sheet does, and tries their copies best
     /// first. A copy that resolves but then won't play fails in the player again, which comes back here for
     /// the next source within the same budget; a copy that won't even resolve is passed over at once.
@@ -3898,7 +3901,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoSourceTask?.cancel(); autoSourceTask = nil
         autoSourceSearch?.stop(); autoSourceSearch = nil
     }
-    #endif
 
     /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
     /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
@@ -3913,14 +3915,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func cancelSourceSwitch() {
         sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
-        #if !os(tvOS)
         cancelAutoSourceSwitch()
-        #endif
     }
 
-    #if os(tvOS)
-    private func cancelAutoSourceSwitch() {}
-    #endif
 
     func cancelEpisodeSelection() {
         episodeRequest = UUID()
@@ -3934,6 +3931,40 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         resumeTask?.cancel()
         resumingHistoryID = entry.id
         resumeTask = Task { await resumeHistory(entry) }
+    }
+
+    /// Switches a Continue Watching or History entry directly to another source, matching its saved episode and position (#11428).
+    func switchHistorySource(_ entry: PlaybackHistoryEntry, to candidate: SourceTitleMatch.Candidate) {
+        resumeTask?.cancel()
+        resumingHistoryID = entry.id
+        resumeTask = Task { await runHistorySourceSwitch(entry, to: candidate) }
+    }
+
+    private func runHistorySourceSwitch(_ entry: PlaybackHistoryEntry, to candidate: SourceTitleMatch.Candidate) async {
+        resumingHistoryID = entry.id
+        defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
+        guard let config = subscription else { return }
+        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        do {
+            let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
+            guard let episode = SourceSwitch.episode(named: entry.context.episodeName, in: video.episodes) else {
+                throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
+            }
+            let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
+            guard !Task.isCancelled else { return }
+            let sameEpisode = TMDBMatch.episodeNumber(entry.context.episodeName) != nil || video.episodes.count <= 1
+            let resumeAt = (!entry.completed && entry.position > 0 && sameEpisode) ? entry.position : nil
+            Diagnostics.shared.record(.info, "catalog", "switched history source \(entry.context.sourceKey) -> \(client.reportContext)")
+            playing = catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resumeAt)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            Diagnostics.shared.failure("catalog", "switch history source \(client.reportContext)", error)
+            self.error = error is AgentToolError
+                ? L10n.text("That source didn't answer in time. Try another one.")
+                : ErrorPresentation.reason(for: error)
+        }
     }
 
     func cancelResume() {

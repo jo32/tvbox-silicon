@@ -126,6 +126,7 @@
 		19D2D88AB805DCF59BA312D6 /* CacheSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4EB0D74F8DB73E33CC129F8 /* CacheSettingsView.swift */; };
 		1A368B591327B652A6816610 /* MusicStudioSkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE00032BA1C8DC6A8597F75 /* MusicStudioSkin.swift */; };
 		1A4FD4F9B7B6A668135B386C /* MusicStudioSkin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FE00032BA1C8DC6A8597F75 /* MusicStudioSkin.swift */; };
+		1A80371795406F81721F7E20 /* ShelfFlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD5AC35A8605BAE6E0BCC0B /* ShelfFlight.swift */; };
 		1B07B20D202CF846C1709988 /* MusicTVScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DF697EACE4307031398E5A /* MusicTVScreen.swift */; };
 		1B37488D192798EC135198F8 /* Unicorn-GPL2.txt in Resources */ = {isa = PBXBuildFile; fileRef = B61DBAA2E8637B976A160D47 /* Unicorn-GPL2.txt */; };
 		1B6DFFAF679C5BAD70F09875 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B7E929CDDC1F085C6B55693 /* HomeView.swift */; };
@@ -273,6 +274,7 @@
 		36AB171D621C6927E4C2210F /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F2BA43C3F49D3466F213BF9 /* FeedView.swift */; };
 		36DE5387502F87AF42871AE9 /* WidgetPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37BB536480A9A79E26FA51C7 /* WidgetPublisher.swift */; };
 		3723B970A266B1CA72C8B634 /* NovelChapterList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0D362A48D8B9F9A3B8A537 /* NovelChapterList.swift */; };
+		3737FC56CC0B0EA239744A2B /* ShelfFlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD5AC35A8605BAE6E0BCC0B /* ShelfFlight.swift */; };
 		37B3CD8A4542A1B2304DBB75 /* CatalogDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C093554D3863FDB5D2E832B5 /* CatalogDanmakuView.swift */; };
 		37B73ED3D45A1F126E98B375 /* CloudPosterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F975966BD8829710491AF56 /* CloudPosterViews.swift */; };
 		38089AAF28B91679EFEA5F70 /* DiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B784080CDE6CF171AEA5E7 /* DiscoverView.swift */; };
@@ -589,6 +591,7 @@
 		787651C3A266F5FAD59A65A4 /* BangumiViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B46BB3578D582335311C83A6 /* BangumiViews.swift */; };
 		78CE336AE6714726DFDFDB43 /* CatalogPlaybackActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46C4D3FABE1C6E7A7B63BA62 /* CatalogPlaybackActions.swift */; };
 		79933C37871103D9EDD0916B /* AssistantEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0EB074352F279B1E04A784 /* AssistantEntry.swift */; };
+		79AFDDD622C36EC3C3855EC4 /* ShelfFlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD5AC35A8605BAE6E0BCC0B /* ShelfFlight.swift */; };
 		79DE3636CEF40AA215D14861 /* WidgetLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A47AF22039E463B396CDEF /* WidgetLinks.swift */; };
 		79EDE189ACEDDBE88B0A163C /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		79EE14CD1073D78FF7993895 /* FestivalScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F9960D54B3371C14B255B34 /* FestivalScene.swift */; };
@@ -1428,6 +1431,7 @@
 		3AC8C059656D8F78B93B761F /* AppTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTools.swift; sourceTree = "<group>"; };
 		3B37E92CE5BD1FE09BF2A5D6 /* WatchTogetherParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchTogetherParts.swift; sourceTree = "<group>"; };
 		3B4BB9EA6DA7FFCDA5BD50DA /* MusicPlaylistArrange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlaylistArrange.swift; sourceTree = "<group>"; };
+		3BD5AC35A8605BAE6E0BCC0B /* ShelfFlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfFlight.swift; sourceTree = "<group>"; };
 		3C899A511017C2ADF63B0A3E /* RecommendationShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendationShare.swift; sourceTree = "<group>"; };
 		3C95AF876ECA5A35824263D7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3D31855DC36A1B684385C847 /* NovelCurlPager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelCurlPager.swift; sourceTree = "<group>"; };
@@ -2127,6 +2131,7 @@
 				64F2F65C740E89F8104A26FC /* SectionSwitch.swift */,
 				7638BD2C52DFF6521545A485 /* SettingsDashboard.swift */,
 				B442C75C212445F3786397ED /* SettingsView.swift */,
+				3BD5AC35A8605BAE6E0BCC0B /* ShelfFlight.swift */,
 				C4DDAB73D2F333E15F67ABF7 /* ShelfVolume.swift */,
 				75124CC2471CF95C1FFB168A /* SitesView.swift */,
 				95BCE231D3EA9E4C6167CC1A /* SleepTimer.swift */,
@@ -3296,6 +3301,7 @@
 				6AB1F088EC41756388F7F2F2 /* SettingsDashboard.swift in Sources */,
 				8CE57D90E27A4326A9DDAEB8 /* SettingsTools.swift in Sources */,
 				90F4C8847D5EE49C3388A326 /* SettingsView.swift in Sources */,
+				79AFDDD622C36EC3C3855EC4 /* ShelfFlight.swift in Sources */,
 				A5F2F082252FE26F51D49E3F /* ShelfVolume.swift in Sources */,
 				53F697A2DD9E8D5443E43646 /* SitesView.swift in Sources */,
 				9D7AEE4CC3B1DB143903F31A /* SleepTimer.swift in Sources */,
@@ -3688,6 +3694,7 @@
 				DD862ACBF508C6671C0088CE /* SettingsDashboard.swift in Sources */,
 				D4F07F0BC7A8E9A4E21D96BA /* SettingsTools.swift in Sources */,
 				3DB703B04E4659AB8623A1A7 /* SettingsView.swift in Sources */,
+				1A80371795406F81721F7E20 /* ShelfFlight.swift in Sources */,
 				1039DDD7DFB2DD3FF93EFAAC /* ShelfVolume.swift in Sources */,
 				B0AA965C1DB5AA7CF03E9415 /* SitesView.swift in Sources */,
 				FED79045E12FEA1B955DDEFD /* SleepTimer.swift in Sources */,
@@ -4043,6 +4050,7 @@
 				D3FE45482C06E72D246A65A4 /* SettingsDashboard.swift in Sources */,
 				25DAF71685A839038071FD4C /* SettingsTools.swift in Sources */,
 				26A1C218652FCEEE9FC60E0F /* SettingsView.swift in Sources */,
+				3737FC56CC0B0EA239744A2B /* ShelfFlight.swift in Sources */,
 				AE4D80CE84F32759380EEA65 /* ShelfVolume.swift in Sources */,
 				F8EB061662C5CB6EB47B41F2 /* SitesView.swift in Sources */,
 				894AC5741A91B1259ACBCB2B /* SleepTimer.swift in Sources */,

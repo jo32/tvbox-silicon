@@ -115,30 +115,52 @@ struct ReadingSelectionBar: View {
     let action: String
     let question: String
     let confirm: String
+    /// Caching what is ticked, where a page offers it, and whether that is being queued now.
+    var caching = false
+    var cache: (() -> Void)? = nil
     let delete: () -> Void
     @State private var confirming = false
     var body: some View {
-        let all = !shown.isEmpty && picks.selected.isSuperset(of: shown)
-        GlassGroup(spacing: 12) {
-            HStack(spacing: 12) {
-                Button(L10n.text(all ? "Deselect All" : "Select All")) {
-                    if all { picks.selected.subtract(shown) } else { picks.selected.formUnion(shown) }
-                }
-                .controlButton().disabled(shown.isEmpty).accessibilityIdentifier("reading.selectAll")
-                Button { confirming = true } label: {
-                    Label(action, systemImage: "trash").lineLimit(1).fixedSize().monospacedDigit()
-                }
-                .controlButton(prominent: true).disabled(picks.selected.isEmpty).accessibilityIdentifier("reading.deleteSelected")
-                .confirmationDialog(question, isPresented: $confirming, titleVisibility: .visible) {
-                    Button(confirm, role: .destructive, action: delete).accessibilityIdentifier("reading.confirmDelete")
-                    Button(L10n.text("Cancel"), role: .cancel) {}
-                }
-            }
+        // A narrow phone has no room for every word: the count beside the trash says the rest.
+        ViewThatFits(in: .horizontal) {
+            bar(removes: action)
+            bar(removes: picks.selected.count.formatted())
+        }
+        // Outside the two widths, so turning the phone keeps the question on screen.
+        .confirmationDialog(question, isPresented: $confirming, titleVisibility: .visible) {
+            Button(confirm, role: .destructive, action: delete).accessibilityIdentifier("reading.confirmDelete")
+            Button(L10n.text("Cancel"), role: .cancel) {}
         }
         .appControlSize(.large)
         .padding(.horizontal, Layout.gutter).padding(.top, 10).padding(.bottom, 14)
         .frame(maxWidth: .infinity)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func bar(removes title: String) -> some View {
+        let all = !shown.isEmpty && picks.selected.isSuperset(of: shown)
+        return GlassGroup(spacing: 12) {
+            HStack(spacing: 12) {
+                Button {
+                    if all { picks.selected.subtract(shown) } else { picks.selected.formUnion(shown) }
+                } label: {
+                    Text(L10n.text(all ? "Deselect All" : "Select All")).lineLimit(1).fixedSize()
+                }
+                .controlButton().disabled(shown.isEmpty).accessibilityIdentifier("reading.selectAll")
+                if let cache {
+                    Button(action: cache) {
+                        Image(systemName: "arrow.down.circle").opacity(caching ? 0 : 1).overlay { if caching { ProgressView().appControlSize(.small) } }
+                    }
+                    .controlButton().disabled(picks.selected.isEmpty || caching)
+                    .help(L10n.text("Cache")).accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("reading.cacheSelected")
+                }
+                Button { confirming = true } label: {
+                    Label(title, systemImage: "trash").lineLimit(1).fixedSize().monospacedDigit()
+                }
+                .controlButton(prominent: true).disabled(picks.selected.isEmpty).accessibilityIdentifier("reading.deleteSelected")
+                .accessibilityLabel(action)
+            }
+        }
     }
 }
 

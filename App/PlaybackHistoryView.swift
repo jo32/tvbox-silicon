@@ -422,11 +422,14 @@ enum HistoryFormat {
             : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
     }
 
-    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00" (#4391); the
-    /// status when it is finished or its length isn't known.
+    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00", and how
+    /// many episodes the line has when history kept it, "· 共 40 集" (#4391); the status when it is finished or
+    /// its length isn't known.
     static func watched(_ entry: PlaybackHistoryEntry) -> String {
         guard !entry.isWatched, !entry.completed, entry.duration > 0 else { return status(entry) }
-        return EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+        let times = EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+        guard let total = entry.context.episodeTotal, total > 1 else { return times }
+        return times + " · " + L10n.text("%@ Episodes", String(total))
     }
 }
 
@@ -559,6 +562,9 @@ struct HistoryCard: View {
         return libraryPoster
     }
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
+    #if !os(tvOS)
+    @State private var changingSource = false
+    #endif
     /// Touch has no hover, so the empty heart stays available there. The remote cannot press a heart on a card (the
     /// card's menu has Like), so Apple TV shows only a saved one.
     private var heartRevealed: Bool {
@@ -622,6 +628,17 @@ struct HistoryCard: View {
             guard sourcePosterFailed else { return }
             await lookUpLibraryPoster()
         }
+        #if !os(tvOS)
+        .sheet(isPresented: $changingSource) {
+            DetailSourcesSheet(name: entry.context.videoName, year: entry.context.year, site: entry.context.sourceKey) { match in
+                changingSource = false
+                store.switchHistorySource(entry, to: match)
+            } searchAll: {
+                changingSource = false
+                store.searchVideos(entry.context.videoName)
+            }
+        }
+        #endif
     }
 
     /// A Cloud Files folder's history entry carries no poster and the raw folder name (#2894), so its card looks the
@@ -820,6 +837,11 @@ struct HistoryCard: View {
         if let details = detailsRoute {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails?(details) }
         }
+        #if !os(tvOS)
+        if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSource = true }
+        }
+        #endif
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
         Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) } }
