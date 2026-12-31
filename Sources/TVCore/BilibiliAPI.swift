@@ -109,7 +109,7 @@ public enum BilibiliAPI {
         request.setValue(Bilibili.referer + "/", forHTTPHeaderField: "Referer")
         request.setValue(Bilibili.referer, forHTTPHeaderField: "Origin")
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 8_000_000)
         if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 { throw TVError.http(status) }
         let reply = try JSONDecoder().decode([String: JSONValue].self, from: data)
         try check(reply)

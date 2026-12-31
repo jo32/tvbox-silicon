@@ -191,7 +191,7 @@ public struct PlexLink: Sendable {
         guard let url = URL(string: connection.uri + "/identity") else { return false }
         var request = URLRequest(url: url, timeoutInterval: wait)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000), (response as? HTTPURLResponse)?.statusCode == 200,
               let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
         return (answer["MediaContainer"] as? [String: Any])?["machineIdentifier"] != nil
     }
@@ -209,7 +209,7 @@ public struct PlexLink: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = method
         Plex.clientHeaders(token: token).forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status), let answer = try? JSONSerialization.jsonObject(with: data) else {
             Diagnostics.shared.record(.warning, "files", "plex.tv \(method) \(path.hasPrefix("/api/v2/pins/") ? "/api/v2/pins/{id}" : path) status=\(status)")

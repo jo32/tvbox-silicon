@@ -264,7 +264,7 @@ actor RangedLink {
             var request = URLRequest(url: source.url, timeoutInterval: 30)
             for (field, value) in source.headers { request.setValue(value, forHTTPHeaderField: field) }
             for (field, value) in source.freshHeaders?(source.url) ?? [:] { request.setValue(value, forHTTPHeaderField: field) }
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: Int(wholeFileLimit))
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw TVError.http(status) }
             return data

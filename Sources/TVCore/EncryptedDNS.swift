@@ -154,7 +154,7 @@ public enum DohQuery {
         configuration.waitsForConnectivity = false
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 1_000_000),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
         return isAnswer(data)
     }

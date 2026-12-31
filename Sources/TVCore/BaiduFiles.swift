@@ -351,7 +351,7 @@ actor BaiduFiles {
         var visited = Set([url.absoluteString])
         for _ in 0..<Self.redirectLimit {
             let sent = jar.cookieNames
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
             let http = response as? HTTPURLResponse ?? HTTPURLResponse(url: url, statusCode: 0, httpVersion: nil, headerFields: nil)!
             lastCookies = (sent, jar.update(http))
             guard (300..<400).contains(http.statusCode),

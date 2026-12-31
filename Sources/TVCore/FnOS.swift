@@ -54,7 +54,7 @@ public actor FnOS {
         guard let base = parts.string, let endpoint = URL(string: base + path) else { return nil }
         var request = URLRequest(url: endpoint, timeoutInterval: 8)
         headers(path: path, signed: nil, token: nil).forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, _) = try? await session.data(for: request),
+        guard let (data, _) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000),
               let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               answer["code"] is NSNumber, answer["data"] != nil || answer["msg"] != nil else { return nil }
         return AListServer(name: host, address: base, kind: .fnos)

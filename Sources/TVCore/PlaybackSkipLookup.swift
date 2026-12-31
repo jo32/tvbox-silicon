@@ -32,7 +32,7 @@ public enum PlaybackSkipLookup {
     /// Each snapshot includes every marker already accepted, even if the other kind arrived later.
     /// A 15-second total deadline ends the stream even if a provider keeps sending data.
     public static func lookup(_ media: Media, session: URLSession = .shared) -> AsyncStream<Snapshot> {
-        snapshots(media, transport: { try await session.data(for: $0) })
+        snapshots(media, transport: { try await BoundedHTTPData.load($0, session: session, maximumBytes: 4_000_000) })
     }
 
     /// The markers accepted so far, and the service each kind came from ("TheIntroDB"), to say so where they show.

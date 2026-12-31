@@ -271,7 +271,7 @@ public actor BangumiClient {
     private var finding: [String: Task<Bangumi.Subject?, Error>] = [:]
 
     /// `scores`: the file the covers' scores are remembered in; nil keeps them for this launch only.
-    public init(store: BangumiUserStore = KeychainBangumiUserStore(), scores: URL? = nil, transport: @escaping Transport = { try await URLSession.shared.data(for: $0) }) {
+    public init(store: BangumiUserStore = KeychainBangumiUserStore(), scores: URL? = nil, transport: @escaping Transport = { try await BoundedHTTPData.load($0, session: URLSession.shared, maximumBytes: 8_000_000) }) {
         self.store = store; scoreFile = scores; self.transport = transport
     }
 

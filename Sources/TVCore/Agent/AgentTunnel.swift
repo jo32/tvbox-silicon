@@ -177,7 +177,7 @@ import Network
         var request = URLRequest(url: URL(string: "https://api.trycloudflare.com/tunnel")!, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 2_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 429 {
             let seconds = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 600
@@ -229,7 +229,7 @@ import Network
         guard let url = URL(string: "https://\(hostname)/mcp") else { return false }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.httpMethod = "POST"
-        guard let (_, response) = try? await URLSession.shared.data(for: request), let answer = response as? HTTPURLResponse else { return nil }
+        guard let (_, response) = try? await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 2_000_000), let answer = response as? HTTPURLResponse else { return nil }
         return answer.statusCode == 401 && answer.value(forHTTPHeaderField: "WWW-Authenticate") == "Bearer"
     }
 
@@ -239,7 +239,7 @@ import Network
         var request = URLRequest(url: URL(string: (asksGoogle ? "https://dns.google/resolve" : "https://1.1.1.1/dns-query") + "?type=A&name=" + hostname)!,
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue("application/dns-json", forHTTPHeaderField: "Accept")
-        guard let (data, _) = try? await URLSession.shared.data(for: request), let told = try? JSONDecoder().decode(Told.self, from: data) else { return nil }
+        guard let (data, _) = try? await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 2_000_000), let told = try? JSONDecoder().decode(Told.self, from: data) else { return nil }
         return told.Status == 0 ? true : told.Status == 3 ? false : nil
     }
 }

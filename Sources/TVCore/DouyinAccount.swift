@@ -98,7 +98,7 @@ public enum DouyinHandoff {
         for attempt in 0..<4 {
             if attempt > 0 { try await Task.sleep(for: .seconds(2)) }
             do {
-                let (_, response) = try await URLSession.shared.data(for: request)
+                let (_, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 1_000_000)
                 switch (response as? HTTPURLResponse)?.statusCode {
                 case 200: return
                 case 403: throw TVError.unsupported(L10n.text("This code has expired. Show a new code on the Apple TV and scan it again."))

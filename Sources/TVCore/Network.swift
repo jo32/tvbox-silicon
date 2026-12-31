@@ -32,6 +32,13 @@ public struct HTTPClient: Sendable {
     /// shared cache in between to revalidate its copy too (#10650): ignoring the local cache alone still
     /// lets a CDN in front of a source list or script answer with the copy it took days ago, so a refresh
     /// shows the old version until the address itself changes. `limit` is the most bytes accepted.
+    /// `request`'s answer, read no further than `limit` bytes: for the app layer's own requests (a cast probe, a
+    /// cover, an upload's answer), which `get` cannot carry because they are not plain GETs of an address. The
+    /// request goes as built — no mirror, no added headers, no status check — and an answer past the limit throws
+    /// `URLError(.dataLengthExceedsMaximum)` while it is read.
+    public func data(for request: URLRequest, limit: Int) async throws -> (Data, URLResponse) {
+        try await BoundedHTTPData.load(request, session: session, maximumBytes: limit)
+    }
     public func get(_ url: URL, headers: [String: String] = [:], fresh: Bool = false, limit: Int = 20_000_000) async throws -> (Data, URL) {
         if let data = try Self.inlineData(url, limit: limit) { return (data, url) }
         if let data = try ImportedFiles.data(at: url) { return (data, url) }

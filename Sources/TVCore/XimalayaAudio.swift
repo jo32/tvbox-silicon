@@ -98,7 +98,7 @@ enum XimalayaAudio {
     }
 
     /// The track's sound, from the web player's track info.
-    static func sound(track: Int, fetch: @Sendable (URLRequest) async throws -> Data = { try await URLSession.shared.data(for: $0).0 }) async throws -> URL {
+    static func sound(track: Int, fetch: @Sendable (URLRequest) async throws -> Data = { try await BoundedHTTPData.load($0, session: URLSession.shared, maximumBytes: 4_000_000).0 }) async throws -> URL {
         let stamp = Int(Date().timeIntervalSince1970 * 1000)
         var request = URLRequest(url: URL(string: "https://www.ximalaya.com/mobile-playpage/track/v3/baseInfo/\(stamp)?device=web&trackId=\(track)&trackQualityLevel=1")!,
                                  timeoutInterval: 15)

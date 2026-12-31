@@ -115,7 +115,7 @@ import Observation
         do {
             var request = URLRequest(url: Self.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
             request.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SpeechSubtitleError.download(Self.catalogURL.lastPathComponent) }
             isPublished = Self.lists(data)
             if isPublished == false { Diagnostics.shared.record(.info, "speechsubs", "model not in the catalog yet: Generate Subtitles hidden") }
@@ -153,7 +153,7 @@ import Observation
     private nonisolated static func catalogEntry() async throws -> Catalog.Model {
         var request = URLRequest(url: catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw SpeechSubtitleError.download(catalogURL.lastPathComponent) }
         guard let model = try JSONDecoder().decode(Catalog.self, from: data).models.first(where: { $0.id == modelID && $0.kind == "speech" }) else {
             throw SpeechSubtitleError.unavailable

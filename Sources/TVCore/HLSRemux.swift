@@ -499,7 +499,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
     private static func playlist(_ url: URL, headers: [String: String], network: URLSession) async throws -> (String, URL) {
         var request = URLRequest(url: url)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await network.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: network, maximumBytes: 16_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         guard (200..<300).contains(status) else { throw TVError.http(status) }
         guard Transfer.isPlaylist(data) else { throw TVError.unsupported("not a playlist") }
@@ -771,7 +771,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         var request = URLRequest(url: url)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         if let range { request.setValue("bytes=\(range.offset)-\(range.end - 1)", forHTTPHeaderField: "Range") }
-        let (data, response) = try await network.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: network, maximumBytes: 256_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         guard (200..<300).contains(status) else { throw TVError.http(status) }
         guard let range else { return data }

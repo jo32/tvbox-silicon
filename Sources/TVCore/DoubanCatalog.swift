@@ -140,7 +140,7 @@ extension DoubanCatalog {
             Asked(id: $0.id, title: $0.title, year: $0.year, kind: $0.mediaType.rawValue)
         }])
         ServerPass.sign(&request)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw URLError(.badServerResponse) }
         return try decodeTMDBMatches(data)

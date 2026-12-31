@@ -686,7 +686,7 @@ struct MusicPlaylistImportView: View {
             cover = await Task.detached(priority: .userInitiated) { () -> Data? in
                 var request = URLRequest(url: url, timeoutInterval: 10)
                 request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-                guard let (data, response) = try? await URLSession.shared.data(for: request),
+                guard let (data, response) = try? await HTTPClient(session: URLSession.shared).data(for: request, limit: 8_000_000),
                       (response as? HTTPURLResponse)?.statusCode ?? 0 < 400, data.count < 8_000_000 else { return nil }
                 return MusicPlaylistArtwork.prepare(data)
             }.value

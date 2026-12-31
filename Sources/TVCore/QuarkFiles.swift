@@ -359,7 +359,7 @@ actor QuarkFiles {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         if signed, let http = response as? HTTPURLResponse { jar.update(http); keepRefreshedPuus() }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

@@ -205,7 +205,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
         if let catalog { return catalog }
         var request = URLRequest(url: Self.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AIUpscaleError.download(Self.catalogURL.lastPathComponent) }
         let decoded = try JSONDecoder().decode(Catalog.self, from: data)
         catalog = decoded

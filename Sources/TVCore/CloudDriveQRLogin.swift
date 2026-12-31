@@ -88,7 +88,7 @@ public struct CloudDriveQRLogin: Sendable {
         var components = URLComponents(string: drive.authHost + "/cas/ajax/" + action)!
         components.queryItems = (["client_id": drive.clientID, "v": "1.2", "request_id": UUID().uuidString.lowercased()].merging(query) { $1 })
             .sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let (data, _) = try await URLSession.shared.data(for: request(components.url!, drive))
+        let (data, _) = try await BoundedHTTPData.load(request(components.url!, drive), session: URLSession.shared, maximumBytes: 4_000_000)
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         let status = (object?["status"] as? NSNumber)?.intValue ?? 0
         return (status, (object?["data"] as? [String: Any])?["members"] as? [String: Any])
@@ -100,7 +100,7 @@ public struct CloudDriveQRLogin: Sendable {
         // requires both; passing only the web cookie makes it ask to scan again.
         var components = URLComponents(string: drive.accountPage)!
         components.queryItems = [URLQueryItem(name: "st", value: ticket), URLQueryItem(name: "lw", value: "scan")]
-        let (_, response) = try await session.data(for: request(components.url!, drive))
+        let (_, response) = try await BoundedHTTPData.load(request(components.url!, drive), session: session, maximumBytes: 4_000_000)
         try check(response)
         let serviceTicket = drive == .quark ? try await quarkMobileTicket(ticket, session: session) : nil
         var fields: [String: String] = [:]
@@ -124,7 +124,7 @@ public struct CloudDriveQRLogin: Sendable {
             guard let url = URL(string: "https://pan.quark.cn/account/mobileinfo?pr=ucpro&fr=\(client)&st=\(encoded)") else { continue }
             var info = request(url, .quark)
             if let cookie { info.setValue(cookie, forHTTPHeaderField: "Cookie") }
-            let (data, response) = try await session.data(for: info)
+            let (data, response) = try await BoundedHTTPData.load(info, session: session, maximumBytes: 4_000_000)
             try check(response)
             let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
             if object?["success"] as? Bool == true, let serviceTicket = (object?["data"] as? [String: Any])?["serviceTicket"] as? String, !serviceTicket.isEmpty {
@@ -183,13 +183,13 @@ public struct CloudDriveQRLogin: Sendable {
                                  ("qrcode", "1"), ("tpl", "netdisk"), ("apiver", "v3"), ("tt", "\(time)"), ("traceid", ""),
                                  ("time", "\(time / 1000)"), ("alg", "v3"), ("callback", "bd__cbs__\(Int.random(in: 100_000...999_999))")]
             .map { URLQueryItem(name: $0.0, value: $0.1) }
-        let (_, response) = try await session.data(for: Self.baiduRequest(components.url!))
+        let (_, response) = try await BoundedHTTPData.load(Self.baiduRequest(components.url!), session: session, maximumBytes: 4_000_000)
         try Self.check(response)
         // The passport sets BDUSS; the drive's STOKEN is issued only when the drive asks for it, as
         // the web sign-in's follow-up does (`WebSignIn.followUp`). Saved without it, the account
         // looks signed in and the drive asks for a code again on every visit (#9082).
         if let auth = URL(string: "https://passport.baidu.com/v3/login/api/auth/?return_type=5&tpl=netdisk&u=https%3A%2F%2Fpan.baidu.com%2Fdisk%2Fhome") {
-            _ = try? await session.data(for: Self.baiduRequest(auth))
+            _ = try? await BoundedHTTPData.load(Self.baiduRequest(auth), session: session, maximumBytes: 4_000_000)
         }
         var fields: [String: String] = [:]
         // The drive's STOKEN wins over the passport's, as in `WebSignIn.result`.
@@ -210,7 +210,7 @@ public struct CloudDriveQRLogin: Sendable {
     }
 
     private static func jsonp(_ session: URLSession, _ url: URL) async throws -> [String: Any] {
-        let (data, response) = try await session.data(for: baiduRequest(url))
+        let (data, response) = try await BoundedHTTPData.load(baiduRequest(url), session: session, maximumBytes: 4_000_000)
         try check(response)
         let text = String(decoding: data, as: UTF8.self)
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"), start < end,
@@ -235,7 +235,7 @@ public struct CloudDriveQRLogin: Sendable {
         var components = URLComponents(string: "https://passport.aliyundrive.com/newlogin/qrcode/generate.do")!
         components.queryItems = (aliyunQuery + [("appEntrance", "web"), ("isMobile", "false"), ("lang", "zh_CN"), ("returnUrl", ""), ("bizParams", "")])
             .map { URLQueryItem(name: $0.0, value: $0.1) }
-        let (data, response) = try await URLSession.shared.data(for: aliyunRequest(components.url!))
+        let (data, response) = try await BoundedHTTPData.load(aliyunRequest(components.url!), session: URLSession.shared, maximumBytes: 4_000_000)
         try check(response)
         let content = ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["content"] as? [String: Any])?["data"] as? [String: Any]
         guard let code = content?["codeContent"] as? String, let ck = content?["ck"] as? String, let time = content?["t"] else {
@@ -255,7 +255,7 @@ public struct CloudDriveQRLogin: Sendable {
                            ("lang", "zh_CN"), ("returnUrl", ""), ("fromSite", "52"), ("bizParams", ""), ("navlanguage", "zh-CN"), ("navPlatform", "MacIntel")]
             .map { URLQueryItem(name: $0.0, value: $0.1) }
         request.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
         try Self.check(response)
         let content = ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["content"] as? [String: Any])?["data"] as? [String: Any]
         switch content?["qrCodeStatus"] as? String {
@@ -291,7 +291,7 @@ public struct CloudDriveQRLogin: Sendable {
     static let pan115App = "tv"
 
     private static func start115() async throws -> CloudDriveQRLogin {
-        let (data, response) = try await URLSession.shared.data(for: pan115Request(URL(string: "https://qrcodeapi.115.com/api/1.0/web/1.0/token/")!))
+        let (data, response) = try await BoundedHTTPData.load(pan115Request(URL(string: "https://qrcodeapi.115.com/api/1.0/web/1.0/token/")!), session: URLSession.shared, maximumBytes: 4_000_000)
         try check(response)
         let session = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [String: Any]
         guard let uid = session?["uid"] as? String, let sign = session?["sign"] as? String, let time = session?["time"] as? NSNumber,
@@ -306,7 +306,7 @@ public struct CloudDriveQRLogin: Sendable {
         components.queryItems = [("uid", token), ("time", state["time"] ?? ""), ("sign", state["sign"] ?? ""), ("_", "\(Self.milliseconds())")]
             .map { URLQueryItem(name: $0.0, value: $0.1) }
         // The status request is held open until something happens, for up to about 30 seconds.
-        let (data, response) = try await URLSession.shared.data(for: Self.pan115Request(components.url!, timeout: 45))
+        let (data, response) = try await BoundedHTTPData.load(Self.pan115Request(components.url!, timeout: 45), session: URLSession.shared, maximumBytes: 4_000_000)
         try Self.check(response)
         switch Self.pan115Status(data) {
         case .some(2): return .signedIn(try await Self.complete115(token))
@@ -331,7 +331,7 @@ public struct CloudDriveQRLogin: Sendable {
         // Its cookies are the account's; they belong in the saved sign-in, not in the app's cookie store.
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
         try check(response)
         guard let cookie = pan115Cookie(data) else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
@@ -359,7 +359,7 @@ public struct CloudDriveQRLogin: Sendable {
 
     /// The TV app's code: its text is an address the Tianyi Cloud phone app opens when it scans it.
     private static func startTianyi() async throws -> CloudDriveQRLogin {
-        let (data, _) = try await URLSession.shared.data(for: TianyiFiles.appRequest("/family/manage/getQrCodeUUID.action", []))
+        let (data, _) = try await BoundedHTTPData.load(TianyiFiles.appRequest("/family/manage/getQrCodeUUID.action", []), session: URLSession.shared, maximumBytes: 4_000_000)
         guard let uuid = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["uuid"] as? String, !uuid.isEmpty else {
             throw TVError.unsupported(L10n.text("Couldn't get a sign-in code. Try again."))
         }
@@ -367,7 +367,7 @@ public struct CloudDriveQRLogin: Sendable {
     }
 
     private func pollTianyi() async throws -> Status {
-        let (data, _) = try await URLSession.shared.data(for: TianyiFiles.appRequest("/family/manage/qrcodeLoginResult.action", [("uuid", token)]))
+        let (data, _) = try await BoundedHTTPData.load(TianyiFiles.appRequest("/family/manage/qrcodeLoginResult.action", [("uuid", token)]), session: URLSession.shared, maximumBytes: 4_000_000)
         switch Self.tianyiStatus(data) {
         case .signedIn(let credentials):
             // The token is good only if it opens a session.
@@ -400,7 +400,7 @@ public struct CloudDriveQRLogin: Sendable {
     private static let pan123Login = "https://login.123pan.com/api"
 
     private static func start123() async throws -> CloudDriveQRLogin {
-        let (data, response) = try await URLSession.shared.data(for: pan123Request(pan123Login + "/user/qr-code/generate"))
+        let (data, response) = try await BoundedHTTPData.load(pan123Request(pan123Login + "/user/qr-code/generate"), session: URLSession.shared, maximumBytes: 4_000_000)
         try check(response)
         guard let (code, id) = pan123Code(data) else { throw TVError.unsupported(L10n.text("Couldn't get a sign-in code. Try again.")) }
         return CloudDriveQRLogin(drive: .pan123, code: code, token: id)
@@ -420,7 +420,7 @@ public struct CloudDriveQRLogin: Sendable {
     private func poll123() async throws -> Status {
         var components = URLComponents(string: Self.pan123Login + "/user/qr-code/result")!
         components.queryItems = [URLQueryItem(name: "uniID", value: token)]
-        let (data, response) = try await URLSession.shared.data(for: Self.pan123Request(components.url!.absoluteString))
+        let (data, response) = try await BoundedHTTPData.load(Self.pan123Request(components.url!.absoluteString), session: URLSession.shared, maximumBytes: 4_000_000)
         try Self.check(response)
         switch Self.pan123Status(data) {
         case .some(.signedIn(let credentials)): return .signedIn(credentials)
@@ -458,7 +458,7 @@ public struct CloudDriveQRLogin: Sendable {
         var request = pan123Request(pan123Login + "/user/qr-code/wx_code")
         request.httpMethod = "POST"
         request.httpBody = try JSONSerialization.data(withJSONObject: ["uniID": id])
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let (data, _) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
         let fields = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["data"] as? [String: Any] ?? [:]
         guard let code = ["wxCode", "WxCode", "code"].lazy.compactMap({ fields[$0] as? String }).first(where: { !$0.isEmpty }) else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
@@ -466,7 +466,7 @@ public struct CloudDriveQRLogin: Sendable {
         var signIn = pan123Request(pan123Login + "/user/sign_in")
         signIn.httpMethod = "POST"
         signIn.httpBody = try JSONSerialization.data(withJSONObject: ["from": "web", "wechat_code": code, "type": 4] as [String: Any])
-        let (answer, _) = try await URLSession.shared.data(for: signIn)
+        let (answer, _) = try await BoundedHTTPData.load(signIn, session: URLSession.shared, maximumBytes: 4_000_000)
         guard let token = (((try? JSONSerialization.jsonObject(with: answer)) as? [String: Any])?["data"] as? [String: Any]).flatMap(pan123Token) else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
         }
@@ -510,7 +510,7 @@ public struct CloudDriveQRLogin: Sendable {
     private static func startGuangya() async throws -> CloudDriveQRLogin {
         let request = GuangyaFiles.request(URL(string: GuangyaFiles.accountAPI + "/v1/auth/device/code")!,
                                            body: ["scope": "user", "client_id": GuangyaFiles.clientID])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
         try check(response)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         guard let device = answer?["device_code"] as? String, let code = answer?["verification_uri_complete"] as? String,

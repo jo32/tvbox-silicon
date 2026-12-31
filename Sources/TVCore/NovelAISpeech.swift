@@ -362,7 +362,7 @@ public struct NovelAISpeechClient: Sendable {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 32_000_000)
         } catch {
             // Reading stopped, or another sentence was asked for: not a failure to show.
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {

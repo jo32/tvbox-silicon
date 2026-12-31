@@ -97,7 +97,7 @@ public enum MangaColoring {
         do {
             var request = try await AgentHTTP.request(service.url, body: body(service, canvas: canvas, picture: picture)) { secrets.apiKey(for: service.base) }
             request.timeoutInterval = 240
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 32_000_000)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw AgentFailures.failure(status: status, body: data) }
             let answer = try Self.picture(in: data)

@@ -313,7 +313,7 @@ public enum KokoroError: LocalizedError, Sendable {
     private nonisolated static func catalogEntry() async throws -> Catalog.Model {
         var request = URLRequest(url: AIUpscaleModels.catalogURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw KokoroError.download(AIUpscaleModels.catalogURL.lastPathComponent) }
         guard let model = try JSONDecoder().decode(Catalog.self, from: data).models.first(where: { $0.id == modelID && $0.kind == "kokoro" }) else {
             throw KokoroError.unavailable

@@ -66,7 +66,7 @@ public enum SearchSuggestions {
         var request = URLRequest(url: url, timeoutInterval: 5)
         request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 2_000_000),
               let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { return nil }
         return data
     }

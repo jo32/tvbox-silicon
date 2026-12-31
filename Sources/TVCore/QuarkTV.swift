@@ -385,7 +385,7 @@ public actor QuarkTV {
     private func exchange(grant: (String, String), deviceID: String, keeping: String?) async throws -> QuarkTVAccount {
         let request = Self.tokenRequest(client, deviceID: deviceID, grant: grant, time: now())
         let (data, response): (Data, URLResponse)
-        do { (data, response) = try await session.data(for: request) } catch let failure as URLError { throw URLError(failure.code) }
+        do { (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000) } catch let failure as URLError { throw URLError(failure.code) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if let account = Self.account(fromTokens: data, deviceID: deviceID, keeping: keeping, now: now()) { return account }
         Diagnostics.shared.record(.warning, "files", "\(service) tv token refused status=\(status) \(Self.refusal(data))")
@@ -442,7 +442,7 @@ public actor QuarkTV {
     /// The JSON answer and HTTP status. A failed request's error loses its address, which holds the access token.
     private func send(_ request: URLRequest) async throws -> ([String: Any], Int) {
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000)
             return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:], (response as? HTTPURLResponse)?.statusCode ?? 0)
         } catch let failure as URLError {
             throw URLError(failure.code)

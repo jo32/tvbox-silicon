@@ -159,7 +159,7 @@ enum AgentHTTP {
         let started = Date()
         do {
             let request = try await AgentHTTP.request(base.appending(path: "models"), method: "GET", authorization: authorization)
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw AgentFailures.failure(status: status, body: data) }
             guard let body = try? JSONDecoder().decode(JSONValue.self, from: data) else { throw AgentFailure(.invalidResponse, AgentFailures.unreadable, status: status) }

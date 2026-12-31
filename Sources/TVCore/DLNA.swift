@@ -300,7 +300,7 @@ public enum DLNADiscovery {
     public static func describe(_ location: URL) async -> DLNADevice? {
         var request = URLRequest(url: location, timeoutInterval: 4)
         request.setValue("Yingxia/1.0 UPnP/1.1", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 8_000_000),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return DLNA.device(fromDescription: data, location: location)
     }
@@ -433,7 +433,7 @@ public struct DLNARenderer: Sendable {
         request.setValue("\"\(service)#\(action)\"", forHTTPHeaderField: "SOAPACTION")
         request.httpBody = DLNA.envelope(action: action, service: service, arguments: arguments)
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) }
+        do { (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 8_000_000) }
         catch {
             if (error as? URLError)?.code == .cancelled { throw CancellationError() }
             throw DLNA.Failure.unreachable(device.name)

@@ -1057,9 +1057,12 @@ enum BackupTransfer {
         var request = URLRequest(url: link.upload, timeoutInterval: 120)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // The backup is already whole in memory; sending it as the body lets the answer (a status and nothing
+        // the caller reads) be bounded instead of read whole, whatever the other device answers with.
+        request.httpBody = data
         let response: URLResponse
         do {
-            (_, response) = try await URLSession.shared.upload(for: request, from: data)
+            (_, response) = try await HTTPClient().data(for: request, limit: 1_000_000)
         } catch let error as URLError where error.code != .cancelled {
             #if os(iOS)
             throw Failure(errorDescription: L10n.text("Couldn't reach the other device: %@ Check that both are on the same Wi-Fi network, and that Yingxia may use the local network (Settings › Privacy & Security › Local Network).", error.localizedDescription))

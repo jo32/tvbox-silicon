@@ -174,7 +174,7 @@ public final class DeveloperServer: @unchecked Sendable {
             request.setValue("application/x-ndjson", forHTTPHeaderField: "Content-Type")
             request.setValue(token, forHTTPHeaderField: "X-Yingxia-Token")
             request.httpBody = Data(lines.joined(separator: "\n").utf8)
-            _ = try? await session.data(for: request)
+            _ = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
         }
     }
 
@@ -212,7 +212,7 @@ public final class DeveloperServer: @unchecked Sendable {
             do {
                 var request = URLRequest(url: url, timeoutInterval: 35)
                 request.setValue(server.token, forHTTPHeaderField: "X-Yingxia-Token")
-                let (data, response) = try await session.data(for: request)
+                let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
                 guard (response as? HTTPURLResponse)?.statusCode == 200,
                       let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let revision = object["revision"] as? Int else { throw URLError(.badServerResponse) }

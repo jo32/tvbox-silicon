@@ -198,7 +198,7 @@ public enum DashStreams {
             var request = URLRequest(url: url, timeoutInterval: 8)
             headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
             request.setValue("bytes=\(bytes.lowerBound)-\(bytes.upperBound)", forHTTPHeaderField: "Range")
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: bytes.count)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 206, data.count == bytes.count else { throw TVError.http(status) }
             return data

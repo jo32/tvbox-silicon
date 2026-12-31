@@ -278,7 +278,7 @@ import Security
                 request.httpMethod = "POST"
                 request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
                 request.httpBody = Data(Self.form(["token": old.refreshToken, "token_type_hint": "refresh_token", "client_id": old.clientID]).utf8)
-                let status = (try? await session.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+                let status = (try? await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
                 Diagnostics.shared.record(.info, "assistant", "signout revoke status=\(status.map(String.init) ?? "network")")
                 if status == 200 { confirmed = true; break }
                 // Only a lost connection or a server problem is worth another try.
@@ -339,7 +339,7 @@ import Security
                               token: issuer.appending(path: "api/accounts/oauth/token"), revocation: issuer.appending(path: "api/accounts/oauth/revoke"),
                               jwks: issuer.appending(path: ".well-known/jwks.json"))
         do {
-            let (data, response) = try await session.data(from: issuer.appending(path: ".well-known/openid-configuration"))
+            let (data, response) = try await BoundedHTTPData.load(URLRequest(url: issuer.appending(path: ".well-known/openid-configuration")), session: session, maximumBytes: 4_000_000)
             guard (response as? HTTPURLResponse)?.statusCode == 200, let json = try? JSONDecoder().decode(JSONValue.self, from: data) else {
                 throw AgentFailure(.invalidResponse, AgentFailures.unreadable)
             }
@@ -358,7 +358,7 @@ import Security
     }
 
     private func loadKeys(_ url: URL) async throws -> [JSONValue] {
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await BoundedHTTPData.load(URLRequest(url: url), session: session, maximumBytes: 4_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200, let keys = (try? JSONDecoder().decode(JSONValue.self, from: data))?["keys"]?.array else {
             throw AgentFailure(.invalidResponse, L10n.text("The sign-in couldn't be verified. Try again."), code: "jwks")
         }
@@ -381,7 +381,7 @@ import Security
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = Data(Self.form(fields).utf8)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = try? JSONDecoder().decode(JSONValue.self, from: data)
         guard status == 200, let json, let access = json["access_token"]?.string else {

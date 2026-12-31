@@ -65,7 +65,7 @@ public struct BilibiliQRLogin: Sendable {
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
-        let (body, response) = try await session.data(for: request)
+        let (body, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000)
         let reply = try JSONDecoder().decode([String: JSONValue].self, from: body)
         let data = reply["data"]?.object ?? [:]
         switch data["code"]?.int {
@@ -138,7 +138,7 @@ actor BilibiliSigner {
         headers["Referer"] = Bilibili.referer + "/"
         if !cookie.isEmpty { headers["Cookie"] = cookie }
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000)
         if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 { throw TVError.http(status) }
         return try JSONDecoder().decode([String: JSONValue].self, from: data)
     }

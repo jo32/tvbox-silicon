@@ -331,7 +331,7 @@ final class SpeechHLSAudio: SpeechAudioSource {
     static func fetchText(_ url: URL, headers: [String: String]) async throws -> (String, URL) {
         var request = URLRequest(url: url, timeoutInterval: 30)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 16_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         guard (200..<300).contains(status) else { throw TVError.http(status) }
         return (String(decoding: data, as: UTF8.self), response.url ?? url)
@@ -340,7 +340,7 @@ final class SpeechHLSAudio: SpeechAudioSource {
     static func fetch(_ url: URL, headers: [String: String]) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: 30)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 256_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
         guard (200..<300).contains(status) else { throw TVError.http(status) }
         return data

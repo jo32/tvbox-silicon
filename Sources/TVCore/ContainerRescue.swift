@@ -288,7 +288,7 @@ public enum ContainerRescue {
         static func whole(_ url: URL, headers: [String: String], session: URLSession) async throws -> Data {
             var request = URLRequest(url: url, timeoutInterval: 20)
             headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4 << 20)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw TVError.http(status) }
             return data.prefix(4 << 20)

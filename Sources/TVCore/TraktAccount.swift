@@ -46,7 +46,7 @@ public actor TraktAccount {
     private var refreshing: Task<TraktTokens?, Error>?
 
     public init(credentials: Trakt.Credentials? = Trakt.credentials, store: TraktTokenStore = KeychainTraktTokenStore(),
-                transport: @escaping Transport = { try await URLSession.shared.data(for: $0) },
+                transport: @escaping Transport = { try await BoundedHTTPData.load($0, session: URLSession.shared, maximumBytes: 8_000_000) },
                 base: (@Sendable () -> URL)? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.credentials = credentials
         self.store = store

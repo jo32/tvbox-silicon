@@ -255,7 +255,7 @@ actor PluginChatConnection {
             guard let request = Self.request(poll, headers: defaultHeaders) else { continue }
             var frame: [String: JSONValue] = ["connectionId": .string(id), "frameType": .string("http_response")]
             do {
-                let (data, response) = try await Self.network.data(for: request)
+                let (data, response) = try await BoundedHTTPData.load(request, session: Self.network, maximumBytes: 8_000_000)
                 let http = response as? HTTPURLResponse
                 frame["statusCode"] = .number(Double(http?.statusCode ?? 0))
                 frame["responseHeaders"] = .object(Dictionary((http?.allHeaderFields ?? [:]).compactMap { key, value in

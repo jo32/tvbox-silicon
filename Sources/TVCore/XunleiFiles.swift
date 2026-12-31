@@ -101,7 +101,7 @@ actor XunleiFiles {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (_, response) = try await session.data(for: request)
+        let (_, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
@@ -125,7 +125,7 @@ actor XunleiFiles {
             Self.headers(account).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
             request.setValue((account.tokenType ?? "Bearer") + " " + (account.accessToken ?? ""), forHTTPHeaderField: "Authorization")
             request.setValue(captchas[action] ?? "", forHTTPHeaderField: "X-Captcha-Token")
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
             let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let code = Pan115Files.number(answer["error_code"]) ?? 0
@@ -187,7 +187,7 @@ actor XunleiFiles {
         request.httpBody = try? JSONSerialization.data(withJSONObject: [
             "grant_type": "refresh_token", "refresh_token": old, "client_id": XunleiSignIn.clientID, "client_secret": XunleiSignIn.clientSecret,
         ])
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let access = answer["access_token"] as? String, !access.isEmpty else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -218,7 +218,7 @@ actor XunleiFiles {
             "meta": ["client_version": Self.clientVersion, "package_name": XunleiSignIn.packageName, "user_id": account.userId ?? "",
                      "timestamp": timestamp, "captcha_sign": sign],
         ] as [String: Any])
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let token = answer["captcha_token"] as? String, !token.isEmpty, (answer["url"] as? String ?? "").isEmpty {
             captchas[action] = token

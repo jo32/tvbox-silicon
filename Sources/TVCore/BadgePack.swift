@@ -259,7 +259,7 @@ enum BadgeDownload {
     }
 
     private static func load(_ request: URLRequest, session: URLSession, relay: Bool) async throws -> Data {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 32_000_000)
         if let http = response as? HTTPURLResponse {
             guard (200..<300).contains(http.statusCode), !relay || http.value(forHTTPHeaderField: MetadataProxy.mark) != nil
             else { throw URLError(.badServerResponse) }

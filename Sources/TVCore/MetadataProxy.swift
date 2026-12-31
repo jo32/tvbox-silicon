@@ -31,12 +31,12 @@ public enum MetadataProxy {
     /// relay, a captive portal), so pictures and lookups never depend on it alone.
     public static func data(for request: URLRequest, session: URLSession = .shared) async throws -> (Data, URLResponse) {
         let routed = route(request)
-        guard routed.url != request.url else { return try await session.data(for: request) }
-        if let (data, response) = try? await session.data(for: routed),
+        guard routed.url != request.url else { return try await BoundedHTTPData.load(request, session: session, maximumBytes: 32_000_000) }
+        if let (data, response) = try? await BoundedHTTPData.load(routed, session: session, maximumBytes: 32_000_000),
            let http = response as? HTTPURLResponse, http.value(forHTTPHeaderField: mark) != nil,
            http.statusCode < 500, http.statusCode != 429 { return (data, response) }
         try Task.checkCancellation()
-        return try await session.data(for: request)
+        return try await BoundedHTTPData.load(request, session: session, maximumBytes: 32_000_000)
     }
 
     /// How long the Worker has a picture to itself before its own host is asked as well: a second and a half, and no

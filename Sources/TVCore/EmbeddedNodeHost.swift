@@ -167,7 +167,7 @@ public actor EmbeddedNodeHost {
         request.setValue(token, forHTTPHeaderField: "x-yingxia-token")
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = body
-        return try await (controlOnly ? sourceControlSession : session).data(for: request).0
+        return try await BoundedHTTPData.load(request, session: controlOnly ? sourceControlSession : session, maximumBytes: 256_000_000).0
     }
 
     /// A cancelled URLSession task closes its socket before Node necessarily exits its handler. Retain the caller

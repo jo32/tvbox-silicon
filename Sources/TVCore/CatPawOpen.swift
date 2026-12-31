@@ -134,7 +134,7 @@ public enum CatPawOpen {
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=0-15", forHTTPHeaderField: "Range")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse, http.statusCode == 206,
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 1_000_000), let http = response as? HTTPURLResponse, http.statusCode == 206,
               let range = http.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes 0-(\d+)\/(\d+)$/),
               let length = Int(range.2), length > 0, !data.isEmpty else { return nil }
         return (data.prefix(16), length)

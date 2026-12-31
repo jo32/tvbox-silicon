@@ -30,7 +30,7 @@ extension Yun139Files {
         request.httpMethod = "POST"
         request.setValue("application/xml", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("<root><token>\(current.token)</token><account>\(current.account)</account><clienttype>656</clienttype></root>".utf8)
-        if let (data, _) = try? await session.data(for: request), let token = Self.refreshed(data), let renewed = current.renewed(token) {
+        if let (data, _) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000), let token = Self.refreshed(data), let renewed = current.renewed(token) {
             save(renewed.text)
             Diagnostics.shared.record(.info, "files", "yun139 sign-in refreshed")
             return renewed
@@ -82,7 +82,7 @@ extension Yun139Files {
         for (field, value) in Self.headers(auth.text, sign: "\(time),\(random),\(Self.sign(String(decoding: payload, as: UTF8.self), time: time, random: random))", route: route) {
             request.setValue(value, forHTTPHeaderField: field)
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if (answer["success"] as? Bool) == true, (200..<300).contains(status) { return answer }

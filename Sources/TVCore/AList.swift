@@ -225,7 +225,7 @@ public actor AList {
             guard let base = parts.string, let endpoint = URL(string: base + "/api/public/settings") else { continue }
             var request = URLRequest(url: endpoint, timeoutInterval: 8)
             request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
-            guard let (data, _) = try? await session.data(for: request),
+            guard let (data, _) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000),
                   let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   answer["code"] as? Int == 200, let settings = answer["data"] as? [String: Any] else { continue }
             let title = (settings["site_title"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""

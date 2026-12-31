@@ -116,7 +116,7 @@ actor TianyiFiles {
         for (field, value) in Self.sessionHeaders(session, method: "GET", path: path, date: Date()) { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("application/json;charset=UTF-8", forHTTPHeaderField: "Accept")
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await self.session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: self.session, maximumBytes: 16_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let body = String(decoding: data.prefix(400), as: UTF8.self)
@@ -152,7 +152,7 @@ actor TianyiFiles {
     /// The session key and secret for an access token (`loginFamilyMerge.action`).
     static func session(for token: String, using session: URLSession) async throws -> Session {
         let path = "/family/manage/loginFamilyMerge.action"
-        let (data, _) = try await session.data(for: appRequest(path, [("e189AccessToken", token)]))
+        let (data, _) = try await BoundedHTTPData.load(appRequest(path, [("e189AccessToken", token)]), session: session, maximumBytes: 16_000_000)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let key = answer["sessionKey"] as? String, let secret = answer["sessionSecret"] as? String, !key.isEmpty, !secret.isEmpty else {
             throw TVError.unsupported(failure(answer) ?? "no session")
@@ -231,7 +231,7 @@ enum CloudDriveLink {
         var request = URLRequest(url: url, timeoutInterval: 20)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         guard let http = response as? HTTPURLResponse else { throw TVError.invalidURL }
         if (http.value(forHTTPHeaderField: "Content-Type") ?? "").contains("json"), hops < 2,
            let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],

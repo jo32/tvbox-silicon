@@ -287,7 +287,7 @@ public actor CastRelay {
 
     private func servePlaylist(_ connection: NWConnection, request: URLRequest, route: Route, head: Bool) async {
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 Diagnostics.shared.record(.warning, "cast", "relay playlist status=\((response as? HTTPURLResponse)?.statusCode ?? 0) host=\(route.url.host() ?? "-")")
                 return Self.reply(connection, status: "502 Bad Gateway")

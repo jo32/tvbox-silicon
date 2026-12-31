@@ -31,7 +31,7 @@ public actor Plex {
         var request = URLRequest(url: endpoint, timeoutInterval: 8)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await session.data(for: request),
+        guard let (data, _) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000),
               let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let container = answer["MediaContainer"] as? [String: Any],
               container["machineIdentifier"] is String else { return nil }

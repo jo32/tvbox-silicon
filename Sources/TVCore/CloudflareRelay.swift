@@ -256,7 +256,7 @@ public actor CloudflareRelay {
         if !cookies.isEmpty { request.setValue(cookies.map { $0.0 + "=" + $0.1 }.joined(separator: "; "), forHTTPHeaderField: "Cookie") }
         request.setValue(clearance?.userAgent ?? Self.userAgent, forHTTPHeaderField: "User-Agent")
         if let body = relayed.body, let data = Data(base64Encoded: body) { request.httpBody = data }
-        let (data, response) = try await session.data(for: request, delegate: relayed.redirect == false ? NoRedirects() : nil)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 32_000_000, delegate: relayed.redirect == false ? NoRedirects() : nil)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return (http, data)
     }

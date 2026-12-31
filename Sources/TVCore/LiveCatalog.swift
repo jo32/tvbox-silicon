@@ -333,7 +333,7 @@ enum LiveHTTP {
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         }
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 16_000_000)
         guard let http = response as? HTTPURLResponse else { throw TVError.invalidURL }
         guard (200..<300).contains(http.statusCode) else { throw TVError.http(http.statusCode) }
         return (data, http)

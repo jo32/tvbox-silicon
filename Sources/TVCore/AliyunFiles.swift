@@ -255,7 +255,7 @@ actor AliyunFiles {
             var request = URLRequest(url: url, timeoutInterval: 20)
             headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
             request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-            let (body, response) = try await session.data(for: request)
+            let (body, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
             let http = response as? HTTPURLResponse, status = http?.statusCode ?? 0
             if let http, (200..<300).contains(status) {
                 if index > 0 { Diagnostics.shared.record(.info, "files", "aliyun link taken way=\(index)") }
@@ -344,7 +344,7 @@ actor AliyunFiles {
         request.httpMethod = "POST"
         Self.headers(token: token, device: device).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:], (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
@@ -364,7 +364,7 @@ actor AliyunFiles {
             request.httpBody = try? JSONSerialization.data(withJSONObject: [
                 "deviceName": "samsung", "modelName": "SM-G9810", "nonce": 0, "pubKey": made.publicKey, "refreshToken": token.refresh,
             ] as [String: Any])
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
             let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (200..<300).contains(status), answer["success"] as? Bool != false {
@@ -418,7 +418,7 @@ actor AliyunFiles {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(referer, forHTTPHeaderField: "Referer")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["refresh_token": token, "grant_type": "refresh_token"])
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard let access = answer["access_token"] as? String, !access.isEmpty, let user = Pan115Files.text(answer["user_id"]) else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0

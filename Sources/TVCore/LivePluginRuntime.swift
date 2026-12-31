@@ -615,7 +615,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
             }
             do {
                 // Redirects are walked here, so each hop's cookies reach the jar.
-                (data, response) = try await transaction == nil ? network.data(for: request) : network.data(for: request, delegate: LivePluginStay.shared)
+                (data, response) = try await transaction == nil ? BoundedHTTPData.load(request, session: network, maximumBytes: 32_000_000) : BoundedHTTPData.load(request, session: network, maximumBytes: 32_000_000, delegate: LivePluginStay.shared)
             }
             catch let error as URLError where error.code == .timedOut { throw LivePluginError(code: "TIMEOUT", message: error.localizedDescription) }
             catch { throw LivePluginError(code: "NETWORK", message: error.localizedDescription) }

@@ -289,7 +289,7 @@ public actor StreamPrecache {
 
     /// A playlist's text and the address it answered from.
     private static func fetch(_ url: URL, _ session: URLSession) async throws -> (String, URL) {
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await BoundedHTTPData.load(URLRequest(url: url), session: session, maximumBytes: 16_000_000)
         var text = String(decoding: data, as: UTF8.self)
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         return (text, response.url ?? url)

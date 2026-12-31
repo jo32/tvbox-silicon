@@ -303,7 +303,7 @@ enum CastStream {
         var request = URLRequest(url: url, timeoutInterval: 8)
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("bytes=0-15", forHTTPHeaderField: "Range")
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return false }
+        guard let (data, response) = try? await HTTPClient(session: URLSession.shared).data(for: request, limit: 1_000_000) else { return false }
         if (response.mimeType ?? "").lowercased().contains("mpegurl") { return true }
         return data.prefix(16).starts(with: Data("#EXTM3U".utf8))
     }

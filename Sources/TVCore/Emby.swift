@@ -59,7 +59,7 @@ public actor Emby {
                 request.setValue("application/json", forHTTPHeaderField: "Accept")
                 // An address that doesn't answer at all won't on the next path either: the other kinds of server are tried
                 // after this one, and waited for each path's timeout in turn.
-                guard let (data, response) = try? await session.data(for: request) else { return nil }
+                guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000) else { return nil }
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if [401, 403].contains(status), refusedBase == nil { refusedBase = serviceBase }
                 guard let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -79,7 +79,7 @@ public actor Emby {
         headers(AListServer(name: host, address: refusedBase, kind: .emby), token: nil)
             .forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["Username": account, "Pw": password])
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000),
               (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 0),
               let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let token = answer["AccessToken"] as? String, !token.isEmpty else { return nil }

@@ -129,7 +129,7 @@ public enum XunleiSignIn {
             request.setValue(clientID, forHTTPHeaderField: "X-Client-Id")
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             throw TVError.unsupported(L10n.text("The source %@ returned HTTP %lld.", request.url?.host ?? "", status))

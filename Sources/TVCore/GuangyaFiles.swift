@@ -140,7 +140,7 @@ actor GuangyaFiles {
     private func send(_ path: String, _ body: [String: Any], _ account: GuangyaAccount) async throws -> ([String: Any], Int) {
         var request = Self.request(URL(string: Self.api + path)!, body: body)
         request.setValue("Bearer " + account.accessToken, forHTTPHeaderField: "Authorization")
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         return ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:], (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
@@ -174,7 +174,7 @@ actor GuangyaFiles {
     /// sign-in code waits).
     static func token(session: URLSession = .shared, _ fields: [String: String]) async throws -> [String: Any] {
         let request = request(URL(string: accountAPI + "/v1/auth/token")!, body: fields.merging(["client_id": clientID]) { $1 })
-        let (data, _) = try await session.data(for: request)
+        let (data, _) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let access = answer["access_token"] as? String, !access.isEmpty { return answer }
         throw GuangyaTokenError(code: answer["error"] as? String ?? "")
