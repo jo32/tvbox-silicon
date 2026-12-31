@@ -832,7 +832,7 @@ struct MangaReaderView: View {
     private var pages: some View {
         Group {
             switch model.mode {
-            case .vertical: MangaVerticalReader(model: model)
+            case .vertical: MangaVerticalReader(model: model, close: close)
             case .horizontal: MangaHorizontalReader(model: model)
             case .leftToRight, .rightToLeft: MangaPagedReader(model: model)
             case .panels: MangaPanelReader(model: model)
@@ -1071,6 +1071,7 @@ private struct MangaPagePlace: View {
 /// Pages one under another, read on into the next chapter; pinch or double-tap to zoom.
 struct MangaVerticalReader: View {
     let model: MangaReaderModel
+    let close: () -> Void
     @State private var store = MangaStore.shared
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
@@ -1098,7 +1099,7 @@ struct MangaVerticalReader: View {
         GeometryReader { proxy in
             #if os(iOS)
             // UIKit zooms the whole column, so the spot between the fingers stays under them (see MangaZoomView).
-            MangaPinchZoom(controller: zoomer) {
+            MangaPinchZoom(controller: zoomer, close: close) {
                 column(proxy.size, top: top)
                     .onTapGesture(count: 2, coordinateSpace: .global) { zoomer.toggle(atWindow: $0) }
                     .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
@@ -1937,6 +1938,7 @@ private extension CGSize {
 /// Zooms the vertical reader's whole scrolling column, the way Mihon's webtoon reader does, so its pages stay lazy.
 struct MangaPinchZoom<Content: View>: UIViewRepresentable {
     let controller: MangaZoomController
+    var close: (() -> Void)? = nil
     @ViewBuilder let content: Content
 
     func makeCoordinator() -> UIHostingController<Content> { UIHostingController(rootView: content) }
@@ -1945,13 +1947,14 @@ struct MangaPinchZoom<Content: View>: UIViewRepresentable {
         let host = context.coordinator
         host.view.backgroundColor = .clear
         host.safeAreaRegions = []
-        let view = MangaZoomView(content: host.view)
+        let view = MangaZoomView(content: host.view, close: close)
         controller.view = view
         return view
     }
 
     func updateUIView(_ view: MangaZoomView, context: Context) {
         context.coordinator.rootView = content
+        view.close = close
         controller.view = view
     }
 }
@@ -1970,10 +1973,13 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
     private var touches = 0
     private let pinch = UIPinchGestureRecognizer()
     private let pan = UIPanGestureRecognizer()
+    private weak var back: UIScreenEdgePanGestureRecognizer?
+    var close: (() -> Void)?
     private weak var foundScroll: UIScrollView?
 
-    init(content: UIView) {
+    init(content: UIView, close: (() -> Void)?) {
         self.content = content
+        self.close = close
         super.init(frame: .zero)
         clipsToBounds = true
         addSubview(content)
@@ -1984,6 +1990,16 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
         for recognizer in [pinch, pan] as [UIGestureRecognizer] {
             recognizer.delegate = self
             addGestureRecognizer(recognizer)
+        }
+        // Only the vertical reader gives the left edge to Back. In a row it scrolls the pages (#6860).
+        if close != nil {
+            let back = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(swipedBack(_:)))
+            back.edges = .left
+            back.maximumNumberOfTouches = 1
+            back.cancelsTouchesInView = false
+            back.delegate = self
+            addGestureRecognizer(back)
+            self.back = back
         }
     }
 
@@ -2035,6 +2051,8 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
         case .began:
             focal = location
             touches = gesture.numberOfTouches
+            // A pinch can start with one finger on the edge and finish back at 1×.
+            back?.isEnabled = false
             // Two fingers both pinch and move; the column must not scroll with them as well.
             scroll?.panGestureRecognizer.isEnabled = false
             fallthrough
@@ -2050,11 +2068,18 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
             focal = location
             apply()
         case .ended, .cancelled, .failed:
+            back?.isEnabled = true
             scroll?.panGestureRecognizer.isEnabled = true
             let settled = min(maxScale, max(1, scale))
             zoom(to: settled, offset: anchored(focal, at: focal, scale: settled))
         default: break
         }
+    }
+
+    @objc private func swipedBack(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard gesture.state == .ended, scale == 1 else { return }
+        let move = gesture.translation(in: self)
+        if NovelBackGesture.isSwipeBack(CGSize(width: move.x, height: move.y)) { close?() }
     }
 
     @objc private func panned(_ gesture: UIPanGestureRecognizer) {
@@ -2102,10 +2127,25 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
     }
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        gesture === pan ? scale > 1.01 : super.gestureRecognizerShouldBegin(gesture)
+        if let back, gesture === back {
+            let velocity = back.velocity(in: self)
+            return velocity.x > abs(velocity.y) * NovelBackGesture.axisRatio
+        }
+        return gesture === pan ? scale > 1.01 : super.gestureRecognizerShouldBegin(gesture)
     }
 
-    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        gesture !== back || (scale == 1 && NovelBackGesture.inLeadingEdge(touch.location(in: self)))
+    }
+
+    // Scrolling even partway through a swipe back can bring the chapter end on screen and mark it read.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        gesture === back && other === scroll?.panGestureRecognizer
+    }
+
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        gesture !== back || other !== scroll?.panGestureRecognizer
+    }
 }
 #endif
 
