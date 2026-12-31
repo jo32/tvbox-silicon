@@ -942,10 +942,21 @@ struct DiscoverDetailView: View {
         }
     }
 
+    /// The page's main button already searches the sources in this state, unless Continue Playing or Play
+    /// took its place: then this section's own button is the only way to start the search (#8619).
+    private var topButtonSearchesSources: Bool {
+        #if os(iOS)
+        resumeEntry == nil && !embedPlay.canPlay
+        #else
+        !embedPlay.canPlay
+        #endif
+    }
+
     private var waitingForSearch: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
+                if !topButtonSearchesSources {
                 Button { startSources(manual: true) } label: {
                     Label(L10n.text("Search Sources"), systemImage: "magnifyingglass")
                 }
@@ -955,6 +966,7 @@ struct DiscoverDetailView: View {
                 .controlButton()
                 #endif
                 .accessibilityIdentifier("discover.sources.start")
+                }
             }
             .padding(.horizontal, episodesInset)
             catalogEpisodes()
