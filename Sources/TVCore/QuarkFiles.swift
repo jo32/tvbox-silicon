@@ -22,12 +22,7 @@ actor QuarkFiles {
     init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil, tv: QuarkTV? = nil) {
         self.service = service
         self.tv = tv ?? QuarkTV.shared(service == .quark ? .quark : .uc)
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.account = account ?? {
             let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
             return service == .quark ? accounts.quarkCookie : accounts.ucCookie
@@ -93,7 +88,7 @@ actor QuarkFiles {
     private func keepRefreshedPuus() {
         guard service == .quark, let puus = jar["__puus"], !puus.isEmpty,
               CookieJar(signedIn)["__puus"]?.isEmpty != false else { return }
-        var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        guard var accounts = try? CloudDriveAccounts.load() else { return }
         guard accounts.quarkCookie.trimmingCharacters(in: .whitespacesAndNewlines) == signedIn,
               CookieJar(accounts.quarkCookie)["__puus"]?.isEmpty != false else { return }
         var kept = CookieJar(accounts.quarkCookie); kept.set("__puus", puus)

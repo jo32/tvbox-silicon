@@ -111,11 +111,18 @@ struct MusicVideosLink: View {
 }
 
 /// Liked and recently played songs, each playing its music video when tapped. The lookup is the same one a song's
-/// menu makes — a music source's own MV first, then the built-in catalog — and a song with no MV says so instead
-/// of failing silently.
+/// menu makes — a music source's own MV first, then the built-in catalog. The page asks after a song once its
+/// row shows, two at a time and no more than `lookups` a visit, and a song the lookup confirms has no MV leaves the
+/// list (#10745). A lookup that failed confirms nothing, so its song stays.
 struct MusicVideosView: View {
     @Environment(Store.self) private var store
     @State private var lookingID: String?
+    /// Songs the lookup has confirmed have no MV, by track id; they are not listed.
+    @State private var withoutVideo: Set<String> = []
+    @State private var asked: Set<String> = []
+    @State private var asking = 0
+    /// Every lookup asks a music service: a long list of liked songs must not become hundreds of requests.
+    private static let lookups = 40
 
     static var title: String { L10n.text("Music Videos") }
 
@@ -131,6 +138,9 @@ struct MusicVideosView: View {
         return tracks
     }
 
+    /// The listed songs: `tracks` without the ones confirmed to have no MV.
+    private var shown: [MusicTrack] { tracks.filter { !withoutVideo.contains($0.id) } }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
@@ -145,12 +155,14 @@ struct MusicVideosView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.bottom, 14)
-                if tracks.isEmpty {
+                if shown.isEmpty {
                     EmptyResults(symbol: "music.note.tv", title: L10n.text("No Music Videos Yet"),
-                              message: L10n.text("Like a song or play one, and it will show here, ready to watch its MV."))
+                              message: tracks.isEmpty
+                                  ? L10n.text("Like a song or play one, and it will show here, ready to watch its MV.")
+                                  : L10n.text("None of these songs has a music video."))
                         .frame(minHeight: 320)
                 } else {
-                    ForEach(tracks) { track in
+                    ForEach(shown) { track in
                         Button { play(track) } label: {
                             HStack(spacing: MusicLayout.gap) {
                                 MusicArtwork(url: track.artwork, size: MusicLayout.art, symbol: "music.note.tv")
@@ -172,6 +184,7 @@ struct MusicVideosView: View {
                         .glassRow()
                         .disabled(lookingID != nil)
                         .accessibilityIdentifier("music.videos.row")
+                        .task { await confirm(track) }
                         .accessibilityLabel(Text([track.title, track.artistLine].joined(separator: ", ")))
                     }
                 }
@@ -181,6 +194,23 @@ struct MusicVideosView: View {
         }
         .screenBackdrop()
         .screenTitle(Self.title)
+    }
+
+    /// Asks whether a song on screen has an MV, and takes it off the list when a catalog answered that it has none
+    /// (`known` keeps only such answers).
+    private func confirm(_ track: MusicTrack) async {
+        while asking >= 2 {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        }
+        guard !Task.isCancelled, asked.count < Self.lookups, asked.insert(track.id).inserted else { return }
+        asking += 1
+        defer { asking -= 1 }
+        _ = await MusicVideoFinder.shared.video(for: track)
+        // Scrolled away before the answer: asked again when it is back.
+        if Task.isCancelled { asked.remove(track.id); return }
+        if case .some(.none) = await MusicVideoFinder.shared.known(track) {
+            withAnimation(ContinuousMotion.rows) { _ = withoutVideo.insert(track.id) }
+        }
     }
 
     private func play(_ track: MusicTrack) {
@@ -193,6 +223,7 @@ struct MusicVideosView: View {
             if let video {
                 store.playMusicVideo(video, for: track)
             } else {
+                if case .some(.none) = await MusicVideoFinder.shared.known(track) { withoutVideo.insert(track.id) }
                 store.error = L10n.text("No music video was found for this song.")
             }
         }

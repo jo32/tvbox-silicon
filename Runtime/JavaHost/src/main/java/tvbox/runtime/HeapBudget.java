@@ -18,14 +18,48 @@ public final class HeapBudget {
     private static long reserve() { return Math.max(96 * MB, max() / 4); }
 
     /**
-     * True when the heap, or the class metadata, is short of its reserve even after a full collection. The
+     * True when the heap, the class metadata, or the address space the metadata grows into is short of its reserve
+     * even after a full collection. The
      * collection runs only when the cheap estimate is already short, since garbage counts as used; it also
      * unloads the classes of runtimes already closed.
      */
     public static boolean low() {
-        if (max() - used() >= reserve() && !classSpaceShort()) return false;
+        if (max() - used() >= reserve() && !classSpaceShort() && !classBlockShort()) return false;
         System.gc();
-        return max() - used() < reserve() || classSpaceShort();
+        return max() - used() < reserve() || classSpaceShort() || classBlockShort();
+    }
+
+    /**
+     * Class metadata outside the compressed class space sits in blocks of 64 MB of address space. The JVM reserves
+     * the next one when the last is full, below the cap too, and ends the app when it can't ("Failed to reserve
+     * memory for metaspace", report 7392994b6b62). It keeps a block once reserved, so closed runtimes make room in it.
+     */
+    private static final long CLASS_BLOCK = 64 * MB;
+    /** Room kept in the reserved blocks: a runtime of a large plugin takes about 15 MB. */
+    private static final long CLASS_BLOCK_RESERVE = 24 * MB;
+
+    /** True when opening a plugin may need another block and no free address space is left for one. */
+    private static boolean classBlockShort() {
+        if (METASPACE == null || CLASS_SPACE == null || !Boolean.getBoolean("tvbox.apple")) return false;
+        long committed = METASPACE.getUsage().getCommitted() - CLASS_SPACE.getUsage().getCommitted();
+        long peak = METASPACE.getPeakUsage().getCommitted() - CLASS_SPACE.getPeakUsage().getCommitted();
+        return needsClassBlock(committed, peak) && !AddressSpace.canReserve(CLASS_BLOCK);
+    }
+
+    /** Whether metadata of {@code committed} bytes, {@code peak} at most so far, is about to fill the blocks reserved for it. */
+    public static boolean needsClassBlock(long committed, long peak) {
+        long blocks = Math.max(1, (Math.max(committed, peak) + CLASS_BLOCK - 1) / CLASS_BLOCK);
+        return blocks * CLASS_BLOCK - committed < CLASS_BLOCK_RESERVE;
+    }
+
+    /**
+     * Asked right before a plugin's classes load, after idle runtimes were closed: an error the host recovers from
+     * (it closes everything idle and tries once more) instead of the JVM ending the app.
+     */
+    static void requireClassBlock() {
+        if (!classBlockShort()) return;
+        System.err.println("PLUGIN_CLASSES_NO_ADDRESS_SPACE " + describe());
+        throw new OutOfMemoryError("Not enough free address space to load the plugin");
     }
 
     /**
@@ -42,11 +76,12 @@ public final class HeapBudget {
         return max > 0 && max - usage.getUsed() < Math.max(32 * MB, max / 4);
     }
 
-    private static final java.lang.management.MemoryPoolMXBean METASPACE = metaspacePool();
-    private static java.lang.management.MemoryPoolMXBean metaspacePool() {
+    private static final java.lang.management.MemoryPoolMXBean METASPACE = pool("Metaspace");
+    private static final java.lang.management.MemoryPoolMXBean CLASS_SPACE = pool("Compressed Class Space");
+    private static java.lang.management.MemoryPoolMXBean pool(String name) {
         try {
             for (var pool : java.lang.management.ManagementFactory.getMemoryPoolMXBeans()) {
-                if (pool.getName().equals("Metaspace")) return pool;
+                if (pool.getName().equals(name)) return pool;
             }
         } catch (Throwable unavailable) { }
         return null;

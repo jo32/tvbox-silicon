@@ -448,13 +448,27 @@ final class RelaySession: @unchecked Sendable {
             return RelayHTTP.send(connection, status: (400..<600).contains(status) ? status : 502)
         }
         var fields = [("Content-Type", Self.type(upstream.response?.mimeType, route: route)), ("Accept-Ranges", "bytes")]
-        if upstream.length >= 0 { fields.append(("Content-Length", "\(upstream.length)")) }
-        if status == 206, let span = upstream.header("Content-Range") { fields.append(("Content-Range", span)) }
+        // A server that caps each range (a plugin's own proxy sent 1 MB whatever was asked): AVPlayer refuses a shorter
+        // range than it asked for (-12939), the very failure that brought the file here. It is promised all it asked
+        // for, and what follows the capped piece is asked for as it goes.
+        var rest: ClosedRange<Int64>?
+        if status == 206, range != nil, let sent = Self.contentRange(upstream.header("Content-Range")), let total = sent.total,
+           let asked = Self.span(range, length: total), asked.lowerBound == sent.span.lowerBound, asked.upperBound > sent.span.upperBound,
+           upstream.length == Int64(sent.span.count) {
+            rest = sent.span.upperBound + 1...asked.upperBound
+            fields += [("Content-Length", "\(asked.count)"), ("Content-Range", "bytes \(asked.lowerBound)-\(asked.upperBound)/\(total)")]
+        } else {
+            if upstream.length >= 0 { fields.append(("Content-Length", "\(upstream.length)")) }
+            if status == 206, let span = upstream.header("Content-Range") { fields.append(("Content-Range", span)) }
+        }
         defer { upstream.close(); connection.cancel() }
         do {
             try await RelayHTTP.write(RelayHTTP.header(status: status, fields: fields), to: connection)
             guard !head else { return }
-            while let data = try await upstream.next() { try await RelayHTTP.write(data, to: connection) }
+            var wrote: Int64 = 0
+            while let data = try await upstream.next() { try await RelayHTTP.write(data, to: connection); wrote += Int64(data.count) }
+            // A piece that broke off early would put the rest at the wrong place.
+            if let rest, wrote == upstream.length { try await passthrough(route, from: rest.lowerBound, through: rest.upperBound, to: connection) }
         } catch {}
     }
 

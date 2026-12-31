@@ -9,6 +9,10 @@ public enum DoubanRating {
         public let mediaType: TMDBMatch.MediaType
         public let season: Int?
         public let score: Score?
+        /// Douban's own cover for the subject, from the same answer the score came from (#10806): a title
+        /// with no cover of its own shows this once it is matched to Douban. Nil in matches cached before
+        /// this was read, and when the answer carries no usable picture.
+        public var poster: URL? = nil
     }
 
     public struct Score: Codable, Hashable, Sendable {
@@ -242,6 +246,28 @@ public enum DoubanRating {
             let value: Double?
             let count: Int?
         }
+        /// The subject's picture, as the lists give it (`DoubanCatalog`): series and variety answers carry
+        /// `pic`, film answers may carry `cover` instead. A picture in any other shape reads as none, so a
+        /// cover Douban spells differently never costs the score in the same answer.
+        struct Picture: Decodable {
+            let large: String?
+            let normal: String?
+            let url: String?
+
+            private enum CodingKeys: String, CodingKey { case large, normal, url }
+
+            init(from decoder: Decoder) throws {
+                let container = try? decoder.container(keyedBy: CodingKeys.self)
+                large = Self.text(container, .large)
+                normal = Self.text(container, .normal)
+                url = Self.text(container, .url)
+            }
+
+            private static func text(_ container: KeyedDecodingContainer<CodingKeys>?, _ key: CodingKeys) -> String? {
+                guard let container else { return nil }
+                return (try? container.decodeIfPresent(String.self, forKey: key)) ?? nil
+            }
+        }
 
         let title: String?
         let original_title: String?
@@ -251,6 +277,18 @@ public enum DoubanRating {
         let rating: Rating?
         let directors: [Person]?
         let actors: [Person]?
+        let pic: Picture?
+        let cover: Picture?
+
+        /// `pic.large`, else `pic.normal`, else `cover.url`: the first that is an https address.
+        var poster: URL? {
+            for address in [pic?.large, pic?.normal, cover?.url] {
+                guard let address = address?.trimmingCharacters(in: .whitespacesAndNewlines), !address.isEmpty,
+                      let url = URL(string: address), url.scheme == "https", url.host() != nil else { continue }
+                return url
+            }
+            return nil
+        }
 
         var names: [String] { [title, original_title].compactMap { $0 } + (aka ?? []) }
         var creditNames: Set<String> {
@@ -262,7 +300,7 @@ public enum DoubanRating {
             let season = type == .tv ? [title, original_title].compactMap { $0 }
                 .compactMap { DoubanRating.seasonTitle($0).season }.first : nil
             return Match(id: id, title: title, mediaType: type, season: season,
-                         score: score.map { Score(value: $0.value, count: $0.count, season: season) })
+                         score: score.map { Score(value: $0.value, count: $0.count, season: season) }, poster: poster)
         }
 
         var firstSeason: Bool {
@@ -403,6 +441,10 @@ public enum DoubanRating {
 
     static func parseScore(_ data: Data) -> Score? {
         (try? JSONDecoder().decode(Subject.self, from: data))?.score
+    }
+
+    static func parsePoster(_ data: Data) -> URL? {
+        (try? JSONDecoder().decode(Subject.self, from: data))?.poster
     }
 
     // MARK: Cache

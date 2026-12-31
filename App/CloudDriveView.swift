@@ -510,7 +510,7 @@ private struct CloudPasteCredentialView: View {
 
     private func save() {
         do {
-            var accounts = try CloudDriveAccounts.load()
+            var accounts = try CloudDriveAccounts.loadForChange()
             provider.set(value, in: &accounts)
             try accounts.save()
             text = ""

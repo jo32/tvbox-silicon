@@ -15,6 +15,7 @@ import TVCore
 ///   `-qaNovelPanel bookmarks|sources` opens the bookmarks list or Change Source (#1450, #1452);
 ///   `-qaNovelJumps 300,20,187` lets go of the chapter slider at those places, 4 s apart; `-qaNovelTOC 1` opens the
 ///   book's table of contents.
+/// - `-qaNovelSection <n>` browses the source's nth heading (from 0); with `-qaNovelList <n>` the nth list under it.
 /// - `-qaNovelShelf <n>` puts n books of the source's first explore list on an empty shelf, some read, some with new chapters.
 /// - `-qaNovelAutoScroll <delay>` (iOS) scrolls the page up and down for 20 s like a finger and writes the late frames
 ///   to Library/Caches/qa-scroll.txt.
@@ -70,6 +71,12 @@ import TVCore
                         store.record(book, chapter: NovelChapter(index: at, title: "\(at + 1)", url: "qa\(at)"), count: total, position: 0.4)
                     }
                 }
+            }
+        }
+        // `-qaNovelFakeShelf 1`: made-up books of three sources, for the shelf's filter and Edit.
+        if defaults.bool(forKey: "qaNovelFakeShelf"), store.shelf.isEmpty {
+            for (index, title) in ["旧巷的银杏", "北境的雪", "月下茶馆", "青石桥", "海上回声", "长夜将尽"].enumerated() {
+                store.toggleShelf(NovelBook(sourceKey: ["https://a.example", "https://b.example", "https://c.example"][index % 3], url: "qa\(index)", name: title), count: 100)
             }
         }
         guard let openRoute else { return }

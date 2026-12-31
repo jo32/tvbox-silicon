@@ -18,8 +18,8 @@ private struct MusicPlayerInset: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.hidesMusicStrip) private var hidesStrip
-    @State private var shown: Bool??
-    private var shows: Bool? { !hidesStrip && store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
+    @State private var shown: ListeningStrip??
+    private var shows: ListeningStrip? { hidesStrip ? nil : ListeningStrip.shown(store) }
     func body(content: Content) -> some View {
         #if os(tvOS) || os(macOS)
         // The remote could only reach a bottom panel through every result above it; Apple TV has
@@ -37,14 +37,20 @@ private struct MusicPlayerInset: ViewModifier {
                     // A phone has Music's strip: in the tab bar's accessory slot where the system has
                     // one (it is drawn there, not here), otherwise floating just above the bar.
                     if !MusicAccessory.used(compact: true) {
-                        MusicMiniPlayer().frame(height: 56)
+                        Group { if (shown ?? shows) == .book { NovelListeningBar() } else { MusicMiniPlayer() } }
+                            .frame(height: 56)
                             .floatingBarGlass()
                             .padding(.horizontal, FloatingTabBar.inUse ? FloatingTabBar.margin : Layout.gutter).padding(.bottom, 8)
                     }
                 } else if !(MusicAccessory.used(compact: true) && PhoneTabs.inUse(horizontal: sizeClass)) {
                     // Not on iPhone Duo's inner display: wide as an iPad, but with the phone's tab bar, whose strip is there
                     // on every page (#9757).
-                    MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+                    if (shown ?? shows) == .book {
+                        NovelListeningBar().frame(height: 56).floatingBarGlass().frame(maxWidth: 560)
+                            .padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+                    } else {
+                        MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
+                    }
                 }
                 #else
                 MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
@@ -67,20 +73,19 @@ private struct MusicPlayerInset: ViewModifier {
 struct ReaderMusicStrip: View {
     @Environment(Store.self) private var store: Store?
     var glass = GlassStyle.regular.interactive()
-    @State private var shown: Bool??
+    @State private var shown: ListeningStrip??
     /// What it takes above the reader's bar.
     static let height: CGFloat = 64
 
-    static func shows(_ store: Store?) -> Bool {
-        store.map { $0.music.showsStrip(videoPlaying: $0.playing != nil) } ?? false
-    }
+    static func shows(_ store: Store?) -> Bool { store.flatMap(ListeningStrip.shown) != nil }
 
     var body: some View {
-        let shows: Bool? = Self.shows(store) ? true : nil
+        let shows = store.flatMap(ListeningStrip.shown)
         // Always there, so the strip's coming and going is heard.
         VStack(spacing: 0) {
             if (shown ?? shows) != nil {
-                MusicMiniPlayer(opensPlayer: false).frame(height: 56)
+                Group { if (shown ?? shows) == .book { NovelListeningBar(opensBook: false) } else { MusicMiniPlayer(opensPlayer: false) } }
+                    .frame(height: 56)
                     .glassSurface(glass, in: Capsule())
                     .frame(maxWidth: 560)
                     .padding(.horizontal, 16).padding(.bottom, 8)
@@ -267,6 +272,7 @@ struct MusicNowPlaying: View {
                     if let selection = music.selection {
                         HStack(spacing: 6) {
                             Text(selection.probe.format.codec == .unknown ? L10n.text("Quality to be confirmed") : selection.probe.format.label)
+                            if selection.isEnhanced { Text("· " + L10n.text("Enhanced")) }
                             if selection.degraded { Text("· " + L10n.text("Lossy quality")).foregroundStyle(Brand.amber) }
                             if selection.probe.completeness == .unknown { Text("· " + L10n.text("Length unconfirmed")) }
                         }
@@ -918,11 +924,16 @@ struct MusicLevelGlyph: View {
         var sources = MusicSearchOrder.providers(in: .current).filter(Self.exists)
         for (candidate, _) in states where !sources.contains(candidate.provider) { sources.append(candidate.provider) }
         let preferences = music.preferences, hasSong = music.track != nil || current != nil
+        let searching = current == nil && music.failure == nil && music.busy
         var rows: [Row] = sources.compactMap { source in
             let mine = states.filter { $0.0.provider == source }
             let served = MusicPlatform.allCases.filter { platform in routes.contains { $0.provider == source && $0.platform == platform } }
             guard !mine.isEmpty else {
                 guard hasSong else { return nil }
+                // Still looking: no source has answered yet, which isn't the same as having no version (#10753).
+                if searching, !served.isEmpty, !Self.isOff(source, preferences: preferences) {
+                    return Row(source: source, candidate: nil, state: .untried, isCurrent: false, catalogs: served)
+                }
                 return Row(source: source, candidate: nil, state: .unavailable(Self.reason(source, catalogs: served, preferences: preferences)),
                            isCurrent: false, catalogs: served)
             }
@@ -967,17 +978,17 @@ struct MusicLevelGlyph: View {
         return CloudMusic.current?.channel(source) != nil
     }
 
+    private static func isOff(_ source: MusicProviderID, preferences: MusicPreferences) -> Bool {
+        if let id = source.lxSourceID {
+            return !preferences.enabled(.lx) || LXSourceLibrary.shared.sources.first { $0.id == id }?.enabled != true
+        }
+        if source.isSpider { return !preferences.enabled(.spider) || !preferences.enabled(source) }
+        return !preferences.enabled(source)
+    }
+
     /// Why a source has no part in this song.
     private static func reason(_ source: MusicProviderID, catalogs: [MusicPlatform], preferences: MusicPreferences) -> String {
-        let off: Bool
-        if let id = source.lxSourceID {
-            off = !preferences.enabled(.lx) || LXSourceLibrary.shared.sources.first { $0.id == id }?.enabled != true
-        } else if source.isSpider {
-            off = !preferences.enabled(.spider) || !preferences.enabled(source)
-        } else {
-            off = !preferences.enabled(source)
-        }
-        if off { return L10n.text("Turned off in Play Order.") }
+        if isOff(source, preferences: preferences) { return L10n.text("Turned off in Play Order.") }
         // A source marked music or a server finds the song by name: it has no catalog of its own to name.
         let named = catalogs.filter { $0 != .spider && $0 != .server }.map(\.name)
         if named.isEmpty { return L10n.text("This source doesn't have this song.") }
@@ -1330,6 +1341,18 @@ struct MusicSettingsView: View {
                 MusicLyricsServerSection { editingLyricsServer = true }
                 // Where songs come from is on the Sources page, with the app's other sources: this row goes there.
                 Section {
+                    #if os(iOS)
+                    // Push onto Music Settings' own stack so Back returns here instead of More (#10665).
+                    RouteLink { SourcesLibraryView(page: .music) } label: {
+                        HStack {
+                            Text(L10n.text("Music Sources"))
+                            Spacer()
+                            Text(L10n.text("Sources")).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("music.settings.sources")
+                    .id("music.settings.sources")
+                    #else
                     Button(action: openSources) {
                         HStack {
                             Text(L10n.text("Music Sources"))
@@ -1342,6 +1365,7 @@ struct MusicSettingsView: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("music.settings.sources")
                     .id("music.settings.sources")
+                    #endif
                 } footer: {
                     Text(Self.sourcesNote)
                 }
@@ -1431,6 +1455,9 @@ struct MusicSheet<Content: View>: View {
     let symbol: String
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    @State private var stack = RoutePath()
+    #endif
     #if os(macOS)
     /// The appearance of the sheet's own window, which follows the system.
     private static var windowScheme: ColorScheme {
@@ -1459,11 +1486,13 @@ struct MusicSheet<Content: View>: View {
         // on white (#8407). Read the window's appearance back in.
         // `AppColorScheme`, as `.primary` alone is the inherited white again.
         .modifier(AppColorScheme(scheme: Self.windowScheme))
-        #else
-        NavigationStack {
+        // And the player's white tint, which a form's menus and buttons are written in (#10581).
+        .tint(Brand.accent)
+        #elseif os(iOS)
+        @Bindable var stack = self.stack
+        NavigationStack(path: $stack.path) {
             content
                 .navigationTitle(title)
-                #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -1471,7 +1500,13 @@ struct MusicSheet<Content: View>: View {
                             .accessibilityIdentifier("music.sheet.done.\(symbol)")
                     }
                 }
-                #endif
+                .routeDestinations()
+        }
+        .environment(\.openRoute, stack.opener)
+        #else
+        NavigationStack {
+            content
+                .navigationTitle(title)
         }
         #endif
     }

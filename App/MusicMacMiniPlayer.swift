@@ -12,6 +12,7 @@ struct MusicMacMiniPlayer: View {
     @Environment(Store.self) private var store
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var hovering = false
+    @State private var showsSpeed = false
 
     var body: some View {
         let music = store.music
@@ -36,18 +37,9 @@ struct MusicMacMiniPlayer: View {
             // a book plays while the main window is away, so the speed belongs here too.
             if music.offersSpeed {
                 Menu {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(MusicListeningSpeed.presets, id: \.self) { speed in
-                            Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
-                        }
-                        // A speed dialled in on another device's slider is ticked too.
-                        if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
-                            Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(music.audiobookSpeed)
-                        }
-                    }
-                    .pickerStyle(.inline)
+                    MusicSpeedChoices(music: music) { showsSpeed = true }
                 } label: {
-                    Text(music.audiobookSpeed.formatted(.number.precision(.fractionLength(0...2))) + "×")
+                    Text(MusicListeningSpeed.label(music.audiobookSpeed))
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -55,6 +47,7 @@ struct MusicMacMiniPlayer: View {
                 .fixedSize()
                 .help(L10n.text("Playback Speed"))
                 .accessibilityLabel(L10n.text("Playback Speed"))
+                .popover(isPresented: $showsSpeed) { MusicListeningSpeedControls(music: music).frame(width: 300) }
             }
             HStack(spacing: 0) {
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 13, prominent: true) { music.previous() }
@@ -68,9 +61,14 @@ struct MusicMacMiniPlayer: View {
         .contentShape(.rect)
         .gesture(WindowDragGesture())
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background { MiniWindowSetup() }
         .overlay(alignment: .topLeading) { if hovering { close } }
         .onHover { hovering = $0 }
-        .onAppear { MusicMiniWindow.isOpen = true }
+        .onAppear {
+            MusicMiniWindow.isOpen = true
+            // SwiftUI can reopen the same window after the main window has moved to another display.
+            MusicMiniWindow.place()
+        }
         .onDisappear { MusicMiniWindow.isOpen = false; MusicMiniWindow.openedForMinimize = false }
         // One opened for a minimized window goes with the song.
         .onChange(of: music.track == nil) { _, gone in
@@ -112,6 +110,25 @@ struct MusicMacMiniPlayer: View {
     }
 }
 
+/// Place each new window once. Keep its background clear so the rounded corners show no grey (#10788).
+private struct MiniWindowSetup: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        // After this update: the view is in its window by then, as `NowPlayingWindowChrome` relies on.
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            if MusicMiniWindow.mini !== window {
+                MusicMiniWindow.mini = window
+                MusicMiniWindow.place(initial: true)
+            }
+            guard window.isOpaque || window.backgroundColor != .clear else { return }
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.invalidateShadow()
+        }
+    }
+}
+
 /// What the mini player and the main windows share.
 @MainActor enum MusicMiniWindow {
     static var isOpen = false
@@ -119,6 +136,17 @@ struct MusicMacMiniPlayer: View {
     static var openedForMinimize = false
     /// The window with the app's pages, last seen.
     fileprivate(set) static weak var main: NSWindow?
+    fileprivate static weak var mini: NSWindow?
+
+    /// Use desktop coordinates so the inset also works on displays to the left of the primary one.
+    fileprivate static func place(initial: Bool = false) {
+        guard let window = mini else { return }
+        // Minimizing can make a different window main before the player appears.
+        let active = openedForMinimize ? nil : NSApp.mainWindow?.screen
+        guard let visible = (active ?? main?.screen ?? NSScreen.main)?.visibleFrame else { return }
+        if !initial, visible.contains(window.frame) { return } // Keep a position chosen by dragging.
+        window.setFrameOrigin(NSPoint(x: visible.maxX - window.frame.width - 20, y: visible.minY + 20))
+    }
 
     static func showMain() {
         NSApp.activate()

@@ -479,8 +479,9 @@ extension Store {
 
     private func playTitle(_ video: FavoriteVideo) {
         guard let client = catalogClient(for: video) else { searchMissingFavoriteSource(video.videoName); return }
-        let scope = EpisodeSkipSettings.scope(origin: video.origin, source: video.sourceKey, video: video.videoID)
-        if let watched = playbackHistory.entries.filter({ $0.context.id == scope }).max(by: { $0.updatedAt < $1.updatedAt }) {
+        // Watched under the address it was saved with, or under the subscription's new one.
+        let scopes = Set([video.origin, client.origin].map { EpisodeSkipSettings.scope(origin: $0, source: video.sourceKey, video: video.videoID) })
+        if let watched = playbackHistory.entries.filter({ scopes.contains($0.context.id) }).max(by: { $0.updatedAt < $1.updatedAt }) {
             resume(watched)
             return
         }

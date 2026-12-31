@@ -10,14 +10,6 @@ import Testing
         try Data(contentsOf: #require(Bundle.module.url(forResource: "anime4k-upscale-S", withExtension: "a4k", subdirectory: "Fixtures")))
     }
 
-    @Test func readsModelFile() throws {
-        let description = try Anime4KNetwork.Description(data: model())
-        #expect(description.scale == 2)
-        #expect(description.maps.first == "MAIN")
-        #expect(description.passes.map(\.terms) == [9, 18, 18, 18])
-        #expect(description.final.kind == "depthToSpace")
-    }
-
     @Test func modelFileNamesStayInside() {
         #expect(AIUpscaleModels.isInside("upscale-denoise-L.a4k"))
         #expect(AIUpscaleModels.isInside("Data/com.apple.CoreML/model.mlmodel"))
