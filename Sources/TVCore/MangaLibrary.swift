@@ -305,17 +305,21 @@ public actor MangaImages {
     /// preparation — the batch its list promised, or its own ask when no list did (favorites, history) —
     /// so it is never fetched, and never cached as a placeholder, before the source rewrites its address.
     /// A cover already cached, on disk or from a download, never waits.
-    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
+    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true,
+                     delayIfUncached: Duration? = nil) async throws -> Data {
         try Task.checkCancellation()
         if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
         let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter,
                                         extensionPage: kind == .page && MangaSources.shared.installed(source)?.isTachiyomi == true)
         // A comic of Cloud Files reads its pages from the archive or folder, and keeps them here unless they are on
         // this device already.
-        if ComicFiles.handles(source) || MangaSources.shared.installed(source)?.isFile == true, ComicFiles.isLocal(url) {
+        let local = (ComicFiles.handles(source) || MangaSources.shared.installed(source)?.isFile == true) && ComicFiles.isLocal(url)
+        if !local, let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
+        // The reader's slider waits for a pause before asking a source or opening an archive (#10446).
+        if let delayIfUncached { try await Task.sleep(for: delayIfUncached) }
+        if local {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
-        if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
         var thumbnail: Thumbnail?, keeps = keeps
         if kind == .cover, !ComicFiles.handles(source), MangaSources.shared.installed(source) == nil {
             // A shelf synced from another device holds comics of sources this one hasn't got: with no source to ask, the
@@ -477,8 +481,8 @@ public actor MangaImages {
         return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
-    /// The image scaled to `width` pixels wide (never up), for display; tall strips keep their full length.
-    public nonisolated static func bitmap(_ data: Data, width: CGFloat) -> CGImage? {
+    /// The image scaled to `width` pixels wide (never up), with a bound on the longer side for tall strips.
+    public nonisolated static func bitmap(_ data: Data, width: CGFloat, maxPixels: Int = 16000) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let pixelWidth = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0
@@ -489,7 +493,7 @@ public actor MangaImages {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(maximum, 16000),
+            kCGImageSourceThumbnailMaxPixelSize: min(maximum, Double(maxPixels)),
             kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
     }
