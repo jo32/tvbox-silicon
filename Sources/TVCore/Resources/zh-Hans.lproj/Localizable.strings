@@ -2318,10 +2318,8 @@
 "Remove %lld books from the Bookshelf?" = "要从书架移除 %lld 本？";
 "Search All Sources" = "搜索全部书源";
 "Search Books" = "搜索书籍";
-"Search Audiobooks" = "搜索听书";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "搜索会询问所有已开启的书源。关掉从不响应的书源可以搜得更快。";
 "Searches all %lld switched-on book sources." = "搜索全部 %lld 个已开启的书源。";
-"Searches all %lld switched-on audiobook sources." = "搜索全部 %lld 个已开启的听书源。";
 "Sepia" = "羊皮纸";
 "The source listed no chapters for this book." = "书源没有列出这本书的章节。";
 "The source returned an empty chapter." = "书源返回了空章节。";

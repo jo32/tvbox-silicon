@@ -1066,10 +1066,7 @@ struct NovelBookGrid: View {
 // MARK: - Search
 
 /// Searches every switched-on source, a few at a time; the same book from several sources is one result.
-/// From the Audiobooks page (`onlyAudio`, #11219) it asks the audiobook sources alone: that page's own
-/// search field only filters the shelf, so a title not on it was never searched for at all.
 struct NovelSearchView: View {
-    var onlyAudio = false
     @State private var store = NovelStore.shared
     @State private var query = ""
     @State private var submitted = ""
@@ -1089,21 +1086,16 @@ struct NovelSearchView: View {
     @State private var round = 0
 
     /// `asked`: words to search for as it opens (a book on someone's profile).
-    init(asked: String = "", onlyAudio: Bool = false) {
-        self.onlyAudio = onlyAudio
+    init(asked: String = "") {
         _query = State(initialValue: asked)
         _submitted = State(initialValue: asked)
     }
-
-    /// The sources this search asks: the audiobook ones alone from the Audiobooks page, else the chosen scope.
-    private var scope: [NovelSource] { onlyAudio ? store.audioSearchable : store.searchScope }
-    private var title: String { L10n.text(onlyAudio ? "Search Audiobooks" : "Search Books") }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                 #if os(tvOS)
-                if !onlyAudio { scopeChips }
+                scopeChips
                 #endif
                 #if os(tvOS)
                 // One line: how to match, and how far the search is at its end. Stacked, they pushed No Results and its
@@ -1122,9 +1114,8 @@ struct NovelSearchView: View {
                 modePicker.padding(.horizontal, Layout.gutter)
                 #endif
                 if submitted.isEmpty {
-                    EmptyResults(symbol: "magnifyingglass", title: title,
-                                 message: onlyAudio ? L10n.text("Searches all %lld switched-on audiobook sources.", scope.count)
-                                    : store.searchSource.map { L10n.text("Searches %@.", $0.name) }
+                    EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
+                                 message: store.searchSource.map { L10n.text("Searches %@.", $0.name) }
                                     ?? (store.searchGroup == nil ? L10n.text("Searches all %lld switched-on book sources.", store.searchScope.count)
                                     : L10n.text("Searches the %lld switched-on sources in %@.", store.searchScope.count, store.searchGroup ?? "")))
                 } else {
@@ -1154,7 +1145,7 @@ struct NovelSearchView: View {
         .onChange(of: query) { _, text in
             guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !submitted.isEmpty else { return }
             submitted = ""; hits = []; searched = 0; failed = 0; searchedKey = nil
-            if !onlyAudio { store.lastSearch = ("", []) }
+            store.lastSearch = ("", [])
         }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
@@ -1163,17 +1154,17 @@ struct NovelSearchView: View {
             if !Task.isCancelled { submit(query) }
         }
         #endif
-        .screenTitle(title)
+        .screenTitle(L10n.text("Search Books"))
         #if !os(tvOS)
-        .toolbar { if !onlyAudio { ToolbarItem { scopeMenu } } }
+        .toolbar { ToolbarItem { scopeMenu } }
         #endif
-        .onChange(of: store.searchGroup) { _, _ in if !onlyAudio, !submitted.isEmpty { stopping = false; round += 1 } }
-        .onChange(of: store.searchSourceKey) { _, _ in if !onlyAudio, !submitted.isEmpty { stopping = false; round += 1 } }
+        .onChange(of: store.searchGroup) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
+        .onChange(of: store.searchSourceKey) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .onChange(of: store.searchDimension) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .onChange(of: store.searchMode) { _, _ in if !submitted.isEmpty { stopping = false; round += 1 } }
         .task(id: "\(submitted)#\(round)#\(stopping)") { await search() }
         .onAppear {
-            if !onlyAudio, submitted.isEmpty, !store.lastSearch.keyword.isEmpty {
+            if submitted.isEmpty, !store.lastSearch.keyword.isEmpty {
                 let keyword = store.lastSearch.keyword
                 query = keyword; hits = store.lastSearch.hits; submitted = keyword; searchedKey = SearchKey(keyword: keyword, round: round)
             }
@@ -1309,7 +1300,7 @@ struct NovelSearchView: View {
         let key = searchKey
         guard searchedKey != key else { return }
         let keyword = submitted
-        let sources = scope
+        let sources = store.searchScope
         generation += 1
         let mine = generation
         hits = []; searched = 0; failed = 0; total = sources.count; running = true
@@ -1348,8 +1339,7 @@ struct NovelSearchView: View {
         NovelBooks.merge(pending.flatMap { $0 }, into: &hits, keyword: keyword,
                          dimension: store.searchDimension, mode: store.searchMode)
         pending.removeAll()
-        // The audiobook search leaves Novels' last search as it was: its hits are not that search's.
-        if !onlyAudio { store.lastSearch = (keyword, hits) }
+        store.lastSearch = (keyword, hits)
         #if DEBUG
         // `-qaNovelOpenFirst 1`: opens the first exact match once a few sources have it.
         if UserDefaults.standard.bool(forKey: "qaNovelOpenFirst"), let hit = hits.first, hit.books.count >= 2, !openedFirst {
@@ -1467,24 +1457,6 @@ struct NovelShelfView: View {
                 .tvFocusSection()
             }
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
-            // Searching the audiobook sources themselves (#11219): the field above only filters this
-            // shelf, and a searchable-only source has no chip below to open and search from.
-            if onlyAudio, query.isEmpty, !store.audioSearchable.isEmpty {
-                HStack(spacing: 10) {
-                    RouteLink { NovelSearchView(onlyAudio: true) } label: {
-                        Label(L10n.text("Search Audiobooks"), systemImage: "magnifyingglass")
-                            .font(.subheadline.weight(.medium)).lineLimit(1)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background { Capsule().fill(.primary.opacity(0.06)) }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("novel.audiobooks.search")
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, Layout.gutter)
-                .padding(.top, Layout.gutter)
-            }
             #if !os(tvOS)
             // The audiobook sources themselves (#10045): they were only in Novels' explore picker, so this page had the
             // shelf and nothing to listen to next. Not on Apple TV, which doesn't browse them.

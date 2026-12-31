@@ -580,10 +580,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return Self.withListeningPages(hidden, audiobooks: hasAudiobooks)
     }
     /// Whether the Audiobooks page has anything to show: an audiobook on the bookshelf (#8044), or an audiobook source
-    /// to browse or search from it (#10045, #11219). `hiddenSections` asks this, so it can't ask back whether Novels is hidden.
+    /// to browse from it (#10045). `hiddenSections` asks this, so it can't ask back whether Novels is hidden.
     var hasAudiobooks: Bool {
-        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
-            || !NovelStore.shared.audioExplorable.isEmpty || !NovelStore.shared.audioSearchable.isEmpty
+        NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio) || !NovelStore.shared.audioExplorable.isEmpty
     }
     /// The listening pages go with the section they belong to: Podcasts with Music, Audiobooks with Novels, and
     /// Audiobooks stays out too while there are none.
@@ -626,8 +625,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var hasAudiobooksPage: Bool {
         guard !userHiddenSections.contains(.audiobooks) else { return false }
         return NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
-            || !hiddenSections.contains(.novels)
-                && (!NovelStore.shared.audioExplorable.isEmpty || !NovelStore.shared.audioSearchable.isEmpty)
+            || !hiddenSections.contains(.novels) && !NovelStore.shared.audioExplorable.isEmpty
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults
