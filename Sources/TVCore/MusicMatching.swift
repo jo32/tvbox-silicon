@@ -36,8 +36,13 @@ public enum MusicMatching {
         spellings.setObject(spelled as NSString, forKey: name as NSString)
         return spelled
     }
-    /// Results repeat their artists many times over.
-    nonisolated(unsafe) private static let spellings = NSCache<NSString, NSString>()
+    /// Results repeat their artists many times over. The limit matches `MusicPlaylistMatching`'s cache for
+    /// the same conversion: far more names and titles than a search repeats, each a short string.
+    nonisolated(unsafe) private static let spellings: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 4000
+        return cache
+    }()
 
     /// A query typed without Han characters ("xufei", "xu fei"), normalized; it can name an artist by pinyin.
     static func latinQuery(_ normalizedQuery: String) -> Bool {
