@@ -11,6 +11,12 @@ struct MangaBookshelfView: View {
     @StoredSetting(MangaPageRows.favoritesKey) private var showsFavorites = true
     @Environment(\.openRoute) private var openRoute
     let browse: () -> Void
+    #if os(iOS)
+    /// Read on from a layout's shelf, where the reader grows out of the book.
+    @State private var reading: MangaReading?
+    @State private var bookZoom = CoverZoom()
+    @Environment(\.coverZoomSpace) private var covers
+    #endif
 
     private var entries: [MangaBookshelf.Entry] {
         #if os(tvOS)
@@ -27,7 +33,8 @@ struct MangaBookshelfView: View {
     var body: some View {
         #if os(iOS)
         LayoutShelf(page: .comics, volumes: LayoutBoard.draws(.comics) ? entries.map(layoutVolume) : [], filter: category == .all ? nil : category.title,
-                    does: ["browse": browse, "all": { category = .all }, "refresh": { Task { await store.refreshShelf() } }]) { shelf }
+                    does: ["browse": browse, "all": { category = .all }, "refresh": { Task { await store.refreshShelf() } }], book: bookZoom, away: reading != nil) { shelf }
+            .fullScreenCover(item: $reading) { MangaReaderView(reading: $0).interactiveDismissDisabled().grows(from: bookZoom).environment(\.coverZoomSpace, covers) }
         #else
         shelf
         #endif
@@ -37,7 +44,16 @@ struct MangaBookshelfView: View {
         let volume = entry.volume, comic = entry.comic
         return .init(id: entry.id, name: ContentText.display(volume.title), author: ContentText.display(volume.detail), poster: URL(string: comic.cover), comic: comic.sourceKey, read: volume.read, total: volume.total, progress: volume.fraction,
                      fresh: volume.newChapters, started: volume.started, place: entry.progress.map(MangaProgressText.short) ?? "",
-                     open: { openRoute?(Route { AnyView(MangaDetailView(comic: comic)) }) }, resume: { openRoute?(Route { AnyView(MangaDetailView(comic: comic, continuesReading: true)) }) })
+                     open: { LayoutBoard.handOver { openRoute?(Route { AnyView(MangaDetailView(comic: comic)) }) } }, resume: { readOn(comic) })
+    }
+    /// The comic's page only where its chapters can't be had: it says why.
+    private func readOn(_ comic: MangaComic) {
+        Task {
+            if let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: false), !details.chapters.isEmpty {
+                store.saw(details.chapters.count, of: comic)
+                if reading == nil { reading = MangaReading(details, of: comic) }
+            } else { openRoute?(Route { AnyView(MangaDetailView(comic: comic, continuesReading: true)) }) }
+        }
     }
     #endif
     private var shelf: some View {

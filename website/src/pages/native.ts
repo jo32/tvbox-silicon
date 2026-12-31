@@ -82,8 +82,11 @@ function text(value: string, { size = 17, weight = 600, color = "#fff", width = 
   canvas.width = Math.min(4096, wide * sharpness); canvas.height = Math.min(4096, tall * sharpness);
   const d = canvas.getContext("2d")!;
   d.scale(sharpness, sharpness);
-  d.font = font; d.fillStyle = color; d.textBaseline = "middle"; d.textAlign = align;
+  // Heavy letters are drawn twice, a little apart: see-through ones would show it, so all of it is made see-through after.
+  const clear = /^#[\da-f]{8}$/i.test(color) ? parseInt(color.slice(7), 16) / 255 : 1;
+  d.font = font; d.fillStyle = clear < 1 ? color.slice(0, 7) : color; d.textBaseline = "middle"; d.textAlign = align;
   rows.forEach((row, i) => d.fillText(row, align === "left" ? 0 : align === "right" ? wide : wide / 2, step * (i + 0.5)));
+  if (clear < 1) { d.globalCompositeOperation = "destination-in"; d.fillStyle = `rgba(0,0,0,${clear})`; d.fillRect(0, 0, wide, tall); }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: sharp(new THREE.CanvasTexture(canvas)), transparent: true, depthWrite: false }));
   mesh.userData.width = wide; mesh.userData.height = tall;
   return mesh;

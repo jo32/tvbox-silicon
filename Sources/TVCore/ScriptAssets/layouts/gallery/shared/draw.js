@@ -15,21 +15,22 @@ void main(){ vec2 p = (q - .5) * size, d = abs(p) - size * .5 + radius; float aw
   gl_FragColor = vec4(c + gloss * (band * .07 + rim * .16), alpha); }`;
 
 let plain = null;
-const used = new Map(), moving = new Set();
+const used = new Map(), there = new Map(), moving = new Set();
 export function blank(page) {
   if (!plain) { const canvas = page.canvas(4, 4), c = canvas.getContext("2d"); c.fillStyle = "#22242b"; c.fillRect(0, 0, 4, 4); plain = page.texture(canvas); }
   return plain;
 }
-// A picture can be on several cards; it is let go of with the last.
+// A picture can be on several cards; it is let go of with the last. One that another card has is there at once: `ready(picture, true)`.
 export function borrow(page, address, ready) {
   let here = true;
   used.set(address, (used.get(address) ?? 0) + 1);
-  page.image(address).then((picture) => { if (here) { ready(picture); page.wake(); } }, () => {});
+  if (there.has(address)) ready(there.get(address), true);
+  else page.image(address).then((picture) => { if (here) { there.set(address, picture); ready(picture); page.wake(); } }, () => {});
   return () => {
     if (!here) return;
     here = false;
     const left = used.get(address) - 1;
-    if (left) used.set(address, left); else { used.delete(address); page.drop(address); }
+    if (left) used.set(address, left); else { used.delete(address); there.delete(address); page.drop(address); }
   };
 }
 
@@ -58,10 +59,10 @@ export function box(page, width, height, { radius = look.radius, color = "#23252
     has: { value: 0 }, clear: { value: clear }, radius: { value: Math.min(radius, width / 2, height / 2) }, sheen: { value: -9 }, gloss: { value: gloss }, blur: { value: blur },
   };
   const shape = new Mesh(new PlaneGeometry(width, height), new ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthTest: false, depthWrite: false }));
-  if (picture) shape.userData.free = borrow(page, picture, (texture) => {
+  if (picture) shape.userData.free = borrow(page, picture, (texture, known) => {
     uniforms.map.value = texture;
     uniforms.fit.value.set(...filled(texture, width, height));
-    animate(page, 0.35, (k) => { uniforms.has.value = k; });
+    if (known) uniforms.has.value = 1; else animate(page, 0.35, (k) => { uniforms.has.value = k; });
   });
   return shape;
 }
@@ -99,7 +100,7 @@ export function fade(group, light) {
 // From nothing to a colour, downward or, with `up`, upward.
 export function shade(page, width, height, color, up = false) {
   const canvas = page.canvas(4, 128), c = canvas.getContext("2d"), fill = c.createLinearGradient(0, up ? 128 : 0, 0, up ? 0 : 128);
-  fill.addColorStop(0, `${color}00`); fill.addColorStop(up ? 0.45 : 0.9, color);
+  fill.addColorStop(0, `${color}00`); fill.addColorStop(up ? 0.26 : 0.9, color);
   c.fillStyle = fill; c.fillRect(0, 0, 4, 128);
   const shape = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: page.texture(canvas), transparent: true, depthTest: false, depthWrite: false }));
   return shape;

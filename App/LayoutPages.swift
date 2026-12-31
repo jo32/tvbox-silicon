@@ -64,6 +64,8 @@ struct LayoutBoard: View {
     let data: PageData
     /// What the page is about: its cover stands there until the scene is ready.
     var about: PageData.Title?
+    /// Where the scene has the book when a reader opens: the reader grows out of it and shrinks back into it.
+    var book: CoverZoom?
     @Environment(\.colorScheme) private var scheme
     @State private var ready = false
     @State private var shown = false
@@ -90,10 +92,15 @@ struct LayoutBoard: View {
                         if !shown, let about, about.poster != nil { LayoutCover(title: about, top: room.safeAreaInsets.top) }
                         if onScreen {
                             PageScene(project: project, entry: entry.file, source: data, dark: scheme == .dark, safe: room.safeAreaInsets, freed: { ready = false; shown = false; Task { await PageSceneTrial.over(); starts += 1 } }, night: { night = $0 },
-                                      ready: { withAnimation(.easeOut(duration: 0.3)) { ready = true } completion: { shown = ready } }, failed: { PlayerLayoutLibrary.shared.failed(page, $0) })
+                                      ready: { if Self.isHandingOver { ready = true; shown = true; Self.lift() } else { withAnimation(.easeOut(duration: 0.3)) { ready = true } completion: { shown = ready } } }, failed: { PlayerLayoutLibrary.shared.failed(page, $0) })
                                 .id(starts).opacity(ready ? 1 : 0)
                         }
                         if !ready, about?.poster == nil { ProgressView() }
+                        if let book {
+                            let spot = Self.spot(room.size, top: room.safeAreaInsets.top, whole: room.size.height + room.safeAreaInsets.top + room.safeAreaInsets.bottom)
+                            Color.clear.frame(width: spot.width, height: spot.height).zoomCover(cornerRadius: 6).environment(\.coverZoom, book)
+                                .position(x: spot.midX, y: spot.midY).allowsHitTesting(false).accessibilityHidden(true)
+                        }
                     }
                     .ignoresSafeArea()
                 }
@@ -102,6 +109,31 @@ struct LayoutBoard: View {
         .barsColorScheme(night.map { $0 ? .dark : .light })
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false; ready = false; shown = false }
+    }
+
+    /// The cover of a book standing on its page; a shelf's book flies there (shared/title.js, shared/shelf.js).
+    static func spot(_ size: CGSize, top: CGFloat, whole: CGFloat) -> CGRect {
+        let hero = min(400, whole * 0.42) - 34, height = hero * 0.78, width = height / 1.43
+        return CGRect(x: (size.width - width) / 2, y: top + 6 + (hero - height) / 2, width: width, height: height)
+    }
+    /// What the screen showed, over the page that opens until its scene is ready: the shelf's book already stands where the page has it.
+    @MainActor private static var veil: UIView?
+    @MainActor static var isHandingOver: Bool { veil != nil }
+    @MainActor static func handOver(_ open: () -> Void) {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        lift(at: 0)
+        if let window, let view = window.snapshotView(afterScreenUpdates: false) {
+            window.addSubview(view); veil = view
+            // A page that never gets ready is seen as it is.
+            Task { [weak view] in try? await Task.sleep(for: .seconds(1.5)); if let view, view === veil { lift() } }
+        }
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still, open)
+    }
+    @MainActor private static func lift(at seconds: Double = 0.25) {
+        guard let view = veil else { return }
+        veil = nil
+        UIView.animate(withDuration: seconds, animations: { view.alpha = 0 }, completion: { _ in view.removeFromSuperview() })
     }
 
     /// The page of the project in use that can be drawn here and now.
@@ -120,10 +152,10 @@ private struct LayoutCover: View {
     var body: some View {
         GeometryReader { room in
             if let cover {
-                let hero = min(400, room.size.height * 0.42) - 34
+                let spot = LayoutBoard.spot(room.size, top: top, whole: room.size.height)
                 Image(uiImage: cover).resizable().scaledToFill().frame(width: room.size.width, height: room.size.height).blur(radius: 70, opaque: true).overlay(.black.opacity(0.25)).clipped()
-                Image(uiImage: cover).resizable().scaledToFit().frame(height: hero * 0.78).clipShape(.rect(cornerRadius: 5)).shadow(color: .black.opacity(0.4), radius: 14, y: 10)
-                    .position(x: room.size.width / 2, y: top + 6 + hero / 2)
+                Image(uiImage: cover).resizable().scaledToFit().frame(height: spot.height).clipShape(.rect(cornerRadius: 5)).shadow(color: .black.opacity(0.4), radius: 14, y: 10)
+                    .position(x: room.size.width / 2, y: spot.midY)
             }
         }
         .accessibilityHidden(true)
@@ -152,27 +184,30 @@ struct LayoutShelf<Standard: View>: View {
     let volumes: [PageData.Volume]
     let filter: String?
     let does: [String: () -> Void]
+    let book: CoverZoom
+    /// A reader is open over the page.
+    let away: Bool
     @ViewBuilder let standard: () -> Standard
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var data: PageData
-    init(page: LayoutProject.Page, volumes: [PageData.Volume], filter: String?, does: [String: () -> Void], @ViewBuilder standard: @escaping () -> Standard) {
-        self.page = page; self.volumes = volumes; self.filter = filter; self.does = does; self.standard = standard
+    init(page: LayoutProject.Page, volumes: [PageData.Volume], filter: String?, does: [String: () -> Void], book: CoverZoom, away: Bool, @ViewBuilder standard: @escaping () -> Standard) {
+        self.page = page; self.volumes = volumes; self.filter = filter; self.does = does; self.book = book; self.away = away; self.standard = standard
         _data = State(initialValue: PageData(page))
     }
-    private struct Shown: Equatable { let volumes: [PageData.Volume], filter: String? }
+    private struct Shown: Equatable { let volumes: [PageData.Volume], filter: String?, away: Bool }
     var body: some View {
         if let (project, entry) = LayoutBoard.entry(page) {
-            LayoutBoard(page: page, project: project, entry: entry, data: data).id(PlayerLayoutLibrary.shared.revision)
+            LayoutBoard(page: page, project: project, entry: entry, data: data, book: book).id(PlayerLayoutLibrary.shared.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.does = does }
-                .onChange(of: Shown(volumes: volumes, filter: filter), initial: true) { _, now in data.does = does; data.shelf(now.volumes, filter: now.filter) }
+                .onChange(of: Shown(volumes: volumes, filter: filter, away: away), initial: true) { _, now in data.does = does; data.shelf(now.volumes, filter: now.filter, away: now.away) }
         } else { standard() }
     }
 }
 
 /// A page about one thing drawn whole as a 3D scene, else `standard`, which has the project's views where it gives some.
 struct LayoutWhole<Standard: View>: View {
-    private struct Content: Equatable { let title: PageData.Title, items: [PageData.Row], related: [PageData.Volume], wide: Bool }
+    private struct Content: Equatable { let title: PageData.Title, items: [PageData.Row], related: [PageData.Volume], wide: Bool, away: Bool }
     let page: LayoutProject.Page
     private let content: () -> Content
     let more: (Int) -> [PageData.Row]
@@ -180,22 +215,23 @@ struct LayoutWhole<Standard: View>: View {
     let does: [String: () -> Void]
     /// The app's own page for now: it can do something the scene can't, such as choosing chapters.
     let gives: Bool
+    let book: CoverZoom
     @ViewBuilder let standard: () -> Standard
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var data: PageData
 
-    init(page: LayoutProject.Page, gives: Bool = false, title: @autoclosure @escaping () -> PageData.Title, items: @autoclosure @escaping () -> [PageData.Row], related: @autoclosure @escaping () -> [PageData.Volume] = [], wide: Bool = false,
+    init(page: LayoutProject.Page, gives: Bool = false, book: CoverZoom, away: Bool, title: @autoclosure @escaping () -> PageData.Title, items: @autoclosure @escaping () -> [PageData.Row], related: @autoclosure @escaping () -> [PageData.Volume] = [], wide: Bool = false,
          more: @escaping (Int) -> [PageData.Row], open: @escaping (Int) -> Void, does: [String: () -> Void], @ViewBuilder standard: @escaping () -> Standard) {
-        self.page = page; self.gives = gives; self.more = more; self.open = open; self.does = does; self.standard = standard
-        content = { Content(title: title(), items: items(), related: related(), wide: wide) }
+        self.page = page; self.gives = gives; self.book = book; self.more = more; self.open = open; self.does = does; self.standard = standard
+        content = { Content(title: title(), items: items(), related: related(), wide: wide, away: away) }
         _data = State(initialValue: PageData(page))
     }
     var body: some View {
         if !gives, let (project, entry) = LayoutBoard.entry(page), entry.draw == .scene {
-            LayoutBoard(page: page, project: project, entry: entry, data: data, about: content().title).id(PlayerLayoutLibrary.shared.revision)
-                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); link() }
-                .onChange(of: content(), initial: true) { _, now in link(); data.show(now.title, items: now.items, related: now.related, wide: now.wide, open: open) }
+            LayoutBoard(page: page, project: project, entry: entry, data: data, about: content().title, book: book).id(PlayerLayoutLibrary.shared.revision)
+                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.held = LayoutBoard.isHandingOver; link() }
+                .onChange(of: content(), initial: true) { _, now in link(); data.show(now.title, items: now.items, related: now.related, wide: now.wide, away: now.away, open: open) }
         } else { standard() }
     }
     private func link() { data.does = does; data.more = more; data.read = does["read"] ?? {} }

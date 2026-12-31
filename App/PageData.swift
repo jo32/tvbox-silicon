@@ -149,9 +149,11 @@ import TVCore
     /// More of the list than `items` has, from a place in it on.
     @ObservationIgnored var more: ((Int) -> [Row])?
     @ObservationIgnored private var openRow: (Int) -> Void = { _ in }
-    func show(_ title: Title, items: [Row] = [], related: [Volume] = [], wide: Bool = false, playing: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
+    /// The page was opened from a shelf whose book already stands where the page has it.
+    @ObservationIgnored var held = false
+    func show(_ title: Title, items: [Row] = [], related: [Volume] = [], wide: Bool = false, playing: Bool = false, away: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
         openRow = open
-        set(["playing": .bool(playing), "related": .array(related.map(volume)), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
+        set(["held": .bool(held), "away": .bool(away), "playing": .bool(playing), "related": .array(related.map(volume)), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
                                "tags": .array(title.tags.map(JSONValue.string)), "saved": .bool(title.saved), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
                                "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.map(JSONValue.number) ?? .null, "minutes": title.minutes.map(JSONValue.number) ?? .null,
                                "poster": title.comic.map { named.name(comic: title.poster?.absoluteString ?? "", $0) } ?? named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
@@ -174,8 +176,8 @@ import TVCore
                         "poster": one.comic.map { named.name(comic: one.poster?.absoluteString ?? "", $0) } ?? named.name(one.poster, one.headers)])
     }
     /// A bookshelf, in the reader's own order. `filter`: what it is narrowed to.
-    func shelf(_ volumes: [Volume], filter: String?) {
-        set(["items": .array(volumes.prefix(Self.mostVolumes).map(volume)), "count": .number(Double(volumes.count)), "filter": filter.map(JSONValue.string) ?? .null])
+    func shelf(_ volumes: [Volume], filter: String?, away: Bool = false) {
+        set(["away": .bool(away), "items": .array(volumes.prefix(Self.mostVolumes).map(volume)), "count": .number(Double(volumes.count)), "filter": filter.map(JSONValue.string) ?? .null])
     }
     static let mostVolumes = 500
 
