@@ -504,6 +504,33 @@ private final class Counter: @unchecked Sendable {
 
 // MARK: - Health and budgets
 
+@Test func repeatedAudioProbeTimeoutsMoveAChannelBehindItsFallback() async throws {
+    let primary = FakeProvider(id: .vkeys, platforms: [.qq]) { id in
+        stream(id == "recovered" ? "/audio" : "/stalled")
+    }
+    let fallback = FakeProvider(id: .hyw, platforms: [.qq]) { id in
+        if id == "recovered" { throw MusicProviderError.noResource }
+        return stream("/audio")
+    }
+    let transport = FakeTransport { request in
+        if request.url?.path == "/stalled" { throw MusicProviderError.timeout }
+        return MusicHTTPResponse(status: 200, body: flacHeader(seconds: 240))
+    }
+    let resolver = MusicResolver(routes: .test, providers: [primary, fallback],
+                                 prober: MusicProber(transport: transport, inspector: nil), health: MusicHealth(file: nil))
+    func channelsAsked(_ id: String) async throws -> [MusicProviderID] {
+        let track = qqTrack("Song", ["Artist"], duration: 240, id: id)
+        let selection = try await resolver.select(track, preference: .losslessPreferred)
+        return selection.attempts.map(\.candidate.provider)
+    }
+    #expect(try await channelsAsked("first") == [.vkeys, .hyw])
+    #expect(try await channelsAsked("second") == [.vkeys, .hyw])
+    #expect(try await channelsAsked("third") == [.hyw])
+    // The cooling channel can still rescue a song. A playable response restores its place.
+    #expect(try await channelsAsked("recovered") == [.hyw, .vkeys])
+    #expect(try await channelsAsked("next") == [.vkeys, .hyw])
+}
+
 @Test func cooldownsFollowTheKindOfFailure() async {
     let health = MusicHealth(file: nil), now = Date()
     let key = MusicHealth.key("gdstudio", .netease, .resolve)

@@ -841,7 +841,6 @@ public struct MusicResolver: Sendable {
             if hedgeSlowLX || lxFallback != nil, let lx = provider as? LXMusicProvider {
                 checked = try await lx.resolveForForegroundPlayback(candidate.songID, platform: candidate.platform, track: track,
                                                                     deadline: deadline, quality: quality, fallbackSignal: lxFallback) { stream in
-                    await health.record(key, error: nil)
                     return try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
                 }
             } else {
@@ -855,7 +854,6 @@ public struct MusicResolver: Sendable {
                 stream = try await MusicHTTP.withTimeout(min(8, timeout)) {
                     try await provider.resolve(candidate.songID, platform: candidate.platform, track: track, quality: quality)
                 }
-                await health.record(key, error: nil)
                 // An address that doesn't play is the source's, not the channel's: a channel of several sources (LX
                 // Music) is asked again without it. A song only LX sources find (Jay Chou's, which NetEase, Kuwo and
                 // Migu don't carry) otherwise failed whenever the first source's server was down or gave a preview.
@@ -879,12 +877,15 @@ public struct MusicResolver: Sendable {
                     }
                 }
             }
+            // A URL alone can still time out at the audio probe. Only a verified stream clears previous failures.
+            try Task.checkCancellation()
+            await health.record(key, error: nil)
             await cache.put(cacheKey, .init(stream: stream, probe: probe))
             Diagnostics.shared.record(.info, "music", "\(candidate.provider.rawValue) \(candidate.platform.rawValue) host=\(stream.url.host() ?? "-") \(probe.format.label) \(probe.completeness.rawValue) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
             return (candidate, .success((stream, probe)), Date().timeIntervalSince(start))
         } catch {
             let failure = MusicProviderError(error)
-            if failure != .cancelled { await health.record(key, error: failure) }
+            if !Task.isCancelled, failure != .cancelled { await health.record(key, error: failure) }
             Diagnostics.shared.record(.info, "music", "\(candidate.provider.rawValue) \(candidate.platform.rawValue) failed: \(failure.detail)")
             return (candidate, .failure(failure), Date().timeIntervalSince(start))
         }
