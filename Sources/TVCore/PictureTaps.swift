@@ -521,3 +521,19 @@ public enum PictureLevel {
         return min(max(0, start - y / (height * 0.75)), 1)
     }
 }
+
+/// Left-edge swipe-back safe zone in fullscreen playback (#10327, #10329): a rightward swipe starting inside
+/// this zone exits fullscreen or closes the player instead of seeking, while swipes outside the zone still seek.
+public enum PictureEdgeBack {
+    public static let inset = 28.0
+    public static let threshold = 60.0
+    public static let commitVelocity = 500.0
+
+    public static func begins(fromX x: Double, velocityX: Double, safeLeading: Double = 0) -> Bool {
+        x.isFinite && velocityX.isFinite && velocityX > 0 && x >= 0 && x <= max(inset, safeLeading + 16)
+    }
+
+    public static func triggers(translationX: Double, velocityX: Double) -> Bool {
+        translationX.isFinite && velocityX.isFinite && (translationX >= threshold || (translationX > 20 && velocityX >= commitVelocity))
+    }
+}

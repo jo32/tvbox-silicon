@@ -1988,7 +1988,11 @@ struct MobilePlayerView: View {
 
     private var pictureGestures: PictureGestures {
         PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
-                        episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
+                        episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil,
+                        edgeBack: !inline && !locked && !panelDocked ? {
+                            if layout == .pageFullScreen, let toggleFullScreen { toggleFullScreen() } else { close() }
+                        } : nil,
+                        pinch: pinched)
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
@@ -3448,7 +3452,7 @@ struct PictureGestures: UIViewRepresentable {
     /// picture, any slide moves it (#4378).
     /// Up or down may go to another episode instead (`PictureSlide`).
     /// Sideways on a live channel, which has nothing to seek, goes to the next or the previous one (`LiveChannelSwipe`).
-    enum Slide { case seek, brightness, volume, episode, channel, move }
+    enum Slide { case seek, brightness, volume, episode, channel, move, back }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
     /// `cancelled`: an episode or channel slide the system took away (a call, a second finger) goes nowhere.
@@ -3466,6 +3470,8 @@ struct PictureGestures: UIViewRepresentable {
     var channels: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
+    /// Left-edge swipe-back action in fullscreen playback (#10327, #10329).
+    var edgeBack: (() -> Void)? = nil
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
     let pinch: (Pinch) -> Void
 
@@ -3516,6 +3522,13 @@ struct PictureGestures: UIViewRepresentable {
 
         @objc func panned(_ pan: UIPanGestureRecognizer) {
             guard let view = pan.view else { return }
+            if slide == .back {
+                if pan.state == .ended,
+                   PictureEdgeBack.triggers(translationX: pan.translation(in: view).x, velocityX: pan.velocity(in: view).x) {
+                    parent?.edgeBack?()
+                }
+                return
+            }
             switch pan.state {
             case .began: parent?.swipe(.began(slide))
             case .changed:
@@ -3545,8 +3558,16 @@ struct PictureGestures: UIViewRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
             if parent?.moves == true { slide = .move; return true }
             let velocity = pan.velocity(in: view)
-            if abs(velocity.x) > abs(velocity.y) { slide = parent?.channels() == true ? .channel : .seek; return true }
             let location = pan.location(in: view)
+            if abs(velocity.x) > abs(velocity.y) {
+                if parent?.edgeBack != nil,
+                   PictureEdgeBack.begins(fromX: location.x, velocityX: velocity.x, safeLeading: view.safeAreaInsets.left) {
+                    slide = .back
+                    return true
+                }
+                slide = parent?.channels() == true ? .channel : .seek
+                return true
+            }
             guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
             if parent?.episodes(location.x >= view.bounds.width / 2) == true { slide = .episode; return true }
             guard parent?.levels == true else { return false }
