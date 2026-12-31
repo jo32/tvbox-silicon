@@ -229,7 +229,7 @@ private let lookupJSON = """
 ]}
 """
 
-/// The feed host answers with its refusal page; Apple's directory lists the episodes.
+/// The feed host sends a refusal page or just the show notes. Apple's directory lists the episodes.
 private final class RefusingFeedProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var lookups = 0
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -237,13 +237,45 @@ private final class RefusingFeedProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let url = request.url!
         let body: String
-        if url.host() == "itunes.apple.com" { Self.lookups += 1; body = lookupJSON } else { body = refusalPage }
+        if url.host() == "itunes.apple.com" {
+            Self.lookups += 1; body = lookupJSON
+        } else if url == feedURL {
+            body = """
+            <rss version="2.0"><channel><title>Show</title>
+              <item><title>Notes</title></item>
+              <item><title>Cover</title><enclosure url="https://cdn.example.com/art.png" type="image/png"/></item>
+            </channel></rss>
+            """
+        } else {
+            body = refusalPage
+        }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+@MainActor @Test func refreshWithoutPlayableFilesKeepsSavedEpisodes() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RefusingFeedProtocol.self]
+    let http = HTTPClient(session: URLSession(configuration: configuration))
+    let (store, url) = try temporaryStore()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let library = PodcastLibrary(store: store)
+    let saved = [episode("a", daysAgo: 1)]
+    library.subscribe(PodcastShow(feed: feedURL, title: "Show", fetched: Date()), episodes: saved)
+    await #expect(throws: PodcastFeedError.noPlayableEpisodes) { try await library.refresh(feedURL, http: http) }
+    #expect(library.failures[feedURL.absoluteString] == PodcastFeedError.noPlayableEpisodes.errorDescription)
+    #expect(library.episodes[feedURL.absoluteString] == saved)
+    store.flush()
+    #expect(try store.episodes(feed: feedURL).map(\.guid) == ["a"])
+}
+
+@Test func podcastFeedWithNoItemsIsEmpty() throws {
+    let empty = "<rss version=\"2.0\"><channel><title>Show</title></channel></rss>"
+    #expect(try PodcastFeed.read(Data(empty.utf8), feed: feedURL, baseURL: nil).episodes.isEmpty)
 }
 
 @MainActor @Test func refreshFallsBackToTheDirectoryAndRemembersTheAppleID() async throws {
@@ -272,6 +304,25 @@ private final class RefusingFeedProtocol: URLProtocol, @unchecked Sendable {
     other.subscribe(PodcastShow(feed: feed, title: "投资ABC"), episodes: [])
     other.adopt([CloudSyncItem(id: feed.absoluteString, value: library.syncValues[feed.absoluteString]!, stamp: Date())])
     #expect(other.show(feed)?.appleID == 1703939182)
+
+    // A feed with no playable files falls back before the show's page opens. Apple lists only part of the archive.
+    let (store, url) = try temporaryStore()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let saved = (1..<PodcastFeed.episodeLimit).map { index in
+        var item = episode("old-\(index)", daysAgo: 0)
+        item.published = Date(timeIntervalSince1970: Double(index))
+        return item
+    }
+    let show = PodcastShow(feed: feedURL, title: "投资ABC", appleID: 1703939182)
+    PodcastLibrary(store: store).subscribe(show, episodes: [episode("guid-68", daysAgo: 1)] + saved)
+    store.flush()
+    let reopened = PodcastLibrary(store: store)
+    let refreshed = try await reopened.refresh(feedURL, http: http, retainEpisodes: false)
+    let expected = ["guid-69", "guid-68"] + saved.dropFirst().reversed().map(\.guid)
+    #expect(refreshed.episodes.map(\.guid) == expected)
+    #expect(refreshed.episodes.first { $0.guid == "guid-68" }?.title == "E68 older")
+    store.flush()
+    #expect(try store.episodes(feed: feedURL).map(\.guid) == expected)
 }
 
 // MARK: Radio playlists (#10356)
