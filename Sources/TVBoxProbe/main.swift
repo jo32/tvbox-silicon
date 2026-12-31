@@ -1,3 +1,4 @@
+import Vision
 import Foundation
 import AVFoundation
 import CoreML
@@ -238,6 +239,32 @@ import TVCore
                 let colored = try await MangaColorModel.shared.color(image, model: URL(filePath: args[2]), longSide: Int(args[4]) ?? 384)
                 print(URL(filePath: page).lastPathComponent, String(format: "%.2f s", Date().timeIntervalSince(started)))
                 try MangaColoring.jpeg(colored)?.write(to: URL(filePath: args[3]).appending(path: URL(filePath: page).lastPathComponent + ".jpg"))
+            }
+            return
+        }
+        if args[1] == "--manga-text", args.count >= 4 {
+            // --manga-text <model .onnx, or "vision"> <page>...: the words of comic pages as Translate Page reads them, bubble by bubble, timed.
+            setvbuf(stdout, nil, _IONBF, 0)
+            for page in args[3...] {
+                guard let source = CGImageSourceCreateWithURL(URL(filePath: page) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+                let started = Date()
+                var lines: [MangaTextLine] = []
+                if args[2] == "vision" {
+                    let request = VNRecognizeTextRequest()
+                    request.minimumTextHeight = 0.01
+                    request.usesLanguageCorrection = false
+                    try VNImageRequestHandler(cgImage: image).perform([request])
+                    lines = (request.results ?? []).compactMap { line in
+                        let box = line.boundingBox
+                        return line.topCandidates(1).first.map { MangaTextLine(box: CGRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height), text: $0.string, vertical: false) }
+                    }
+                } else {
+                    lines = try await MangaTextModel.shared.lines(image, model: URL(filePath: args[2]))
+                }
+                print("##", URL(filePath: page).lastPathComponent, String(format: "%.2f s", Date().timeIntervalSince(started)), lines.count, "lines")
+                for bubble in MangaTextBubbles.bubbles(lines, aspect: Double(image.width) / Double(image.height)) {
+                    print(String(format: "  %.2f %.2f %.2fx%.2f", bubble.box.minX, bubble.box.minY, bubble.box.width, bubble.box.height), bubble.lines, bubble.text)
+                }
             }
             return
         }

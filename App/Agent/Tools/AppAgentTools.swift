@@ -17,6 +17,9 @@ import TVCore
         tools += LibraryTools.make(context)
         tools += SubscriptionTools.make(context)
         tools += ScriptTools.make(context)
+        #if os(iOS)
+        tools += LayoutTools.make(context)
+        #endif
         tools += MediaTools.make(context)
         tools += SourceGroupTools.make(context)
         tools += MediaSourceTools.make(context)
@@ -46,6 +49,8 @@ import TVCore
     var titles: [String: TMDBCatalog.Item] = [:]
     /// RSS articles the last rss_articles listed, by article id.
     var articles: [String: FeedArticle] = [:]
+    /// The files of layouts written with a mistake, by the id they will have: kept to be mended.
+    var layoutDrafts: [String: [String: String]] = [:]
     /// The assistant's own music search, so Music's search page keeps the viewer's.
     lazy var musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     init(store: Store) {

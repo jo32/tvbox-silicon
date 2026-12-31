@@ -500,7 +500,7 @@ private struct FestivalOfferRow: View {
             } else {
                 Button(L10n.text("Add")) { Task { await add() } }
                     #if !os(tvOS)
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .prominentButton().buttonBorderShape(.capsule)
                     #endif
                     .accessibilityIdentifier("festival.offer.add")
             }

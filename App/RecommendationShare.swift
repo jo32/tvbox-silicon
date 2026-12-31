@@ -365,7 +365,7 @@ private struct SheetShareButton: View {
 private struct ShareButtonLook: ViewModifier {
     let prominent: Bool
     func body(content: Content) -> some View {
-        if prominent { content.buttonStyle(.borderedProminent).controlSize(.large) }
+        if prominent { content.prominentButton().controlSize(.large) }
         else { content.buttonStyle(.bordered).controlSize(.large) }
     }
 }
@@ -661,7 +661,7 @@ struct RecommendSheet: View {
                 }
             }
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $note)
+                TextEditor(text: $note).steady()
                     .font(.system(size: 20, design: .serif)).lineSpacing(6)
                     .scrollContentBackground(.hidden)
                     .frame(minHeight: 96, maxHeight: 240)

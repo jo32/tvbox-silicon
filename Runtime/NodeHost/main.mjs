@@ -5,10 +5,12 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { inspect } from 'node:util';
 import { request, setProxy } from './agents.mjs';
+import { openPanel, closePanel } from './panel.mjs';
 import { Operations } from './operations.mjs';
 
 const [controlFile, relistenFile] = process.argv.slice(2);
@@ -185,6 +187,23 @@ async function makeRoom(slot) {
         await new Promise(resolve => setTimeout(resolve, 250));
     }
 }
+// A bundle writes its settings database in place, so an app ended in the middle of a write leaves half a file, or an
+// empty one, and every later start failed with "Can't Load Database" (#11090). Before a start, a database that reads is
+// copied beside itself, and one that doesn't gives way to that copy, or to a new one without it. Mirrored in ScriptHost/host.mjs.
+async function mendDatabases(profile) {
+    const reads = file => { try { JSON.parse(fs.readFileSync(file, 'utf8')); return true; } catch { return false; } };
+    let names = [];
+    try { names = fs.readdirSync(profile).filter(name => /(^|\.)db\.json$/.test(name)); } catch { }
+    for (const name of names) try {
+        const file = path.join(profile, name), copy = file + '.good';
+        // Read again after a moment: another worker of this bundle may be writing it now.
+        if (!reads(file)) await new Promise(resolve => setTimeout(resolve, 200));
+        if (reads(file)) { fs.copyFileSync(file, copy + '.new'); fs.renameSync(copy + '.new', copy); continue; }
+        const kept = reads(copy);
+        if (kept) fs.copyFileSync(copy, file); else fs.rmSync(file, { force: true });
+        log('CATPAW_DATABASE', name, kept ? 'was cut short: its last copy is back' : 'was cut short: started again');
+    } catch (error) { log('CATPAW_DATABASE', name, error.message); }
+}
 async function start({ bundle, api, profile, settings }, slot) {
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
     fs.mkdirSync(profile, { recursive: true });
@@ -202,6 +221,7 @@ async function start({ bundle, api, profile, settings }, slot) {
     } catch (error) { settingsFailed = true; log('CATPAW_CONFIG', error.message); }
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
     await makeRoom(slot);
+    await mendDatabases(profile);
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {
         workerData: { bundle, configFile, messagesPort: messages.address()?.port || 0, proxy },
@@ -212,7 +232,7 @@ async function start({ bundle, api, profile, settings }, slot) {
     // `calls`: the app's calls under way; `busy`: requests the bundle's server is answering, such as a video playing
     // through its proxy (worker.mjs).
     const instance = {
-        worker, bundle, slot, settingsFailed, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
+        worker, bundle, profile, slot, settingsFailed, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
         calls: 0, busy: false, usedAt: Date.now(), requests: new Map(),
         // What the bundle read through `ENV` without a value, and the sign-ins it renewed: reported with the next answer.
         driveRequests: new Set(), driveUpdates: {},
@@ -534,6 +554,13 @@ const control = http.createServer(async (req, res) => {
             reply(operations.status(input.operationId, input.sourceOperation === 'cancel'));
             return;
         }
+        if (input.openPanel) {
+            const result = await openPanel(input, running);
+            if (res.destroyed) closePanel(input.openPanel);
+            reply({ result });
+            return;
+        }
+        if (input.closePanel) { closePanel(input.closePanel); reply({ result: true }); return; }
         if (input.relocate) { reply({ result: await relocate(String(input.relocate)) }); return; }
         if (input.restartBehind) { reply({ result: await restartBehind(String(input.restartBehind), Number(input.olderThan) || 0) }); return; }
         if (input.trim) { reply({ result: await trimIdle() }); return; }

@@ -438,11 +438,21 @@ public enum CloudFilesSource {
         sourceKey.hasPrefix(keyPrefix) ? CloudFiles.drive(key: String(sourceKey.dropFirst(keyPrefix.count))) : nil
     }
 
-    static func episode(_ file: CloudFile) -> String { lineName(title(file)) + "$" + Entry(file).token }
+    static func episode(_ file: CloudFile) -> String { lineName(sized(title(file), file)) + "$" + Entry(file).token }
     /// A version of a film, by what tells it apart: "4K" rather than the film's whole name again.
     static func versionEpisode(_ file: CloudFile) -> String {
         let label = title(file).components(separatedBy: " · ").last ?? title(file)
-        return lineName(label) + "$" + Entry(file).token
+        return lineName(sized(label, file)) + "$" + Entry(file).token
+    }
+    /// A version's name with its file size, "4K [2.1 GB]", so the episode pickers can show it under the version
+    /// (#10533): the size is on the file, not in the name the server gives. Only a server's version, known by its
+    /// version id, and only when the name doesn't already say one: a season's version lines keep the episode's own
+    /// name ("1. Part"), with no " · " in it to tell them by. The folder's own line keeps its names, so what was
+    /// watched on it resumes. History goes by this name, so it is written the same in every region.
+    static func sized(_ name: String, _ file: CloudFile) -> String {
+        guard file.size >= 1_000_000, Emby.split(file.id).1 != nil, EpisodeFileInfo.size(name) == nil else { return name }
+        let size = file.size >= 1_000_000_000 ? String(format: "%.1f GB", Double(file.size) / 1e9) : "\(file.size / 1_000_000) MB"
+        return name + " [" + size + "]"
     }
     /// A file's name without its extension.
     static func title(_ file: CloudFile) -> String { file.isFolder ? file.name : (file.name as NSString).deletingPathExtension }

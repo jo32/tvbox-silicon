@@ -45,6 +45,17 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
         EpisodeSkipSettings.scope(origin: site.origin(or: origin), source: site.sourceKey, video: "")
     }
 
+    /// The browsable, non-built-in sources in a subscription document, tagged with its origin so moving a whole
+    /// subscription into a group files them under the same keys as Add Sources (#11123).
+    public nonisolated static func groupableSites(in document: Subscription) -> [Site] {
+        document.sites.compactMap { site in
+            guard !site.isBuiltIn, !site.hidden, site.canBrowse(jarURL: document.spiderURL) else { return nil }
+            var site = site
+            site.provenance = SourceProvenance(origin: document.origin, spider: document.spiderURL)
+            return site
+        }
+    }
+
     /// Resolve the saved keys against the same sources Add Sources can see, including the viewer's hidden
     /// sources and saved copies of switched-off subscriptions. Leave unresolved keys alone in storage: a
     /// subscription may still be loading, or another device may have synced its groups first.

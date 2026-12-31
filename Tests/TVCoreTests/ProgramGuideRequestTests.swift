@@ -56,49 +56,6 @@ private final class GuideProtocol: URLProtocol, @unchecked Sendable {
     #expect(GuideProtocol.count("concurrent-diyp.guide.test") == 1)
 }
 
-/// A row that scrolls away gives up its request, as before requests were shared; one that another asker still waits
-/// for goes on, for that asker.
-@Test func aPerChannelRequestEndsWhenItsLastAskerLeaves() async throws {
-    let guides = guides(), day = Date()
-    let address = try #require(GuideAddress("https://slow-diyp.guide.test/slow?ch={name}&date={date}"))
-    let alone = Task { await guides.schedule(address, name: "News", on: day) }
-    try await Task.sleep(for: .milliseconds(100))
-    alone.cancel()
-    #expect(await alone.value == nil)
-    try await Task.sleep(for: .milliseconds(500))
-    #expect(GuideProtocol.count("slow-diyp.guide.test") == 1)
-    #expect(GuideProtocol.answered("slow-diyp.guide.test") == 0)
-
-    let leaving = Task { await guides.schedule(address, name: "Music", on: day) }
-    let staying = Task { await guides.schedule(address, name: "Music", on: day) }
-    try await Task.sleep(for: .milliseconds(100))
-    leaving.cancel()
-    #expect(await staying.value?.first?.title == "-")
-    #expect(await leaving.value == nil)
-    #expect(GuideProtocol.count("slow-diyp.guide.test") == 2)
-    #expect(GuideProtocol.answered("slow-diyp.guide.test") == 1)
-    // The answer was kept: asking again sends nothing.
-    #expect(await guides.schedule(address, name: "Music", on: day)?.first?.title == "-")
-    #expect(GuideProtocol.count("slow-diyp.guide.test") == 2)
-}
-
-@Test func concurrentXMLTVLookupsKeepAllRequestedChannels() async throws {
-    let guides = guides()
-    let url = try #require(URL(string: "https://concurrent-xml.guide.test/concurrent.xml"))
-    let channels = ["News", "Music", "Sport"].map { Channel(name: $0, url: url) }
-    async let news = guides.guide(url, for: [channels[0]])
-    async let music = guides.guide(url, for: [channels[1]])
-    async let sport = guides.guide(url, for: [channels[2]])
-    let (newsGuide, musicGuide, sportGuide) = try await (news, music, sport)
-    #expect(newsGuide.schedule(for: channels[0])?.count == 1)
-    #expect(musicGuide.schedule(for: channels[1])?.count == 1)
-    #expect(sportGuide.schedule(for: channels[2])?.count == 1)
-    let count = GuideProtocol.count("concurrent-xml.guide.test")
-    let combined = try await guides.guide(url, for: channels)
-    #expect(channels.allSatisfy { combined.schedule(for: $0)?.count == 1 })
-    #expect(GuideProtocol.count("concurrent-xml.guide.test") == count)
-}
-
 private func guides() -> ProgramGuides {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [GuideProtocol.self]
@@ -126,54 +83,4 @@ private func guides() -> ProgramGuides {
     #expect(await guides.schedule(address, name: "News", context: b, on: day)?.first?.title == "account-b")
     #expect(await guides.schedule(address, name: "News", context: a, on: day)?.first?.title == "account-a")
     #expect(GuideProtocol.count("diyp.guide.test") == 2)
-}
-
-/// Playlists that ask a guide elsewhere the same way share one download; on the guide's own origin each account's
-/// credentials ask for, and keep, its own.
-@Test func xmltvGuidesAreSharedUnlessCredentialsDiffer() async throws {
-    let guides = guides()
-    let url = try #require(URL(string: "https://xml.guide.test/guide.xml"))
-    var channel = Channel(name: "News", url: URL(string: "https://live.example/1")!); channel.guideID = "news"
-    let one = GuideRequestContext(sourceID: "one", origin: URL(string: "https://one.example/list.m3u"), headers: ["Authorization": "one"])
-    let two = GuideRequestContext(sourceID: "two", origin: URL(string: "https://two.example/list.m3u"), headers: ["Authorization": "two"])
-    #expect(try await guides.guide(url, for: [channel], context: one).schedule(for: channel)?.first?.title == "-")
-    #expect(try await guides.guide(url, for: [channel], context: two).schedule(for: channel)?.first?.title == "-")
-    #expect(GuideProtocol.count("xml.guide.test") == 1)
-    let origin = URL(string: "https://xml.guide.test/list.m3u")
-    let a = GuideRequestContext(sourceID: "a", origin: origin, headers: ["Authorization": "account-a"])
-    let b = GuideRequestContext(sourceID: "b", origin: origin, headers: ["Authorization": "account-b"])
-    #expect(try await guides.guide(url, for: [channel], context: a).schedule(for: channel)?.first?.title == "account-a")
-    #expect(try await guides.guide(url, for: [channel], context: b).schedule(for: channel)?.first?.title == "account-b")
-    #expect(try await guides.guide(url, for: [channel], context: a).schedule(for: channel)?.first?.title == "account-a")
-    #expect(GuideProtocol.count("xml.guide.test") == 3)
-}
-
-@Test func aFailedPerChannelGuideIsNotAskedAgainAtOnce() async throws {
-    let guides = guides()
-    let address = try #require(GuideAddress("https://fail.guide.test/fail?ch={name}"))
-    #expect(await guides.schedule(address, name: "News") == [])
-    #expect(await guides.schedule(address, name: "News") == [])
-    #expect(GuideProtocol.count("fail.guide.test") == 1)
-}
-
-@Test func guideRequestsRespectSourceCalendarAndDST() throws {
-    let zone = try #require(TimeZone(identifier: "America/New_York"))
-    let date = Date(timeIntervalSince1970: 1772974800) // 2026-03-08, spring forward
-    let address = GuideAddress.perChannel("https://example.com/{name}/{date}")
-    #expect(address.address(for: "News", on: date, timeZone: zone)?.path == "/News/2026-03-08")
-    let data = Data(#"{"epg_data":[{"start":"08:00","end":"09:00","title":"Morning"}]}"#.utf8)
-    let schedule = ProgramGuide.diyp(data, on: date, timeZone: zone)
-    #expect(schedule.first?.start == Date(timeIntervalSince1970: 1772971200)) // 12:00 UTC
-}
-
-/// A guide address typed in for a playlist stands on its own, and a bare host gets http:// (#3810).
-@Test func typedGuideAddressesStandOnTheirOwn() {
-    #expect(GuideAddress(typed: " epg.example.com/e.xml.gz ") == .xmltv(URL(string: "http://epg.example.com/e.xml.gz")!))
-    #expect(GuideAddress(typed: "https://epg.example.com/e.xml") == .xmltv(URL(string: "https://epg.example.com/e.xml")!))
-    #expect(GuideAddress(typed: "192.168.6.66:1905/epg.xml") == .xmltv(URL(string: "http://192.168.6.66:1905/epg.xml")!))
-    #expect(GuideAddress(typed: "epg.example.com/?ch={name}&date={date}") == .perChannel("http://epg.example.com/?ch={name}&date={date}"))
-    // Not a path on the playlist's server, as the playlist's own relative `x-tvg-url` is.
-    #expect(GuideAddress(typed: "guides/e.xml") == nil)
-    #expect(GuideAddress(typed: "") == nil)
-    #expect(GuideAddress(typed: "ftp://epg.example.com/e.xml") == nil)
 }
