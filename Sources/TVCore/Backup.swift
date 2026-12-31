@@ -112,22 +112,29 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         parts = c.contains(.parts) ? c.lossy(.parts) : nil
     }
 
+    /// This document as a JSON value, after the pass that drops any secret a header map or a server carried.
+    /// `encoded()` writes it out; posting a backup with sealed sign-ins beside it (`SignInTransfer.body`) adds
+    /// its field to this value instead of decoding the finished bytes back and encoding them again.
+    func scrubbedValue() throws -> JSONValue {
+        BackupScrubber.scrub(try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(self)))
+    }
+
     /// The file's bytes: JSON with sorted keys, after a last pass that drops any secret a header map or a server carried.
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let value = try JSONDecoder().decode(JSONValue.self, from: encoder.encode(self))
-        return try encoder.encode(BackupScrubber.scrub(value))
+        return try encoder.encode(scrubbedValue())
     }
 
     /// Reads a backup file. Throws `BackupError.notABackup` for anything else (a subscription, a picture).
+    /// One pass: the document's own decoding checks `format`, and its fields are read lossily, so a file that
+    /// isn't a backup — or is too broken to read as one — is the same answer either way. (It used to decode a
+    /// probe first and then the whole document: the file parsed twice.)
     public static func decode(_ data: Data) throws -> BackupDocument {
-        let probe = try? JSONDecoder().decode(Probe.self, from: data)
-        guard probe?.format == Self.format else { throw BackupError.notABackup }
-        return try JSONDecoder().decode(BackupDocument.self, from: data)
+        do { return try JSONDecoder().decode(BackupDocument.self, from: data) }
+        catch let error as BackupError { throw error }
+        catch { throw BackupError.notABackup }
     }
-
-    private struct Probe: Decodable { var format: String? }
 
     /// What it holds, as the restore page lists it.
     public var summary: BackupSummary {
