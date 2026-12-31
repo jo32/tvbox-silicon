@@ -13,7 +13,7 @@ public struct SourceLineRule: Codable, Equatable, Sendable {
     /// Drives as text, so one that a newer version added is skipped here instead of losing the rule.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        order = PreferredCloudLine.parseOrder(try values.decode(String.self, forKey: .order))
+        order = PreferredCloudLine.parseOrder(try values.decodeIfPresent(String.self, forKey: .order) ?? "")
         hideFast = try values.decodeIfPresent(Bool.self, forKey: .hideFast) ?? false
     }
     public func encode(to encoder: Encoder) throws {

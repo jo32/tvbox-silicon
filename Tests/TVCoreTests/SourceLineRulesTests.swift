@@ -30,6 +30,16 @@ import Testing
         #expect(rule == SourceLineRule(order: [.baidu, .uc], hideFast: true))
     }
 
+    @Test func aRuleWithoutAnOrderDoesNotDropTheWholeLibrary() throws {
+        let saved = Data(#"{"a":{"hideFast":true},"b":{"order":"quark,uc","hideFast":false}}"#.utf8)
+        let rules = try JSONDecoder().decode([String: SourceLineRule].self, from: saved)
+        #expect(rules.count == 2)
+        #expect(rules["a"] == SourceLineRule(order: [], hideFast: true))
+        #expect(rules["b"] == SourceLineRule(order: [.quark, .uc], hideFast: false))
+        let nulled = Data(#"{"a":{"order":null,"hideFast":true}}"#.utf8)
+        #expect(try JSONDecoder().decode([String: SourceLineRule].self, from: nulled) == ["a": SourceLineRule(order: [], hideFast: true)])
+    }
+
     @Test func aNumberIsNotADrive() {
         #expect(PreferredCloudLine.provider(of: "123\u{539F}\u{753B}") == .pan123)
         #expect(PreferredCloudLine.provider(of: "\u{5929}\u{7FFC}4K") == .tianyi)
