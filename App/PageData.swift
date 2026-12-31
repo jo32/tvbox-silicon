@@ -84,6 +84,8 @@ import TVCore
         var author = "", count: Int?, status = "", tags: [String] = [], place = ""
         /// The comic source its cover comes from; on the shelf or among the favorites.
         var comic: String?, saved = false
+        /// It reads on by itself once its chapters are in; why they can't be had.
+        var busy = false, failed = ""
     }
     /// A song or a chapter of a page's list.
     struct Row: Equatable {
@@ -154,7 +156,7 @@ import TVCore
     func show(_ title: Title, items: [Row] = [], related: [Volume] = [], wide: Bool = false, playing: Bool = false, away: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
         openRow = open
         set(["held": .bool(held), "away": .bool(away), "playing": .bool(playing), "related": .array(related.map(volume)), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
-                               "tags": .array(title.tags.map(JSONValue.string)), "saved": .bool(title.saved), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
+                               "tags": .array(title.tags.map(JSONValue.string)), "saved": .bool(title.saved), "busy": .bool(title.busy), "failed": .string(title.failed), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
                                "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.map(JSONValue.number) ?? .null, "minutes": title.minutes.map(JSONValue.number) ?? .null,
                                "poster": title.comic.map { named.name(comic: title.poster?.absoluteString ?? "", $0) } ?? named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
     }

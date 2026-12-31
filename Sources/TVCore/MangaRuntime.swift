@@ -654,6 +654,10 @@ extension MangaRuntime {
     }
 
     public func details(_ key: String, id: String, fresh: Bool = false) async throws -> MangaDetails {
+        #if DEBUG
+        // `-qaMangaFail <seconds>`: no comic loads, and it takes that long to say so.
+        if let wait = UserDefaults.standard.string(forKey: "qaMangaFail").flatMap(Double.init) { try await Task.sleep(for: .seconds(wait)); throw URLError(.secureConnectionFailed) }
+        #endif
         do {
             return try await onlineDetails(key, id: id, fresh: fresh)
         } catch {

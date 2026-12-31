@@ -39,7 +39,19 @@ struct NovelBookshelfView: View {
         let volume = entry.volume, request = entry.displayBook.coverRequest
         return .init(id: entry.id, name: ContentText.display(volume.title), author: ContentText.display(volume.detail), poster: request?.url, headers: request?.headers ?? [:], read: volume.read, total: volume.total, progress: volume.fraction,
                      fresh: volume.newChapters, started: volume.started, place: ContentText.display(volume.chapter), audio: volume.isAudio, open: { LayoutBoard.handOver { showDetails(entry) } },
-                     resume: { openedCover?.zoom = bookZoom; Task { if let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil { reading = next } } })
+                     resume: { openedCover?.zoom = bookZoom; readOn(entry) })
+    }
+    /// As a comic's shelf does; an audiobook plays, and has no page to wait on.
+    private func readOn(_ entry: NovelLibrary.ShelfBook) {
+        let page = { @MainActor in LayoutBoard.handOver { showDetails(entry, reads: true) } }
+        Task {
+            let late = entry.book.isAudio ? nil : LayoutBoard.late(page)
+            var missing = false
+            let next = await NovelShelf.open(entry, in: appStore, details: { missing = true })
+            late?.cancel()
+            if await late?.value == true { return }
+            if missing { page() } else if let next, reading == nil { reading = next }
+        }
     }
     #endif
     private func stage(_ shelf: [NovelLibrary.ShelfBook], _ category: NovelBookshelf.Category) -> some View {
@@ -69,7 +81,7 @@ struct NovelBookshelfView: View {
         } foot: { EmptyView() }
     }
 
-    private func showDetails(_ entry: NovelLibrary.ShelfBook) { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
+    private func showDetails(_ entry: NovelLibrary.ShelfBook, reads: Bool = false) { openRoute?(Route { AnyView(NovelDetailView(book: entry.book, continuesReading: reads)) }) }
 }
 
 extension NovelLibrary.ShelfBook {

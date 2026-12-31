@@ -59,9 +59,10 @@ function drop(address: string) {
   pictures.get(url)?.then((texture) => texture.dispose(), () => {});
   pictures.delete(url);
 }
+/** Weights between regular and bold are not there on a canvas: they would be regular letters smeared, so the nearer one is taken. */
 /** Words as a flat shape, in points. `width`: where lines break, `lines`: how many at most. */
 function text(value: string, { size = 17, weight = 600, color = "#fff", width = 0, lines = 1, align = "left" }: { size?: number; weight?: number; color?: string; width?: number; lines?: number; align?: "left" | "center" | "right" } = {}) {
-  const sharpness = Math.min(3, devicePixelRatio), font = `${weight} ${size}px -apple-system, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif`;
+  const sharpness = Math.min(3, devicePixelRatio), font = `${weight > 500 && weight < 600 ? 500 : weight >= 600 && weight < 700 ? 700 : weight} ${size}px -apple-system, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif`;
   const canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;
   c.font = font;
   const rows: string[] = [];

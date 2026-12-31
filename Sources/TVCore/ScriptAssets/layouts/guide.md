@@ -82,6 +82,7 @@ Both kinds get what the page shows. An item's `id` is only for `page.open`, and 
 - In a list of `music`, a song plays and an album opens; `page.open(list.all)` shows all of it. An item of `library` opens its page.
 - `kind` is `album` or `playlist`, `artist`, `book` or `audiobook`, `comic`. `count` is how many songs or chapters, `status`
   how a comic stands ("Ongoing") or a book's length, `place` where reading stopped, in words. `wide`: an iPad's room.
+  `failed`: why the chapters can't be had, in words; say it and offer `page.run("retry")`. `busy`: the app opens the reader itself once they are in.
 
 Watch Now's lists are `continue` and `favorites`. Explore's have the names of `explore.list` below. **Lists can be empty or
 missing, and any value but `id` and `name` can be `null`**: right after a launch nothing has loaded. The page is told when

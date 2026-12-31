@@ -342,16 +342,17 @@ struct NovelDetailView: View {
     #if os(iOS)
     // MARK: Layout projects (ScriptAssets/layouts/guide.md)
 
-    /// The page as a layout project's scene, but for saying what couldn't load.
+    /// The page as a layout project's scene.
     private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
-        LayoutWhole(page: .book, gives: failure != nil && chapters.isEmpty, book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, wide: wide, more: { layoutRows(from: $0) }, open: { if readable.indices.contains($0) { openChapter(readable[$0].index) } },
-                    does: ["read": { if !chapters.isEmpty { readOn() } }, "favorite": shelve, "source": changeSource,
+        LayoutWhole(page: .book, book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, wide: wide, more: { layoutRows(from: $0) }, open: { if readable.indices.contains($0) { openChapter(readable[$0].index) } },
+                    does: ["read": { if !chapters.isEmpty { readOn() } }, "retry": { Task { await load(refresh: true) } }, "favorite": shelve, "source": changeSource,
                            "contents": { if !chapters.isEmpty { openRoute?(Route { AnyView(NovelTOCView(book: original, chapters: chapters)) }) } }], standard: page)
     }
     private var layoutTitle: PageData.Title {
         .init(name: ContentText.display(current.name), overview: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), kind: current.isAudio ? "audiobook" : "book",
               genres: kinds.joined(separator: " / "), source: ContentText.display(store.name(of: book.sourceKey)), poster: current.coverRequest?.url, headers: current.coverRequest?.headers ?? [:],
-              author: ContentText.display(current.author), count: chapters.isEmpty ? nil : readable.count, status: words ?? "", tags: kinds, place: progressText ?? "", saved: entry != nil)
+              author: ContentText.display(current.author), count: chapters.isEmpty ? nil : readable.count, status: words ?? "", tags: kinds, place: progressText ?? "", saved: entry != nil,
+              busy: continuesReading && chapters.isEmpty && failure == nil, failed: chapters.isEmpty ? failure ?? "" : "")
     }
     private var layoutChapters: [PageData.Row] { layoutRows(from: 0) }
     private func layoutRows(from: Int) -> [PageData.Row] {

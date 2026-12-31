@@ -941,12 +941,12 @@ struct MangaDetailView: View {
         .task(id: coverURL + (details == nil ? "" : "|")) { await loadHeroCover() }
     }
 
-    /// The page as a layout project's scene, but for choosing chapters and for saying what couldn't load.
+    /// The page as a layout project's scene, but for choosing chapters.
     private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
         #if os(iOS)
-        LayoutWhole(page: .comic, gives: selection != nil || (failure != nil && details == nil), book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, related: layoutRelated, wide: wide, more: { layoutRows(from: $0) },
+        LayoutWhole(page: .comic, gives: selection != nil, book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, related: layoutRelated, wide: wide, more: { layoutRows(from: $0) },
                     open: { if chapters.indices.contains($0) { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) } },
-                    does: ["read": { if details != nil { readOn() } }, "favorite": { if !store.isFavorite(comic) { celebrating = true }; store.toggleFavorite(current) }, "select": { if details != nil { withAnimation(.smooth) { selection = [] } } }], standard: page)
+                    does: ["read": { if details != nil { readOn() } }, "retry": { Task { await load(fresh: true) } }, "favorite": { if !store.isFavorite(comic) { celebrating = true }; store.toggleFavorite(current) }, "select": { if details != nil { withAnimation(.smooth) { selection = [] } } }], standard: page)
         #else
         page()
         #endif
@@ -989,7 +989,8 @@ struct MangaDetailView: View {
         return .init(name: ContentText.display(current.title), overview: ContentText.display(synopsisText), kind: "comic", source: ContentText.display(store.name(of: comic.sourceKey)),
                      rating: current.stars.flatMap { $0 > 0 ? $0 : nil }, poster: URL(string: coverURL), author: ContentText.display(author.isEmpty ? current.subtitle : author), count: details == nil ? nil : chapters.count,
                      status: facts?.status.map { MangaStatus.text($0.value) } ?? "",
-                     tags: details?.tags.filter { MangaTagKind($0.name) != .status }.flatMap(\.values).prefix(20).map { ContentText.display($0) } ?? [], place: store.progress(comic).map { MangaProgressText.short($0) } ?? "", comic: comic.sourceKey, saved: store.isFavorite(comic))
+                     tags: details?.tags.filter { MangaTagKind($0.name) != .status }.flatMap(\.values).prefix(20).map { ContentText.display($0) } ?? [], place: store.progress(comic).map { MangaProgressText.short($0) } ?? "", comic: comic.sourceKey, saved: store.isFavorite(comic),
+                     busy: continuesReading && details == nil && failure == nil, failed: details == nil ? failure ?? "" : "")
     }
     private var layoutRelated: [PageData.Volume] {
         (details?.recommend ?? []).prefix(20).map { one in

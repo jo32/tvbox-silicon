@@ -57,6 +57,14 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
         #endif
         .onAppear { shown = style }
         .onChange(of: style) { _, next in change(to: next) }
+        #if !os(tvOS)
+        // The book in the hand follows the shelf: removed in its own menu it leaves too, else it stood there with nothing behind its buttons.
+        .onChange(of: volumes) { _, now in
+            guard let held = flight else { return }
+            if let entry = now.first(where: { $0.id == held.entry.id }) { if entry != held.entry { flight = BookshelfFlight(entry: entry, from: held.from) } }
+            else { withAnimation(ContinuousMotion.settle) { flight = nil }; hand.pull(nil) }
+        }
+        #endif
         #if DEBUG
         // `-qaMangaSpine <n>` turns out the nth book of the spine shelf; `-qaMangaTakes 1` takes it off.
         .task {

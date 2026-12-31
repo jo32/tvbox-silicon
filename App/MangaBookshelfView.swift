@@ -46,13 +46,17 @@ struct MangaBookshelfView: View {
                      fresh: volume.newChapters, started: volume.started, place: entry.progress.map(MangaProgressText.short) ?? "",
                      open: { LayoutBoard.handOver { openRoute?(Route { AnyView(MangaDetailView(comic: comic)) }) } }, resume: { readOn(comic) })
     }
-    /// The comic's page only where its chapters can't be had: it says why.
+    /// Straight into the reader when its chapters are there within a moment. Else the comic's page goes on waiting, or says why not.
     private func readOn(_ comic: MangaComic) {
+        let page = { @MainActor in LayoutBoard.handOver { openRoute?(Route { AnyView(MangaDetailView(comic: comic, continuesReading: true)) }) } }
         Task {
-            if let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: false), !details.chapters.isEmpty {
-                store.saw(details.chapters.count, of: comic)
-                if reading == nil { reading = MangaReading(details, of: comic) }
-            } else { openRoute?(Route { AnyView(MangaDetailView(comic: comic, continuesReading: true)) }) }
+            let late = LayoutBoard.late(page)
+            let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: false)
+            late.cancel()
+            guard await !late.value, reading == nil else { return }
+            guard let details, !details.chapters.isEmpty else { return page() }
+            store.saw(details.chapters.count, of: comic)
+            reading = MangaReading(details, of: comic)
         }
     }
     #endif
