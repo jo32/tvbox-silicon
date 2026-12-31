@@ -168,7 +168,7 @@ struct MusicSpiderSourcesSection: View {
             Button { withAnimation(.smooth) { store.setMediaKind(.music, for: row.site, origin: row.origin) } } label: {
                 Text(L10n.text("Add")).font(.subheadline.weight(.semibold))
             }
-            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+            .prominentButton().buttonBorderShape(.capsule).controlSize(.small)
             .accessibilityIdentifier("music.spiders.add." + row.site.key)
         }
         .padding(.vertical, 2)
@@ -203,28 +203,19 @@ struct MusicSourceTags: View {
 }
 
 #if !os(tvOS)
-/// A page with nothing on it yet: its artwork, what it is for, and the way to add one.
+/// A page with nothing on it yet: its artwork and what it is for.
 struct MusicSourceEmptyState: View {
     let icon: String
     let symbol: String
     let tint: Color
     let title: String
     let message: String
-    var action: (title: String, run: () -> Void)? = nil
     var body: some View {
         VStack(spacing: 10) {
             KubaiArt(artwork: icon, side: MusicSourceMetrics.hero) { IconTile(symbol: symbol, tint: tint, size: MusicSourceMetrics.hero) }
             Text(title).font(.headline)
             Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if let action {
-                Button(action: action.run) {
-                    Label(action.title, systemImage: "plus").font(.body.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 6)
-                }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(tint)
-                    .padding(.top, 4)
-                    .accessibilityIdentifier("music.sources.emptyAdd")
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18).padding(.horizontal, 8)
@@ -369,35 +360,36 @@ struct MusicLXSourcesPageContent: View {
     private let kind = MusicSourceKind.lx
 
     // The sheet hangs on the one control that opens it: on a Group in a Form it was copied onto every section, and
-    // with two sheets bound to one switch none opened.
+    // with two sheets bound to one switch none opened. That control is the same row before and after the first source:
+    // on a button that left with the empty page, the sheet came up again, empty, once the first was added.
     var body: some View {
-        if model.sources.isEmpty {
+        let isEmpty = model.sources.isEmpty
+        if isEmpty {
             SettingsGroup {
-                addSheet(MusicSourceEmptyState(icon: kind.icon, symbol: kind.symbol, tint: kind.tint, title: L10n.text("No LX Music Sources Yet"),
-                                               message: MusicLXSourcesModel.note, action: (L10n.text("Add Source…"), { adding = true })))
+                MusicSourceEmptyState(icon: kind.icon, symbol: kind.symbol, tint: kind.tint, title: L10n.text("No LX Music Sources Yet"), message: MusicLXSourcesModel.note)
             }
         } else {
-                MusicPlayOrderLink()
-                SettingsGroup(title: L10n.text("Asked in This Order"), footer: orderNote) {
-                    ForEach(Array(model.sources.enumerated()), id: \.element.id) { index, source in
-                        card(source, order: index + 1)
-                    }
+            MusicPlayOrderLink()
+            SettingsGroup(title: L10n.text("Asked in This Order"), footer: orderNote) {
+                ForEach(Array(model.sources.enumerated()), id: \.element.id) { index, source in
+                    card(source, order: index + 1)
                 }
-                SettingsGroup(footer: MusicLXSourcesModel.note) {
-                    if model.updateCount > 0 {
-                        Button { model.updateAll() } label: {
-                            FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update All (%lld)", model.updateCount))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .formRowButton().tint(.primary).disabled(model.busy)
-                    }
-                    if let message = model.message, !adding { MusicSourceMessage(text: message, failed: model.failed) }
-                    addSheet(Button { adding = true } label: {
-                        FormLabel(symbol: "plus", tint: kind.tint, title: L10n.text("Add Source…")).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .formRowButton().tint(.primary)
-                    .accessibilityIdentifier("music.lx.add"))
+            }
+        }
+        SettingsGroup(footer: isEmpty ? nil : MusicLXSourcesModel.note) {
+            if model.updateCount > 0 {
+                Button { model.updateAll() } label: {
+                    FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update All (%lld)", model.updateCount))
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .formRowButton().tint(.primary).disabled(model.busy)
+            }
+            if let message = model.message, !adding { MusicSourceMessage(text: message, failed: model.failed) }
+            addSheet(Button { adding = true } label: {
+                FormLabel(symbol: "plus", tint: kind.tint, title: L10n.text("Add Source…")).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .formRowButton().tint(.primary)
+            .accessibilityIdentifier("music.lx.add"))
         }
     }
 
@@ -559,30 +551,30 @@ struct MusicExtensionsPageContent: View {
     private let kind = MusicSourceKind.extensions
 
     var body: some View {
-        if model.items.isEmpty {
+        let isEmpty = model.items.isEmpty
+        if isEmpty {
             SettingsGroup {
-                addSheet(MusicSourceEmptyState(icon: kind.icon, symbol: kind.symbol, tint: kind.tint, title: L10n.text("No Music Extensions Yet"),
-                                               message: MusicExtensionsModel.note, action: (L10n.text("Add Extension…"), { adding = true })))
+                MusicSourceEmptyState(icon: kind.icon, symbol: kind.symbol, tint: kind.tint, title: L10n.text("No Music Extensions Yet"), message: MusicExtensionsModel.note)
             }
         } else {
-                SettingsGroup(title: L10n.text("Extensions")) {
-                    ForEach(model.items) { item in card(item) }
+            SettingsGroup(title: L10n.text("Extensions")) {
+                ForEach(model.items) { item in card(item) }
+            }
+        }
+        SettingsGroup(footer: isEmpty ? nil : MusicExtensionsModel.note) {
+            if model.updateCount > 0 {
+                Button { model.updateAll() } label: {
+                    FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update All (%lld)", model.updateCount))
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                SettingsGroup(footer: MusicExtensionsModel.note) {
-                    if model.updateCount > 0 {
-                        Button { model.updateAll() } label: {
-                            FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update All (%lld)", model.updateCount))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .formRowButton().tint(.primary).disabled(model.busy)
-                    }
-                    if let message = model.message, !adding { MusicSourceMessage(text: message, failed: model.failed) }
-                    addSheet(Button { adding = true } label: {
-                        FormLabel(symbol: "plus", tint: kind.tint, title: L10n.text("Add Extension…")).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .formRowButton().tint(.primary)
-                    .accessibilityIdentifier("music.extensions.add"))
-                }
+                .formRowButton().tint(.primary).disabled(model.busy)
+            }
+            if let message = model.message, !adding { MusicSourceMessage(text: message, failed: model.failed) }
+            addSheet(Button { adding = true } label: {
+                FormLabel(symbol: "plus", tint: kind.tint, title: L10n.text("Add Extension…")).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .formRowButton().tint(.primary)
+            .accessibilityIdentifier("music.extensions.add"))
         }
     }
 

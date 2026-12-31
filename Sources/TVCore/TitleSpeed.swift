@@ -31,7 +31,7 @@ public enum TitleSpeed {
     /// it follows Settings › Playback again.
     public static func remember(_ speed: Float, for scope: String, defaults: UserDefaults = .standard, settings: UserDefaults = .standard,
                                 incognito: Incognito = .shared) {
-        guard incognito.remembers, PlaybackSpeed.isValid(speed, defaults: settings) else { return }
+        guard incognito.remembers(title: scope), PlaybackSpeed.isValid(speed, defaults: settings) else { return }
         var entries = load(defaults).filter { $0.scope != scope }
         if speed != PlaybackSpeed.load(defaults: settings) { entries.insert(Entry(scope: scope, speed: speed), at: 0) }
         save(Array(entries.prefix(limit)), defaults)

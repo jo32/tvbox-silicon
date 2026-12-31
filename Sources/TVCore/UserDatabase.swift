@@ -1,7 +1,8 @@
 import Foundation
 
 /// The viewer's own data, one row per item in SQLite (`Database`): Continue Watching (`PlaybackHistory`), each title's
-/// skip times (`EpisodeSkipSettings`) and the TMDB matches picked by hand (`TMDBMatchStore`). Unlike `LookupDatabase`
+/// skip times (`EpisodeSkipSettings`), the TMDB matches picked by hand (`TMDBMatchStore`), the comic shelf
+/// (`MangaShelfStore`) and the favorites (`Favorites`). Unlike `LookupDatabase`
 /// nothing here can be fetched again, so a file that can't be opened is never deleted: the stores then keep saving the
 /// way they did before (a JSON file, UserDefaults keys).
 ///
@@ -41,6 +42,11 @@ public enum UserDatabase {
         CREATE TABLE comic_read(comic TEXT NOT NULL, chapter TEXT NOT NULL, PRIMARY KEY(comic, chapter)) WITHOUT ROWID;
         CREATE TABLE comic_updates(comic TEXT PRIMARY KEY, latest INTEGER, seen INTEGER) WITHOUT ROWID;
         CREATE TABLE comic_values(key TEXT PRIMARY KEY, value REAL NOT NULL) WITHOUT ROWID;
+        """),
+        // The favorites' small values (`Favorites`): what kind each favorite is, and the folder Watch Now shows.
+        // Their lists are `items` rows, as the comic shelf's are.
+        Database.Migration(3, sql: """
+        CREATE TABLE favorite_values(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID;
         """)]
 
     private final class Weak { weak var value: Database?; init(_ value: Database) { self.value = value } }

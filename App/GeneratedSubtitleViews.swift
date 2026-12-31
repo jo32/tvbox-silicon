@@ -56,6 +56,7 @@ struct GenerateSubtitlesSheet: View {
                         Toggle(isOn: $translates) {
                             FormLabel(symbol: "translate", tint: .orange, title: L10n.text("Translate into %@", AssistantSubtitles.languageName), subtitle: engine.title)
                         }
+                        .settingsSwitch()
                         .accessibilityIdentifier("generate.translate")
                     }
                 }
