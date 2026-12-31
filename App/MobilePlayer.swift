@@ -1905,7 +1905,7 @@ struct MobilePlayerView: View {
                         PlayerIcon.image(videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .menuOrder(.fixed)
-                    .chromeButton()
+                    .chromeButton().buttonBorderShape(.circle)
                     .accessibilityLabel(L10n.text("Picture Size"))
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
@@ -1917,7 +1917,7 @@ struct MobilePlayerView: View {
                         PlayerIcon.image("aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .menuOrder(.fixed)
-                    .chromeButton()
+                    .chromeButton().buttonBorderShape(.circle)
                     .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
                     .accessibilityValue(pictureAspect.title)
                     .accessibilityIdentifier("player.pictureAspectButton")
@@ -2510,7 +2510,8 @@ struct MobilePlayerView: View {
             PlayerIcon.image(DanmakuPreference.symbol(shown: showsDanmaku))
         }
         .menuOrder(.fixed)
-        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).menuIndicator(.hidden)
+        // The round shape the menu collapses back into (#11236), as in the UIKit controls.
+        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).buttonBorderShape(.circle).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Danmaku"))
         .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
         .accessibilityIdentifier("player.danmaku")
@@ -2547,7 +2548,7 @@ struct MobilePlayerView: View {
             .frame(minWidth: 36).padding(.horizontal, 6).frame(height: 36)
             .contentShape(Capsule())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(.plain).buttonBorderShape(.capsule).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(Self.speedLabel(playing))
         .accessibilityIdentifier("player.speed")
