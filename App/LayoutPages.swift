@@ -201,7 +201,10 @@ private struct LayoutBlocks: View {
     func update() { stale = true; advance() }
     func call(_ handler: Int) {
         let run = answer?.run ?? 0
-        guard waiting.count < 10 else { return }
+        guard waiting.count < 10 else {
+            Diagnostics.shared.record(.warning, "layout", "dropped handler \(handler) on \(page.rawValue): queue full (\(waiting.count))")
+            return
+        }
         waiting.append { try await $0.call(handler, of: run) }
         advance()
     }

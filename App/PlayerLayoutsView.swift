@@ -63,7 +63,8 @@ struct PlayerLayoutsView: View {
                     .accessibilityIdentifier("playerLayouts.project")
                 SettingsActionRow(symbol: "folder", tint: .blue, title: L10n.text("Choose File…")) { choosing = true }
                     .accessibilityIdentifier("playerLayouts.file")
-                TextField(L10n.text("Layout Address"), text: $address, prompt: Text("https://…"))
+                TextField(L10n.text("Layout Address"), text: $address, prompt: Text("https://…"), axis: .vertical)
+                    .lineLimit(1...4)
                     .keyboardType(.URL).textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .onSubmit(add)
@@ -95,13 +96,23 @@ struct PlayerLayoutsView: View {
             Button(L10n.text("Save")) { if let noting { library.note(noting.id, noteDraft) } }
         }
         .navigationTitle(L10n.text("Layouts"))
-        .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types) { result in
+        .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types, allowsMultipleSelection: true) { result in
             failure = nil
             Task {
                 do {
-                    guard let url = try result.get().first else { return }
-                    let item = try await library.keep(PlayerLayoutLibrary.project(fileAt: url), named: url.deletingPathExtension().lastPathComponent)
-                    library.choose(item.id)
+                    let urls = try result.get()
+                    guard !urls.isEmpty else { return }
+                    var lastAdded: PlayerLayoutLibrary.Item?
+                    var firstError: Error?
+                    for url in urls {
+                        do {
+                            lastAdded = try await library.keep(PlayerLayoutLibrary.project(fileAt: url), named: url.deletingPathExtension().lastPathComponent)
+                        } catch {
+                            if firstError == nil { firstError = error }
+                        }
+                    }
+                    if let lastAdded { library.choose(lastAdded.id) }
+                    if let firstError { failure = L10n.text("The layout wasn't added. %@", firstError.localizedDescription) }
                 } catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
             }
         }
@@ -179,11 +190,21 @@ struct PlayerLayoutsView: View {
     }
 
     private func add() {
-        guard !adding, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let entries = address.components(separatedBy: .whitespacesAndNewlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !adding, !entries.isEmpty else { return }
         adding = true; failure = nil
         Task {
-            do { try await library.add(address); address = "" }
-            catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
+            var remaining: [String] = []
+            var firstError: Error?
+            for entry in entries {
+                do { try await library.add(entry) }
+                catch {
+                    remaining.append(entry)
+                    if firstError == nil { firstError = error }
+                }
+            }
+            address = remaining.joined(separator: "\n")
+            if let firstError { failure = L10n.text("The layout wasn't added. %@", firstError.localizedDescription) }
             adding = false
         }
     }
