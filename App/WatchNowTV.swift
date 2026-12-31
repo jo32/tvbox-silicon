@@ -79,6 +79,16 @@ struct WatchNowTVPage: View {
             case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config)
             }
         }
+        // The Following Calendar, one tap from Watch Now as on the phone (#7166): Discover's shelf only
+        // appears once something is followed, so without this the TV has no way into the calendar at all
+        // from the page viewers land on.
+        RouteLink { DiscoverFollowingView() } label: {
+            Label(L10n.text("Following Calendar"), systemImage: "calendar")
+        }
+        .controlButton()
+        .frame(maxWidth: .infinity).padding(.top, 10)
+        .accessibilityIdentifier("home.followingCalendar")
+        .focusSection()
         WatchNowEditButton().focusSection()
     }
 
