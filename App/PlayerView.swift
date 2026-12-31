@@ -301,6 +301,7 @@ struct PlaybackView: View {
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
                                  replaySeekSession: session.canSeekReplay ? session : nil,
                                  syncSession: session.isLive ? nil : session, syncOffered: SyncPanel.offered(session),
+                                 looping: session.looping,
                                  titleRow: AnyView(TVPlayerTitleRow(channel: channel, session: session, transportBar: transportBar).environment(store)),
                                  findDanmaku: danmakuFinder, viewers: session.viewerDanmaku, sendsDanmaku: session.viewerDanmaku.sends, position: { session.currentSeconds },
                                  onReadyForDisplay: { session.setDisplayReady($0) },
@@ -1787,6 +1788,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The session Subtitle & Sound Sync (`SyncPanel`) works on, and whether it has anything to sync now.
     var syncSession: PlaybackSession? = nil
     var syncOffered = false
+    var looping = false
     /// The title's logo and the video's tags, over the transport bar while it shows (#758).
     var titleRow: AnyView? = nil
     /// The danmaku picker (#1089): a tab in the player's info panel, so it is there even before any comments load.
@@ -2430,6 +2432,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             more.insert(UIAction(title: L10n.text("Subtitle & Sound Sync"), image: MenuIcon.uiImage("arrow.left.and.right")) { [weak controller] _ in
                 if let controller { Self.presentSync(syncSession, from: controller) }
             }, at: 0)
+        }
+        if let syncSession, !live {
+            let isLooping = looping
+            more.append(UIAction(title: L10n.text("Loop Playback"), image: MenuIcon.uiImage("repeat.1"),
+                                 state: isLooping ? .on : .off) { _ in syncSession.looping.toggle() })
         }
         more.append(SleepTimer.shared.uiMenu(item: .episode, offersEnd: !live))
         if !live {
