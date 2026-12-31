@@ -45,10 +45,14 @@ private struct TVBrowseSearch: ViewModifier {
         .fullScreenCover(isPresented: $editing, onDismiss: { focus = .search }) {
             NavigationStack {
                 Button(L10n.text("Done"), action: apply)
+                    .controlButton(prominent: true)
                     .accessibilityIdentifier("browse.search.done")
                     .searchable(text: $draft, prompt: Text(prompt))
                     .onSearchSubmit(apply)
             }
+            // The cover is transparent by default on tvOS: without its own backdrop the keyboard
+            // and Done drew over the page beneath, and Done vanished against the posters (#11261).
+            .presentationBackground { Backdrop() }
         }
     }
 
