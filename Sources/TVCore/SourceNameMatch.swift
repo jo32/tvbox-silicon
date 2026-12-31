@@ -123,7 +123,7 @@ public enum SourceNameMatch {
         }
         let folded = String(kept).lowercased()
         guard han else { return folded }
-        return folded.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? folded
+        return NovelScript.simplified.convert(folded)
     }
 
     /// Whether `query` is spelled by consecutive units from any one of them, each by a prefix of one of its readings.

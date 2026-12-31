@@ -242,6 +242,16 @@ struct FestivalHeroPager: View {
             }
             .onHover { hovering = $0 }
             #endif
+            // Swiping is the only way between clips here (the dots are hidden from VoiceOver,
+            // and the Mac's arrows show on hover), so the same move is offered as actions.
+            // The sound button inside stays its own element.
+            .accessibilityElement(children: .contain)
+            .accessibilityActions {
+                if heroes.count > 1 {
+                    Button(L10n.text("Previous")) { move(by: -1) }
+                    Button(L10n.text("Next")) { move(by: 1) }
+                }
+            }
             .accessibilityIdentifier("festival.hero")
         #endif
     }

@@ -11,7 +11,7 @@ public enum LiveChannelName {
 
     public static func key(_ name: String) -> String {
         var text = name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name
-        text = (text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text).uppercased()
+        text = NovelScript.simplified.convert(text).uppercased()
         // Notes in brackets: "CCTV-1【高清】", "湖南卫视(备用)".
         text = text.replacing(brackets, with: " ")
         // CCTV channels by number: what follows the number names the channel (综合, 财经) or its picture.
@@ -41,7 +41,7 @@ public enum LiveChannelName {
 
     static func qualityIndex(_ name: String) -> UInt8? {
         var text = name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name
-        text = (text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text).uppercased()
+        text = NovelScript.simplified.convert(text).uppercased()
         func latin(_ character: Character) -> Bool { character.isASCII && character.isLetter }
         func digit(_ character: Character) -> Bool { character.isASCII && character.isNumber }
         let found = qualities.firstIndex { word in

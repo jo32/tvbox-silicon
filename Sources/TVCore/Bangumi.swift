@@ -119,7 +119,7 @@ public enum Bangumi {
 
         /// The chapter in hand counts once its end was reached; until then the one before it is the last one read.
         public init(title: String, finished: Bool) {
-            let text = (title.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? title).trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = NovelScript.simplified.convert(title).trimmingCharacters(in: .whitespacesAndNewlines)
             // "卷8", as some sources name a volume.
             if let found = text.firstMatch(of: /^卷\s*([0-9]{1,4})(?![0-9])/), let number = Int(found.1) {
                 let read = finished ? number : number - 1
