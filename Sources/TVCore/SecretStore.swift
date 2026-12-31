@@ -350,7 +350,13 @@ final class SecretVault: @unchecked Sendable {
     }
 
     /// Keeps a document that no longer decodes beside the real one, before the next save replaces it.
-    func setAside(_ data: Data) { try? store.set(data, account + ".damaged") }
+    /// False when these very bytes were kept already: readers ask often, and each time would write the Keychain again.
+    @discardableResult func setAside(_ data: Data) -> Bool {
+        guard lock.withLock({ defer { keptAside = data }; return keptAside != data }) else { return false }
+        try? store.set(data, account + ".damaged")
+        return true
+    }
+    private var keptAside: Data?
 
     /// Moves an old plain copy in now, if there is one; the Keychain isn't asked otherwise (a Mac may ask the person
     /// before an app signed differently reads an item).

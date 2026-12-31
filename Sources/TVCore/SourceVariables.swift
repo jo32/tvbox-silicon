@@ -27,8 +27,7 @@ public enum SourceVariables {
     public static func load() throws -> [SourceVariable] {
         guard let data = try vault.read() else { return [] }
         do { return try JSONDecoder().decode([SourceVariable].self, from: data) } catch {
-            Diagnostics.shared.record(.error, "secrets", "saved source variables damaged, set aside: \(error)")
-            vault.setAside(data)
+            if vault.setAside(data) { Diagnostics.shared.record(.error, "secrets", "saved source variables damaged, set aside: \(error)") }
             return []
         }
     }

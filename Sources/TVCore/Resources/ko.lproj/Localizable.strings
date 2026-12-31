@@ -1408,6 +1408,7 @@
 "Top Rated Movies" = "평점 높은 영화";
 "Top Rated TV Shows" = "평점 높은 TV 프로그램";
 "Coming Soon" = "개봉 예정";
+"Airing Later" = "이후 방영";
 "Chinese TV Shows" = "중국 드라마";
 "Korean TV Shows" = "한국 드라마";
 "Variety Shows" = "예능";
@@ -5677,7 +5678,6 @@
 "Add File" = "파일 추가";
 "Copy Project Guide" = "프로젝트 안내 복사";
 "Title Page" = "작품 페이지";
-"Video Page" = "동영상 페이지";
 "The page “%@” shows the standard layout. %@" = "‘%@’ 페이지는 표준 레이아웃으로 표시됩니다. %@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone과 iPad의 플레이어와 앱 페이지입니다. 레이아웃은 파일이 있는 페이지만 바꿉니다.";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "레이아웃은 네트워크, 파일, 계정을 사용할 수 없습니다. 플레이어 레이아웃은 무엇을 보는지 알지 못하며, 페이지 레이아웃은 그 페이지에 표시되는 내용을 봅니다.";

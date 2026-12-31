@@ -58,16 +58,17 @@ struct LocalFoldersTests {
         let broken = Data("[{\"id\":".utf8)
         try broken.write(to: file)
         #expect(LocalFolders.load(from: file).isEmpty)
-        // Removing the last folder must not overwrite the only copy of the old list.
-        try LocalFolders.save([], to: file)
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
-        #expect(left.count == 1 && left[0].hasPrefix("local-folders.json.corrupt-"))
-        #expect(try Data(contentsOf: folder.appending(path: left[0])) == broken)
+        let copy = try #require(left.first { $0.hasPrefix("local-folders.json.corrupt-") })
+        #expect(try Data(contentsOf: folder.appending(path: copy)) == broken)
         // Picking a new folder writes a fresh list and keeps the recovery copy beside it.
         let kept = LocalFolder(name: "Films", path: "/Films", bookmark: nil)
         try LocalFolders.save([kept], to: file)
         #expect(LocalFolders.load(from: file) == [kept])
         #expect(DamagedFile.exists(beside: file))
+        // The last folder can still be removed afterwards.
+        try LocalFolders.save([], to: file)
+        #expect(LocalFolders.load(from: file).isEmpty)
     }
 
 }

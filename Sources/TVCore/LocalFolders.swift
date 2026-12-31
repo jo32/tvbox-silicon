@@ -61,24 +61,14 @@ public enum LocalFolders {
 
     static func load() -> [LocalFolder] { load(from: fileURL) }
 
-    /// The folders saved in `file`; a list this build can't decode is set aside under a `.corrupt-` name,
-    /// keeping its security bookmarks for a later build (or the viewer) instead of reading it as empty and
-    /// losing it at the next save.
+    /// The folders saved in `file`, with their security bookmarks.
     static func load(from file: URL) -> [LocalFolder] {
-        guard let data = try? Data(contentsOf: file) else { return [] }
-        guard let saved = try? JSONDecoder().decode([LocalFolder].self, from: data) else {
-            DamagedFile.setAside(file)
-            Diagnostics.shared.record(.warning, "files", "local-folders.json can't be decoded; set aside")
-            return []
-        }
-        return saved
+        DamagedFile.list([LocalFolder].self, from: file) ?? []
     }
 
     private static func save(_ folders: [LocalFolder]) throws { try save(folders, to: fileURL) }
 
-    /// An empty save doesn't replace a damaged list that is still sitting beside `file` as a recovery copy.
     static func save(_ folders: [LocalFolder], to file: URL) throws {
-        guard !(folders.isEmpty && DamagedFile.exists(beside: file)) else { return }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(folders).write(to: file, options: .atomic)
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)

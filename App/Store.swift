@@ -1366,7 +1366,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// The finished download of a source's episode, when it was saved: the music player plays it from there.
     private func savedDownload(for context: PlaybackHistoryContext) -> DownloadItem? {
-        DownloadLibrary.shared.items.first {
+        DownloadLibrary.shared.loadIfNeeded()
+        return DownloadLibrary.shared.items.first {
             $0.status == .completed && $0.source.videoID == context.videoID && $0.source.episodeID == context.episodeID
                 && $0.source.flag == context.episodeFlag && $0.historyContext(in: subscription)?.id == context.id
         }
@@ -2279,15 +2280,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Whether a switched-off one is kept as a live list shows in its saved copy, still decoding just after launch.
         if entries.contains(where: { !$0.enabled }) { await deferredCopies?.value }
         let http = http
-        // Six subscriptions at a time: a refresh can name dozens, and fetching them all at once held
+        // Twelve subscriptions at a time: a refresh can name dozens, and fetching them all at once held
         // every subscription document in flight (and decoding) together. Results still arrive one by
         // one, in the order they finish, and `arrived` still hears each one.
+        // A live list already kept stays one, even when all its entries are marked as radio.
+        let asked = entries.map { (entry: $0, radio: documents[$0.address] == nil) }
         let results = await withTaskGroup(of: (SubscriptionEntry, Result<SubscriptionImport, any Error>).self) { group in
-            var pending = entries.makeIterator()
+            var pending = asked.makeIterator()
             func next() {
-                guard !Task.isCancelled, let entry = pending.next() else { return }
-                // A live list already kept stays one, even when all its entries are marked as radio.
-                let radio = documents[entry.address] == nil
+                guard !Task.isCancelled, let (entry, radio) = pending.next() else { return }
                 group.addTask {
                     do {
                         let url = try WebAddress.resolve(entry.address)
@@ -2297,7 +2298,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     catch { return (entry, .failure(error)) }
                 }
             }
-            for _ in 0..<6 { next() }
+            for _ in 0..<12 { next() }
             var all: [(SubscriptionEntry, Result<SubscriptionImport, any Error>)] = []
             for await result in group { all.append(result); arrived?(all.count); next() }
             return all

@@ -145,24 +145,19 @@ public final class MangaSources: @unchecked Sendable {
 
     /// The sources a comic folder lists, as `save()` wrote them.
     static func savedSources(in root: URL, settingAsideDamaged: Bool = false) -> [MangaInstalledSource] {
-        saved([MangaInstalledSource].self, in: root.appendingPathComponent("sources.json"), settingAsideDamaged: settingAsideDamaged) ?? []
+        saved([MangaInstalledSource].self, in: root.appendingPathComponent("sources.json"), kind: "mangaSources", settingAsideDamaged: settingAsideDamaged) ?? []
     }
 
     static func savedRepositories(in root: URL, settingAsideDamaged: Bool = false) -> [MangaRepository] {
-        saved([MangaRepository].self, in: root.appendingPathComponent("repositories.json"), settingAsideDamaged: settingAsideDamaged) ?? []
+        saved([MangaRepository].self, in: root.appendingPathComponent("repositories.json"), kind: "mangaRepositories", settingAsideDamaged: settingAsideDamaged) ?? []
     }
 
     /// A list this build can't decode — truncated by a crash, or written by a newer build — is set aside
     /// (`DamagedFile`) when this profile opens, instead of reading as empty and being overwritten whole by
     /// the next save. Read-only lookups of another profile's lists rename nothing.
-    private static func saved<Value: Decodable>(_ value: Value.Type, in file: URL, settingAsideDamaged: Bool) -> Value? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        if let decoded = try? JSONDecoder().decode(value, from: data) { return decoded }
-        if settingAsideDamaged, !data.isEmpty {
-            DamagedFile.setAside(file)
-            Diagnostics.shared.record(.warning, "manga.sources", "\(file.lastPathComponent) can't be decoded; set aside")
-        }
-        return nil
+    private static func saved<Value: Decodable>(_ value: Value.Type, in file: URL, kind: String, settingAsideDamaged: Bool) -> Value? {
+        if settingAsideDamaged { return DamagedFile.list(value, from: file, kind: kind) }
+        return (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(value, from: $0) }
     }
 
     /// Shows another profile's sources and source lists from now on (#7700): what this one installed stays in its own

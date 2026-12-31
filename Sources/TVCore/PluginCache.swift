@@ -121,7 +121,8 @@ public enum PluginCache {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             bytes += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
         }
-        measured.withLock { $0[folder.path] = (bytes, Date()) }
+        let total = bytes
+        measured.withLock { $0[folder.path] = (total, Date()) }
         return bytes
     }
 }

@@ -181,6 +181,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         let loaded = Storage.load(defaults)
         playlists = loaded.playlists
         listWasDamaged = loaded.blocked
+        if loaded.blocked { DamagedFile.damaged("musicPlaylists") }
         // Bytes that couldn't be decoded are set aside beside the playlists' artwork, not read as no
         // playlists: a readable copy beside them (the plain list under a damaged compressed one) still loads.
         for damaged in loaded.damaged {

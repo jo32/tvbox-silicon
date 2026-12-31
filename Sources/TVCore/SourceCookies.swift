@@ -55,8 +55,7 @@ public enum SourceCookies {
     public static func load() throws -> [SourceCookie] {
         guard let data = try vault.read() else { return [] }
         do { return try JSONDecoder().decode([SourceCookie].self, from: data) } catch {
-            Diagnostics.shared.record(.error, "secrets", "saved source cookies damaged, set aside: \(error)")
-            vault.setAside(data)
+            if vault.setAside(data) { Diagnostics.shared.record(.error, "secrets", "saved source cookies damaged, set aside: \(error)") }
             return []
         }
     }

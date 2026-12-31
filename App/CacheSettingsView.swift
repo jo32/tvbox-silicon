@@ -1,6 +1,5 @@
 import SwiftUI
 import TVCore
-import os
 
 struct CacheSettingsView: View {
     @State private var summary = MediaCache.shared.summary()
@@ -159,7 +158,6 @@ struct CacheSettingsView: View {
         Task {
             pluginBytes = await Task.detached { await PluginCache.clear() }.value
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
-            StorageUsage.invalidate()
             clearingPlugins = false
         }
     }
@@ -170,7 +168,6 @@ struct CacheSettingsView: View {
             preparedBytes = await Task.detached { PluginCache.clearPrepared(); return PluginCache.preparedBytes() }.value
             preparedPending = PluginCache.preparedPending
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
-            StorageUsage.invalidate()
             clearingPlugins = false
         }
     }
@@ -236,7 +233,7 @@ struct CacheSettingsView: View {
             SettingsActionRow(symbol: "trash", title: L10n.text("Delete Cached Comics"), destructive: true) { confirmsComics = true }
                 .disabled(library.items.isEmpty).accessibilityIdentifier("cache.clearComics")
                 .confirmationDialog(L10n.text("Delete all cached comics?"), isPresented: $confirmsComics, titleVisibility: .visible) {
-                    Button(L10n.text("Delete Cached Comics"), role: .destructive) { library.removeAll(); StorageUsage.invalidate() }
+                    Button(L10n.text("Delete Cached Comics"), role: .destructive) { library.removeAll() }
                     Button(L10n.text("Cancel"), role: .cancel) {}
                 }
         }
@@ -255,7 +252,6 @@ struct CacheSettingsView: View {
                         Task {
                             // Off the main thread both ways: a full folder is thousands of files.
                             books = await Task.detached { NovelBooks.clearSavedText(); return NovelBooks.savedText() }.value
-                            StorageUsage.invalidate()
                         }
                     }
                     Button(L10n.text("Cancel"), role: .cancel) {}
@@ -279,7 +275,7 @@ struct CacheSettingsView: View {
             }.value
             await SubtitleResourceCache.shared.clear()
             MusicSongCache.shared.clear()
-            summary = MediaCache.shared.summary(); songs = SongCacheSummary(); StorageUsage.invalidate(); clearing = false
+            summary = MediaCache.shared.summary(); songs = SongCacheSummary(); clearing = false
         }
     }
 }
@@ -563,10 +559,6 @@ struct StorageCleanupView: View {
         for item in StorageCleanupItem.available where chosen.contains(item) {
             await Self.clear(item)
         }
-        // The after-measure is the freed figure, so it must walk, not remember; the storage card
-        // behind this page must not keep showing the pre-clean total either.
-        Self.diskBytesCache.withLock { $0 = nil }
-        StorageUsage.invalidate()
         let after = await Self.measure()
         let left = chosen.reduce(Int64(0)) { $0 + (after[$1] ?? 0) }
         let kept = after.filter { !chosen.contains($0.key) }.values.reduce(Int64(0), +)
@@ -596,19 +588,9 @@ struct StorageCleanupView: View {
         return result
     }
 
-    /// The last container walk and when it finished. This page and the Settings storage card each
-    /// walked the whole container, and this page walked it again after every clean; a walk this fresh
-    /// is reused, and `clean()` forgets it before measuring what was freed.
-    private nonisolated static let diskBytesCache =
-        OSAllocatedUnfairLock<(bytes: [StorageCleanupItem: Int64], at: Date)?>(initialState: nil)
-    private nonisolated static let diskBytesCacheLifetime: TimeInterval = 30
-
     /// Sizes of the items whose files sit in their own folder, using the same path rules as the storage card
     /// (`LocalCacheFiles`) so the numbers on this page and on that card agree.
     nonisolated private static func diskBytes() -> [StorageCleanupItem: Int64] {
-        if let hit = diskBytesCache.withLock({ $0 }), Date().timeIntervalSince(hit.at) < diskBytesCacheLifetime {
-            return hit.bytes
-        }
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         let bundleID = Bundle.main.bundleIdentifier ?? ""
@@ -620,7 +602,6 @@ struct StorageCleanupView: View {
             guard let item = item(of: url.path, bundleID: bundleID) else { continue }
             result[item, default: 0] += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
         }
-        diskBytesCache.withLock { $0 = (result, Date()) }
         return result
     }
 

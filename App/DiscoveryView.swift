@@ -739,13 +739,7 @@ struct GlobalSearchView: View {
                                  count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
                                  dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
             }
-            #if os(tvOS)
-            // Counts fill in as sources answer; reordering the chips by them moved the chip under the
-            // remote's focus, so on Apple TV the chips keep the order the search asks in.
-            return ([all] + items, validUntil)
-            #else
             return ([all] + (store.sourceOrder.enabled ? items : SearchSources.byResultCount(items) { $0.count }), validUntil)
-            #endif
         }
     }
 
@@ -770,7 +764,7 @@ struct GlobalSearchView: View {
         #if os(tvOS)
         searchResults
             // Answers wait while the remote scrolls, as on iPhone and Mac: streaming results reorder
-            // the chips and cards, and a page that moves under the focus makes it jump (2026-12-30 report).
+            // the cards, and a page that moves under the focus makes it jump (2026-12-30 report).
             .holdsSearchUpdates(model, as: "results")
             .onDisappear { model.holdUpdates(false, for: "results") }
             // A field beside the sidebar button rather than the system keyboard across the top of the page, so the
@@ -3093,18 +3087,6 @@ struct SourceStrip: View {
     }
 }
 
-extension View {
-    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
-    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
-    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) {
-            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
-        } else {
-            self
-        }
-    }
-}
-
 /// One chip of a `SourceStrip` and its menu, drawn again only when what it shows changes: while a search runs the row
 /// is built again each time sources answer, and redrawing all of a few hundred chips each time stuttered (#3961).
 private struct StripChip: View, Equatable {
@@ -3589,3 +3571,15 @@ private struct SearchTabEdgeSwipe: UIViewRepresentable {
     }
 }
 #endif
+
+extension View {
+    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
+    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
+    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) {
+            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
+        } else {
+            self
+        }
+    }
+}

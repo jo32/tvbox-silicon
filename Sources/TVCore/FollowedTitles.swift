@@ -43,7 +43,7 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
-    public init(defaults: UserDefaults = .standard) {
+    public init(defaults: UserDefaults = .standard, damagedFolder: URL? = nil) {
         self.defaults = defaults
         let rawList = defaults.data(forKey: Self.storageKey)
         if let rawList, let saved = try? JSONDecoder().decode([FollowedTitle].self, from: rawList) {
@@ -53,7 +53,8 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
             // A list that is there but can't be decoded is not an empty list: its bytes are set aside, and no
             // empty list is saved or synced over it (`persist`).
             listWasDamaged = true
-            DamagedFile.preserve(rawList, as: "followed-titles-list")
+            DamagedFile.preserve(rawList, as: "followed-titles-list", in: damagedFolder ?? DamagedFile.folder)
+            DamagedFile.damaged("followedTitles")
             Diagnostics.shared.record(.warning, "followed", "saved titles can't be decoded; set aside")
         }
     }

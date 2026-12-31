@@ -44,12 +44,11 @@ final class PluginProcess: @unchecked Sendable {
         }
         // The worker's own watchdog decides when a call is too slow for its caller; this is the
         // last resort for a host that never answers at all, which would otherwise hold its
-        // worker thread (and slot) polling for ever. A warm host gets the worker's interactive
-        // limit: 180 s is past the host's own 150 s spider deadline and the cancel the worker
-        // sends when it gives up. A cold one gets the worker's 900 s startup allowance.
+        // worker thread (and slot) polling for ever. Half a minute past the worker's own limits (180 s, or 900 s for
+        // a cold start): the worker cancels at those, and a healthy host needs a moment to answer the cancel.
         // Polling backs off after two seconds, so a long call wakes ten times a second, not fifty.
         let began = Date()
-        let limit: TimeInterval = PluginPreparation.runtimeReady ? 180 : 900
+        let limit: TimeInterval = PluginPreparation.runtimeReady ? 210 : 930
         let deadline = began.addingTimeInterval(limit)
         while true {
             if let data = try? Data(contentsOf: response) {

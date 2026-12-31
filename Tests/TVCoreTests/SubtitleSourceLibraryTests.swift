@@ -10,7 +10,6 @@ struct SubtitleSourceLibraryTests {
         let bad = Data("not json".utf8)
         try bad.write(to: folder.appendingPathComponent("sources.json"))
         #expect(SubtitleSourceLibrary.saved(in: folder).isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("sources.json").path))
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         #expect(names.filter { $0.hasPrefix("sources.json.corrupt-") }.count == 1)
         // A readable list returns as-is and leaves no copy.

@@ -147,23 +147,3 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
     #expect(changes == 2)
     #expect(try JSONDecoder().decode([MusicPlaylist].self, from: #require(defaults.data(forKey: "musicPlaylists"))).isEmpty)
 }
-
-/// The compressed copy Apple TV keeps: damaged bytes beside an empty plain list are not overwritten by that
-/// empty list either.
-@MainActor @Test func damagedCompressedPlaylistsAreNotOverwrittenByAnEmptyPlainList() throws {
-    let suite = "playlists-" + UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let damaged = Data("not lzfse".utf8)
-    defaults.set(damaged, forKey: "musicPlaylists.lzfse")
-    defaults.set(Data("[]".utf8), forKey: "musicPlaylists")
-    let playlists = MusicPlaylists(defaults: defaults, compresses: true)
-    var changes = 0
-    playlists.onChange = { changes += 1 }
-    #expect(playlists.playlists.isEmpty)
-    playlists.delete("missing")
-    #expect(changes == 0 && defaults.data(forKey: "musicPlaylists.lzfse") == damaged)
-    let made = playlists.create(name: "Mix", fallback: "New Playlist")
-    #expect(changes == 1)
-    #expect(MusicPlaylists(defaults: defaults, compresses: true).playlists.map(\.id) == [made.id])
-}

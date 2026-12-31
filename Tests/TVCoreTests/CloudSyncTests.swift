@@ -289,3 +289,19 @@ import Testing
     tv.sync.flush()
     #expect(tv.names == ["b": "Beta"])
 }
+
+/// A list that couldn't be read is damage, not something removed here: iCloud gives it back, and other devices keep theirs.
+@Test @MainActor func aDamagedListComesBackFromTheCloudInsteadOfBeingRemovedThere() {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud), tv = Device(cloud)
+    phone.names = ["a": "Alpha", "b": "Beta"]
+    phone.sync.flush(); tv.sync.flush()
+    phone.names = [:]
+    DamagedFile.damaged("names")
+    phone.sync.flush(); tv.sync.flush()
+    #expect(phone.names == ["a": "Alpha", "b": "Beta"] && tv.names == phone.names)
+    // Only that once: what is removed afterwards is removed everywhere.
+    phone.names["a"] = nil
+    phone.sync.flush(); tv.sync.flush()
+    #expect(tv.names == ["b": "Beta"])
+}

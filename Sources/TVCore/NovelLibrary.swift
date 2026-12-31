@@ -1139,13 +1139,14 @@ public actor NovelBooks {
         while let url = walker?.nextObject() as? URL {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             bytes += Int64(values.fileSize ?? 0)
-            // root/<book>/<chapter>.json — a chapter sits exactly one folder down.
-            if url.pathExtension == "json", url.lastPathComponent != "toc.json",
-               url.deletingLastPathComponent().deletingLastPathComponent().path == root.path {
+            // root/<book>/<chapter>.json — a chapter sits exactly one folder down. By depth, not by path: the walker
+            // answers /private/var for a folder asked as /var.
+            if walker?.level == 2, url.pathExtension == "json", url.lastPathComponent != "toc.json" {
                 chapters += 1
             }
         }
-        if folder == nil { savedTextCache.withLock { $0 = (chapters, bytes, Date()) } }
+        let found = (chapters: chapters, bytes: bytes)
+        if folder == nil { savedTextCache.withLock { $0 = (found.chapters, found.bytes, Date()) } }
         return (chapters, bytes)
     }
 

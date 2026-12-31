@@ -115,6 +115,7 @@ struct PlayerLayoutsView: View {
 
     /// The viewer's own layout, or a copy of one that isn't.
     private func edit(_ item: PlayerLayoutLibrary.Item?) {
+        failure = nil
         // A layout whose file can't be read says so, instead of opening an empty editor whose Save would
         // write over what is still there (or doing nothing at all, for a project).
         if let item, item.pages != nil {

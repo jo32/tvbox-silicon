@@ -256,12 +256,7 @@ public final class FeedLibrary: @unchecked Sendable {
     /// `.corrupt-` name before the empty list it reads as is saved back over it, as the download lists do
     /// (`DamagedFile`). No file, or an empty one, is an empty list.
     private static func savedList<Item: Decodable>(_ file: URL) -> [Item] {
-        guard let data = try? Data(contentsOf: file), !data.isEmpty else { return [] }
-        do { return try JSONDecoder().decode([Item].self, from: data) } catch {
-            DamagedFile.setAside(file)
-            Diagnostics.shared.record(.warning, "feed", "\(file.lastPathComponent) can't be decoded; set aside")
-            return []
-        }
+        DamagedFile.list([Item].self, from: file) ?? []
     }
 
     private func count(_ feeds: [URL]) {

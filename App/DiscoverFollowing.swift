@@ -1057,7 +1057,7 @@ struct DiscoverFollowingView: View {
                           entries: day.entries, today: day.date == today) { DiscoverFollowing.episodes($0.day!) }
                 }
                 if !later.isEmpty {
-                    group(L10n.text("Coming Soon"), entries: later, today: false) { entry in
+                    group(L10n.text("Airing Later"), entries: later, today: false) { entry in
                         guard let schedule = entry.schedule else { return " " }
                         return DiscoverFollowing.progress(schedule, today: today)
                     }
@@ -1230,7 +1230,7 @@ struct DiscoverFollowingView: View {
                         }
                         .padding(.leading, Self.column + 12).padding(.top, 8).padding(.bottom, 26)
                     } header: {
-                        heading(L10n.text("Coming Soon"), nil)
+                        heading(L10n.text("Airing Later"), nil)
                     }
                 }
                 if !quiet.isEmpty {

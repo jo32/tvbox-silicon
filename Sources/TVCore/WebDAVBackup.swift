@@ -61,7 +61,7 @@ public enum WebDAVBackupError: LocalizedError, Sendable, Equatable {
         case .unreachable(let host): L10n.text("Couldn't reach %@. Check the address and your network.", host)
         case .untrusted(let host): L10n.text("%@ uses a certificate this device doesn't trust, for example a self-signed one. Use the server's http:// address, or give the server a trusted certificate.", host)
         case .notFound: L10n.text("That backup is no longer on the server.")
-        case .tooLarge: L10n.text("The file is larger than %lld MB.", LANDrop.backupLimit / 1_000_000)
+        case .tooLarge: L10n.text("The file is larger than %lld MB.", WebDAVBackupClient.downloadLimit / 1_000_000)
         case .noFolder: L10n.text("The server has no folder at that address. Check the path after the server's name.")
         case .full: L10n.text("The server has no room for the backup.")
         case .server(let status): L10n.text("The server answered with an error (HTTP %lld).", status)
@@ -76,6 +76,8 @@ public actor WebDAVBackupClient {
     public static let kept = 10
     /// The most a DELETE or MKCOL answer may carry: its body is discarded, only the status is read.
     private static let answerLimit = 1024 * 1024
+    /// Far more than a backup weighs. Uploads have no limit, so this must never refuse one that was sent.
+    static let downloadLimit = 256 * 1024 * 1024
     let server: WebDAVBackupServer
     private let credentials: Credentials
     private let session: URLSession
@@ -128,10 +130,8 @@ public actor WebDAVBackupClient {
     public func download(_ name: String) async throws -> Data {
         guard let folder = server.folder else { throw WebDAVBackupError.invalidAddress }
         let request = request(folder.appending(path: name), method: "GET")
-        // A backup is at most what the LAN drop takes (`LANDrop.backupLimit`); a larger answer is not one,
-        // and reading it whole would hold it all in memory before the parser refuses it.
         let (data, response) = try await perform {
-            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: LANDrop.backupLimit,
+            try await BoundedHTTPData.load(request, session: self.session, maximumBytes: Self.downloadLimit,
                                            delegate: self.credentials)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

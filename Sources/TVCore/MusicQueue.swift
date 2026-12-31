@@ -364,8 +364,7 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
             }
             if let point = saved.listeningResumePoint, !Self.isRadio(point) { listeningResumePoint = point }
             if saved.damaged {
-                DamagedFile.setAside(file)
-                Diagnostics.shared.record(.warning, "music", "music library can't be fully decoded; set aside, readable parts kept")
+                DamagedFile.keep(data, of: file, kind: "musicHistory")
             }
         }
     }

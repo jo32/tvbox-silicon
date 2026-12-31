@@ -1373,7 +1373,8 @@ struct TMDBEpisodeTile: View {
             let lines = EpisodeTitleStyle.lines(tmdbTitle: episodeTitle, label: shownName, source: source, style: style)
             // The number leads the line where nothing else on the tile says it (#5087); a file name stands as it is.
             let number = lines.primary == (episodeTitle ?? shownName)
-                ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil, oneLine: oneLine) : nil
+                ? TMDBMatch.tileNumber(oneLine ? TMDBMatch.episodeNumber(shownName) ?? info?.number : info?.number, name: shownName,
+                                       titled: episodeTitle != nil, oneLine: oneLine) : nil
             let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, lines.primary].compactMap { $0 }.joined(separator: " · ")
             // Not a title the first line already holds ("3. Name" over "Name"): it pushed the file's size off (#10948).
             let resourceName = lines.secondary.flatMap { lines.primary.contains($0) ? nil : $0 }

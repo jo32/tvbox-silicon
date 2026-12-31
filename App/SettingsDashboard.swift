@@ -1,6 +1,5 @@
 import SwiftUI
 import TVCore
-import os
 
 #if os(iOS)
 // The top of Settings on iPhone and iPad: a soft glow behind the page, the storage card, the sync tiles and the grid of
@@ -203,20 +202,8 @@ struct StorageUsage: Sendable, Equatable {
     /// The last measurement, so the card shows a number at once when Settings opens again.
     @MainActor static var last: StorageUsage?
 
-    /// The last walk and when it finished. Opening Settings re-ran the whole container walk every time,
-    /// and the pages under it walk the same container again for their own figures; a measurement this
-    /// fresh is reused instead. Anything that frees space calls `invalidate()` so the card never shows
-    /// a pre-clear number for longer than the clear itself.
-    private nonisolated static let cached = OSAllocatedUnfairLock<(usage: StorageUsage, at: Date)?>(initialState: nil)
-    private nonisolated static let cacheLifetime: TimeInterval = 30
-
-    nonisolated static func invalidate() { cached.withLock { $0 = nil } }
-
     /// Every file in the container, sorted by where it lives. Slow with many downloaded segments: call it off the main actor.
     nonisolated static func measure() -> StorageUsage {
-        if let hit = cached.withLock({ $0 }), Date().timeIntervalSince(hit.at) < cacheLifetime {
-            return hit.usage
-        }
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         var bytes: [Kind: Int64] = [:]
@@ -226,9 +213,7 @@ struct StorageUsage: Sendable, Equatable {
             guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
             bytes[kind(of: url.path), default: 0] += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
         }
-        let usage = StorageUsage(bytes: bytes)
-        cached.withLock { $0 = (usage, Date()) }
-        return usage
+        return StorageUsage(bytes: bytes)
     }
 
     /// By the folder a file is in (DownloadLibrary.defaultRoot, MangaLibrary, the plugin hosts' storage roots).

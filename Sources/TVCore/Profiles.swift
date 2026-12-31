@@ -54,7 +54,7 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
         // beside the profiles' folders, and no main-only list is saved over it (`save`).
         if let rawList, !rawList.isEmpty, decoded == nil {
             listWasDamaged = true
-            DamagedFile.preserve(rawList, as: "profiles-list", in: root)
+            DamagedFile.preserve(rawList, as: "profiles-list", in: self.root)
             Diagnostics.shared.record(.warning, "profiles", "saved list can't be decoded; set aside")
         }
         let saved = decoded ?? []

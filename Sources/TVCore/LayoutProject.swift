@@ -65,11 +65,11 @@ public struct LayoutProject: Equatable, Sendable {
     /// A zipped folder. The project can be in a folder of the archive, as GitHub packs one.
     public init(zip data: Data) throws {
         // Find the project before reading files: unrelated entries must not use up its limits.
-        var manifest: String?
+        var found: String?
         ZipArchive.forEach(in: data, where: { Self.wanted($0) && ($0 == Self.manifest || $0.hasSuffix("/" + Self.manifest)) }) { name, _ in
-            if manifest.map({ name.count < $0.count }) ?? true { manifest = name }
+            if found.map({ name.count < $0.count }) ?? true { found = name }
         }
-        guard let manifest else { throw Problem(L10n.text("The layout project has no project.json.")) }
+        guard let manifest = found else { throw Problem(L10n.text("The layout project has no project.json.")) }
         let folder = String(manifest.dropLast(Self.manifest.count))
         var files: [String: String] = [:], assets: [String: Data] = [:]
         var count = 0, size = 0, tooMany = false

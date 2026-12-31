@@ -10,9 +10,12 @@ enum ComicLibArchive {
     /// The most one entry may unpack to in memory: the same bound a ZIP page already has
     /// (`ComicZip.data`), so a RAR page is not the one format with no ceiling.
     private static let memoryLimit: Int64 = 512 << 20
-    /// The most unpacking to files may write, one entry or a whole solid archive: the comics cache's
-    /// own limit, which trimming only enforces between unpacks, never during one.
-    private static let fileLimit: Int64 = ComicCache.limit
+    /// The most unpacking to files may write now, one entry or a whole solid archive: what the disk has free, less
+    /// 1 GB for everything else. The comics cache's own limit would stop a long solid archive halfway.
+    private static func fileLimit() -> Int64 {
+        let free = (try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
+        return free.map { max(0, Int64($0) - (1 << 30)) } ?? ComicCache.limit
+    }
 
     /// A 7-Zip archive's files. Its directory is at the end; libarchive seeks to it.
     static func index7z(_ bytes: any RandomAccessBytes) async throws -> ComicArchiveIndex {
@@ -44,10 +47,10 @@ enum ComicLibArchive {
         guard let dataOffset = entry.dataOffset else { throw ComicArchiveError.unsupported }
         guard entry.size >= 0, entry.packed >= 0, entry.offset >= 0, dataOffset >= 0 else { throw ComicArchiveError.damaged }
         // Refused from its declared size, before anything is read or reserved: into memory a page
-        // gets the ZIP page bound, into a file (a nested archive) the cache's bound. What actually
+        // gets the ZIP page bound, into a file (a nested archive) what the disk has room for. What actually
         // comes out is counted against the same bound in `copy`, so a header that lies about its
         // size is stopped as it arrives, not after it has filled memory or disk.
-        let limit = file == nil ? Self.memoryLimit : Self.fileLimit
+        let limit = file == nil ? Self.memoryLimit : Self.fileLimit()
         guard entry.size <= limit else { throw ComicArchiveError.tooLarge }
         // libarchive reads a little past an entry's data before handing it over: what follows in the archive (the next
         // header) comes too, and zeros where the archive ends.
@@ -87,11 +90,8 @@ enum ComicLibArchive {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return try await run(bytes) { archive, input in
             var ordinal = -1
-            // What this archive has unpacked into `folder`, counting what an earlier run left there:
-            // the whole archive is bounded by the cache limit, so a solid archive of small entries
-            // cannot write past it a page at a time, and resuming does not earn a second allowance.
-            var unpacked = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? [])
-                .reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+            let limit = Self.fileLimit()
+            var unpacked: Int64 = 0
             while goOn() {
                 if input.stop.isStopped { throw CancellationError() }
                 var header: OpaquePointer?
@@ -111,7 +111,7 @@ enum ComicLibArchive {
                     // is left of the archive's allowance either way; `copy` counts what arrives.
                     let declared = archive_entry_size_is_set(header) != 0 ? archive_entry_size(header) : nil
                     if let declared, declared < 0 { throw ComicArchiveError.damaged }
-                    let written = try copy(archive, input, limit: min(declared ?? Self.fileLimit, Self.fileLimit - unpacked)) {
+                    let written = try copy(archive, input, limit: min(declared ?? limit, limit - unpacked)) {
                         try handle.write(contentsOf: $0)
                     }
                     if let declared, written != declared { throw ComicArchiveError.damaged }

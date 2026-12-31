@@ -203,7 +203,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// The cloud bytes this channel last merged or pushed, and whether there were any. A flush that finds the
     /// same bytes again — every `start`, `syncNow` and external-change notice flushes every kind — has nothing
     /// to take from the cloud, so it skips decompressing and decoding the whole ledger and merging it record by
-    /// record on the main actor; only this device's own changes are noted. Nil bytes are a state too (a kind the
+    /// record on the main actor, unless something changed on this device. Nil bytes are a state too (a kind the
     /// cloud has never held), hence the separate flag. Cleared whenever a push does not go up, so the next flush
     /// takes the full path and tries again.
     private var lastRemote: Data?
@@ -245,18 +245,12 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         }
         let remoteData = cloud.data(forKey: key)
         if hasSeenRemote, remoteData == lastRemote, !rejoining, migrateID == nil {
-            // The cloud's copy is the one already merged (or the one this device pushed): nothing to take from
-            // it. What can still have changed is here, so note that exactly as the full path does. Tombstones
-            // pruned here reach the cloud with the next real change instead of at once; they are 90 days old by
-            // then, so no device can still need them.
-            let local = current()
-            let restamped = ledger.useModificationDates(modifiedAt)
-            let noted = ledger.note(local, now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining)
-            ledger.prune(before: cutoff)
-            if restamped || noted { save() }
-            if combining != nil && noted && ledger.values != local { apply(ledger.live) }
-            if restamped || noted { remember(push(cloud)) }
-            return
+            // The cloud's copy is the one already merged (or the one this device pushed): nothing to take from it.
+            // Whether something changed here is asked of a copy of the ledger. If so, the full path below runs: a value
+            // that carries its own, older date (a restored backup's history) must still lose to the cloud's newer one.
+            var noted = ledger
+            let restamped = noted.useModificationDates(modifiedAt)
+            guard noted.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining) || restamped else { return }
         }
         var remote = CloudSyncLedger<Value>()
         if let data = remoteData {
@@ -506,7 +500,11 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// Merges the given cloud keys (every kind when nil) both ways.
     func flush(_ keys: Set<String>? = nil, now: Date = Date()) {
         guard isEnabled, !isSuspended else { return }
-        for key in order where keys?.contains(key) ?? true { channels[key]?.flush(cloud, now: now) }
+        for key in order where keys?.contains(key) ?? true {
+            // A list that couldn't be read is not one the viewer emptied: take it back from iCloud, delete nothing there.
+            if DamagedFile.takeDamaged(String(key.dropFirst("sync.".count))) { channels[key]?.rejoin() }
+            channels[key]?.flush(cloud, now: now)
+        }
         status.lastSync = now
     }
 

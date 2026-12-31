@@ -281,9 +281,6 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     /// Another count means another script to run: the choice, or an update of it.
     public private(set) var revision = 0
 
-    /// `layouts.json` couldn't be decoded at load and was set aside (`DamagedFile`): an empty list is not
-    /// written back over where it lived until the library holds something again.
-    @ObservationIgnored private var listWasDamaged = false
     private let folder: URL
     private let defaults: UserDefaults
     private let fetch: @Sendable (URL) async throws -> Data
@@ -292,19 +289,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         let folder = folder ?? URL.keptFiles.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
         self.folder = folder; self.defaults = defaults
         self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: Self.largestFile) }
-        let list = folder.appending(path: "layouts.json")
-        if let data = try? Data(contentsOf: list), let decoded = try? JSONDecoder().decode([Item].self, from: data) {
-            items = decoded
-        } else if FileManager.default.fileExists(atPath: list.path) {
-            // Read as an empty list, the next save would overwrite the only copy of what was added; the
-            // scripts themselves stay beside it either way.
-            items = []
-            listWasDamaged = true
-            DamagedFile.setAside(list)
-            Diagnostics.shared.record(.warning, "layout", "layouts.json can't be decoded; set aside")
-        } else {
-            items = []
-        }
+        items = DamagedFile.list([Item].self, from: folder.appending(path: "layouts.json")) ?? []
         let saved = defaults.string(forKey: Self.chosenKey)
         chosen = items.contains { $0.id == saved } ? saved : nil
         project = chosen.flatMap { self.project(of: $0) }
@@ -504,7 +489,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     private func file(_ id: String) -> URL { folder.appending(path: id + ".js") }
     private func files(_ id: String) -> URL { folder.appending(path: id, directoryHint: .isDirectory) }
     private func save() {
-        guard !(listWasDamaged && items.isEmpty), let data = try? JSONEncoder().encode(items) else { return }
+        guard let data = try? JSONEncoder().encode(items) else { return }
         try? data.write(to: folder.appending(path: "layouts.json"), options: .atomic)
     }
 }

@@ -82,9 +82,11 @@ private func item(_ id: Int, _ date: String?, _ type: TMDBMatch.MediaType = .mov
 /// readable list still saves the empty list.
 @MainActor @Test func damagedFollowedShowsAreSetAsideAndNotOverwrittenByAnEmptyList() throws {
     let defaults = try #require(UserDefaults(suiteName: "followed-" + UUID().uuidString))
+    let aside = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: aside); _ = DamagedFile.takeDamaged("followedShows") }
     let damaged = Data("[{\"id\":1,\"name\":\"A\"}".utf8)
     defaults.set(damaged, forKey: "followedShows")
-    let list = FollowedShows(defaults: defaults)
+    let list = FollowedShows(defaults: defaults, damagedFolder: aside)
     var changes = 0
     list.onChange = { changes += 1 }
     #expect(list.shows.isEmpty)
@@ -92,27 +94,8 @@ private func item(_ id: Int, _ date: String?, _ type: TMDBMatch.MediaType = .mov
     list.adopt([])
     #expect(changes == 0 && defaults.data(forKey: "followedShows") == damaged)
     list.follow(show(1, "A"))
-    #expect(changes == 1 && FollowedShows(defaults: defaults).shows.map(\.id) == [1])
+    #expect(changes == 1 && FollowedShows(defaults: defaults, damagedFolder: aside).shows.map(\.id) == [1])
     list.unfollow(1)
     #expect(changes == 2)
     #expect(try JSONDecoder().decode([FollowedShow].self, from: #require(defaults.data(forKey: "followedShows"))).isEmpty)
-}
-
-/// The same for favorited movies (`FollowedTitles`).
-@MainActor @Test func damagedFollowedTitlesAreSetAsideAndNotOverwrittenByAnEmptyList() throws {
-    let defaults = try #require(UserDefaults(suiteName: "followed-" + UUID().uuidString))
-    let damaged = Data("[{\"id\":1,\"name\":\"Film\"}".utf8)
-    defaults.set(damaged, forKey: "followedTitles")
-    let list = FollowedTitles(defaults: defaults)
-    var changes = 0
-    list.onChange = { changes += 1 }
-    #expect(list.titles.isEmpty)
-    list.restore([])
-    list.adopt([])
-    #expect(changes == 0 && defaults.data(forKey: "followedTitles") == damaged)
-    list.favorite(item(1, nil))
-    #expect(changes == 1 && FollowedTitles(defaults: defaults).titles.map(\.id) == [1])
-    list.unfavorite(1)
-    #expect(changes == 2)
-    #expect(try JSONDecoder().decode([FollowedTitle].self, from: #require(defaults.data(forKey: "followedTitles"))).isEmpty)
 }

@@ -189,13 +189,14 @@
     if (found && found.failed !== undefined && run_ - found.failed >= 20) { answers.delete(key); found = undefined; }
     if (!found) {
       if (answers.size >= 100) {
-        for (const [old, kept] of answers) if (kept.value !== undefined || kept.error || kept.failed !== undefined) { answers.delete(old); break; }
+        // Not one this run or the last one used: a page that needs them all would ask in a circle.
+        for (const [old, kept] of answers) if (kept.used < run_ - 1) { answers.delete(old); break; }
         if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at once");
       }
       answers.set(key, {}); asks.push({ key, name: String(name), options });
       return undefined;
     }
-    answers.delete(key); answers.set(key, found);
+    found.used = run_; answers.delete(key); answers.set(key, found);
     if (found.error) throw new Error(found.error);
     return found.value;
   };
@@ -224,7 +225,7 @@
     // Only a touch asks the player for something: asked while drawing, each answer would ask again.
     render(player) { last = player; onPage = false; const view = render(); commands = []; return answer(view); },
     page(data) { last = data; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
-    answered(key, value, error) { answers.set(key, value === undefined && !error ? { failed: run_ } : { value, error }); const view = render(); commands = []; return answer(view); },
+    answered(key, value, error) { answers.set(key, value === undefined && !error ? { failed: run_, used: run_ } : { value, error, used: run_ }); const view = render(); commands = []; return answer(view); },
     call(index, value, run) {
       const action = kept.get(run)?.[index];
       if (action) action(value);

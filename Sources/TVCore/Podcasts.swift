@@ -298,6 +298,7 @@ public final class PodcastStore: @unchecked Sendable {
         let unreadable = rows.count { $0 == nil }
         if unreadable > 0 {
             Diagnostics.shared.record(.warning, "podcasts", "\(unreadable) saved shows can't be decoded; kept aside")
+            DamagedFile.damaged("podcasts")
         }
         return rows.compactMap { $0 }
     }

@@ -93,12 +93,12 @@ public enum NovelScript: String, CaseIterable, Codable, Sendable {
     }
 
     public func convert(_ text: String) -> String {
-        guard let transform else { return text }
+        guard let transform, text.unicodeScalars.contains(where: { 0x3400...0x9FFF ~= $0.value || $0.value >= 0x20000 }) else { return text }
         // Titles and synopses are converted again on every redraw (`ContentText.display`), and matching
         // normalizes the same names over and over, so short texts are kept. A chapter is far past the
         // limit and is converted once when it arrives, as before. `NSCache` is thread-safe and drops
         // entries under memory pressure; the limits bound what it holds either way.
-        guard text.count <= 2048 else { return text.applyingTransform(transform, reverse: false) ?? text }
+        guard text.utf8.count <= 6144 else { return text.applyingTransform(transform, reverse: false) ?? text }
         let cache = self == .traditional ? Self.traditionalCache : Self.simplifiedCache
         if let known = cache.object(forKey: text as NSString) { return known as String }
         let converted = text.applyingTransform(transform, reverse: false) ?? text
@@ -108,13 +108,13 @@ public enum NovelScript: String, CaseIterable, Codable, Sendable {
 
     nonisolated(unsafe) private static let traditionalCache: NSCache<NSString, NSString> = {
         let cache = NSCache<NSString, NSString>()
-        cache.countLimit = 512
+        cache.countLimit = 4000
         cache.totalCostLimit = 2 << 20
         return cache
     }()
     nonisolated(unsafe) private static let simplifiedCache: NSCache<NSString, NSString> = {
         let cache = NSCache<NSString, NSString>()
-        cache.countLimit = 512
+        cache.countLimit = 4000
         cache.totalCostLimit = 2 << 20
         return cache
     }()

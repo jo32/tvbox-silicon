@@ -1088,7 +1088,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
                     convertRuledOut = true
                     convertingShown = false
                     note("sdr to hdr failed \(convertFailures) frames in a row (\(Self.fourCC(frame.buffer))), dropped")
-                } else if convertingShown {
+                } else if convertingShown, convertFailures <= 8 {
                     // Hold the converted picture: this frame goes undrawn rather than the layer flipping to the
                     // SDR picture under it and back (#11260).
                     converting = true
