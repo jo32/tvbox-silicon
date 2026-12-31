@@ -21,7 +21,7 @@ import Observation
 /// Thread-safe: some writers (the Bilibili heartbeat) are off the main actor.
 @Observable public final class Incognito: @unchecked Sendable {
     public static let shared = Incognito()
-    /// The device's standard defaults, not a profile's: the switch is about who is holding the device right now.
+    /// Saved per profile's defaults (#11478); the main profile uses standard defaults.
     public static let defaultsKey = "incognitoMode"
     static let scopesKey = "incognitoScopes"
     /// Set once the saved scopes have been read with music as its own kind (#10870): before that, music
@@ -41,7 +41,7 @@ import Observation
         }
     }
 
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var defaults: UserDefaults
     @ObservationIgnored private let lock = NSLock()
     @ObservationIgnored private var covered: Set<Scope>
     /// Sources covered on their own, by the subscription-qualified key `PinnedSources` and `HiddenSources` use.
@@ -58,6 +58,16 @@ import Observation
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let loaded = Self.load(from: defaults)
+        covered = loaded.covered
+        privateSources = loaded.privateSources
+        privateSubscriptions = loaded.privateSubscriptions
+    }
+
+    private static func load(from defaults: UserDefaults) -> (
+        covered: Set<Scope>, privateSources: Set<String>, privateSubscriptions: Set<String>
+    ) {
+        var covered: Set<Scope>
         if let saved = defaults.stringArray(forKey: Self.scopesKey) {
             covered = Set(saved.compactMap(Scope.init(rawValue:)))
             // Music followed video before it had a kind of its own (#10870): a cover saved then that
@@ -71,8 +81,25 @@ import Observation
         } else {
             covered = defaults.bool(forKey: Self.defaultsKey) ? Set(Scope.allCases) : []
         }
-        privateSources = Set(defaults.stringArray(forKey: Self.privateSourcesKey) ?? [])
-        privateSubscriptions = Set(defaults.stringArray(forKey: Self.privateSubscriptionsKey) ?? [])
+        let privateSources = Set(defaults.stringArray(forKey: Self.privateSourcesKey) ?? [])
+        let privateSubscriptions = Set(defaults.stringArray(forKey: Self.privateSubscriptionsKey) ?? [])
+        return (covered, privateSources, privateSubscriptions)
+    }
+
+    /// Switches to another profile's saved incognito state (#11478). Each profile keeps its own switch, scopes,
+    /// and private source/subscription choices in its own defaults, and rotates any active private video session.
+    public func open(defaults next: UserDefaults) {
+        guard lock.withLock({ defaults !== next }) else { return }
+        withMutation(keyPath: \.isOn) {
+            let loaded = Self.load(from: next)
+            lock.withLock {
+                defaults = next
+                if covered.contains(.video) || loaded.covered.contains(.video) { session = UUID() }
+                covered = loaded.covered
+                privateSources = loaded.privateSources
+                privateSubscriptions = loaded.privateSubscriptions
+            }
+        }
     }
 
     /// The kinds covered now; empty is off. Saved as it changes so it stays until changed.
@@ -84,14 +111,15 @@ import Observation
         set {
             guard newValue != lock.withLock({ covered }) else { return }
             withMutation(keyPath: \.isOn) {
-                lock.withLock {
+                let store = lock.withLock {
                     if covered.contains(.video) != newValue.contains(.video) { session = UUID() }
                     covered = newValue
+                    return defaults
                 }
-                defaults.set(Scope.allCases.filter(newValue.contains).map(\.rawValue), forKey: Self.scopesKey)
-                defaults.set(true, forKey: Self.musicScopeKey)
+                store.set(Scope.allCases.filter(newValue.contains).map(\.rawValue), forKey: Self.scopesKey)
+                store.set(true, forKey: Self.musicScopeKey)
                 // The plain switch older builds read: on while anything is covered.
-                defaults.set(!newValue.isEmpty, forKey: Self.defaultsKey)
+                store.set(!newValue.isEmpty, forKey: Self.defaultsKey)
             }
         }
     }
@@ -158,21 +186,22 @@ import Observation
     public func setSource(origin: URL, sourceKey: String, covered: Bool) {
         let key = Self.sourceKey(origin: origin, sourceKey: sourceKey)
         withMutation(keyPath: \.isOn) {
-            lock.withLock {
+            let (store, saved) = lock.withLock {
                 if covered { privateSources.insert(key) } else { privateSources.remove(key) }
+                return (defaults, privateSources.sorted())
             }
-            defaults.set(lock.withLock { privateSources.sorted() }, forKey: Self.privateSourcesKey)
+            store.set(saved, forKey: Self.privateSourcesKey)
         }
     }
 
     /// Uncovers each source of a subscription that was covered on its own: a choice for the whole subscription replaces them.
     public func uncoverSources(of origin: URL) {
         withMutation(keyPath: \.isOn) {
-            let left = lock.withLock {
+            let (store, left) = lock.withLock {
                 privateSources = privateSources.filter { Self.parts($0)?[0] != origin.absoluteString }
-                return privateSources.sorted()
+                return (defaults, privateSources.sorted())
             }
-            defaults.set(left, forKey: Self.privateSourcesKey)
+            store.set(left, forKey: Self.privateSourcesKey)
         }
     }
 
@@ -185,25 +214,27 @@ import Observation
     /// Covers or uncovers a whole subscription: every source of it, present and future.
     public func setSubscription(origin: URL, covered: Bool) {
         withMutation(keyPath: \.isOn) {
-            lock.withLock {
+            let (store, saved) = lock.withLock {
                 if covered { privateSubscriptions.insert(origin.absoluteString) }
                 else { privateSubscriptions.remove(origin.absoluteString) }
+                return (defaults, privateSubscriptions.sorted())
             }
-            defaults.set(lock.withLock { privateSubscriptions.sorted() }, forKey: Self.privateSubscriptionsKey)
+            store.set(saved, forKey: Self.privateSubscriptionsKey)
         }
     }
 
     /// Covers saved under a subscription's old address, moved to its new one (#982).
     public func moveOrigin(from old: URL, to new: URL) {
         withMutation(keyPath: \.isOn) {
-            lock.withLock {
+            let (store, sources, subscriptions) = lock.withLock {
                 privateSources = Set(EpisodeSkipSettings.rescope(Array(privateSources), from: old, to: new))
                 if privateSubscriptions.remove(old.absoluteString) != nil {
                     privateSubscriptions.insert(new.absoluteString)
                 }
+                return (defaults, privateSources.sorted(), privateSubscriptions.sorted())
             }
-            defaults.set(lock.withLock { privateSources.sorted() }, forKey: Self.privateSourcesKey)
-            defaults.set(lock.withLock { privateSubscriptions.sorted() }, forKey: Self.privateSubscriptionsKey)
+            store.set(sources, forKey: Self.privateSourcesKey)
+            store.set(subscriptions, forKey: Self.privateSubscriptionsKey)
         }
     }
 
