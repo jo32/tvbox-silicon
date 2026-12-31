@@ -33,7 +33,7 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(reader.waitForExistence(timeout: 20))
         XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 5))
 
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 6, dy: 0))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 1, dy: 0))
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 100, dy: -app.frame.height * 0.35)))
         edge.withOffset(CGVector(dx: 40, dy: 0)).press(forDuration: 0.05, thenDragTo: middle)
