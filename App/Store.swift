@@ -814,8 +814,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         LivePlaylistGroup.make(sources, subscriptions: subscriptions.filter(\.enabled).compactMap { entry in documents[entry.address].map { (entry, $0) } })
     }
     /// The subscription that is just this playlist, which removing the playlist removes.
-    func playlistSubscription(_ source: LiveSource) -> SubscriptionEntry? {
-        subscriptions.first { entry in documents[entry.address].map { $0.isPlaylistOnly && $0.lives.contains { $0.url == source.url } } == true }
+    /// Two imported files can list the same URL. From a subscription card, only that subscription can be removed.
+    func playlistSubscription(_ source: LiveSource, address: String? = nil) -> SubscriptionEntry? {
+        subscriptions.first { entry in
+            guard address == nil || entry.address == address, let copy = documents[entry.address] else { return false }
+            return copy.isPlaylistOnly && copy.lives.contains { $0.url == source.url }
+        }
     }
     @ObservationIgnored private var automaticCache: [Site]?
     @ObservationIgnored private var orderedCache: [Site]?

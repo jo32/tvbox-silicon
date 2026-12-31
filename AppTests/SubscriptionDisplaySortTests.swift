@@ -41,6 +41,74 @@ import XCTest
     }
 }
 
+#if !os(tvOS)
+@MainActor final class LocalSubscriptionSourceTests: XCTestCase {
+    func testImportedPlaylistOpensOnlyWhileVisibleAndOn() throws {
+        let origin = ImportedFiles.address(named: "news.m3u")
+        let copy = try Subscription.parse(Data("#EXTM3U\n#EXTINF:-1,News\nhttps://tv.example/news\n".utf8), origin: origin)
+        var entry = SubscriptionEntry(address: origin.absoluteString)
+        func source(hidden: Bool = false) -> LocalSubscriptionSource? {
+            LocalSubscriptionSource(entry, document: copy, group: nil, liveHidden: { _ in hidden })
+        }
+        guard case .playlist(let live) = try XCTUnwrap(source()) else { return XCTFail("Expected a playlist") }
+        XCTAssertEqual(live.url, origin)
+        XCTAssertNil(source(hidden: true))
+        entry.liveEnabled = false
+        XCTAssertNil(source())
+        entry.liveEnabled = true
+        entry.enabled = false
+        XCTAssertNil(source())
+    }
+
+    func testPlaylistRemovalOnlyTargetsTheOpenedFileWhenURLsMatch() throws {
+        let suite = "playlist-removal." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = Store(defaults: defaults)
+        let data = Data(#"{"lives":[{"name":"News","url":"https://tv.example/news.m3u"}]}"#.utf8)
+        let first = try Subscription.parse(data, origin: ImportedFiles.address(named: "first.json"))
+        let second = try Subscription.parse(data, origin: ImportedFiles.address(named: "second.json"))
+        let address = second.origin.absoluteString
+        store.subscriptions = [SubscriptionEntry(address: first.origin.absoluteString), SubscriptionEntry(address: address)]
+        store.landDeferredCopies([first.origin.absoluteString: first, address: second])
+        let live = try XCTUnwrap(second.lives.first)
+        XCTAssertEqual(store.playlistSubscription(live, address: address)?.address, address)
+        store.subscriptions.removeLast()
+        XCTAssertNil(store.playlistSubscription(live, address: address))
+    }
+
+    func testImportedSpiderOpensItsVisibleMergedSourceWhenKeysClash() throws {
+        let origin = ImportedFiles.address(named: "shows.py")
+        let script = Data("class Spider: pass".utf8)
+        let first = try Subscription.parse(script, origin: XCTUnwrap(URL(string: "https://tv.example/shows.py")))
+        let copy = try Subscription.parse(script, origin: origin)
+        let merged = try XCTUnwrap(Subscription.merge([first, copy]))
+        var entry = SubscriptionEntry(address: origin.absoluteString)
+        let group = SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: merged.sites.filter { $0.provenance?.origin == origin })
+        func source(_ visible: SourceGroup?) -> LocalSubscriptionSource? {
+            LocalSubscriptionSource(entry, document: copy, group: visible, liveHidden: { _ in false })
+        }
+        guard case .site(let site) = try XCTUnwrap(source(group)) else { return XCTFail("Expected a source") }
+        XCTAssertNotEqual(site.key, site.sourceKey)
+        XCTAssertEqual(site.origin(or: merged.origin), origin)
+        XCTAssertNil(source(nil))
+        entry.sitesEnabled = false
+        XCTAssertNil(source(group))
+    }
+
+    func testHidingOneOfTwoSourcesDoesNotSkipTheList() throws {
+        let origin = ImportedFiles.address(named: "pair.json")
+        let copy = try Subscription.parse(Data("""
+        {"sites":[{"key":"a","type":1,"api":"https://tv.example/a"},
+                  {"key":"b","type":1,"api":"https://tv.example/b","hide":1}]}
+        """.utf8), origin: origin)
+        let entry = SubscriptionEntry(address: origin.absoluteString)
+        let group = SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: copy.sites.filter { !$0.hidden })
+        XCTAssertNil(LocalSubscriptionSource(entry, document: copy, group: group, liveHidden: { _ in false }))
+    }
+}
+#endif
+
 @MainActor final class SourceFolderDeferredCopyTests: XCTestCase {
     /// A group counted right after launch, before a switched-off subscription's saved copy has been
     /// read in the background, counts that subscription's sources once the copy lands.
