@@ -104,6 +104,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var subscriptionErrors: [String: String] = [:]
     /// The last good copy of each subscription, by address.
     private(set) var documents: [String: Subscription] = [:]
+    /// Bumps when a switched-off subscription's saved copy lands in `documents` after launch, so lists
+    /// worked out from those copies (a source group's count) are not kept from before the copy arrived.
+    private(set) var documentsRevision = 0
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
@@ -800,7 +803,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source rename changes the merged subscription revision but keeps the import date and source count (#8100).
     private func currentSiteListStamp() -> String {
         let entries = subscriptions.map { "\($0.address)=\($0.enabled)=\($0.name)" }.joined(separator: "\n")
-        return "\(subscriptionRevision)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
+        return "\(subscriptionRevision)|\(documentsRevision)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
     }
     private var persistsChanges: Bool { !Self.isolated(baseDefaults) }
     /// Favorites and playlists of an isolated QA run on the Mac, kept apart: there the main defaults are the person's own
@@ -1115,12 +1118,22 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         deferredCopies = Task { [weak self] in
             let copies = await Task.detached(priority: .utility) { Self.savedCopies(files, settingAside: settingAside) }.value
             guard let self, !Task.isCancelled, profile.id == owner, profileGeneration == generation else { return }
-            for (address, copy) in copies
-            where documents[address] == nil && subscriptions.contains(where: { $0.address == address }) {
-                documents[address] = copy
-                DeveloperServer.shared.follow(copy)
-            }
+            landDeferredCopies(copies)
         }
+    }
+
+    /// Puts background-read copies in `documents`, only where the entry is still listed without a copy,
+    /// so one fetched, removed or replaced meanwhile is never overwritten by the older read. Landing
+    /// bumps `documentsRevision`: a source group counted before the copy arrived must count it after.
+    func landDeferredCopies(_ copies: [String: Subscription]) {
+        var landed = false
+        for (address, copy) in copies
+        where documents[address] == nil && subscriptions.contains(where: { $0.address == address }) {
+            documents[address] = copy
+            DeveloperServer.shared.follow(copy)
+            landed = true
+        }
+        if landed { documentsRevision &+= 1 }
     }
 
     /// An entry's saved copy, reading its file now when the background read has not landed yet: removing
@@ -3188,14 +3201,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     // Resolve all folders once per merge or membership change, even when all subscriptions are off.
-    @ObservationIgnored private var folderCache: (subscription: Int, folders: Int, keys: [String: Set<String>])?
+    @ObservationIgnored private var folderCache: (subscription: Int, folders: Int, documents: Int, keys: [String: Set<String>])?
 
     func sourceFolderKeys(_ id: String) -> Set<String> {
-        if let cache = folderCache, cache.subscription == subscriptionRevision, cache.folders == sourceFolders.revision {
+        if let cache = folderCache, cache.subscription == subscriptionRevision, cache.folders == sourceFolders.revision,
+           cache.documents == documentsRevision {
             return cache.keys[id] ?? []
         }
         let keys = SourceFolders.memberKeys(in: sourceFolders.folders, merged: subscription, entries: subscriptions, documents: documents)
-        folderCache = (subscriptionRevision, sourceFolders.revision, keys)
+        folderCache = (subscriptionRevision, sourceFolders.revision, documentsRevision, keys)
         return keys[id] ?? []
     }
 
