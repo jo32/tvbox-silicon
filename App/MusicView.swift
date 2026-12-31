@@ -606,7 +606,7 @@ private struct MusicHome: View {
         // Now Playing already comes first, above the shelves.
         guard store.music.track == nil else { return nil }
         if store.music.library.musicResumePoint?.queue.current != nil { return .song }
-        if store.music.library.listeningResumePoint?.queue.current != nil { return .book }
+        if listeningPoint?.queue.current != nil { return .book }
         return .library
     }
     #endif
@@ -619,11 +619,19 @@ private struct MusicHome: View {
         #endif
     }
 
+    /// Where a book stopped. A subscribed podcast's episode continues on the Podcasts page instead, unless that is hidden (#11312).
+    private var listeningPoint: MusicResumePoint? {
+        guard let point = store.music.library.listeningResumePoint else { return nil }
+        if let episode = point.queue.current?.source, episode.podcastKey != nil,
+           store.podcasts.isSubscribed(episode.context.origin), !store.hiddenSections.contains(.podcasts) { return nil }
+        return point
+    }
+
     @ViewBuilder private var shelves: some View {
         let library = store.music.library
         let browse = store.musicHomes.model(source)
         let resumable = store.music.track == nil ? library.musicResumePoint : nil
-        let listening = store.music.track == nil ? library.listeningResumePoint : nil
+        let listening = store.music.track == nil ? listeningPoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && listening == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
