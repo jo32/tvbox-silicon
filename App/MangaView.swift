@@ -1696,6 +1696,7 @@ private struct MangaSourceSwitch: View {
 private struct MangaSourcePicker: View {
     @State private var store = MangaStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
     /// The source in use has been on screen since the list opened.
     @State private var currentShown = false
@@ -1755,6 +1756,11 @@ private struct MangaSourcePicker: View {
         // before it became this list (#10511), and a full-screen sheet is more than picking a name
         // needs (#10808). Pull up for the whole list.
         .presentationDetents([.medium, .large])
+        // One background at both heights (#11420): without it, the half-height sheet is transparent
+        // glass over the comic page and the full-height one turns white, so pulling it up changes
+        // the picker's whole look. The grouped background is what its list already sits on, as the
+        // Discover detail sheets set theirs.
+        .presentationBackground(Color.groupedBackground(colorScheme))
         .presentationDragIndicator(.visible)
     }
 }
