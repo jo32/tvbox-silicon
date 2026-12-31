@@ -126,7 +126,7 @@ public class DexClassLoader extends URLClassLoader {
             if (!dangling.contains(name)) throw missing;
             System.err.println("DEX_PLACEHOLDER " + name);
             byte[] bytes = dangling.placeholder(name);
-            return defineClass(name, bytes, 0, bytes.length);
+            return defineClass(name, bytes, 0, bytes.length, new java.security.ProtectionDomain(null, null));
         }
     }
     /** A class the plugin's own archive defines: never a placeholder, never the parent's. */
@@ -161,8 +161,10 @@ public class DexClassLoader extends URLClassLoader {
                 String packageName = name.substring(0, separator);
                 if (getDefinedPackage(packageName) == null) definePackage(packageName, null, null, null, null, null, null, null);
             }
-            return defineClass(name, bytes, 0, bytes.length,
-                new java.security.CodeSource(prepared.toUri().toURL(), (java.security.cert.Certificate[]) null));
+            // A domain without this loader: every TLS connection and thread the plugin starts captures the domains on
+            // its stack, and one that names the loader keeps a closed plugin's classes in memory.
+            return defineClass(name, bytes, 0, bytes.length, new java.security.ProtectionDomain(
+                new java.security.CodeSource(prepared.toUri().toURL(), (java.security.cert.Certificate[]) null), null));
         } catch (ClassNotFoundException error) { throw error; }
         catch (Exception error) {
             // Plugins usually swallow this; the JVM then reports only NoClassDefFoundError.

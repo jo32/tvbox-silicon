@@ -102,6 +102,22 @@ private struct PictureFrame: SwiftUI.Layout {
     }
 }
 
+/// Makes its value when it is first asked for. SwiftUI runs a view's `init` on every redraw of the page around it and
+/// keeps only the first `@State` value: a player made there was built and thrown away each time, on the main thread.
+@MainActor private final class MadeOnce<Value> {
+    private var make: (() -> Value)?
+    private var made: Value?
+
+    init(_ make: @escaping () -> Value) { self.make = make }
+
+    var value: Value {
+        if let made { return made }
+        let value = make!()
+        made = value; make = nil
+        return value
+    }
+}
+
 struct PlaybackView: View {
     let channel: Channel
     #if os(iOS)
@@ -111,8 +127,10 @@ struct PlaybackView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     #if os(iOS)
-    @State private var session: PlaybackSession
-    @State private var pip: PictureInPicture
+    @State private var madeSession: MadeOnce<PlaybackSession>
+    @State private var madePip: MadeOnce<PictureInPicture>
+    private var session: PlaybackSession { madeSession.value }
+    private var pip: PictureInPicture { madePip.value }
     @State private var downloadPortraitTransition = DownloadPortraitPlayback.Transition()
 
     /// A video still playing in Picture in Picture after its player closed, or handed off across an iPhone Duo fold
@@ -122,20 +140,22 @@ struct PlaybackView: View {
         self.watch = watch
         let parked = FloatingPlayback.shared.parked(for: channel)
         let handedOff = parked == nil ? PlaybackHandoff.shared.peek(for: channel) : nil
-        _session = State(initialValue: parked?.session ?? handedOff?.session ?? PlaybackSession())
-        _pip = State(initialValue: parked?.pip ?? handedOff?.pip ?? PictureInPicture())
+        _madeSession = State(initialValue: MadeOnce { parked?.session ?? handedOff?.session ?? PlaybackSession() })
+        _madePip = State(initialValue: MadeOnce { parked?.pip ?? handedOff?.pip ?? PictureInPicture() })
     }
     #elseif os(tvOS)
-    @State private var session: PlaybackSession
+    @State private var madeSession: MadeOnce<PlaybackSession>
+    private var session: PlaybackSession { madeSession.value }
 
     /// Reclaims a tvOS session still playing in Picture in Picture when returning to the player screen.
     init(channel: Channel) {
         self.channel = channel
         let parked = TVFloatingPlayback.shared.parked(for: channel)
-        _session = State(initialValue: parked?.session ?? PlaybackSession())
+        _madeSession = State(initialValue: MadeOnce { parked?.session ?? PlaybackSession() })
     }
     #else
-    @State private var session = PlaybackSession()
+    @State private var madeSession = MadeOnce { PlaybackSession() }
+    private var session: PlaybackSession { madeSession.value }
     #if os(macOS)
     @State private var macRemote = MacNowPlaying()
     #endif
@@ -172,11 +192,35 @@ struct PlaybackView: View {
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
     /// fitted each time the player opened again, from a video page's next episode, say.
     @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The ratio for this video, from its orientation bucket once its size locks one (#10776); the shared
+    /// choice until then, and a hand pick is remembered for the bucket.
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
+    @State private var pictureAspect = PictureAspect.shared()
+    @State private var aspectLock = AspectOrientationLock()
+    private var pictureAspectBinding: Binding<PictureAspect> {
+        Binding(get: { pictureAspect }, set: { aspect in
+            pictureAspect = aspect
+            aspectLock.pickedByHand(aspect)
+            if aspectByOrientation, let orientation = aspectLock.orientation {
+                PictureAspect.remember(aspect, for: orientation)
+            } else {
+                UserDefaults.standard.set(aspect.rawValue, forKey: PictureAspect.key)
+            }
+        })
+    }
+    private func aspectSizeArrived(_ size: CGSize) {
+        guard aspectByOrientation, let event = aspectLock.sizeArrived(size) else { return }
+        switch event {
+        case .apply(let orientation): pictureAspect = PictureAspect.remembered(for: orientation)
+        case .remember(let orientation, let aspect): PictureAspect.remember(aspect, for: orientation)
+        }
+    }
     private var fillsScreen: Binding<Bool> { Binding(get: { videoFill != .fit }, set: { videoFill = $0 ? .fill : .fit }) }
     @State private var transportBar = TransportBarVisibility()
     /// Press Back Twice to Stop (#1907, #2456): the first Back with the bare picture up only arms the second.
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
+    /// Up and Down Switch Episodes (#10846).
+    @StoredSetting(RemoteEpisodeStep.key) private var remoteStepsEpisodes = false
     private var backArmed: Bool { transportBar.backDeadline != nil }
     #endif
     #if os(macOS)
@@ -242,7 +286,7 @@ struct PlaybackView: View {
                                  next: episodeAction(store.step(back: false, from: channel, session: session)), waiting: waitContent,
                                  enhancer: session.enhancer, upscale: $upscalesVideo, smooth: $smoothsVideo, hdr: $convertsToHDR, info: $showsPlaybackInfo,
                                  speed: playbackSpeed, speedLimit: session.speedLimit, setSpeed: { session.setSpeed($0) },
-                                 fills: fillsScreen, aspect: $pictureAspect, danmakuArea: $danmakuArea,
+                                 fills: fillsScreen, aspect: pictureAspectBinding, danmakuArea: $danmakuArea,
                                  external: session.externalSubtitles, ownSubtitles: session.hasOwnSubtitles, chooseSubtitle: session.chooseSubtitle,
                                  secondarySubtitleTracks: session.secondarySubtitleTracks, secondarySubtitleTrack: session.secondarySubtitleTrack,
                                  chooseSecondarySubtitleTrack: { session.chooseSecondarySubtitleTrack($0) }, skip: session.skipOffer, skipSource: { session.skipSourceSegment() },
@@ -251,6 +295,7 @@ struct PlaybackView: View {
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
                                  chapters: session.chapters,
                                  exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack, zap: channelZap,
+                                 episodeSteps: episodeSteps,
                                  episodes: episodeChoices, channels: channelChoices,
                                  lines: store.lineNames(session.lines, of: channel), line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
@@ -323,7 +368,8 @@ struct PlaybackView: View {
             .onDisappear { transportBar.backDeadline = nil }
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
-                             waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
+                             // The Watch Together chat has the screen to itself, beside the picture.
+                             waiting: waitContent, chromeVisible: chromeVisible && !WatchTogether.shared.chatOpen, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
                              close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen },
                              stopsInline: watch?.stops == true)
             #else
@@ -332,6 +378,14 @@ struct PlaybackView: View {
             chrome.opacity(chromeVisible ? 1 : 0).allowsHitTesting(chromeVisible)
             #endif
             status
+            #if os(tvOS)
+            WatchTogetherPlayer(channel: channel, session: session, controls: transportBar.visible || session.error != nil, top: 0, bottom: 330)
+            #elseif os(iOS)
+            if playerLayout != .inline {
+                // Keep the room's faces and chat button up when playback fails (#11093), as on Mac.
+                WatchTogetherPlayer(channel: channel, session: session, controls: chromeVisible)
+            }
+            #endif
             #if !os(tvOS)
             #if os(iOS)
             // Full screen: the phone's title row and playback badges sit low; keep the skip capsule above them
@@ -498,6 +552,13 @@ struct PlaybackView: View {
             if !Task.isCancelled { toggleFullScreen() }
         }
         #endif
+        #if os(tvOS)
+        // The next video decides its orientation bucket afresh (#10776).
+        .onChange(of: channel.id) { _, _ in aspectLock.reset(); pictureAspect = PictureAspect.shared() }
+        .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
+            aspectSizeArrived(size)
+        }
+        #endif
         .onChange(of: channel) { _, channel in
             startCatalogPlayback(session, channel: channel, store: store)
             #if os(tvOS)
@@ -631,6 +692,24 @@ struct PlaybackView: View {
         }
     }
 
+    /// Up and down on the remote while an episode plays with the picture bare (#10846): the previous or next episode,
+    /// the same switch as the Previous and Next Episode buttons. Empty unless turned on in Settings.
+    private var episodeSteps: [Bool: @MainActor () -> Void] {
+        guard RemoteEpisodeStep.offered(enabled: remoteStepsEpisodes, live: session.isLive, showsPicture: session.showsPicture,
+                                        failed: session.error != nil) else { return [:] }
+        var steps: [Bool: @MainActor () -> Void] = [:]
+        for back in [true, false] {
+            let step = store.step(back: back, from: channel, session: session)
+            guard RemoteEpisodeStep.takes(hasStep: step?.channel == false, busy: step?.busy ?? false) else { continue }
+            steps[back] = { [store, channel, session] in
+                // Looked up again at the click: another episode may be opening by then.
+                let now = store.step(back: back, from: channel, session: session)
+                if RemoteEpisodeStep.takes(hasStep: now?.channel == false, busy: now?.busy ?? false) { now?.go() }
+            }
+        }
+        return steps
+    }
+
     /// Finding danmaku by hand from the player's Danmaku menu (#1089). None for live channels: their comments are the room's.
     private var danmakuFinder: (() -> AnyView)? {
         guard !session.isLive else { return nil }
@@ -678,7 +757,8 @@ struct PlaybackView: View {
     /// The list the live channel was picked from, for the info panel's Channel List tab (#1010): nil when there is none.
     private var channelChoices: ChannelChoices? {
         guard let lineup = store.lineup(for: channel) ?? store.replayLineup(for: channel)
-                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil) else { return nil }
+                ?? (store.liveShelf != nil && store.liveBase != nil ? store.openLineup(for: channel) : nil)
+                ?? (store.liveSources.count > 1 ? store.openLineup(for: channel) : nil) else { return nil }
         let store = store, channel = channel
         return ChannelChoices(key: "\(lineup.title):\(lineup.channels.count):\(channel.id)", panel: {
             AnyView(TVPlayerChannelsPanel(channel: channel).environment(store))
@@ -724,7 +804,7 @@ struct PlaybackView: View {
         HStack(spacing: 2) {
             if let previous = store.step(back: true, from: channel, session: session) {
                 Button { previous.go() } label: {
-                    Image(systemName: "backward.end.fill").font(.headline).frame(width: 22, height: 22)
+                    PlayerIcon.image("backward.end.fill").font(.headline).frame(width: 22, height: 22)
                 }
                 .chromeButton()
                 .disabled(previous.busy)
@@ -732,26 +812,26 @@ struct PlaybackView: View {
             }
             if let next = store.step(back: false, from: channel, session: session) {
                 Button { next.go() } label: {
-                    Image(systemName: "forward.end.fill").font(.headline).frame(width: 22, height: 22)
+                    PlayerIcon.image("forward.end.fill").font(.headline).frame(width: 22, height: 22)
                 }
                 .chromeButton()
                 .disabled(next.busy)
                 .accessibilityLabel(next.title(back: false)).help(next.name)
             }
             PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
-                Image(systemName: PlayerEpisodesSheet.symbol).font(.headline).frame(width: 22, height: 22)
+                PlayerIcon.image(PlayerEpisodesSheet.symbol).font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
-                Image(systemName: PlayerChannelsSheet.symbol).font(.headline).frame(width: 22, height: 22)
+                PlayerIcon.image(PlayerChannelsSheet.symbol).font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             PlayerGuideButton(channel: channel, isPresented: $showsGuide) {
-                Image(systemName: PlayerGuideSheet.symbol).font(.headline).frame(width: 22, height: 22)
+                PlayerIcon.image(PlayerGuideSheet.symbol).font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             PlayerBackToLiveButton(channel: channel) {
-                Image(systemName: "dot.radiowaves.left.and.right").font(.headline).frame(width: 22, height: 22)
+                PlayerIcon.image("dot.radiowaves.left.and.right").font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             CatalogPlaybackActions(channel: channel, session: session, offersSkip: true)
@@ -759,7 +839,7 @@ struct PlaybackView: View {
                 Menu {
                     PlayerQualityItems(channel: channel, session: session)
                 } label: {
-                    Image(systemName: "sparkles.tv").font(.headline).frame(width: 22, height: 22)
+                    PlayerIcon.image("sparkles.tv").font(.headline).frame(width: 22, height: 22)
                 }
                 .chromeButton()
                 .accessibilityLabel(L10n.text("Quality"))
@@ -772,7 +852,7 @@ struct PlaybackView: View {
                     }
                     .pickerStyle(.inline)
                 } label: {
-                    Image(systemName: "speaker.wave.2").font(.headline).frame(width: 22, height: 22)
+                    PlayerIcon.image("speaker.wave.2").font(.headline).frame(width: 22, height: 22)
                 }
                 .chromeButton()
                 .accessibilityLabel(L10n.text("Audio"))
@@ -788,7 +868,7 @@ struct PlaybackView: View {
                     showsSubtitleSettings = true
                 }
             } label: {
-                Image(systemName: session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill")
+                PlayerIcon.image(session.externalSubtitles.selected == nil ? "captions.bubble" : "captions.bubble.fill")
                     .font(.headline).frame(width: 22, height: 22)
                     .foregroundStyle(session.externalSubtitles.selected == nil ? AnyShapeStyle(.foreground) : AnyShapeStyle(Color.orange))
             }
@@ -796,7 +876,7 @@ struct PlaybackView: View {
             .accessibilityLabel(L10n.text("Subtitles"))
             // Settings stay reachable before comments load, including when automatic matching found none.
             Menu {
-                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
+                Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: DanmakuPreference.symbol) }
                 SendDanmakuButton(model: session.viewerDanmaku) { writesDanmaku = true }
                 DanmakuFindButton(session: session) { showsDanmakuSettings = true }
                 Picker(selection: $danmakuArea) {
@@ -807,7 +887,7 @@ struct PlaybackView: View {
                 Button { showsDanmakuList = true } label: { Label(L10n.text("Danmaku List"), menuIcon: "list.bullet.rectangle") }
                     .disabled(session.danmaku.isEmpty)
             } label: {
-                Image(systemName: DanmakuPreference.symbol).font(.headline).frame(width: 22, height: 22)
+                PlayerIcon.image(DanmakuPreference.symbol(shown: showsDanmaku)).font(.headline).frame(width: 22, height: 22)
             }
             .chromeButton()
             .accessibilityLabel(L10n.text("Danmaku"))
@@ -816,7 +896,7 @@ struct PlaybackView: View {
     }
 
     private var chromeClose: some View {
-        Button { dismiss() } label: { Image(systemName: "xmark").font(.headline).frame(width: 22, height: 22) }
+        Button { dismiss() } label: { PlayerIcon.image("xmark").font(.headline).frame(width: 22, height: 22) }
             .chromeButton()
             .accessibilityLabel(L10n.text("Close"))
             .accessibilityIdentifier("player.close")
@@ -1024,7 +1104,7 @@ struct PlaybackView: View {
                             Button { withAnimation(.smooth(duration: 0.25)) { showsErrorDetails.toggle() } } label: {
                                 HStack(spacing: 5) {
                                     Text(L10n.text(showsErrorDetails ? "Hide details" : "Show details"))
-                                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                                    PlayerIcon.image("chevron.down").font(.caption2.weight(.bold))
                                         .rotationEffect(.degrees(showsErrorDetails ? 180 : 0))
                                 }
                                 .mobileFailureLink()
@@ -1215,7 +1295,7 @@ private struct TVPlaybackFailureView: View {
         ZStack {
             if let backdrop { backdrop.view } else { TVStyle.background.ignoresSafeArea() }
             VStack(spacing: 0) {
-                Image(systemName: symbol)
+                PlayerIcon.image(symbol)
                     .font(.system(size: 96, weight: .regular))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.white)
@@ -1693,6 +1773,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     /// The remote's up and down clicks while a live channel plays bare (#5044, #4538): the channel above or below in its
     /// list. Nil while it loads, for a replay or a list of one: the clicks are AVKit's then.
     var zap: (@MainActor (LiveChannelZap.Direction) -> Void)? = nil
+    /// The same clicks on an episode (#10846), by whether they go back. A direction missing here stays AVKit's.
+    var episodeSteps: [Bool: @MainActor () -> Void] = [:]
     var episodes: EpisodeChoices? = nil
     var channels: ChannelChoices? = nil
     /// A live channel's lines, for the Lines menu (#679), and the one playing.
@@ -1856,6 +1938,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         /// reaches them, so swiping down still opens the info panel.
         let zapUp = UITapGestureRecognizer(), zapDown = UITapGestureRecognizer()
         var zap: (@MainActor (LiveChannelZap.Direction) -> Void)?
+        var episodeSteps: [Bool: @MainActor () -> Void] = [:]
         /// The Select click with the picture bare: the channel list (`LiveChannelZap.selectKey`).
         let list = UITapGestureRecognizer()
         var showList: (@MainActor () -> Void)?
@@ -1880,7 +1963,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         @objc private func pressedDown() { zapped(up: false) }
         @objc private func pressedSelect() { MainActor.assumeIsolated { showList?() } }
         private func zapped(up: Bool) {
-            MainActor.assumeIsolated { zap?(LiveChannelZap.Direction(up: up)) }
+            MainActor.assumeIsolated {
+                if let zap { zap(LiveChannelZap.Direction(up: up)) } else { episodeSteps[up]?() }
+            }
         }
         private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown || recognizer === list }
         /// Checked at each click, not only when SwiftUI updates the view: the transport bar and the info panel come and
@@ -1888,7 +1973,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard isZap(gestureRecognizer) else { return true }
             return MainActor.assumeIsolated {
-                LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil, controlsShown: transportBar?.visible == true,
+                // Skip Intro or Skip Outro over the picture keeps the clicks, so the remote can still reach it.
+                let steps = episodeSteps[gestureRecognizer === zapUp] != nil && controller?.contextualActions.isEmpty != false
+                return LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil || steps, controlsShown: transportBar?.visible == true,
                                        presenting: controller?.presentedViewController != nil)
             }
         }
@@ -2051,8 +2138,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
         context.coordinator.zap = zap
-        context.coordinator.zapUp.isEnabled = zap != nil
-        context.coordinator.zapDown.isEnabled = zap != nil
+        context.coordinator.episodeSteps = episodeSteps
+        context.coordinator.zapUp.isEnabled = zap != nil || episodeSteps[true] != nil
+        context.coordinator.zapDown.isEnabled = zap != nil || episodeSteps[false] != nil
         // Offered with the up and down clicks: a live channel playing, with others to switch to.
         let opensList = zap != nil && channels != nil && (UserDefaults.standard.object(forKey: LiveChannelZap.selectKey) as? Bool ?? true)
         if opensList, let channels {
@@ -2143,12 +2231,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         var more: [UIMenuElement] = []
         // First on a live channel's bar, for a remote whose Select is left to the bar or a channel that is a replay.
         if let channels {
-            items.append(UIAction(title: L10n.text("Channel List"), image: UIImage(systemName: "list.bullet.rectangle")) { [weak controller] _ in
+            items.append(UIAction(title: L10n.text("Channel List"), image: PlayerIcon.uiImage("list.bullet.rectangle")) { [weak controller] _ in
                 if let controller { Self.presentChannels(channels, from: controller) }
             })
         }
         if let replaySeekSession {
-            items.append(UIAction(title: L10n.text("Playback Position"), image: UIImage(systemName: "slider.horizontal.3")) { [weak controller] _ in
+            items.append(UIAction(title: L10n.text("Playback Position"), image: PlayerIcon.uiImage("slider.horizontal.3")) { [weak controller] _ in
                 guard let controller, let duration = replaySeekSession.replayProgressDuration else { return }
                 let picker = TVReplaySeekView(duration: duration, position: min(replaySeekSession.replayElapsed, duration),
                                               seek: replaySeekSession.seekReplay, close: { [weak controller] in controller?.dismiss(animated: true) })
@@ -2182,7 +2270,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let densities = DanmakuDensity.allCases.map { option in
                 UIAction(title: option.title, state: option == danmakuDensity ? .on : .off) { _ in density.wrappedValue = option }
             }
-            more.append(UIMenu(title: L10n.text("Danmaku"), image: UIImage(systemName: DanmakuPreference.symbol), children: [
+            more.append(UIMenu(title: L10n.text("Danmaku"), image: PlayerIcon.uiImage(DanmakuPreference.symbol), children: [
                 UIAction(title: L10n.text("Show Danmaku"), state: showsDanmaku ? .on : .off) { _ in binding.wrappedValue.toggle() },
                 UIMenu(title: L10n.text("Danmaku Area"), image: MenuIcon.uiImage("rectangle.tophalf.inset.filled"), children: areas),
                 UIMenu(title: L10n.text("Text Size"), image: MenuIcon.uiImage("textformat.size"), children: sizes),
@@ -2210,7 +2298,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 current = playingSource ?? current
                 if !streamOptions.isEmpty { options.append(UIMenu(title: "", options: .displayInline, children: streamOptions)) }
             }
-            items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: UIImage(systemName: "sparkles.tv"), children: options))
+            items.append(UIMenu(title: L10n.text("Quality") + " · " + current, image: PlayerIcon.uiImage("sparkles.tv"), children: options))
         }
         // The tracks with their format and channels ("English · TrueHD 7.1"): AVKit's own Audio button names them by
         // language alone, so two English tracks look the same there.
@@ -2221,7 +2309,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: names[index], state: mpvAudio[index].selected ? .on : .off) { [id = mpvAudio[index].id] _ in chooseMPVAudio(id) }
             }
             let title = mpvAudio.firstIndex(where: \.selected).map { L10n.text("Audio") + " · " + names[$0] } ?? L10n.text("Audio")
-            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
+            audioMenu = UIMenu(title: title, image: PlayerIcon.uiImage("speaker.wave.2"), children: options)
         }
         // mpv's subtitles: AVKit's own Subtitles button has none to offer for the stand-in item.
         if !mpvSubtitles.isEmpty {
@@ -2231,7 +2319,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 UIAction(title: names[index], state: mpvSubtitles[index].id == mpvSubtitle ? .on : .off) { [id = mpvSubtitles[index].id] _ in chooseMPVSubtitle(id) }
             }
             let title = mpvSubtitles.firstIndex(where: { $0.id == mpvSubtitle }).map { L10n.text("Subtitles") + " · " + names[$0] } ?? L10n.text("Subtitles")
-            items.append(UIMenu(title: title, image: UIImage(systemName: "captions.bubble"), children: [off] + options))
+            items.append(UIMenu(title: title, image: PlayerIcon.uiImage("captions.bubble"), children: [off] + options))
         }
         if audio.count <= 1, let audioTracks, audioTracks.options.count > 1 {
             let chooseAudioTrack = chooseAudioTrack
@@ -2242,13 +2330,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 }
             }
             let title = selected.map { L10n.text("Audio") + " · " + audioTracks.name($0) } ?? L10n.text("Audio")
-            audioMenu = UIMenu(title: title, image: UIImage(systemName: "speaker.wave.2"), children: options)
+            audioMenu = UIMenu(title: title, image: PlayerIcon.uiImage("speaker.wave.2"), children: options)
         }
         if audio.count > 1 {
             let chooseAudio = chooseAudio
             let options = audio.map { option in UIAction(title: option.label, state: option.id == audioChoice ? .on : .off) { _ in chooseAudio(option.id) } }
             let current = audio.first { $0.id == audioChoice }.map { L10n.text("Audio") + " · " + $0.label } ?? L10n.text("Audio")
-            audioMenu = UIMenu(title: current, image: UIImage(systemName: "speaker.wave.2"), children: options)
+            audioMenu = UIMenu(title: current, image: PlayerIcon.uiImage("speaker.wave.2"), children: options)
         }
         // Always there (but for live): adding a file by its address starts here (#576).
         var subtitleFiles: UIMenuElement?
@@ -2265,7 +2353,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         more.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
         #endif
         let skipSource = skipSource
-        let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: UIImage(systemName: "forward.fill")) { _ in skipSource() }] } ?? []
+        let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: PlayerIcon.uiImage("forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
         if let skipping, !live { more.append(SkipTimesMenu.make(skipping, set: setSkipping, mark: markSkip,
                                                                                  online: onlineSkips, setOnline: setOnlineSkips)) }
@@ -2275,7 +2363,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             let options = PlaybackSpeed.menuSpeeds().filter { $0 >= 0.5 }.map { rate in UIAction(title: Self.speedLabel(rate), state: rate == speed ? .on : .off) { _ in setSpeed(rate) } }
             // The speed it plays at: 2× when 3× is chosen for a video that can't play faster (`speedLimit`).
             let playing = PlaybackSpeed.playable(speed, limit: speedLimit)
-            items.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: UIImage(systemName: "gauge.with.dots.needle.67percent"), children: options))
+            items.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: PlayerIcon.uiImage("gauge.with.dots.needle.67percent"), children: options))
         }
         if lines.count > 1 {
             let choose = chooseLine, line = line
@@ -2285,11 +2373,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                                 }))
         }
         if let previous {
-            items.insert(UIAction(title: previous.channel ? L10n.text("Previous Channel") : L10n.text("Previous Episode"), subtitle: previous.name, image: UIImage(systemName: "backward.end.fill"),
+            items.insert(UIAction(title: previous.channel ? L10n.text("Previous Channel") : L10n.text("Previous Episode"), subtitle: previous.name, image: PlayerIcon.uiImage("backward.end.fill"),
                                   attributes: previous.busy ? [.disabled] : []) { _ in previous.play() }, at: 0)
         }
         if let next {
-            items.insert(UIAction(title: next.channel ? L10n.text("Next Channel") : L10n.text("Next Episode"), subtitle: next.name, image: UIImage(systemName: "forward.end.fill"),
+            items.insert(UIAction(title: next.channel ? L10n.text("Next Channel") : L10n.text("Next Episode"), subtitle: next.name, image: PlayerIcon.uiImage("forward.end.fill"),
                                   attributes: next.busy ? [.disabled] : []) { _ in next.play() }, at: previous == nil ? 0 : 1)
         }
         if let episodes {
@@ -2311,7 +2399,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                                   image: playing ? MenuIcon.uiImage("speaker.wave.2.fill") : nil, children: actions(line.episodes))
                 }
             let at = (previous == nil ? 0 : 1) + (next == nil ? 0 : 1)
-            items.insert(UIMenu(title: L10n.text("Episodes"), image: UIImage(systemName: "rectangle.stack"), children: children), at: at)
+            items.insert(UIMenu(title: L10n.text("Episodes"), image: PlayerIcon.uiImage("rectangle.stack"), children: children), at: at)
         }
         do {
             let upscale = upscale, smooth = smooth, fills = fills, aspect = aspect
@@ -2334,7 +2422,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 options.append(UIDeferredMenuElement.uncached { $0([PlayerHDR.menuElement()]) })
             }
             let enhances = VideoEnhancement.offered
-            items.append(UIMenu(title: L10n.text("Picture"), image: UIImage(systemName: enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
+            items.append(UIMenu(title: L10n.text("Picture"), image: PlayerIcon.uiImage(enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
         // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620): first under More, where the
         // subtitle files' Delay steps used to be a menu further in. The panel sits over the top of the playing picture.
@@ -2367,9 +2455,13 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 more.insert(audioMenu, at: 0)
             }
         }
+        // Watch Together: a word to the others without leaving the picture.
+        if let room = WatchTogether.transportMenu() {
+            if items.count + 2 <= 8 { items.append(room) } else { more.insert(room, at: 0) }
+        }
         // One button for all of them: the bar keeps at most eight of its own, so AVKit's Subtitles and Audio stay on it.
         if !more.isEmpty {
-            items.append(UIMenu(title: L10n.text("More"), image: UIImage(systemName: "ellipsis.circle"), children: more))
+            items.append(UIMenu(title: L10n.text("More"), image: PlayerIcon.uiImage("ellipsis.circle"), children: more))
         }
         controller.transportBarCustomMenuItems = items
     }
@@ -2420,7 +2512,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         children.append(UIMenu(title: L10n.text("Secondary Subtitles"), image: MenuIcon.uiImage("captions.bubble"), children: secondaryChildren))
         // A file icon distinguishes this menu from AVKit's Audio and Subtitles speech bubble.
         let active = external.selected != nil || external.secondarySelected != nil || secondaryTrack != nil
-        return UIMenu(title: L10n.text("Subtitle Files"), image: UIImage(systemName: active ? "doc.text.fill" : "doc.text"), children: children)
+        return UIMenu(title: L10n.text("Subtitle Files"), image: PlayerIcon.uiImage(active ? "doc.text.fill" : "doc.text"), children: children)
     }
 
     private static func subtitleFileChoices(_ external: ExternalSubtitles, slot: ExternalSubtitles.Slot) -> [UIMenuElement] {
@@ -2692,6 +2784,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     static let shared = PlayerWindowController()
     private var window: PlaybackWindow?
     private let session = PlaybackSession()
+    private var statusItem: MacPlaybackStatusItem?
     // PiP hides the view without closing the playback window. Keep its remote alive until close.
     private let remote = MacNowPlaying()
     /// Owned here so hiding the window for Picture in Picture never stops it (#2533, #2318, #1847).
@@ -2708,6 +2801,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     func follow(_ store: Store) {
         guard self.store !== store else { return }
         self.store = store
+        statusItem = MacPlaybackStatusItem(store: store, video: session)
         track()
     }
 
@@ -2818,6 +2912,15 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     }
 
     private func close() { window?.close() }
+
+    /// Open Player in the menu bar: the window in front, out of the Dock and Picture in Picture.
+    func bringForward() {
+        guard let window else { return }
+        if pipWindow.willPresent(continuing: false) == .stopPiPAndShowWindow { pip.stop() }
+        NSApp.activate()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         (sender as? PlaybackWindow)?.resized(to: frameSize) ?? frameSize
@@ -3280,7 +3383,7 @@ private struct DesktopBoostLabel: View {
                 Text(Self.label(rate))
                 // Held lower than asked: the connection can't keep up with the faster speed.
                 if let wanted = session.boostWanted { Text(Self.label(wanted)).strikethrough().opacity(0.55) }
-                Image(systemName: "forward.fill")
+                PlayerIcon.image("forward.fill")
             }
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundStyle(.white)
@@ -3356,7 +3459,7 @@ private struct DesktopVolumeLabel: View {
             if hud.visible {
                 let level = hud.muted ? 0 : hud.level
                 HStack(spacing: 10) {
-                    Image(systemName: DesktopVolumeHUD.symbol(level: level, muted: hud.muted))
+                    PlayerIcon.image(DesktopVolumeHUD.symbol(level: level, muted: hud.muted))
                         .frame(width: 20)
                     Capsule()
                         .fill(.white.opacity(0.28))
@@ -3426,7 +3529,7 @@ private struct DesktopSeekLabel: View {
     var body: some View {
         if let sample = hud.sample {
             HStack(spacing: 8) {
-                Image(systemName: sample.delta < 0 ? "gobackward" : "goforward")
+                PlayerIcon.image(sample.delta < 0 ? "gobackward" : "goforward")
                 Text(sample.text).monospacedDigit()
             }
             .font(.subheadline.weight(.semibold))
@@ -3477,7 +3580,29 @@ private struct DesktopPlaybackView: View {
     @State private var fillsFrame = false
     /// Turned by hand (#1912), until another video plays.
     @State private var turn = PictureTurn.none
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The ratio for this video, from its orientation bucket once its size locks one (#10776), as on iPhone
+    /// and Apple TV; the shared choice until then, and a hand pick is remembered for the bucket.
+    @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
+    @State private var pictureAspect = PictureAspect.shared()
+    @State private var aspectLock = AspectOrientationLock()
+    private var pictureAspectBinding: Binding<PictureAspect> {
+        Binding(get: { pictureAspect }, set: { aspect in
+            pictureAspect = aspect
+            aspectLock.pickedByHand(aspect)
+            if aspectByOrientation, let orientation = aspectLock.orientation {
+                PictureAspect.remember(aspect, for: orientation)
+            } else {
+                UserDefaults.standard.set(aspect.rawValue, forKey: PictureAspect.key)
+            }
+        })
+    }
+    private func aspectSizeArrived(_ size: CGSize) {
+        guard aspectByOrientation, let event = aspectLock.sizeArrived(size) else { return }
+        switch event {
+        case .apply(let orientation): pictureAspect = PictureAspect.remembered(for: orientation)
+        case .remember(let orientation, let aspect): PictureAspect.remember(aspect, for: orientation)
+        }
+    }
     @State private var floats = false
     @State private var idle = ChromeIdle()
     /// The seek bar's position and the frame over its handle, as on iPhone.
@@ -3678,6 +3803,7 @@ private struct DesktopPlaybackView: View {
             controls
                 .opacity(showsChrome ? 1 : 0)
                 .allowsHitTesting(showsChrome)
+            WatchTogetherPlayer(channel: channel, session: session, controls: showsChrome, top: 60, bottom: 170)
         }
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
@@ -3686,6 +3812,11 @@ private struct DesktopPlaybackView: View {
         .onChange(of: floats) { _, value in window.level = value ? .floating : .normal }
         .onChange(of: fillsFrame, initial: true) { _, value in window.fillsFrame = value }
         .onChange(of: pictureAspect, initial: true) { _, value in window.pictureAspect = value }
+        // The next video decides its orientation bucket afresh (#10776).
+        .onChange(of: channel.id) { _, _ in aspectLock.reset(); pictureAspect = PictureAspect.shared() }
+        .onChange(of: session.showsPicture ? session.subtitles.pictureSize : .zero, initial: true) { _, size in
+            aspectSizeArrived(size)
+        }
         // Each picture that appears (the next episode too) shapes the window; the size arrives a moment after it.
         .task(id: session.showsPicture) {
             guard session.showsPicture else { return }
@@ -3850,13 +3981,13 @@ private struct DesktopPlaybackView: View {
         HStack(spacing: 24) {
             if seekable {
                 let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(-step); idle.poke() } label: { Image(systemName: SkipInterval.symbol(forward: false, seconds: step)) }
+                Button { session.skip(-step); idle.poke() } label: { PlayerIcon.image(SkipInterval.symbol(forward: false, seconds: step)) }
                     .buttonStyle(PlayerCircleStyle(size: 52))
                     .help(L10n.text("Back %@ seconds", String(Int(step))))
                     .accessibilityLabel(L10n.text("Back %@ seconds", String(Int(step))))
             }
             Button { session.togglePlayback() } label: {
-                Image(systemName: session.paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
+                PlayerIcon.image(session.paused ? "play.fill" : "pause.fill").contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(PlayerCircleStyle(size: 68))
             .help(L10n.text("Play / Pause (Space)"))
@@ -3864,7 +3995,7 @@ private struct DesktopPlaybackView: View {
             .accessibilityIdentifier("player.playPause")
             if seekable {
                 let step = SkipInterval.seconds(skipInterval)
-                Button { session.skip(step); idle.poke() } label: { Image(systemName: SkipInterval.symbol(forward: true, seconds: step)) }
+                Button { session.skip(step); idle.poke() } label: { PlayerIcon.image(SkipInterval.symbol(forward: true, seconds: step)) }
                     .buttonStyle(PlayerCircleStyle(size: 52))
                     .help(L10n.text("Forward %@ seconds", String(Int(step))))
                     .accessibilityLabel(L10n.text("Forward %@ seconds", String(Int(step))))
@@ -3934,7 +4065,7 @@ private struct DesktopPlaybackView: View {
             if seekable || previous != nil || next != nil || episodes || channels || guide || backToLive {
                 HStack(spacing: 0) {
                     if let previous {
-                        Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
+                        Button { previous.go() } label: { PlayerIcon.image("backward.end.fill") }
                             .buttonStyle(PlayerCircleStyle(size: 36))
                             .disabled(previous.busy)
                             .help(previous.name)
@@ -3966,7 +4097,7 @@ private struct DesktopPlaybackView: View {
                         .buttonStyle(.plain)
                     }
                     if let next {
-                        Button { next.go() } label: { Image(systemName: "forward.end.fill") }
+                        Button { next.go() } label: { PlayerIcon.image("forward.end.fill") }
                             .buttonStyle(PlayerCircleStyle(size: 36))
                             .disabled(next.busy)
                             .help(next.name)
@@ -3977,7 +4108,7 @@ private struct DesktopPlaybackView: View {
             }
             Button { window.toggleFullScreen(nil) } label: {
                 // Inward arrows once the window fills the screen, as on iPhone and iPad (#7049).
-                Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                PlayerIcon.image(fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 15, weight: .semibold))
             }
             .buttonStyle(PlayerCircleStyle(size: 36))
@@ -3988,7 +4119,7 @@ private struct DesktopPlaybackView: View {
 
     private func labeled(_ symbol: String, _ title: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol)
+            PlayerIcon.image(symbol)
             Text(title)
         }
         .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
@@ -4033,7 +4164,7 @@ private struct DesktopPlaybackView: View {
 
     private var pipPlaceholder: some View {
         VStack(spacing: 14) {
-            Image(systemName: "pip").font(.system(size: 48, weight: .light))
+            PlayerIcon.image("pip").font(.system(size: 48, weight: .light))
             Text(L10n.text("Playing in Picture in Picture")).font(.callout)
         }
         .foregroundStyle(.white.opacity(0.6))
@@ -4043,7 +4174,7 @@ private struct DesktopPlaybackView: View {
 
     private func barButton(_ symbol: String, _ label: String, help: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 14, weight: .medium))
+            PlayerIcon.image(symbol).font(.system(size: 14, weight: .medium))
                 .frame(width: 34, height: 34).contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -4054,14 +4185,14 @@ private struct DesktopPlaybackView: View {
 
     private var optionsMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: pictureAspectBinding, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn)
             .equatable()
     }
 
     private var optionsContextMenu: some View {
         DesktopOptionsMenu(channel: channel, session: session, window: window, frames: frames, playsElsewhere: playingOn != nil,
-                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: $pictureAspect, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
+                           fillsFrame: $fillsFrame, turn: $turn, pictureAspect: pictureAspectBinding, floats: $floats, showsSkip: $showsSkip, showsSubtitleSettings: $showsSubtitleSettings, showsSync: $showsSync,
                            importsSubtitleFile: $importsSubtitleFile, asksSubtitleAddress: $asksSubtitleAddress, searchesSubtitles: $searchesSubtitles, subtitleSlot: $subtitleSlot, tvSignIn: $tvSignIn,
                            asContextMenu: true)
             .equatable()
@@ -4099,7 +4230,7 @@ private struct DesktopDanmakuMenu: View, Equatable {
             DanmakuStylePickers(model: session.catalogDanmaku)
             Button(L10n.text("Danmaku List…")) { showsDanmakuList = true }.disabled(!hasDanmaku)
         } label: {
-            Image(systemName: DanmakuPreference.symbol).font(.system(size: 15, weight: .semibold))
+            PlayerIcon.image(DanmakuPreference.symbol(shown: showsDanmaku)).font(.system(size: 15, weight: .semibold))
                 .frame(width: 34, height: 34).contentShape(Circle())
         }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
@@ -4157,7 +4288,7 @@ private struct DesktopOptionsMenu: View, Equatable {
             menuItems
         } else {
             Menu { menuItems } label: {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium))
+                PlayerIcon.image("slider.horizontal.3").font(.system(size: 14, weight: .medium))
                     .frame(width: 34, height: 34).contentShape(Circle())
             }
             // A borderless menu drew its icon at the leading edge of the circle; a plain one keeps it centred.
@@ -4177,6 +4308,10 @@ private struct DesktopOptionsMenu: View, Equatable {
         if session.canSkip, !session.isLive {
             SkipTimesMenuButton(session: session) { showsSkip = true }
             Toggle(L10n.text("Look Up Intro and Outro Times Online"), isOn: $session.looksUpSkipsOnline)
+        }
+        if WatchTogether.shared.offers(channel, store: store) || WatchTogether.shared.covers(channel) {
+            Button(L10n.text("Watch Together")) { WatchTogether.shared.open(playing: channel, at: session.currentSeconds, store: store) }
+                .accessibilityIdentifier("player.watchTogether")
         }
         SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
         Toggle(L10n.text("Fill Window"), isOn: $fillsFrame)
@@ -4484,7 +4619,7 @@ private struct DesktopVolumeControl: View {
         let level = dragged ?? (session.muted ? 0 : session.volume)
         HStack(spacing: 0) {
             Button { session.player.isMuted.toggle() } label: {
-                Image(systemName: DesktopVolumeHUD.symbol(level: level, muted: dragged == nil && session.muted))
+                PlayerIcon.image(DesktopVolumeHUD.symbol(level: level, muted: dragged == nil && session.muted))
             }
             .buttonStyle(PlayerCircleStyle(size: 36))
             .help(L10n.text("Mute (M)"))
@@ -4705,6 +4840,13 @@ extension Store {
     session.onAdvance = { [weak store] next in store?.advance(to: next, from: channel) }
     // A link that expires while it plays gets a fresh one from the source (`LinkRenewal`).
     session.renewLink = { [weak store] playing in await store?.renewedChannel(for: playing) }
+    // A plugin source's cached detail list can name a link bound to a share token the plugin has since replaced
+    // (`PlaybackDetailRefresh`): when that link fails, let the player ask for the detail list to be read again.
+    if let catalog = store.catalog(for: channel), catalog.client.site.type == 3 || catalog.client.site.type == 4 {
+        session.detailLinkRefresh = { [weak store] playing in await store?.refreshedDetailChannel(for: playing) }
+    } else {
+        session.detailLinkRefresh = nil
+    }
     session.restartPlugin = { [weak store] playing in await store?.restartPlugin(for: playing) ?? false }
     session.onUnplayableFile = { [weak store, weak session] in
         guard let store, let other = store.transcodedLine(for: channel) else { return nil }
@@ -4760,7 +4902,7 @@ struct PlaybackInfoPanel: View {
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             ForEach(rows) { row in
                 HStack(spacing: Metrics.spacing * 2.5) {
-                    Image(systemName: row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
+                    PlayerIcon.image(row.id).foregroundStyle(.white.opacity(0.75)).frame(width: Metrics.icon)
                     Text(row.text).lineLimit(1).truncationMode(row.id == "doc.text" ? .middle : .tail)
                 }
             }
@@ -4854,6 +4996,7 @@ struct PlaybackSpeedReadout: View {
 /// second while the controls show. On iPhone a tap shows the full info panel (the bitrate, the sound and the download
 /// speed) or hides it; on Apple TV they only show (#758).
 struct PlaybackBadges: View {
+    @Environment(\.playbackTagChange) private var change
     let session: PlaybackSession
     /// The controls show: only then is the playing item read.
     let active: Bool
@@ -4880,6 +5023,7 @@ struct PlaybackBadges: View {
                                                badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
         return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden),
                                 badgeBackground: PlaybackTagStyle.badgeBackground(UserDefaults.standard.object(forKey: PlaybackTagStyle.badgeBackgroundKey)))
+            .changed(by: change)
     }
 
     var body: some View {
@@ -4995,13 +5139,13 @@ struct PlaybackBadgeRow: View {
     }
 
     private var row: some View {
-        let scale = style.size.scale
+        let scale = style.scale
         // Each badge on its own small tile, apart from the others (spacing 0: tiles never blend);
         // glass, unless Classic controls or the tiles turned off, where the tile is just the picture and its shadow.
         return GlassGroup(spacing: 0) {
             HStack(spacing: Metrics.spacing * scale) {
                 if incognito {
-                    Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
+                    PlayerIcon.image("eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
                         .shadow(color: .black.opacity(0.5), radius: 3)
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
@@ -5136,7 +5280,7 @@ struct PlaybackTagRow: View {
     var incognito = false
 
     var body: some View {
-        let scale = style.size.scale
+        let scale = style.scale
         let boxed = style.look == .capsules || style.look == .colors
         HStack(spacing: (boxed ? Metrics.boxedSpacing : Metrics.spacing) * scale) {
             // First, while incognito is on: this play isn't remembered (#3021).
@@ -5233,22 +5377,34 @@ struct PlayerTitleLogo: View {
             }
         }
         .allowsHitTesting(false)
-        .task(id: store.catalog(for: channel)?.video.id) {
+        .task(id: store.catalog(for: channel)?.video.id ?? savedKey) {
             keptLogo = nil
             // A fresh lookup for each video: the last one's match stayed (its phase kept a new lookup from running,
             // and a video without a catalog or a match left it alone), so the player showed the logo of something
             // played before (#8245).
             tmdb = TMDBLookup()
+            if store.catalog(for: channel) == nil, let savedKey, TMDBMatch.enabled {
+                // A saved episode has no catalog, and lost its title here (#10881): what its page found is on this device.
+                if !(await tmdb.prepare(key: savedKey)) { keptLogo = await TMDBMatchStore.shared.kept(for: savedKey)?.details?.logo }
+                return
+            }
             guard let catalog = store.catalog(for: channel), TMDBLookup.applies(to: catalog.client.site) else { return }
             let key = TMDBMatchStore.key(source: catalog.client.site.key, video: catalog.video.id)
             guard !(await tmdb.prepare(key: key)) else { return }
-            if let kept = await TMDBMatchStore.shared.kept(for: key) { keptLogo = kept.details?.logo; return }
+            // One without a logo is asked for again, as the title's page would.
+            if let logo = await TMDBMatchStore.shared.kept(for: key)?.details?.logo { keptLogo = logo; return }
             let site = catalog.client.site
             let request = TMDBMatch.Request(video: catalog.video, listVideo: catalog.video,
                                             source: TMDBMatch.SourceRef(key: site.key, name: site.name))
             guard !TMDBMatch.labeledNotOnTMDB(request) else { return }
             await tmdb.run(key: key, request: request)
         }
+    }
+
+    /// Where the match of a saved episode's title is kept (`DownloadShow.tmdbKey`).
+    private var savedKey: String? {
+        guard channel.url.scheme == DownloadLibrary.scheme, let item = channel.url.host().flatMap(DownloadLibrary.shared.item(id:)) else { return nil }
+        return TMDBMatchStore.key(source: item.source.siteKey, video: item.source.videoID)
     }
 
     /// Wide logos fill the width, tall ones the height.
@@ -5286,6 +5442,7 @@ struct TVPlayerTitleRow: View {
     let session: PlaybackSession
     let transportBar: TransportBarVisibility
     @StoredSetting(TVPlayerClock.alwaysKey) private var alwaysShowsClock = false
+    @StoredSetting(TVPlayerClock.Mode.key) private var clockMode = ""
     @StoredSetting(TVPlayerClock.Corner.key) private var clockCorner = TVPlayerClock.Corner.topRight.rawValue
     @StoredSetting(PlayerHourlyClock.key) private var hourlyShowsClock = false
 
@@ -5313,11 +5470,13 @@ struct TVPlayerTitleRow: View {
                     .padding(.top, Metrics.clockTop)
                     .frame(maxWidth: .infinity, maxHeight: .infinity,
                            alignment: TVPlayerClock.Corner(stored: clockCorner) == .topLeft ? .topLeading : .topTrailing)
-                    // Kept on the picture while the controls are hidden, when chosen (#7942), or on the hour
-                    // alone (#7925); the rest of the row still comes and goes with the transport bar.
+                    // Off, with the controls, or kept on the picture while they are hidden, as chosen (#7942,
+                    // #10915), or on the hour alone (#7925) unless the clock is off; the rest of the row still
+                    // comes and goes with the transport bar.
                     .opacity(session.showsPicture && session.error == nil
-                             && (TVPlayerClock.shows(always: alwaysShowsClock, controls: transportBar.visible)
-                                 || PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date)) ? 1 : 0)
+                             && (TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock).shows(controls: transportBar.visible)
+                                 || (TVPlayerClock.Mode(stored: clockMode, always: alwaysShowsClock) != .off
+                                     && PlayerHourlyClock.shows(enabled: hourlyShowsClock, at: context.date))) ? 1 : 0)
                     .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             }
         }
@@ -5670,7 +5829,7 @@ struct PlayerChaptersView: View {
                 }
                 .hoverEffect(.highlight)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if current { Image(systemName: "play.fill").font(.system(size: 18)).foregroundStyle(BilibiliMark.pink) }
+                if current { PlayerIcon.image("play.fill").font(.system(size: 18)).foregroundStyle(BilibiliMark.pink) }
                 Text(chapter.title.isEmpty ? L10n.text("Chapter %lld", number) : chapter.title)
                     .font(.system(size: 24, weight: current ? .semibold : .regular)).lineLimit(2)
                     .foregroundStyle(current ? BilibiliMark.pink : .white)
@@ -5755,7 +5914,7 @@ struct PlayerChaptersView: View {
 
     /// HEIF in the frame's own color space: 10 bits for HDR (PQ or HLG), else 8. JPEG where HEIF can't be written.
     nonisolated private static func encode(_ buffer: CVPixelBuffer) -> (data: Data, type: String)? {
-        let image = CIImage(cvPixelBuffer: buffer)
+        let image = DolbyVisionFrames(dimension: 64).image(buffer) ?? CIImage(cvPixelBuffer: buffer)
         let context = CIContext()
         let transfer = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String
         let hdr: CFString? = transfer == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String ? CGColorSpace.itur_2100_PQ
@@ -5975,7 +6134,7 @@ struct DriveCopyNotice: View {
     var body: some View {
         if let notice = session.playerNotice {
             HStack(spacing: 10) {
-                Image(systemName: "icloud.slash").foregroundStyle(.orange)
+                PlayerIcon.image("icloud.slash").foregroundStyle(.orange)
                 Text(notice).fixedSize(horizontal: false, vertical: true)
             }
             #if os(tvOS)
@@ -5995,4 +6154,9 @@ struct DriveCopyNotice: View {
             .accessibilityIdentifier("player.driveCopyNotice")
         }
     }
+}
+
+extension EnvironmentValues {
+    /// What a player layout changes about the tags over the seek bar.
+    @Entry var playbackTagChange: PlaybackTagStyle.Change?
 }

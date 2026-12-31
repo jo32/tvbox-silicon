@@ -127,6 +127,11 @@ extension FavoriteItem {
         playlist(id: id)?.items.contains { $0.key == item.key } == true
     }
 
+    /// The playlists that hold `item`, in their order.
+    public func holding(_ item: FavoriteItem) -> [VideoPlaylist] {
+        playlists.filter { playlist in playlist.items.contains { $0.key == item.key } }
+    }
+
     /// Whole titles, saved episodes and Cloud Files files: what a video playlist holds.
     public nonisolated static func accepts(_ item: FavoriteItem) -> Bool {
         switch item {

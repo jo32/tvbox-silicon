@@ -446,6 +446,7 @@ struct MusicMacMenu: View {
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
+                MusicQueuePlaylistMenu()
                 MusicVideoMenuItem(track: track)
                 MusicSongFindMenuItems(track: track)
                 Divider()

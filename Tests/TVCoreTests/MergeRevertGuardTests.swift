@@ -21,7 +21,7 @@ private func source(_ path: String) throws -> String {
     #expect(text.contains("private func releaseSound()"))
     #expect(text.contains("await HLSPicture.listed(upstream, headers: channel.headers)"))
     #expect(text.contains("countPlay(.failed); releaseSound()"))
-    #expect(text.contains("private var generation = UUID() { didSet { releaseSound() } }"))
+    #expect(text.contains("private var generation = UUID() {\n        didSet {\n            releaseSound()\n"))
     // #3771's hold at attach muted every item, radio included, and showed the hold as the viewer's own mute.
     #expect(!text.contains("audioHeldForPicture"))
 }

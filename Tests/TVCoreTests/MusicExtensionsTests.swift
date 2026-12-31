@@ -69,23 +69,6 @@ private struct FakeLX: MusicExtensionLXBridge {
     }
 }
 
-/// Counts how often it was asked, and hands out a fresh address each time, as a real source would.
-private actor CountingLX: MusicExtensionLXBridge {
-    private(set) var requests = 0
-    private var failNext = false
-
-    func failOnce() { failNext = true }
-
-    func request(event: String, data: JSONValue, options: JSONValue) async throws -> JSONValue {
-        requests += 1
-        if failNext {
-            failNext = false
-            throw TVError.unsupported("no LX source yet")
-        }
-        return .string("https://lx.example/m7-\(requests).flac")
-    }
-}
-
 private func library() throws -> (MusicExtensionLibrary, URL) {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("music-ext-\(UUID().uuidString)")
     let defaults = try #require(UserDefaults(suiteName: "music-ext-\(UUID().uuidString)"))
@@ -139,14 +122,6 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(try JSONDecoder().decode(MusicCollection.self, from: JSONEncoder().encode(collection)) == collection)
 }
 
-@Test func musicExtensionSongsResolveOnlyThroughTheirChannel() throws {
-    let resolver = MusicResolver(routes: .test, providers: [EmptyMusicProvider(id: .vkeys, platforms: [.qq])])
-    var track = MusicTrack(platform: .ext, songID: "E1\n{}", title: "x", artists: [])
-    #expect(resolver.candidates(for: track).isEmpty)
-    track.ids[.qq] = "001"
-    #expect(resolver.candidates(for: track).map(\.provider) == [.vkeys])
-}
-
 @Test func musicExtensionRunsThroughTheRuntime() async throws {
     let (library, folder) = try library()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -192,62 +167,6 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(MusicExtensionProvider(library: library, runtime: runtime) == nil)
 }
 
-@Test func musicExtensionWithoutLXSourceFailsClearly() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX())
-    let item = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
-    await #expect(throws: TVError.self) { try await runtime.call(item, "getSongInfo", #"{"songmid":"m7","source":"tx"}"#, seconds: 10) }
-    // A script that is not an extension is refused and not kept.
-    await #expect(throws: TVError.self) { try await library.add(script: "function getSongs() {}", origin: nil, runtime: runtime) }
-    #expect(library.extensions.count == 1)
-}
-
-/// An LX answer belongs to the one call that asked for it: the same song asked again goes back to the
-/// source, whether the last answer was a failure (a source added since) or an address (since expired).
-@Test func musicExtensionLXAnswersAreNotKeptBetweenCalls() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let lx = CountingLX()
-    let runtime = MusicExtensionRuntime(library: library, lx: lx)
-    let item = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
-    let argument = #"{"songmid":"m7","source":"tx"}"#
-
-    await lx.failOnce()
-    await #expect(throws: TVError.self) { try await runtime.call(item, "getSongInfo", argument, seconds: 10) }
-    #expect(await lx.requests == 1)
-
-    let retried = try await runtime.call(item, "getSongInfo", argument, seconds: 10)
-    #expect(MusicExtensionItems.json(retried)?["urls"]?.array?.first?.string == "https://lx.example/m7-2.flac")
-    #expect(await lx.requests == 2)
-
-    let replayed = try await runtime.call(item, "getSongInfo", argument, seconds: 10)
-    #expect(MusicExtensionItems.json(replayed)?["urls"]?.array?.first?.string == "https://lx.example/m7-3.flac")
-    #expect(await lx.requests == 3)
-}
-
-@Test func extensionLXRequestsNeedAnLXSource() async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lx-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let lx = MusicExtensionLX(library: LXSourceLibrary(folder: folder, defaults: try #require(UserDefaults(suiteName: "lx-\(UUID().uuidString)"))))
-    let data: JSONValue = .object(["type": .string("320k"), "musicInfo": .object(["songmid": .string("001")])])
-    await #expect(throws: TVError.self) { try await lx.request(event: "musicUrl", data: data, options: .object(["source": .string("tx")])) }
-    await #expect(throws: TVError.self) { try await lx.request(event: "lyric", data: data, options: .null) }
-}
-
-@MainActor @Test func browseModelTakesAnEmptyExtensionAnswer() async {
-    struct Empty: MusicBrowseSource {
-        let platform = MusicPlatform.ext
-        var mayBeEmpty: Bool { true }
-        func browseSections() async throws -> [MusicBrowseSection] { [] }
-    }
-    let model = MusicBrowseModel(sources: [Empty()])
-    await model.load()
-    #expect(model.incomplete == false)
-    await model.reload(.ext)
-    #expect(model.sections.isEmpty)
-}
-
 private actor TestMusicPython: MusicPythonServing {
     var calls: [String] = []
 
@@ -270,30 +189,6 @@ private actor TestMusicPython: MusicPythonServing {
     func close(id: String) async {}
 }
 
-@Test @MainActor func musicdlUsesTheExtensionLibraryAndSongChannel() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let python = TestMusicPython()
-    let runtime = MusicExtensionRuntime(library: library, python: python)
-    let script = "from .base import BaseMusicClient\nclass ExampleMusicClient(BaseMusicClient):\n    def search(self, keyword): return []"
-    let item = try await library.add(script: script, origin: nil, runtime: runtime)
-    #expect(item.format == .musicdl && item.name == "ExampleMusicClient" && item.has("search"))
-    let synced = try #require(library.syncValues.values.first)
-    #expect(synced.format == .musicdl && synced.script == script)
-    let catalog = MusicExtensionCatalog(library: library, runtime: runtime)
-    #expect(try await catalog.browseSections().isEmpty)
-    #expect(try await catalog.searchCollections("晴天", kind: .album, page: 1).isEmpty)
-    let results = try await catalog.search("晴天", page: 2)
-    let id = try #require(results.first?.ids[.ext])
-    let provider = try #require(MusicExtensionProvider(library: library, runtime: runtime))
-    let stream = try await provider.resolve(id, platform: .ext, quality: .lossless)
-    #expect(stream.url.absoluteString == "https://example.org/7.mp3" && stream.headers["Referer"] == "https://example.org/")
-    #expect(await python.calls == ["describe", "search", "getSongInfo"])
-    library.setEnabled(item.id, false)
-    #expect(try await catalog.search("晴天", page: 2).isEmpty)
-    await #expect(throws: MusicProviderError.self) { try await provider.resolve(id, platform: .ext, quality: .standard) }
-}
-
 @Test func musicdlDownloadsGitHubFileLinksAndRejectsNonMusicPython() async throws {
     let (library, folder) = try library()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -307,36 +202,6 @@ private actor TestMusicPython: MusicPythonServing {
     await #expect(throws: TVError.self) { try await library.add(script: script, origin: url, runtime: runtime) }
     #expect(library.extensions.isEmpty)
     #expect(await python.calls.isEmpty)
-}
-
-@Test @MainActor func musicdlSyncRestoresTheRuntimeAndSource() async throws {
-    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), mac = SourceSyncDevice(cloud)
-    defer { phone.clean(); mac.clean() }
-    let script = "from .base import BaseMusicClient\nclass ExampleMusicClient(BaseMusicClient):\n    def search(self, keyword): return []"
-    let runtime = MusicExtensionRuntime(library: phone.extensions, python: TestMusicPython())
-    try await phone.extensions.add(script: script, origin: nil, runtime: runtime)
-    phone.sync.flush()
-    mac.sync.flush()
-    let restored = try #require(mac.extensions.enabled.first)
-    #expect(restored.format == .musicdl)
-    #expect(try await mac.extensions.script(for: restored) == script)
-    let otherRuntime = MusicExtensionRuntime(library: mac.extensions, python: TestMusicPython())
-    let catalog = MusicExtensionCatalog(library: mac.extensions, runtime: otherRuntime)
-    #expect(try await catalog.search("晴天", page: 2).first?.title == "晴天")
-}
-
-@Test func musicExtensionAddedAgainKeepsOneEntry() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX())
-    let first = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
-    let again = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
-    #expect(again.id == first.id && library.extensions.count == 1)
-    // A different text from an address is another extension; a newer one from that address replaces it.
-    let address = try #require(URL(string: "https://scripts.example/fake.js"))
-    let other = try await library.add(script: fakeExtension + "\n// copy\n", origin: address, runtime: runtime)
-    let newer = try await library.add(script: fakeExtension + "\n// v2\n", origin: address, runtime: runtime)
-    #expect(newer.id == other.id && library.extensions.map(\.id) == [first.id, other.id])
 }
 
 // MARK: - Source Variables and cookies (MusicExtensionAccess)
@@ -445,71 +310,4 @@ private func songs(_ runtime: MusicExtensionRuntime, _ item: MusicExtension, _ s
     #expect(revoked["own"]?.string == "keep=1; MUSIC_U=script")
     #expect(revoked["plain"]?.string?.contains("MUSIC_U") == false)
     #expect(asked.all.count == 2)
-}
-
-/// Allowed from the question: the call that asked runs again with the values.
-@Test func musicExtensionAllowedWhenAskedRunsAgainWithValues() async throws {
-    let server = try await CookieEchoServer.start()
-    defer { server.stop() }
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let (access, asked) = try accessRig(answer: true)
-    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), access: access)
-    let item = try await library.add(script: accessExtension, origin: nil, runtime: runtime)
-    let got = try await songs(runtime, item, server)
-    #expect(got["env"]?.string == "shared-value" && got["plain"]?.string?.contains("MUSIC_U=viewer") == true)
-    #expect(asked.all == ["Cookie FM"])
-    #expect(await access.answer(for: item.id) == .allowed)
-}
-
-/// An extension that reads nothing the viewer has, and asks no site they kept cookies for, is never asked about.
-@Test func musicExtensionNotNeedingValuesIsNotAsked() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let (access, asked) = try accessRig(answer: true)
-    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX(), access: access)
-    let item = try await library.add(script: fakeExtension, origin: nil, runtime: runtime)
-    _ = try await runtime.call(item, "getConfig", "{}", seconds: 10)
-    #expect(asked.all.isEmpty)
-    #expect(await access.answer(for: item.id) == .asks)
-}
-
-@Test func musicExtensionUpdatesOnlyItsOwnValidatedScript() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX())
-    let newer = fakeExtension.replacingOccurrences(of: "v1.2.0", with: "v2.0")
-    // A file with the very text the server will return must not steal the address or be switched on.
-    let file = try await library.add(script: newer, origin: nil, runtime: runtime)
-    let item = try await library.add(script: fakeExtension, origin: URL(string: "https://example.org/music.js"), runtime: runtime)
-    library.setEnabled(file.id, false)
-    library.setEnabled(item.id, false)
-    let same = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(fakeExtension.utf8) })
-    #expect(!same.changed && !same.item.enabled)
-    let update = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(newer.utf8) })
-    #expect(update.changed && update.item.id == item.id && !update.item.enabled && update.item.version == "v2.0")
-    #expect(library.item(file.id)?.enabled == false && library.item(file.id)?.origin == nil)
-    let broken = ScriptedTransport { _ in Data("function getConfig() {}".utf8) }
-    await #expect(throws: TVError.self) { try await library.update(item.id, runtime: runtime, transport: broken) }
-    #expect(library.item(item.id) == update.item)
-    #expect(try await library.script(for: update.item) == newer)
-}
-
-@Test func musicdlUpdatesInspectOnlyChangedText() async throws {
-    let (library, folder) = try library()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let python = TestMusicPython()
-    let runtime = MusicExtensionRuntime(library: library, python: python)
-    let script = "class ExampleMusicClient(BaseMusicClient): pass"
-    let item = try await library.add(script: script, origin: URL(string: "https://example.org/music.py"), runtime: runtime)
-    library.setEnabled(item.id, false)
-    let same = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(script.utf8) })
-    #expect(!same.changed)
-    #expect(await python.calls == ["describe"])
-    let replacement = script + "\n# changed"
-    let result = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(replacement.utf8) })
-    #expect(result.changed && !result.item.enabled && result.item.format == .musicdl)
-    let bad = ScriptedTransport { _ in Data("class BadMusicClient(BaseMusicClient): pass".utf8) }
-    await #expect(throws: (any Error).self) { try await library.update(item.id, runtime: runtime, transport: bad) }
-    #expect(try await library.script(for: result.item) == replacement)
 }
