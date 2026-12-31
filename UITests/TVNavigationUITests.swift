@@ -639,6 +639,28 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 5))
     }
 
+    /// Back after a pushed page's focused control is removed returns one level instead of
+    /// leaving the app (#11357): the page had focus, then nothing did.
+    func testBackAfterFocusedControlVanishes() throws {
+        let app = browse("home", extra: ["-qaPage", "open-vanishing"])
+        let remote = XCUIRemote.shared
+        let open = app.buttons["Open vanishing page"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        for _ in 0..<3 where !open.hasFocus { remote.press(.right); sleep(1) }
+        XCTAssertTrue(open.hasFocus)
+        remote.press(.select)
+        let remove = app.buttons["Remove this button"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !remove.hasFocus { remote.press(.right); sleep(1) }
+        XCTAssertTrue(remove.hasFocus)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Vanishing page"].waitForExistence(timeout: 10))
+        sleep(2)
+        remote.press(.menu); sleep(2)
+        XCTAssertEqual(app.state, .runningForeground, "Back left the app")
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Back did not return one level")
+    }
+
     /// Back on a title's page opened with Up Next's Show Details returns to Watch Now.
     func testBackFromUpNextDetailsReturnsToWatchNow() throws {
         let app = launchWatchNowWithHistory()
