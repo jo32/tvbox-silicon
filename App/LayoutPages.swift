@@ -22,21 +22,54 @@ private struct LayoutPageScreen: View {
     let entry: LayoutProject.Entry
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    @Environment(\.colorScheme) private var scheme
     @State private var data: PageData
-    @State private var ready = false
-    /// ThreeRT runs one page at a time: this one only while it is on screen.
-    @State private var onScreen = false
     @State private var searches = false
-    @State private var night: Bool?
-    @State private var starts = 0
-    @State private var stage = LayoutStage()
-    @State private var runner = LayoutRunner()
 
     init(page: LayoutProject.Page, project: LayoutProject, entry: LayoutProject.Entry) {
         self.page = page; self.project = project; self.entry = entry
         _data = State(initialValue: PageData(page))
     }
+
+    var body: some View {
+        LayoutBoard(page: page, project: project, entry: entry, data: data)
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: search) { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }.accessibilityLabel(L10n.text("Search"))
+            }
+            // Whatever the script draws, there is a way back to the app's own page.
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }
+                } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
+                .accessibilityIdentifier("layout.more")
+            }
+        }
+        .modifier(DiscoverSearchPresentation(isPresented: $searches))
+        .onAppear { data.connect(store, push: { openRoute?($0) }, search: search); fill() }
+        .modifier(LayoutPageFeed(page: page, data: data))
+        .onChange(of: store.continueWatching.map(\.updatedAt)) { fill() }
+        .onChange(of: store.homeFavorites.count) { fill() }
+    }
+    private func search() { if page == .explore { searches = true } else { store.openSearch(from: .home) } }
+    private func fill() { if page == .watchNow { data.watchNow() } }
+}
+
+/// What a project draws a whole page with: views that scroll, or a 3D scene.
+struct LayoutBoard: View {
+    let page: LayoutProject.Page
+    let project: LayoutProject
+    let entry: LayoutProject.Entry
+    let data: PageData
+    @Environment(\.colorScheme) private var scheme
+    @State private var ready = false
+    /// ThreeRT runs one page at a time: this one only while it is on screen.
+    @State private var onScreen = false
+    @State private var night: Bool?
+    @State private var starts = 0
+    @State private var stage = LayoutStage()
+    @State private var runner = LayoutRunner()
 
     var body: some View {
         Group {
@@ -61,30 +94,82 @@ private struct LayoutPageScreen: View {
                 }
             }
         }
-        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
         .barsColorScheme(night.map { $0 ? .dark : .light })
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(action: search) { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }.accessibilityLabel(L10n.text("Search"))
-            }
-            // Whatever the script draws, there is a way back to the app's own page.
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }
-                } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
-                .accessibilityIdentifier("layout.more")
-            }
-        }
-        .modifier(DiscoverSearchPresentation(isPresented: $searches))
-        .onAppear { data.connect(store, push: { openRoute?($0) }, search: search); fill(); onScreen = true }
+        .onAppear { onScreen = true }
         .onDisappear { onScreen = false; ready = false }
-        .modifier(LayoutPageFeed(page: page, data: data))
-        .onChange(of: store.continueWatching.map(\.updatedAt)) { fill() }
-        .onChange(of: store.homeFavorites.count) { fill() }
     }
-    private func search() { if page == .explore { searches = true } else { store.openSearch(from: .home) } }
-    private func fill() { if page == .watchNow { data.watchNow() } }
+
+    /// The page of the project in use that can be drawn here and now.
+    static func entry(_ page: LayoutProject.Page) -> (LayoutProject, LayoutProject.Entry)? {
+        guard let project = PlayerLayoutLibrary.shared.drawn(page), let entry = project.pages[page], entry.draw == .views || RecapFilmView.isAvailable else { return nil }
+        return (project, entry)
+    }
+    static func draws(_ page: LayoutProject.Page) -> Bool { entry(page) != nil }
+}
+
+/// The way back to the app's own page, for the menus of pages that have one.
+struct StandardLayoutButton: View {
+    let page: LayoutProject.Page
+    var body: some View {
+        if LayoutBoard.draws(page) {
+            Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }.accessibilityIdentifier("layout.standard")
+        }
+    }
+}
+
+/// A bookshelf as the project draws it, else `standard`.
+struct LayoutShelf<Standard: View>: View {
+    let page: LayoutProject.Page
+    let volumes: [PageData.Volume]
+    let filter: String?
+    let does: [String: () -> Void]
+    @ViewBuilder let standard: () -> Standard
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @State private var data: PageData
+    init(page: LayoutProject.Page, volumes: [PageData.Volume], filter: String?, does: [String: () -> Void], @ViewBuilder standard: @escaping () -> Standard) {
+        self.page = page; self.volumes = volumes; self.filter = filter; self.does = does; self.standard = standard
+        _data = State(initialValue: PageData(page))
+    }
+    private struct Shown: Equatable { let volumes: [PageData.Volume], filter: String? }
+    var body: some View {
+        if let (project, entry) = LayoutBoard.entry(page) {
+            LayoutBoard(page: page, project: project, entry: entry, data: data).id(PlayerLayoutLibrary.shared.revision)
+                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.does = does }
+                .onChange(of: Shown(volumes: volumes, filter: filter), initial: true) { _, now in data.does = does; data.shelf(now.volumes, filter: now.filter) }
+        } else { standard() }
+    }
+}
+
+/// A page about one thing drawn whole as a 3D scene, else `standard`, which has the project's views where it gives some.
+struct LayoutWhole<Standard: View>: View {
+    private struct Content: Equatable { let title: PageData.Title, items: [PageData.Row], related: [PageData.Volume], wide: Bool }
+    let page: LayoutProject.Page
+    private let content: () -> Content
+    let more: (Int) -> [PageData.Row]
+    let open: (Int) -> Void
+    let does: [String: () -> Void]
+    /// The app's own page for now: it can do something the scene can't, such as choosing chapters.
+    let gives: Bool
+    @ViewBuilder let standard: () -> Standard
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @State private var data: PageData
+
+    init(page: LayoutProject.Page, gives: Bool = false, title: @autoclosure @escaping () -> PageData.Title, items: @autoclosure @escaping () -> [PageData.Row], related: @autoclosure @escaping () -> [PageData.Volume] = [], wide: Bool = false,
+         more: @escaping (Int) -> [PageData.Row], open: @escaping (Int) -> Void, does: [String: () -> Void], @ViewBuilder standard: @escaping () -> Standard) {
+        self.page = page; self.gives = gives; self.more = more; self.open = open; self.does = does; self.standard = standard
+        content = { Content(title: title(), items: items(), related: related(), wide: wide) }
+        _data = State(initialValue: PageData(page))
+    }
+    var body: some View {
+        if !gives, let (project, entry) = LayoutBoard.entry(page), entry.draw == .scene {
+            LayoutBoard(page: page, project: project, entry: entry, data: data).id(PlayerLayoutLibrary.shared.revision)
+                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); link() }
+                .onChange(of: content(), initial: true) { _, now in link(); data.show(now.title, items: now.items, related: now.related, wide: now.wide, open: open) }
+        } else { standard() }
+    }
+    private func link() { data.does = does; data.more = more; data.read = does["read"] ?? {} }
 }
 
 /// The blocks of a page about one thing (a title, a video, an album, a book…) in the order and look the project's script
@@ -360,7 +445,7 @@ private struct LayoutNodeView: View {
         case .spacer: Spacer(minLength: 0)
         case .text:
             let font = options["font"]?.object
-            Text(options["text"]?.string ?? "").font(Font(UIFont.systemFont(ofSize: min(200, max(6, length(font?["size"]) ?? 15)), weight: UIFont.Weight(layout: font?["weight"]?.string))))
+            Text(options["text"]?.string ?? "").contentTransition(.identity).font(Font(UIFont.systemFont(ofSize: min(200, max(6, length(font?["size"]) ?? 15)), weight: UIFont.Weight(layout: font?["weight"]?.string))))
                 .foregroundStyle(Self.color(options["color"]?.string) ?? .primary).lineLimit(options["lines"]?.int).multilineTextAlignment(options["align"]?.string == "center" ? .center : .leading)
         case .icon:
             Image(systemName: options["name"]?.string ?? "questionmark").font(.system(size: min(200, max(6, length(options["size"]) ?? 17)), weight: .semibold))

@@ -339,6 +339,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public func drawing(_ page: LayoutProject.Page) -> LayoutProject? {
         project?.pages[page]?.draw == .views && pageFailures[page] == nil ? project : nil
     }
+    /// The project in use, when it draws this page at all.
+    public func drawn(_ page: LayoutProject.Page) -> LayoutProject? { project?.pages[page] != nil && pageFailures[page] == nil ? project : nil }
 
     /// The chosen player layout's script, when it is one file.
     public var script: String? { chosen.flatMap { text(of: $0) } }

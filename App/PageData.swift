@@ -8,16 +8,22 @@ import TVCore
 @MainActor @Observable final class PageData {
     /// A cover's address in the script, `https://layout.local/cover/<n>`, and what it stands for here.
     final class Covers: @unchecked Sendable {
+        /// `load`: how the app gets one that its address alone doesn't, as a comic source's.
+        typealias Picture = (url: URL, headers: [String: String], load: (@Sendable () async -> Data?)?)
         private let lock = NSLock()
-        private var pictures: [(url: URL, headers: [String: String])] = [], places: [URL: Int] = [:]
-        func name(_ url: URL?, _ headers: [String: String] = [:]) -> JSONValue {
+        private var pictures: [Picture] = [], places: [URL: Int] = [:]
+        func name(_ url: URL?, _ headers: [String: String] = [:], load: (@Sendable () async -> Data?)? = nil) -> JSONValue {
             guard let url else { return .null }
             return lock.withLock {
-                let place = places[url] ?? { pictures.append((url, headers)); places[url] = pictures.count - 1; return pictures.count - 1 }()
+                let place = places[url] ?? { pictures.append((url, headers, load)); places[url] = pictures.count - 1; return pictures.count - 1 }()
                 return .string("https://layout.local/cover/\(place)")
             }
         }
-        func find(_ url: URL) -> (url: URL, headers: [String: String])? {
+        /// A comic's cover, as its source gives it.
+        func name(comic address: String, _ source: String) -> JSONValue {
+            name(URL(string: address), load: { try? await MangaImages.shared.data(source: source, url: address, kind: .cover) })
+        }
+        func find(_ url: URL) -> Picture? {
             guard url.host() == "layout.local", url.pathComponents.count == 3, url.pathComponents[1] == "cover", let place = Int(url.lastPathComponent) else { return nil }
             return lock.withLock { pictures.indices.contains(place) ? pictures[place] : nil }
         }
@@ -36,7 +42,9 @@ import TVCore
 
     init(_ page: LayoutProject.Page) { self.page = page }
     func connect(_ store: Store, push: @escaping (Route) -> Void, search: @escaping () -> Void) { self.store = store; self.push = push; self.search = search }
-    func open(_ id: String) { if id == "search" { search() } else { opens[id]?() } }
+    func open(_ id: String) { if id == "search" { search() } else { (opens[id] ?? does[id])?() } }
+    /// What else the page can do or open, by the names a script has for it.
+    @ObservationIgnored var does: [String: () -> Void] = [:]
 
     // MARK: Items
 
@@ -74,6 +82,8 @@ import TVCore
         var name = "", overview = "", kind = "", genres = "", source = "", year: Int?, rating: Double?, minutes: Double?, poster: URL?, backdrop: URL?, headers: [String: String] = [:]
         /// Who made it, how many songs or chapters, where it stands ("Ongoing"), its tags, and where reading stopped.
         var author = "", count: Int?, status = "", tags: [String] = [], place = ""
+        /// The comic source its cover comes from; on the shelf or among the favorites.
+        var comic: String?, saved = false
     }
     /// A song or a chapter of a page's list.
     struct Row: Equatable {
@@ -86,8 +96,9 @@ import TVCore
     }
     /// As many of a list as a script is given; the page's own part has them all.
     static let mostRows = 300
-    private func rows(_ rows: [Row], _ kind: String, open: @escaping (Int) -> Void) -> JSONValue {
-        .array(rows.prefix(Self.mostRows).enumerated().map { index, row in
+    private func rows(_ rows: [Row], _ kind: String, from first: Int = 0, open: @escaping (Int) -> Void) -> JSONValue {
+        .array(rows.prefix(Self.mostRows).enumerated().map { place, row in
+            let index = first + place
             let id = "\(kind)/\(index)"
             opens[id] = { open(index) }
             return .object(["id": .string(id), "name": .string(row.name), "artist": .string(row.artist), "album": .string(row.album), "duration": row.duration.map(JSONValue.number) ?? .null,
@@ -131,15 +142,54 @@ import TVCore
         case "shuffle" where music.changesPlayOrder: music.cyclePlayOrder()
         case "repeat" where music.offersRepeat: music.toggleListRepeat()
         case "close": music.presentsPlayer = false
-        default: break
+        default: does[command.name]?()
         }
     }
 
-    func show(_ title: Title, items: [Row] = [], wide: Bool = false, playing: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
-        set(["playing": .bool(playing), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
-                               "tags": .array(title.tags.map(JSONValue.string)), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
+    /// More of the list than `items` has, from a place in it on.
+    @ObservationIgnored var more: ((Int) -> [Row])?
+    @ObservationIgnored private var openRow: (Int) -> Void = { _ in }
+    func show(_ title: Title, items: [Row] = [], related: [Volume] = [], wide: Bool = false, playing: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
+        openRow = open
+        set(["playing": .bool(playing), "related": .array(related.map(volume)), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
+                               "tags": .array(title.tags.map(JSONValue.string)), "saved": .bool(title.saved), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
                                "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.map(JSONValue.number) ?? .null, "minutes": title.minutes.map(JSONValue.number) ?? .null,
-                               "poster": named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
+                               "poster": title.comic.map { named.name(comic: title.poster?.absoluteString ?? "", $0) } ?? named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
+    }
+
+    /// A comic or a novel on a shelf. `open` shows its page, `resume` reads on.
+    struct Volume: Equatable {
+        var id = "", name = "", author = "", poster: URL?, headers: [String: String] = [:], comic: String?
+        var read: Int?, total: Int?, progress = 0.0, fresh = 0, started = false, place = "", audio = false
+        static func == (a: Volume, b: Volume) -> Bool {
+            a.id == b.id && a.name == b.name && a.author == b.author && a.poster == b.poster && a.read == b.read && a.total == b.total && a.progress == b.progress && a.fresh == b.fresh && a.started == b.started && a.place == b.place
+        }
+        var open: () -> Void = {}, resume: (() -> Void)?
+    }
+    private func volume(_ one: Volume) -> JSONValue {
+        let id = "volume/" + one.id, resume = "resume/" + one.id
+        opens[id] = one.open; opens[resume] = one.resume ?? one.open
+        return .object(["id": .string(id), "resume": .string(resume), "name": .string(one.name), "author": .string(one.author), "read": one.read.map { .number(Double($0)) } ?? .null, "count": one.total.map { .number(Double($0)) } ?? .null,
+                        "progress": .number(one.progress), "fresh": .number(Double(one.fresh)), "started": .bool(one.started), "place": .string(one.place), "audio": .bool(one.audio),
+                        "poster": one.comic.map { named.name(comic: one.poster?.absoluteString ?? "", $0) } ?? named.name(one.poster, one.headers)])
+    }
+    /// A bookshelf, in the reader's own order. `filter`: what it is narrowed to.
+    func shelf(_ volumes: [Volume], filter: String?) {
+        set(["items": .array(volumes.prefix(Self.mostVolumes).map(volume)), "count": .number(Double(volumes.count)), "filter": filter.map(JSONValue.string) ?? .null])
+    }
+    static let mostVolumes = 500
+
+    /// The Music tab: a list of songs, which play, or of albums and playlists, which open.
+    struct Shelf { var id: String, title: String, kind: String, items: [Row], open: (Int) -> Void, all: (() -> Void)? }
+    struct Place { var id: String, name: String, symbol: String, count: Int?, open: () -> Void }
+    func music(_ lists: [Shelf], places: [Place], now: Row?, playing: Bool, source: String, loading: Bool) {
+        set(["lists": .array(lists.filter { !$0.items.isEmpty }.map { one in
+            if let all = one.all { opens["all/" + one.id] = all }
+            return .object(["id": .string(one.id), "title": .string(one.title), "kind": .string(one.kind), "all": one.all == nil ? .null : .string("all/" + one.id), "items": rows(one.items, "list/" + one.id, open: one.open)])
+        }), "library": .array(places.map { one in
+            opens["place/" + one.id] = one.open
+            return .object(["id": .string("place/" + one.id), "name": .string(one.name), "kind": .string(one.symbol), "count": one.count.map { .number(Double($0)) } ?? .null])
+        }), "song": now.flatMap { rows([$0], "now") { [weak self] _ in self?.does["player"]?() }.array?.first } ?? .null, "playing": .bool(playing), "source": .string(source), "loading": .bool(loading)])
     }
 
     /// Explore: its lists, those that have loaded, the featured titles first.
@@ -155,6 +205,14 @@ import TVCore
     /// Made-up titles, for a trial.
     func sample() {
         if page == .player { return player(.init(), visible: true) }
+        if page == .comics || page == .books {
+            return shelf((1...9).map { .init(id: "sample/\($0)", name: "Book \($0)", author: "Someone", read: $0, total: 9, progress: Double($0) / 9, fresh: $0 % 3, started: $0 < 5, place: "Chapter \($0)") }, filter: nil)
+        }
+        if page == .music {
+            let songs = (1...8).map { Row(name: "Song \($0)", artist: "Someone", album: "An Album", duration: 200, poster: nil) }
+            return music([.init(id: "songs", title: "Songs", kind: "songs", items: songs, open: { _ in }, all: {}), .init(id: "albums", title: "Albums", kind: "albums", items: songs, open: { _ in }, all: nil)],
+                         places: [.init(id: "liked", name: "Liked", symbol: "liked", count: 3, open: {})], now: songs[0], playing: true, source: "A Source", loading: false)
+        }
         if page != .explore, page != .watchNow {
             let rows = (1...8).map { Row(name: "Part \($0)", artist: "Someone", album: "An Album", duration: 200, read: $0 < 3, current: $0 == 3) }
             guard page == .musicPlayer else { return show(.init(name: "A Title", overview: "What it is about.", kind: page.rawValue, author: "Someone", count: 8, tags: ["Drama"]), items: rows, playing: true) }
@@ -188,7 +246,11 @@ import TVCore
             return .object(["items": .array((store?.visibleHistory ?? []).prefix(min(200, max(1, options["limit"]?.int ?? 50))).map(item))])
         case "watch.favorites":
             return .object(["items": .array((store?.homeFavorites ?? []).prefix(min(200, max(1, options["limit"]?.int ?? 50))).compactMap(item))])
-        default: throw Refusal("There is no question “\(name)”. The questions are: explore.list, explore.search, watch.history, watch.favorites.")
+        case "page.items":
+            let from = max(0, options["from"]?.int ?? 0)
+            guard let more else { throw Refusal("page.items is for a book's or a comic's page.") }
+            return .object(["items": rows(more(from), "row", from: from, open: openRow)])
+        default: throw Refusal("There is no question “\(name)”. The questions are: explore.list, explore.search, watch.history, watch.favorites, page.items.")
         }
     }
 }

@@ -259,7 +259,7 @@ struct NovelDetailView: View {
     private var page: some View {
         GeometryReader { geometry in
             let width = geometry.size.width, wide = BookPage.isWide(width)
-            ScrollView {
+            wholePage(wide: wide) { ScrollView {
                 #if os(iOS)
                 if failure != nil, PlayerLayoutLibrary.shared.drawing(.book) != nil { status.padding(.horizontal, DiscoverLayout.gutter) }
                 LayoutDetail(page: .book, title: layoutTitle, items: layoutChapters, wide: wide, open: { openChapter(readable[$0].index) }, read: { if !chapters.isEmpty { readOn() } },
@@ -274,6 +274,7 @@ struct NovelDetailView: View {
             #else
             .refreshable { await load(refresh: true) }
             #endif
+            }
         }
         .background { MangaTitleBackdrop(glow: heroGlow, tint: heroTint) }
         #if os(macOS)
@@ -341,14 +342,21 @@ struct NovelDetailView: View {
     #if os(iOS)
     // MARK: Layout projects (ScriptAssets/layouts/guide.md)
 
+    /// The page as a layout project's scene, but for saying what couldn't load.
+    private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
+        LayoutWhole(page: .book, gives: failure != nil && chapters.isEmpty, title: layoutTitle, items: layoutChapters, wide: wide, more: { layoutRows(from: $0) }, open: { if readable.indices.contains($0) { openChapter(readable[$0].index) } },
+                    does: ["read": { if !chapters.isEmpty { readOn() } }, "favorite": shelve, "source": changeSource,
+                           "contents": { if !chapters.isEmpty { openRoute?(Route { AnyView(NovelTOCView(book: original, chapters: chapters)) }) } }], standard: page)
+    }
     private var layoutTitle: PageData.Title {
         .init(name: ContentText.display(current.name), overview: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), kind: current.isAudio ? "audiobook" : "book",
               genres: kinds.joined(separator: " / "), source: ContentText.display(store.name(of: book.sourceKey)), poster: current.coverRequest?.url, headers: current.coverRequest?.headers ?? [:],
-              author: ContentText.display(current.author), count: chapters.isEmpty ? nil : readable.count, status: words ?? "", tags: kinds, place: progressText ?? "")
+              author: ContentText.display(current.author), count: chapters.isEmpty ? nil : readable.count, status: words ?? "", tags: kinds, place: progressText ?? "", saved: entry != nil)
     }
-    private var layoutChapters: [PageData.Row] {
+    private var layoutChapters: [PageData.Row] { layoutRows(from: 0) }
+    private func layoutRows(from: Int) -> [PageData.Row] {
         let place = entry.flatMap { $0.started ? $0.chapterIndex : nil }
-        return readable.prefix(PageData.mostRows).map { .init(name: ContentText.display($0.title), read: place.map { [at = $0.index] in at < $0 } ?? false, current: $0.index == place) }
+        return readable.dropFirst(from).prefix(PageData.mostRows).map { .init(name: ContentText.display($0.title), read: place.map { [at = $0.index] in at < $0 } ?? false, current: $0.index == place) }
     }
     /// The page's blocks by the names a script has for them, without margins of their own.
     private func layoutPart(_ name: String, size: CGFloat?, width: CGFloat) -> AnyView? {
@@ -364,6 +372,8 @@ struct NovelDetailView: View {
         default: nil
         }
     }
+    #else
+    private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: () -> Page) -> some View { page() }
     #endif
 
     private var moreMenu: some View {

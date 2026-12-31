@@ -2,6 +2,7 @@ import { BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasi
 import { abs, clamp, cos, dot, float, Fn, frontFacing, max, mix, modelWorldMatrix, normalize, normalWorld, positionLocal, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { borrow, filled } from "./draw.js";
 import { palette, grey } from "./room.js";
+import { lettered } from "./volume.js";
 
 // A book as it is bound: boards or a soft cover, a spine with its name, a block of pages, and leaves that bend as they turn. It is 2
 // high and stands around 0. Its back is on the left.
@@ -67,18 +68,7 @@ export function book(page, { name, author, poster, overview }, { soft = false, t
   group.add(hinge);
 
   // Its back, rounded, with the name along it.
-  const back = drawn(page, 128, 1024, (c, bw, bh) => {
-    c.clearRect(0, 0, bw, bh); c.fillStyle = "#fff"; c.textBaseline = "middle";
-    c.save(); c.translate(bw / 2, bh * 0.1); c.rotate(Math.PI / 2);
-    let size = 58;
-    const face = (s) => `700 ${s}px -apple-system, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif`;
-    c.font = face(size);
-    while (size > 24 && c.measureText(name).width > bh * 0.56) c.font = face(size -= 4);
-    c.fillText(name, 0, 0, bh * 0.6);
-    c.globalAlpha = 0.75; c.font = face(30); c.textAlign = "right"; c.fillText((author ?? "").slice(0, 24), bh * 0.8, 0, bh * 0.2);
-    c.restore();
-    if (!soft) { c.globalAlpha = 0.6; for (const y of [0.055, 0.07, 0.93, 0.945]) c.fillRect(bw * 0.1, bh * y, bw * 0.8, 4); }
-  });
+  const back = lettered(page, name, author, 128, 1024);
   const spine = new MeshBasicNodeMaterial({ side: DoubleSide }), letters = texture(back, vec2(float(1).sub(uv().x), uv().y)).a;
   spine.colorNode = mix(cloth, vec3(0.97, 0.93, 0.82), letters.mul(0.9)).mul(shade(normalWorld)).mul(light);
   const bent = add(group, new CylinderGeometry(1, 1, HIGH, 32, 1, true, Math.PI, Math.PI), spine, -WIDE / 2, 0, 0); bent.scale.set(soft ? 0.006 : thick * 0.2, 1, thick / 2);

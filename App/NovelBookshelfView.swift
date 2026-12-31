@@ -23,8 +23,24 @@ struct NovelBookshelfView: View {
         let kept = NovelBookshelf.kept(store.shelf, hidingAudiobooks: hidesAudiobooks)
         let category = NovelBookshelf.offered(kept).contains(category) ? category : .all
         let shelf = NovelBookshelf.entries(kept, category: category, sort: sort)
+        #if os(iOS)
+        LayoutShelf(page: .books, volumes: LayoutBoard.draws(.books) ? shelf.map(layoutVolume) : [], filter: category == .all ? nil : category.title,
+                    does: ["browse": browse, "all": { self.category = .all }, "refresh": { Task { await store.refreshShelf() } }]) { stage(shelf, category) }
+        #else
+        stage(shelf, category)
+        #endif
+    }
+    #if os(iOS)
+    private func layoutVolume(_ entry: NovelLibrary.ShelfBook) -> PageData.Volume {
+        let volume = entry.volume, request = entry.displayBook.coverRequest
+        return .init(id: entry.id, name: ContentText.display(volume.title), author: ContentText.display(volume.detail), poster: request?.url, headers: request?.headers ?? [:], read: volume.read, total: volume.total, progress: volume.fraction,
+                     fresh: volume.newChapters, started: volume.started, place: ContentText.display(volume.chapter), audio: volume.isAudio, open: { showDetails(entry) },
+                     resume: { Task { if let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil { reading = next } } })
+    }
+    #endif
+    private func stage(_ shelf: [NovelLibrary.ShelfBook], _ category: NovelBookshelf.Category) -> some View {
         let entries = Dictionary(shelf.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }, refresh: { await store.refreshShelf() }) { volume in
+        return BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }, refresh: { await store.refreshShelf() }) { volume in
             guard let entry = entries[volume.id] else { return }
             guard let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil else { return }
             #if os(macOS)
