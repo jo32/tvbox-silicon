@@ -534,6 +534,7 @@ struct MusicMacMenu: View {
         .sheet(isPresented: $showsSound) { MusicSoundView().environment(store) }
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
+        .environment(\.swapRoute, nil)
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
     }
 }

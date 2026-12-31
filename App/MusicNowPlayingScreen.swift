@@ -996,6 +996,7 @@ private struct MusicNowPlayingStack: View {
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
+        .environment(\.swapRoute, stack.swapper)
         .environment(\.hidesMusicStrip, true)
     }
 }
