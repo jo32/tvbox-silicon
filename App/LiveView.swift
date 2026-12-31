@@ -1082,7 +1082,7 @@ struct FavoritesView: View {
     /// shelf has anything on it.
     private var isEmpty: Bool {
         store.visibleFavorites.isEmpty && store.unavailableFavorites.isEmpty
-            && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty)
+            && (!showsDiscoverMovies || store.followedTitles.count == 0)
             && store.videoPlaylists.playlists.isEmpty && !hasManga && !hasNovels
     }
     /// The comic favorites the page shows: with everything, or alone under their chip; in no folder
@@ -1141,15 +1141,12 @@ struct FavoritesView: View {
     private func shows(_ kind: FavoriteKind, in shelf: [FavoriteItem]) -> Bool {
         !mangaOnly && !novelsOnly && (filter == nil || filter == kind) && shelf.contains { $0.kind == kind }
     }
-    /// Whether the movies starred on Discover show here too (#6854). Off by default: then this page is as it was.
+    /// Whether titles starred on Discover show here too (#6854, #8574).
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
-    /// The movies favorited from Discover (#2782) live in their own store, not among the hearted kinds above;
-    /// when the viewer asks for them they show with everything, and with Films, which is what they are (#6854). They
-    /// are in no folder.
-    private var movies: [FollowedTitle] {
+    /// Discover favorites show with everything and with Films, in no folder.
+    private func discoverFavorites<Title: DiscoverFavorite>(_ titles: [Title]) -> [Title] {
         guard showsDiscoverMovies, !selecting, folder == nil, playlist == nil, !mangaOnly, !novelsOnly,
               filter == nil || filter == .video else { return [] }
-        let titles = store.followedTitles.titles
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return titles }
         return titles.filter { SourceNameMatch.matches(typed, $0.name) }
@@ -1172,7 +1169,8 @@ struct FavoritesView: View {
             } else {
                 let shelf = shelf()
                 let unavailable = unavailable
-                let movies = movies
+                let movies = discoverFavorites(store.followedTitles.titles)
+                let series = discoverFavorites(store.followedTitles.series.shows)
                 let manga = mangaFavorites
                 let books = shelfBooks
                 ScrollView {
@@ -1186,7 +1184,7 @@ struct FavoritesView: View {
                             // A playlist shows only its own entries, in their order, favorites or not.
                             VideoPlaylistSection(playlist: playlist, rename: renamePlaylist(playlist)) { filterKind = "" }
                         } else {
-                            if (shelf.isEmpty || mangaOnly || novelsOnly) && unavailable.isEmpty && movies.isEmpty && manga.isEmpty && books.isEmpty {
+                            if (shelf.isEmpty || mangaOnly || novelsOnly) && unavailable.isEmpty && movies.isEmpty && series.isEmpty && manga.isEmpty && books.isEmpty {
                                 if !query.isEmpty {
                                     EmptyResults.search(query)
                                 } else if folder != nil {
@@ -1198,7 +1196,8 @@ struct FavoritesView: View {
                             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                                 if shows(.live, in: shelf) { liveSection(shelf) }
                                 if shows(.video, in: shelf) { filmSection(shelf) }
-                                if !movies.isEmpty { movieSection(movies) }
+                                if !movies.isEmpty { discoverSection(movies, L10n.text("Favorite Movies")) }
+                                if !series.isEmpty { discoverSection(series, L10n.text("Favorite TV Shows")) }
                                 if shows(.episode, in: shelf) { episodeSection(shelf) }
                                 if shows(.music, in: shelf) { musicSection(shelf) }
                                 if shows(.cloud, in: shelf) { cloudSection(shelf) }
@@ -1646,11 +1645,10 @@ struct FavoritesView: View {
         .tvFocusSection()
     }
 
-    /// The movies starred on Discover (#2782), as its own shelf draws them; the star promised Favorites, so
-    /// they are here too, not only on Discover (#6854).
-    private func movieSection(_ titles: [FollowedTitle]) -> some View {
+    /// Titles starred on Discover, as its own shelves draw them.
+    private func discoverSection<Title: DiscoverFavorite>(_ titles: [Title], _ heading: String) -> some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Favorite Movies"))
+            SectionHeader(title: heading)
             LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
                 ForEach(titles) { title in
                     DiscoverFavoriteLink(title: title) {

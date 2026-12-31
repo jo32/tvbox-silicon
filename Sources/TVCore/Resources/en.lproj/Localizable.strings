@@ -1453,8 +1453,8 @@
 "Edit Layout" = "Edit Layout";
 "Autoplay Trailers" = "Autoplay Trailers";
 "Auto Search Sources" = "Auto Search Sources";
-"Show Favorite Movies in Favorites" = "Show Favorite Movies in Favorites";
-"Movies starred on Discover also appear on the Favorites page." = "Movies starred on Discover also appear on the Favorites page.";
+"Show Starred Titles in Favorites" = "Show Starred Titles in Favorites";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "Movies and TV shows starred on Discover also appear on the Favorites page.";
 "When off, a title's page waits for Search Sources before searching your sources." = "When off, a title's page waits for Search Sources before searching your sources.";
 "Featured Titles" = "Featured Titles";
 "Featured Collections" = "Featured Collections";
@@ -2509,6 +2509,8 @@
 "Unfollow Show" = "Unfollow Show";
 "Following Show" = "Following";
 "Favorite Movies" = "Favorite Movies";
+"Favorite TV Shows" = "Favorite TV Shows";
+"Favorite Movies and TV Shows" = "Favorite Movies and TV Shows";
 "Favorited" = "Favorited";
 "Add to Favorites" = "Add to Favorites";
 "Following Calendar" = "My Shows";

@@ -341,7 +341,7 @@ struct MoreView: View {
     // These two libraries notify about changes but are not Observable. Keep only their counts, not copies of the entries.
     @State private var musicExtensionCount = 0
     @State private var musicServerCount = 0
-    /// Whether the Favorites page shows the movies starred on Discover, and so counts them (#6854).
+    /// Whether the Favorites page shows titles starred on Discover, and so counts them (#6854).
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
     static let layoutKey = "more.layout"
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -519,8 +519,7 @@ struct MoreView: View {
         case .novels: NovelStore.shared.sources.count
         case .rss: FeedStore.shared.feeds.count
         case .history: store.visibleHistory.count
-        // The starred Discover movies count too while they show on the Favorites page (#6854).
-        case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
+        case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.count : 0)
         case .downloads:
             // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
             // show only videos, so a cache holding just one downloaded song read as 0 (#6195).

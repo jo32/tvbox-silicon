@@ -1449,8 +1449,8 @@
 "Edit Layout" = "レイアウトを編集";
 "Autoplay Trailers" = "予告編を自動再生";
 "Auto Search Sources" = "配信元を自動検索";
-"Show Favorite Movies in Favorites" = "お気に入りの映画をお気に入りに表示";
-"Movies starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画をお気に入りページにも表示します。";
+"Show Starred Titles in Favorites" = "星を付けた作品をお気に入りに表示";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画やテレビ番組をお気に入りページにも表示します。";
 "When off, a title's page waits for Search Sources before searching your sources." = "オフにすると、作品ページは「配信元を検索」が押されるまで配信元を検索しません。";
 "Featured Titles" = "注目の作品";
 "Featured Collections" = "特集";
@@ -2505,6 +2505,8 @@
 "Unfollow Show" = "フォローを解除";
 "Following Show" = "フォロー中";
 "Favorite Movies" = "お気に入りの映画";
+"Favorite TV Shows" = "お気に入りのテレビ番組";
+"Favorite Movies and TV Shows" = "お気に入りの映画とテレビ番組";
 "Favorited" = "お気に入り済み";
 "Add to Favorites" = "お気に入りに追加";
 "Following Calendar" = "フォロー中の番組";

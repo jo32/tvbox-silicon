@@ -131,6 +131,23 @@ import Testing
         #expect(!first.hiddenHistory.isEmpty)
     }
 
+    @Test func replacingFromAnOlderBackupKeepsFavoriteSeries() throws {
+        let first = library(), second = library()
+        let series = FollowedShow(id: 42, name: "繁花").catalogItem
+        first.followedTitles.favorite(series)
+        var document = sample()
+        document.profiles = [first.snapshot(.main, subscriptions: [])]
+        let copy = try BackupDocument.decode(document.only([.followed]).encoded())
+        _ = second.restore(copy.profiles[0], subscriptions: [], mode: .replace, parts: copy.includedParts)
+        #expect(second.followedTitles.contains(series) && second.followedShows.shows.isEmpty)
+        let older = try BackupDocument.decode(sample().encoded())
+        _ = second.restore(older.profiles[0], subscriptions: [], mode: .replace)
+        #expect(second.followedTitles.contains(series))
+        document.profiles[0].favoriteShows = []
+        _ = second.restore(document.profiles[0], subscriptions: [], mode: .replace)
+        #expect(!second.followedTitles.contains(series))
+    }
+
     @Test func restoresIntoALibrary() throws {
         let document = try BackupDocument.decode(sample().encoded())
         let backup = document.profiles[0]

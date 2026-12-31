@@ -32,9 +32,12 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// The movies the viewer favorited, newest first, kept in user defaults and synced through iCloud like followed shows.
+/// Discover favorites, newest first within each list. Older builds read every entry in `titles` as a movie,
+/// so series have their own defaults and iCloud keys, apart from both movies and the Following Calendar (#8574).
 @MainActor @Observable public final class FollowedTitles {
     public private(set) var titles: [FollowedTitle] = []
+    public let series: FollowedShows
+    public var count: Int { titles.count + series.shows.count }
     /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list
     /// is not saved (or synced) over it until the viewer favorites a movie again.
     @ObservationIgnored private var listWasDamaged = false
@@ -45,6 +48,7 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
 
     public init(defaults: UserDefaults = .standard, damagedFolder: URL? = nil) {
         self.defaults = defaults
+        series = FollowedShows(defaults: defaults, damagedFolder: damagedFolder, favorites: true)
         let rawList = defaults.data(forKey: Self.storageKey)
         if let rawList, let saved = try? JSONDecoder().decode([FollowedTitle].self, from: rawList) {
             var seen = Set<Int>()
@@ -61,8 +65,13 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
 
     public func contains(_ id: Int) -> Bool { titles.contains { $0.id == id } }
 
-    /// Favorites a movie once: favoriting it again keeps its place and only refreshes its name and artwork.
+    public func contains(_ item: TMDBCatalog.Item) -> Bool {
+        item.mediaType == .tv ? series.contains(item.id) : contains(item.id)
+    }
+
+    /// Favoriting again keeps the title's place and only refreshes its name and artwork.
     public func favorite(_ item: TMDBCatalog.Item) {
+        if item.mediaType == .tv { series.follow(item); return }
         guard let title = FollowedTitle(item: item) else { return }
         if let index = titles.firstIndex(where: { $0.id == item.id }) {
             guard titles[index] != title else { return }
@@ -73,6 +82,10 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
         if persist() { onChange?() }
     }
 
+    public func unfavorite(_ item: TMDBCatalog.Item) {
+        if item.mediaType == .tv { series.unfollow(item.id) } else { unfavorite(item.id) }
+    }
+
     public func unfavorite(_ id: Int) {
         guard let index = titles.firstIndex(where: { $0.id == id }) else { return }
         titles.remove(at: index)
@@ -80,7 +93,7 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
     }
 
     public func toggle(_ item: TMDBCatalog.Item) {
-        if contains(item.id) { unfavorite(item.id) } else { favorite(item) }
+        if contains(item) { unfavorite(item) } else { favorite(item) }
     }
 
     /// Every title by its key, as iCloud sync compares them.
