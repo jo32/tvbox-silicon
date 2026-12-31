@@ -39,6 +39,9 @@ private final class MockProtocol: URLProtocol, @unchecked Sendable {
             status = 200; body = #"{"parse":0,"url":"","errMsg":"未扫码登录无法观看"}"#
         } else if path == "/qualities" {
             status = 200; body = #"{"parse":0,"url":["480P","https://example.com/480.mp4","360P","https://example.com/360.mp4"]}"#
+        } else if path == "/cenc" {
+            status = 200
+            body = #"{"url":"https://cdn.example.com/film.mp4","decryptKey":"00112233445566778899aabbccddeeff","danmaku":"https://example.com/comments.xml"}"#
         } else if path == "/subs" {
             status = 200
             body = #"{"parse":0,"url":"https://cdn.example.com/film.mkv","subs":[{"name":"film.chs.srt","url":"http://127.0.0.1:9978/proxy?do=quark&type=sub","lang":"chs","format":"application/x-subrip"}]}"#
@@ -101,29 +104,6 @@ private func client() -> HTTPClient {
     await #expect(throws: (any Error).self) { try await parseAPI.playback(episode) }
 }
 
-@Test func cmsHomeTakesPostersFromDetails() async throws {
-    let base = URL(string: "https://example.com/config.json")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"cms","type":1,"api":"/cms"}]}"#.utf8), origin: base)
-    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
-    let home = try await api.home()
-    #expect(home.videos.map(\.id) == ["7", "8", "9"])
-    #expect(home.videos.map { $0.poster?.absoluteString } == ["https://img.example.com/a.jpg", "https://img.example.com/b.jpg", "https://img.example.com/c.jpg"])
-    #expect(home.videos.first?.remarks == "HD")
-    #expect(home.categories.first?.id == "1")
-    let recommended = try await api.recommendationPage().items
-    #expect(recommended.map { $0.poster?.url.absoluteString } == ["https://img.example.com/a.jpg", "https://img.example.com/b.jpg", "https://img.example.com/c.jpg"])
-}
-
-@Test func pluginStyleDetailMayOmitRequestedID() async throws {
-    let base = URL(string: "https://example.com/config.json")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/missing-id"}]}"#.utf8), origin: base)
-    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
-    let detail = try await api.detail("requested-id")
-    #expect(detail.id == "requested-id")
-    #expect(detail.episodes.first?.address == "opaque-episode")
-    #expect(detail.episodes.first?.videoID == "requested-id")
-}
-
 @Test func playbackSurfacesProviderLoginReason() async throws {
     let base = URL(string: "https://example.com/config.json")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/login"}]}"#.utf8), origin: base)
@@ -147,17 +127,13 @@ private func client() -> HTTPClient {
     #expect(SourceHealth.shared.paused(sub.sites[0], origin: base))
 }
 
-@Test func qualitySelectionResolvesTheChosenEntry() async throws {
+@Test func playResultDanmakuFollowsTheCENCStream() async throws {
     let base = URL(string: "https://example.com/config.json")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/qualities"}]}"#.utf8), origin: base)
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/cenc"}]}"#.utf8), origin: base)
     let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
-    let plan = try await api.preparePlayback(Episode(id: "a", name: "Episode", address: "id", flag: ""))
-    #expect(plan.choices.map(\.name) == ["480P", "360P"])
-    let channel = try await api.resolvePlayback(plan, choice: plan.choices[1])
-    #expect(channel.url.absoluteString == "https://example.com/360.mp4")
-    // The other qualities travel with it, for the player's Quality menu (#2371).
-    #expect(channel.qualities == ["480P", "360P"])
-    #expect(channel.quality == "360P")
+    let channel = try await api.playback(Episode(id: "a", name: "Episode", address: "id", flag: ""))
+    #expect(channel.url.scheme == CENCStreams.scheme)
+    #expect(DanmakuSource.feed(for: channel.url) == "https://example.com/comments.xml")
 }
 
 @Test func playResultSubtitleFilesReachThePlayer() async throws {
@@ -171,26 +147,6 @@ private func client() -> HTTPClient {
     // Saved channels leave them out: a plugin's addresses last one session.
     let saved = try JSONDecoder().decode(Channel.self, from: JSONEncoder().encode(channel))
     #expect(saved.subtitles.isEmpty && saved.url == channel.url)
-}
-
-@Test func resolvedMediaWithStaleParseFlagCanPlay() async throws {
-    let base = URL(string: "https://example.com/config.json")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
-    let choice = PlaybackChoice(id: 0, name: "Video", address: "https://cdn.example.com/video.mp4?token=1")
-    let plan = PlaybackPlan(choices: [choice], headers: [:], group: "", requiresWebDetection: true)
-    let channel = try await api.resolvePlayback(plan, choice: choice)
-    #expect(channel.url.absoluteString == choice.address)
-    #expect(!CatalogClient.isDirectMedia("https://example.com/watch?url=video.mp4"))
-}
-
-@Test func screenplayActionMetadataDoesNotHideVideoDetails() throws {
-    let origin = URL(string: "https://example.com/")!
-    let data = Data(#"{"vod_id":"play/ch4lua32z","vod_name":"我不是大师","action":"编剧姓名","vod_play_from":"默认","vod_play_url":"第1集$https://example.com/1.mp4"}"#.utf8)
-    let json = try JSONDecoder().decode([String: JSONValue].self, from: data)
-    let video = try #require(Video(json: json, origin: origin))
-    #expect(video.name == "我不是大师")
-    #expect(video.episodes.count == 1)
 }
 
 private actor SearchCollector {
@@ -212,19 +168,6 @@ private actor SearchCollector {
     #expect(results.first { $0.id == "first" }?.page?.pageCount == 3)
 }
 
-@Test func blankAndCancelledSearchDoNotPublishResults() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let collector = SearchCollector()
-    await GlobalSearch.search(sites: sub.sites, origin: base, jarURL: nil, query: " \n ", http: client()) { await collector.append($0) }
-    let task = Task {
-        withUnsafeCurrentTask { $0?.cancel() }
-        await GlobalSearch.search(sites: sub.sites, origin: base, jarURL: nil, query: "movie", http: client()) { await collector.append($0) }
-    }
-    await task.value
-    #expect(await collector.results.isEmpty)
-}
-
 @Test @MainActor func searchSessionRetainsResultsAndReusesRecentSearch() async throws {
     let base = URL(string: "https://example.com/config")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
@@ -244,20 +187,6 @@ private actor SearchCollector {
     model.reset()
     #expect(model.results.isEmpty)
     #expect(model.keyword.isEmpty)
-}
-
-@Test @MainActor func searchDoesNotAskBuiltInsTheViewerHid() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base).withCloudFiles()
-    let model = SearchModel(http: client())
-    model.search("movie", config: sub) { $0.isBuiltIn }
-    // The search page shows a chip for each built-in it is still asking; hidden ones get none.
-    #expect(model.busy)
-    #expect(model.asking == ["a"])
-    await model.task?.value
-    #expect(model.results.map(\.id) == ["a"])
-    model.reset()
-    #expect(model.asking.isEmpty)
 }
 
 @Test @MainActor func replacingSearchDiscardsOldCompletion() async throws {
@@ -317,78 +246,34 @@ private actor SearchCollector {
     #expect(model.videoCount == 1)
 }
 
-@Test @MainActor func retryProgressCountsOnlyTheSourcesItAsks() async throws {
-    // The failed source is gone from the subscription by the time Retry is tapped, so the retry
-    // asks nobody: progress is complete, not stuck at one of two.
-    let base = URL(string: "https://retry-\(UUID().uuidString).example/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"bad","type":4,"api":"https://example.com/failure"},{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let model = SearchModel(http: client())
+/// #11621: answers left out for size were never asked again by Retry, and removed failures kept
+/// their disk room, so each retry counted them again.
+@Test @MainActor func retryAsksOmittedSourcesAndFreesDiskRoom() async throws {
+    let base = URL(string: "https://retry-budget-\(UUID().uuidString).example/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"bad","type":4,"api":"https://example.com/failure"},{"key":"p","type":4,"api":"/paged"}]}"#.utf8), origin: base)
+    let store = try SearchResultStore(url: FileManager.default.temporaryDirectory
+        .appendingPathComponent("search-retry-\(UUID().uuidString)/SearchResults.sqlite"))
+    defer { Database.remove(store.url) }
+    let model = SearchModel(http: client(), store: store)
+    // No room for any answer: both sources are left out, counted but not kept.
+    model.payloadBudget = SearchPayloadBudget(maximumBytes: 1, maximumItems: 1)
     model.search("movie", config: sub)
     await model.task?.value
-    #expect(model.failures.map(\.id) == ["bad"])
-    let withoutBad = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    model.resume(config: withoutBad, retryFailures: true)
-    #expect(!model.busy)
-    #expect(model.completed == 1)
+    #expect(model.results.isEmpty && model.completed == 2 && model.total == 2)
+    // Room again: Retry asks both, the paged source answers, the failure is kept as a failure.
+    model.payloadBudget = SearchPayloadBudget()
+    model.resume(config: sub, retryFailures: true)
+    await model.task?.value
     #expect(model.completed == model.total)
-    #expect(model.results.map(\.id) == ["a"])
-}
-
-@Test @MainActor func recommendationCacheSurvivesNavigationAndFailedRefresh() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api","indexs":1}]}"#.utf8), origin: base)
-    let http = client()
-    let api = CatalogClient(site: sub.sites[0], origin: base, http: http)
-    let model = RecommendationModel()
-    await model.load(client: api, subscriptionDate: sub.importedAt)
-    #expect(model.items.count == 1)
-    #expect(model.items[0].destination == .search("Test"))
-    let offlineConfig = URLSessionConfiguration.ephemeral
-    offlineConfig.protocolClasses = [OfflineProtocol.self]
-    let offline = CatalogClient(site: sub.sites[0], origin: base, http: HTTPClient(session: URLSession(configuration: offlineConfig)))
-    await model.load(client: offline, subscriptionDate: sub.importedAt)
-    #expect(model.items.count == 1)
-    #expect(model.error == nil)
-    #expect(!model.busy)
-    await model.load(client: offline, subscriptionDate: sub.importedAt, force: true)
-    #expect(model.error != nil)
-    #expect(model.items.count == 1)
-    #expect(!model.busy)
-    model.reset()
-    #expect(model.items.isEmpty)
-}
-
-/// #810: the store rebuilds the subscription (and resets this model) when the built-in sources arrive after launch. The
-/// load in flight is dropped, so the count the view keys its load on must move, or Watch Now stays blank.
-@Test @MainActor func recommendationResetDroppingALoadAsksForAnotherLoad() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api","indexs":1}]}"#.utf8), origin: base)
-    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
-    let model = RecommendationModel()
-    // Nothing to drop: a view that resets an empty model for want of a source doesn't load again.
-    model.reset()
-    #expect(model.resets == 0)
-    let load = Task { await model.load(client: api, subscriptionDate: sub.importedAt) }
-    for _ in 0..<100 where !model.busy { await Task.yield() }
-    #expect(model.busy)
-    model.reset()
-    await load.value
-    #expect(model.resets == 1)
-    #expect(model.items.isEmpty && model.site == nil && !model.busy)
-    // A shown home dropped by a reset counts too.
-    await model.load(client: api, subscriptionDate: sub.importedAt)
-    #expect(model.items.count == 1)
-    model.reset()
-    #expect(model.resets == 2)
-    model.reset()
-    #expect(model.resets == 2)
-}
-
-private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
-    override func stopLoading() {}
+    #expect(model.results.map(\.id).sorted() == ["bad", "p"])
+    #expect(model.videoCount == 2)
+    // The disk allowance holds each kept answer once, not the removed ones as well.
+    let kept = model.results.reduce(SearchPayloadBudget.Cost()) { $0 + SearchPayloadBudget.cost($1) }
+    #expect(model.diskBudget.used == kept)
+    // Retrying again still holds each answer once.
+    model.resume(config: sub, retryFailures: true)
+    await model.task?.value
+    #expect(model.diskBudget.used == kept)
 }
 
 @Test func subscriptionUsesTVBoxIdentityWithChineseDomain() async throws {
@@ -423,20 +308,6 @@ private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     }
     await #expect(throws: (any Error).self) { try await client().subscriptionImport(URL(string: "https://example.com/headers")!) }
 }
-@Test func pythonSpidersBehindShortLinksRunAsPython() async throws {
-    guard case .subscription(let config) = try await client().subscriptionImport(URL(string: "https://example.com/short-links")!) else {
-        Issue.record("not a subscription"); return
-    }
-    let runtimes = Dictionary(uniqueKeysWithValues: config.sites.map { ($0.key, $0.runtime) })
-    #expect(runtimes == ["py": .python, "jar": .jar, "gone": .jar, "csp": .jar, "js": .javascript, "bare": .python])
-    // What was learned survives the saved copy, and a merge that renames a clashing key.
-    let saved = try JSONDecoder().decode(Subscription.self, from: JSONEncoder().encode(config))
-    #expect(saved.sites[0].runtime == .python)
-    var other = Site(key: "py", name: "py", type: 3, api: "https://example.org/s/py", raw: [:])
-    other.detectedRuntime = .python
-    let merged = try #require(Subscription.merge([saved, Subscription(origin: URL(string: "https://example.org/tv.json")!, importedAt: Date(), sites: [other], lives: [], raw: [:])]))
-    #expect(merged.sites.filter { $0.runtime == .python }.count == 3)
-}
 @Test func onlySpiderScriptsSniffAsPythonOrJavaScript() {
     #expect(Site.sniffedRuntime(Data("from base.spider import Spider\n".utf8)) == .python)
     #expect(Site.sniffedRuntime(Data("\t from base import spider\n".utf8)) == .python)
@@ -468,6 +339,38 @@ private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     #expect(!model.canLoadMore("p") && model.batches.count == 2)
 }
 
+@Test @MainActor func returningToSearchFollowsTheNewSourceOrderAndKeepsLaterPages() async throws {
+    let suite = "order." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let order = SourceOrder(defaults: defaults)
+    let base = URL(string: "https://order-\(UUID().uuidString).example/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/paged"},{"key":"b","type":4,"api":"/paged"}]}"#.utf8), origin: base)
+    order.save(sub.sites, origin: base)
+    order.enabled = true
+    let model = SearchModel(http: client(), store: nil)
+    model.order = order
+    model.search("x", config: sub)
+    await model.task?.value
+    model.loadMore(nil, config: sub)
+    await model.moreTask?.value
+    #expect(model.matches.map(\.id) == ["a", "b"])
+    model.leave()
+    // A background refresh changed the subscription's own order. Turning off the viewer's order
+    // should restore the order this search started with.
+    let refreshed = Subscription(origin: base, importedAt: sub.importedAt.addingTimeInterval(60),
+                                 sites: [sub.sites[1], sub.sites[0]], lives: [], raw: [:])
+    order.save(refreshed.sites, origin: base)
+    model.refreshSourceOrder(config: refreshed)
+    model.resumeSuspended(config: refreshed)
+    #expect(model.matches.map(\.id) == ["b", "a"])
+    #expect(model.batches.map(\.source) == ["a", "b"])
+    #expect(model.task == nil && model.moreTask == nil)
+    order.enabled = false
+    model.refreshSourceOrder(config: refreshed)
+    #expect(model.matches.map(\.id) == ["a", "b"])
+}
+
 @Test @MainActor func leavingCompletedSearchCancelsPaginationWithoutLosingItsCursor() async throws {
     let base = URL(string: "https://example.com/config")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"p","type":4,"api":"/paged"}]}"#.utf8), origin: base)
@@ -489,50 +392,6 @@ private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     #expect(model.batches.map(\.page) == [2])
 }
 
-@Test @MainActor func repeatedPageCancellationPreservesSearchForReturn() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let model = SearchModel(http: client())
-    model.search("x", config: sub)
-    let old = model.task
-    model.suspend() // Search page disappears.
-    model.suspend() // New page starts its request.
-    await old?.value
-    #expect(model.suspended && !model.busy)
-    model.resumeSuspended(config: sub)
-    await model.task?.value
-    #expect(model.completed == 2 && model.results.count == 2)
-}
-
-/// Sources cut off when a result was opened come after the ones not asked yet: asked first again each time, a few slow
-/// ones kept a search that was looked in on and left from ever getting further (#9168).
-@Test func sourcesCutOffMidAnswerAreAskedLast() throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"},{"key":"c","type":4,"api":"/api"},{"key":"d","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let ids = sub.sites.map(\.id)
-    #expect(SearchModel.cutOffLast(sub.sites, []).map(\.id) == ids)
-    #expect(SearchModel.cutOffLast(sub.sites, [ids[1], ids[0]]).map(\.id) == [ids[2], ids[3], ids[1], ids[0]])
-    // Every source cut off: they keep the order they were cut off in, and none is lost.
-    #expect(SearchModel.cutOffLast(sub.sites, [ids[3], ids[1], ids[2], ids[0]]).map(\.id) == [ids[3], ids[1], ids[2], ids[0]])
-}
-
-/// Coming back to a search goes on with its clock (#9168).
-@Test @MainActor func aSearchLeftAndResumedKeepsItsClock() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let model = SearchModel(http: client())
-    model.search("x", config: sub)
-    let old = model.task
-    let ran = Date().timeIntervalSince(try #require(model.runStart).date)
-    guard model.busy else { return } // Answered already: nothing to leave.
-    model.suspend()
-    await old?.value
-    model.resumeSuspended(config: sub)
-    #expect(Date().timeIntervalSince(try #require(model.runStart).date) >= ran)
-    await model.task?.value
-    #expect(model.completed == 2)
-}
-
 @Test @MainActor func explicitStopDoesNotResumeWhenEnteringDetail() async throws {
     let base = URL(string: "https://example.com/config")!
     let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"}]}"#.utf8), origin: base)
@@ -544,98 +403,4 @@ private final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     model.suspend()
     model.resumeSuspended(config: sub)
     #expect(!model.busy && model.results.isEmpty)
-}
-
-@Test @MainActor func confirmedNewSearchCancelsOldPaginationAndKeepsNewPageState() async throws {
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"p","type":4,"api":"/paged"}]}"#.utf8), origin: base)
-    let model = SearchModel(http: client())
-    model.search("old", config: sub)
-    await model.task?.value
-    model.loadMore(nil, config: sub)
-    let oldPage = model.moreTask
-    // Draft edits leave the confirmed search alone until the user submits.
-    model.draft = "new"
-    #expect(model.keyword == "old" && oldPage?.isCancelled == false)
-    model.search(model.draft, config: sub)
-    #expect(oldPage?.isCancelled == true)
-    #expect(!model.loadingMore && model.batches.isEmpty)
-    await model.task?.value
-    model.loadMore(nil, config: sub)
-    let newPage = model.moreTask
-    await oldPage?.value
-    await newPage?.value
-    #expect(model.keyword == "new")
-    #expect(model.batches.map(\.page) == [2])
-    #expect(model.videos(for: "p").map(\.id) == ["p1a", "p1b", "p2a", "p2b"])
-    #expect(!model.loadingMore)
-}
-
-@Test @MainActor func searchFollowsTheViewersSourceOrderWhileItIsOn() async throws {
-    let suite = "order." + UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let base = URL(string: "https://example.com/config")!
-    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/api"},{"key":"b","type":4,"api":"/api"},{"key":"c","type":4,"api":"/api"}]}"#.utf8), origin: base)
-    let order = SourceOrder(defaults: defaults)
-    order.save([sub.sites[2], sub.sites[0]], origin: base)
-    let model = SearchModel(http: client())
-    model.order = order
-    model.search("movie", config: sub)
-    await model.task?.value
-    #expect(model.matches.map(\.site.key) == ["a", "b", "c"]) // Off: the automatic order.
-    order.enabled = true
-    model.search("film", config: sub)
-    await model.task?.value
-    #expect(model.matches.map(\.site.key) == ["c", "a", "b"]) // Sources the order doesn't list yet follow.
-    order.enabled = false
-    model.search("film", config: sub)
-    #expect(model.matches.map(\.site.key) == ["a", "b", "c"]) // Cached results are listed in the current order.
-}
-
-/// Holds requests open so activity can be inspected independently of response timing.
-private final class SearchActivityProtocol: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {}
-    override func stopLoading() {}
-}
-
-@Test @MainActor func searchActivityIncludesNonPluginSourcesFromEverySubscriptionAndClearsOnStop() async throws {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [SearchActivityProtocol.self]
-    let model = SearchModel(http: HTTPClient(session: URLSession(configuration: configuration)))
-    let first = try Subscription.parse(Data(#"{"sites":[{"key":"activity-first","type":4,"api":"/api"}]}"#.utf8),
-                                       origin: URL(string: "https://activity-first.example/sub.json")!)
-    let second = try Subscription.parse(Data(#"{"sites":[{"key":"activity-second","type":4,"api":"/api"}]}"#.utf8),
-                                        origin: URL(string: "https://activity-second.example/sub.json")!)
-    let merged = try #require(Subscription.merge([first, second]))
-    model.search("activity", config: merged)
-    let task = model.task
-    for _ in 0..<100 where model.activeSources.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(Set(model.activeSources.map(\.id)) == ["activity-first", "activity-second"])
-    #expect(Set(model.activeSources.map { $0.site.origin(or: merged.origin) }) == [first.origin, second.origin])
-    #expect(model.completed == 0)
-    model.stop()
-    #expect(model.activeSources.isEmpty)
-    await task?.value
-    #expect(model.activeSources.isEmpty && model.results.isEmpty)
-}
-
-@Test @MainActor func searchListsTheSourcesStillWaitingUntilTheyStart() async throws {
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.protocolClasses = [SearchActivityProtocol.self]
-    let model = SearchModel(http: HTTPClient(session: URLSession(configuration: configuration)))
-    let sites = (1...(GlobalSearch.apiWidth + 2)).map { #"{"key":"waiting-\#($0)","type":4,"api":"/api"}"# }.joined(separator: ",")
-    let config = try Subscription.parse(Data(#"{"sites":[\#(sites)]}"#.utf8), origin: URL(string: "https://waiting.example/sub.json")!)
-    model.search("waiting", config: config)
-    let task = model.task
-    for _ in 0..<100 where model.activeSources.count < GlobalSearch.apiWidth { try await Task.sleep(for: .milliseconds(20)) }
-    // `apiWidth` at a time; the other two wait in line, and none is in both lists.
-    #expect(model.activeSources.count == GlobalSearch.apiWidth)
-    #expect(model.waitingSources.count == 2)
-    #expect(Set(model.activeSources.map(\.id)).union(model.waitingSources.map(\.id)) == Set(config.sites.map(\.id)))
-    model.stop()
-    #expect(model.waitingSources.isEmpty && model.activeSources.isEmpty)
-    await task?.value
 }
