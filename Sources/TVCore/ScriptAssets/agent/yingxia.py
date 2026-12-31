@@ -3,7 +3,7 @@
   python3 yingxia.py                             the tools and what they take
   python3 yingxia.py call TOOL ['{json}'|@file]  runs one and prints its answer
   python3 yingxia.py stdio                       an MCP server on standard input and output, for MCP clients"""
-import hashlib, hmac, http.client, json, os, plistlib, socket, ssl, struct, sys, threading, urllib.parse
+import base64, hashlib, hmac, http.client, json, os, plistlib, socket, ssl, struct, sys, threading, urllib.parse, urllib.request
 KEY, HOSTS = os.environ.get("YINGXIA_KEY", "{{key}}"), os.environ.get("YINGXIA_HOSTS", "{{hosts}}").split()
 CABLE, PORT = os.environ.get("YINGXIA_CABLE", "{{cable}}") == "yes", int(os.environ.get("YINGXIA_PORT", "8795"))
 LAST = [""]
@@ -31,8 +31,32 @@ def wired():
             if ask(s, MessageType="Connect", DeviceID=phone["DeviceID"], PortNumber=socket.htons(PORT)).get("Number") == 0: return s
             s.close()
     except (OSError, AttributeError): pass
+def proxy_for(scheme, host):  # honors https_proxy / http_proxy / no_proxy environment variables
+    if not host or urllib.request.proxy_bypass(host): return None
+    raw = urllib.request.getproxies().get(scheme) or urllib.request.getproxies().get("all")
+    return urllib.parse.urlsplit(raw if "://" in raw else "http://" + raw) if raw else None
 def far(url):  # through Cloudflare or Yingxia's server, which passes messages on to the app
-    link = urllib.parse.urlsplit(url); secure = link.scheme == "https"; s = socket.create_connection((link.hostname, link.port or (443 if secure else 80)), 10)
+    link = urllib.parse.urlsplit(url); secure = link.scheme == "https"; port = link.port or (443 if secure else 80)
+    proxy = proxy_for(link.scheme, link.hostname)
+    if proxy and proxy.hostname:
+        s = socket.create_connection((proxy.hostname, proxy.port or (443 if proxy.scheme == "https" else 80)), 10)
+        if proxy.scheme == "https": s = ssl.create_default_context().wrap_socket(s, server_hostname=proxy.hostname)
+        target = "[%s]:%d" % (link.hostname, port) if ":" in link.hostname else "%s:%d" % (link.hostname, port)
+        head = "CONNECT %s HTTP/1.1\r\nHost: %s\r\n" % (target, target)
+        if proxy.username is not None:
+            cred = "%s:%s" % (urllib.parse.unquote(proxy.username), urllib.parse.unquote(proxy.password or ""))
+            head += "Proxy-Authorization: Basic %s\r\n" % base64.b64encode(cred.encode()).decode()
+        s.sendall((head + "\r\n").encode())
+        reply = b""
+        while b"\r\n\r\n" not in reply:
+            chunk = s.recv(4096)
+            if not chunk: s.close(); raise OSError("proxy closed")
+            reply += chunk
+        status = reply.split(b"\r\n", 1)[0].split(b" ", 2)
+        if len(status) < 2 or not status[1].startswith(b"2"):
+            s.close(); raise OSError("proxy %s" % reply.split(b"\r\n", 1)[0].decode("latin-1", "replace"))
+    else:
+        s = socket.create_connection((link.hostname, port), 10)
     return ssl.create_default_context().wrap_socket(s, server_hostname=link.hostname) if secure else s
 def doors():  # the ways to the app, the last one that worked first: how to open it, its name and the path there
     near, away = [h for h in HOSTS if "://" not in h], [h for h in HOSTS if "://" in h]; wait = 2 if away else 4
