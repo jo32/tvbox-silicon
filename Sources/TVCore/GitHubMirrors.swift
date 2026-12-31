@@ -16,6 +16,9 @@ final class GitHubMirrors: @unchecked Sendable {
     private let lock = NSLock()
     private var preferred = 0
     private var gitHubFailed: Date?
+    /// Every proxy stayed silent for a fresh fetch then: for ten minutes the everyday order holds, so refreshing many
+    /// lists doesn't wait on the same dead proxies for each.
+    private var proxiesFailed: Date?
 
     /// The file on raw.githubusercontent.com, also when a configuration wraps it in its own proxy
     /// (`https://proxy.example/https://raw.githubusercontent.com/...`, or without the inner `https://` as
@@ -68,11 +71,18 @@ final class GitHubMirrors: @unchecked Sendable {
     /// Runs `load` for `url`, and for a GitHub file that fails, again for GitHub and its mirrors: the
     /// configuration's own proxy first, then GitHub (skipped for ten minutes after it failed), then the
     /// mirrors starting with the one that last worked. Throws GitHub's error when every address fails.
-    func fetch<T: Sendable>(_ url: URL, timeout: TimeInterval, _ load: @Sendable (URL, TimeInterval) async throws -> T) async throws -> T {
+    /// `fresh` is the viewer asking for the file as it is now (#10650): jsDelivr holds a branch file at
+    /// its edge for up to 12 hours and does not revalidate on request, so the proxies, which fetch
+    /// GitHub as they answer, go first and jsDelivr stays as the fallback that keeps the file reachable.
+    func fetch<T: Sendable>(_ url: URL, timeout: TimeInterval, fresh: Bool = false,
+                            _ load: @Sendable (URL, TimeInterval) async throws -> T) async throws -> T {
         guard let file = Self.gitHubFile(url) else { return try await load(url, timeout) }
         let mirrors = Self.mirrors(of: file)
         let (start, skipGitHub) = lock.withLock { (preferred, gitHubFailed.map { Date().timeIntervalSince($0) < 600 } ?? false) }
-        let rotated = mirrors.indices.map { mirrors[(start + $0) % mirrors.count] }
+        let starting = mirrors.indices.map { mirrors[(start + $0) % mirrors.count] }
+        let live = fresh && !lock.withLock { proxiesFailed.map { Date().timeIntervalSince($0) < 600 } ?? false }
+        let rotated = live ? starting.filter { !Self.cdns.contains($0.host() ?? "") }
+            + starting.filter { Self.cdns.contains($0.host() ?? "") } : starting
         // A github.com file page is never fetched as itself: a `blob` page answers 200 with the
         // page's HTML, which would be taken for the file (a Tachiyomi repository's `index.json`
         // pasted from the browser failed exactly so), and a `raw` page only redirects to `file`.
@@ -87,7 +97,10 @@ final class GitHubMirrors: @unchecked Sendable {
             do {
                 let value = try await load(candidate, min(timeout, Self.patience))
                 lock.withLock {
-                    if candidate == file { gitHubFailed = nil } else if let index = mirrors.firstIndex(of: candidate) { preferred = index }
+                    if live, Self.cdns.contains(candidate.host() ?? "") { proxiesFailed = Date() }
+                    // A fresh fetch answering through a proxy does not make it the everyday mirror.
+                    if candidate == file { gitHubFailed = nil }
+                    else if !fresh, let index = mirrors.firstIndex(of: candidate) { preferred = index }
                 }
                 return value
             } catch {

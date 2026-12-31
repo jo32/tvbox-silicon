@@ -53,6 +53,9 @@ rsync -a --delete --exclude Headers --exclude Modules "$FRAMEWORK/" "$COPY/"
 # Node links OpenSSL, a commonly used SDK: without a privacy manifest TestFlight review marks the build invalid
 # (ITMS-91061), as it did the Python frameworks.
 cp "$SRCROOT/Config/Python/PrivacyInfo.xcprivacy" "$COPY/"
+# The prebuilt binary carries its local symbols, 13 MB the app never reads; node_start and the other exports stay.
+xcrun strip -x "$COPY/NodeMobile" 2>/dev/null
+[ -n "$SIGN" ] || /usr/bin/codesign --force --sign - --timestamp=none "$COPY"
 if [ -n "$SIGN" ]; then
   /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" ${OTHER_CODE_SIGN_FLAGS:-} --timestamp=none \
     --preserve-metadata=identifier,entitlements,flags --generate-entitlement-der "$COPY"

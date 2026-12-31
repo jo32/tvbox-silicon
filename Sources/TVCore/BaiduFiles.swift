@@ -19,6 +19,10 @@ actor BaiduFiles {
     static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     /// The User-Agent Baidu's download links are handed to (its own clients'; as AList/OpenList send).
     static let downloadAgent = "pan.baidu.com"
+    /// The User-Agents tried on a download link, in order: OpenList reads the link `original` asks for as "netdisk".
+    static let downloadAgents = [downloadAgent, "netdisk"]
+    /// How long a refusal of every User-Agent stands before the links are tried again.
+    static let refusalLifetime: TimeInterval = 600
     static let api = "https://pan.baidu.com/api"
     /// The web app's id, which every web API call names.
     static let appID = "250528"
@@ -46,21 +50,20 @@ actor BaiduFiles {
     private var jar = CookieJar()
     /// Whether the sign-in it was asked for is an SVIP, and when it was asked.
     private var membership: (cookie: String, svip: Bool, asked: Date)?
+    /// The User-Agent this sign-in's download links answered to, or the usual one while they refuse them all.
+    private var agent: (cookie: String, name: String, refused: Date?)?
+    /// The preview addresses of the folder last asked for them, by path: a comic's pages share one listing.
+    private var previews: (cookie: String, folder: String, asked: Date, pictures: [String: URL])?
     /// The names of the cookies the last request carried and of those its answer set, for the diagnostic line of a
     /// request Baidu answered as not signed in (#5520). Names only.
     private var lastCookies: (sent: [String], set: [String]) = ([], [])
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
          wait: (@Sendable (Int) async throws -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            // send() follows redirects itself: it has to fold each hop's Set-Cookie into the jar
-            // before the next request, and stop a /s/<code> <> /share/init loop before URLSession's
-            // own limit turns it into NSURLErrorHTTPTooManyRedirects (-1007).
-            return URLSession(configuration: configuration, delegate: BaiduNoRedirect(), delegateQueue: nil)
-        }()
+        // send() follows redirects itself: it has to fold each hop's Set-Cookie into the jar
+        // before the next request, and stop a /s/<code> <> /share/init loop before URLSession's
+        // own limit turns it into NSURLErrorHTTPTooManyRedirects (-1007).
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false, delegate: BaiduNoRedirect())
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).baiduCookie ?? "" }
         self.wait = wait ?? { try await Task.sleep(for: .seconds($0)) }
     }
@@ -70,13 +73,17 @@ actor BaiduFiles {
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = []
         for page in 1...50 {
-            let answer = try await json("/list", [("dir", folder), ("order", "name"), ("desc", "0"), ("showempty", "0"),
-                                                  ("page", "\(page)"), ("num", "\(Self.pageSize)")])
-            let items = answer["list"] as? [[String: Any]] ?? []
+            let items = try await listing(folder, page: page)
             files += items.compactMap(Self.file)
             if items.count < Self.pageSize { break }
         }
         return files
+    }
+
+    private func listing(_ folder: String, page: Int) async throws -> [[String: Any]] {
+        let answer = try await json("/list", [("dir", folder), ("order", "name"), ("desc", "0"), ("showempty", "0"),
+                                              ("page", "\(page)"), ("num", "\(Self.pageSize)")])
+        return answer["list"] as? [[String: Any]] ?? []
     }
 
     /// Files and folders anywhere in the drive whose names hold `keywords`. Baidu says only whether more follow.
@@ -198,7 +205,78 @@ actor BaiduFiles {
               let url = URL(string: address), let size = Self.number(item["size"]), size > 0 else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        return CloudStreams.Source(url: url, headers: ["Cookie": jar.header, "User-Agent": Self.downloadAgent], length: Int(size), name: name)
+        let agent = await downloadAgent(for: url)
+        return CloudStreams.Source(url: url, headers: ["Cookie": jar.header, "User-Agent": agent], length: Int(size), name: name)
+    }
+
+    /// The User-Agent `url` answers to, tried on one byte and kept for the sign-in: accounts have reported
+    /// 403 for every file with the usual one (#10981). Not tried with a real account.
+    private func downloadAgent(for url: URL) async -> String {
+        if let agent, agent.cookie == signedIn, agent.refused.map({ -$0.timeIntervalSinceNow < Self.refusalLifetime }) ?? true { return agent.name }
+        let cookie = signedIn
+        for name in Self.downloadAgents {
+            guard let status = await linkStatus(url, agent: name) else { return Self.downloadAgent }
+            if status == 403 { continue }
+            if (200..<300).contains(status) {
+                agent = (cookie, name, nil)
+                if name != Self.downloadAgent { Diagnostics.shared.record(.info, "files", "baidu download links answer to \(name)") }
+                return name
+            }
+            return Self.downloadAgent
+        }
+        agent = (cookie, Self.downloadAgent, Date())
+        Diagnostics.shared.record(.warning, "files", "baidu download link refused status=403 with every User-Agent")
+        return Self.downloadAgent
+    }
+
+    /// The status `url` ends at after its redirects, asked for its first byte; nil when there was no answer.
+    private func linkStatus(_ url: URL, agent: String) async -> Int? {
+        var target = url
+        for _ in 0..<Self.redirectLimit {
+            var request = URLRequest(url: target)
+            for (field, value) in ["Cookie": jar.header, "User-Agent": agent, "Range": "bytes=0-0"] { request.setValue(value, forHTTPHeaderField: field) }
+            // Only the headers matter: a server that ignores the range would send the whole file.
+            guard let (bytes, response) = try? await session.httpBytes(for: request), let http = response as? HTTPURLResponse else { return nil }
+            bytes.task.cancel()
+            guard (300..<400).contains(http.statusCode), let location = http.value(forHTTPHeaderField: "Location"),
+                  let next = URL(string: location, relativeTo: target) else { return http.statusCode }
+            target = next.absoluteURL
+        }
+        return nil
+    }
+
+    /// A picture as Baidu's own pages show it: the largest copy it makes. Baidu turns some accounts' downloads down with
+    /// a 403 while still showing their pictures (#10347, #9956), so a refused original is read from here.
+    func picture(_ path: String, name: String) async throws -> CloudStreams.Source {
+        let target = String(decoding: try JSONSerialization.data(withJSONObject: [path], options: [.withoutEscapingSlashes]), as: UTF8.self)
+        let answer = try await json("/filemetas", [("target", target), ("thumb", "1"), ("dlink", "0")])
+        var url = (answer["info"] as? [[String: Any]])?.first.flatMap(Self.picture)
+        // The file's details can come without previews; the folder's listing, which Baidu's pages draw from, has them.
+        if url == nil { url = try await listedPictures((path as NSString).deletingLastPathComponent)[path] }
+        guard let url else {
+            Diagnostics.shared.record(.warning, "files", "baidu has no preview of the picture")
+            throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
+        }
+        return CloudStreams.Source(url: url, headers: headers, length: 0, name: name)
+    }
+
+    private func listedPictures(_ folder: String) async throws -> [String: URL] {
+        if let previews, previews.cookie == signedIn, previews.folder == folder, -previews.asked.timeIntervalSinceNow < Self.refusalLifetime { return previews.pictures }
+        var pictures: [String: URL] = [:]
+        for page in 1...50 {
+            let items = try await listing(folder, page: page)
+            for item in items { if let path = item["path"] as? String, let url = Self.picture(item) { pictures[path] = url } }
+            if items.count < Self.pageSize { break }
+        }
+        previews = (signedIn, folder, Date(), pictures)
+        return pictures
+    }
+
+    /// The largest of a file's `thumbs`, asked for at 1600 points a side: the address names the size it wants.
+    static func picture(_ item: [String: Any]) -> URL? {
+        guard let thumbs = item["thumbs"] as? [String: Any],
+              let address = ["url4", "url3", "url2", "url1"].lazy.compactMap({ thumbs[$0] as? String }).first(where: { !$0.isEmpty }) else { return nil }
+        return URL(string: address.replacingOccurrences(of: "size=c[0-9]+_u[0-9]+", with: "size=c1600_u1600", options: .regularExpression))
     }
 
     static func isPlaylist(_ data: Data) -> Bool {

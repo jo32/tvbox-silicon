@@ -174,6 +174,7 @@ public final class PluginSession implements HostSession {
     public void close() throws Exception {
         try { spider.destroy(); spider.closeHostResources(); }
         finally {
+            PluginErrors.uninstall();
             android.os.Looper.shutdown();
             if (bridge != null) bridge.close();
             CloudDriveBridge.closeStandardPort();

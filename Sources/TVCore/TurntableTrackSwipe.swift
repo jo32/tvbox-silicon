@@ -10,3 +10,13 @@ public enum TurntableTrackSwipe {
         return dx < 0 ? .next : .previous
     }
 }
+
+/// Turning the Turntable deck by dragging it (#10299): the deck follows the finger, so a drag down tips the
+/// view down over it (the top of the deck comes toward the viewer) and a drag up tips it back. The pitch
+/// used to run against the finger on the phone, where the same drag showed the deck from below.
+public enum TurntableOrbit {
+    /// Degrees of pitch for a vertical drag of `dragY` points (down positive), at half the yaw's rate.
+    public static func pitch(dragY: Double, degreesPerPoint: Double) -> Double {
+        dragY * degreesPerPoint * 0.5
+    }
+}

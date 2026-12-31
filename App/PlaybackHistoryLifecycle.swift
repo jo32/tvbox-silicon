@@ -42,7 +42,8 @@ import AppKit
     private static var terminationObserver: NSObjectProtocol?
     /// A Mac app exits as soon as `willTerminate` returns, so this waits for the writes, blocking: a few milliseconds.
     /// `history` is read then, for the profile open at the time.
-    static func saveOnTermination(_ history: @escaping @MainActor @Sendable () -> PlaybackHistory) {
+    static func saveOnTermination(_ history: @escaping @MainActor @Sendable () -> PlaybackHistory,
+                                  favorites: @escaping @MainActor @Sendable () -> Favorites) {
         guard terminationObserver == nil else { return }
         // No queue: the observer runs on the posting (main) thread before the app exits.
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
@@ -53,6 +54,10 @@ import AppKit
                 session?.saveHistory()
                 history.waitForPendingWrites()
                 if let playerHistory = session?.history, playerHistory !== history { playerHistory.waitForPendingWrites() }
+                // Saved off the main actor too: quitting right after a like or a page read must not lose it.
+                favorites().waitForPendingWrites()
+                MusicLibrary.shared.flush()
+                NovelStore.shared.flushShelf()
             }
         }
     }

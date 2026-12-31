@@ -29,12 +29,7 @@ actor TianyiFiles {
     private var current: Session?
 
     init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).tianyiToken ?? "" }
     }
 

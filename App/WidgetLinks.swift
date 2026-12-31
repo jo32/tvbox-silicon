@@ -33,7 +33,16 @@ import WidgetData
     // MARK: Music
 
     static func music(_ command: WidgetMusicCommand, store: Store) {
-        guard !store.hiddenSections.contains(.music) else { return }
+        guard !store.hiddenSections.contains(.music) else {
+            // The button started the app: Music shows once the subscription is in.
+            if awaitsSubscription(store) {
+                Task {
+                    await subscription(store)
+                    if !store.hiddenSections.contains(.music) { music(command, store: store) }
+                }
+            }
+            return
+        }
         let music = store.music
         switch command {
         case .toggle:
@@ -76,6 +85,7 @@ import WidgetData
             // The app's pages start again for the new profile.
             try? await Task.sleep(for: .milliseconds(600))
         }
+        if needsSubscription(link, store: store) { await subscription(store) }
         switch link {
         case let .watch(id, _):
             if let entry = store.visibleHistory.first(where: { $0.context.id == id }) { store.resume(entry) } else { show(.home, store) }
@@ -116,6 +126,31 @@ import WidgetData
             guard !store.hiddenSections.contains(.music) else { return show(.home, store) }
             playLiked(store, shuffled: false, from: id)
         }
+    }
+
+    /// Whether a link opens something only the subscription brings. A tap that starts the app arrives before it has
+    /// loaded: the title then had no source and Music was still hidden, so the app only opened on Watch Now (#10197).
+    private static func needsSubscription(_ link: WidgetLink, store: Store) -> Bool {
+        switch link {
+        case let .watch(id, _):
+            guard let entry = store.visibleHistory.first(where: { $0.context.id == id }) else { return false }
+            return entry.context.sourceKey != CloudFiles.sourceKey && (entry.completed || DownloadLibrary.shared.completedItem(for: entry.context) == nil)
+        case .favorite, .channel: return true
+        case let .section(section): return store.hiddenSections.contains(appSection(section))
+        case .nowPlaying, .likedSongs, .song: return store.hiddenSections.contains(.music)
+        case .comic: return store.hiddenSections.contains(.manga)
+        case .novel: return store.hiddenSections.contains(.novels)
+        case .show, .upNext, .calendar: return false
+        }
+    }
+
+    private static func awaitsSubscription(_ store: Store) -> Bool {
+        store.subscription == nil && store.subscriptions.contains(where: \.enabled)
+    }
+
+    /// Waits for the subscription, up to 10 s; not at all without one.
+    private static func subscription(_ store: Store) async {
+        for _ in 0..<100 where awaitsSubscription(store) { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     private static func appSection(_ section: WidgetSection) -> AppSection {
@@ -171,6 +206,8 @@ import WidgetData
             // Just launched: the page shows at once, the search once the subscription has loaded.
             guard let config = await subscription(store) else { return .done }
             let model = store.searchModel
+            // A link searches everything, whatever subscription the page was last limited to.
+            model.limit(to: nil)
             model.draft = text
             model.search(text, config: config) { [store] site in store.leftOutOfSearch(site, origin: config.origin) }
             return .done
@@ -187,6 +224,9 @@ import WidgetData
         case let .play(url):
             // As Settings › Play a URL: `AppLink` let only an http or https address through.
             store.playing = Channel(name: L10n.text("URL Playback"), url: url)
+            return .done
+        case let .watch(code):
+            WatchTogether.shared.join(code, store: store)
             return .done
         case .continueWatching:
             _ = await subscription(store)

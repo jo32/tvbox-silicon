@@ -78,7 +78,71 @@ public struct CategoryFilter: Identifiable, Hashable, Sendable, Codable {
     public static func initialChoices(_ filters: [CategoryFilter]) -> [String: String] {
         Dictionary(filters.map { ($0.key, $0.initial) }, uniquingKeysWith: { first, _ in first })
     }
+
+    /// Past this many choices a filter gets a search box (#11007, item 5): a source browsing by performer,
+    /// studio or tag can offer 400 choices, and scrolling a menu for one name is the hard part. The Mac
+    /// panel already starts scrolling past 30, so the same line decides here.
+    public static let searchableOptionCount = 30
+    public var isSearchable: Bool { options.count > Self.searchableOptionCount }
+
+    /// The choices whose name contains `query`, in the source's order; a blank query keeps them all.
+    /// Case and accents don't matter, so "sato" finds "Satō" while a half-typed name narrows the list.
+    public func matchingOptions(query: String) -> [Option] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return options }
+        return options.filter { $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
 }
+
+/// The last filter choices picked in a category (#10339), kept per source and category so the bar can offer
+/// them back in one tap instead of picking 类型, 地区 and 年份 again every visit. A category still opens on
+/// its initial choices; nothing is applied until the viewer asks. Resetting doesn't erase the memory.
+public enum CategoryFilterMemory {
+    public static let key = "categoryFilters.lastUsed"
+    /// Categories remembered; beyond this the ones picked longest ago go, so the store stays small.
+    static let limit = 100
+
+    /// `choices` kept to what `filters` still offer, over their initial values.
+    public static func validated(_ choices: [String: String], for filters: [CategoryFilter]) -> [String: String] {
+        var result = CategoryFilter.initialChoices(filters)
+        for filter in filters {
+            if let value = choices[filter.key], filter.options.contains(where: { $0.value == value }) {
+                result[filter.key] = value
+            }
+        }
+        return result
+    }
+
+    /// Remembers a picked set, unless it is the initial one.
+    public static func save(_ choices: [String: String], for filters: [CategoryFilter], scope: String,
+                            defaults: UserDefaults = .standard) {
+        let kept = validated(choices, for: filters)
+        guard kept != CategoryFilter.initialChoices(filters) else { return }
+        var all = load(defaults).filter { $0.scope != scope }
+        all.append(Saved(scope: scope, choices: kept))
+        all.removeFirst(max(0, all.count - limit))
+        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: key) }
+    }
+
+    /// The remembered set for a category, validated against what it offers now; nil when there is none or
+    /// it no longer differs from the initial choices.
+    public static func last(for filters: [CategoryFilter], scope: String,
+                            defaults: UserDefaults = .standard) -> [String: String]? {
+        guard let saved = load(defaults).last(where: { $0.scope == scope }) else { return nil }
+        let kept = validated(saved.choices, for: filters)
+        return kept == CategoryFilter.initialChoices(filters) ? nil : kept
+    }
+
+    /// Oldest first.
+    private struct Saved: Codable {
+        let scope: String
+        let choices: [String: String]
+    }
+    private static func load(_ defaults: UserDefaults) -> [Saved] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) } ?? []
+    }
+}
+
 public struct Episode: Identifiable, Hashable, Sendable, Codable {
     public let id: String
     public let name: String
@@ -737,10 +801,19 @@ public struct CatalogClient: Sendable {
         default: return ["filters": String(decoding: data, as: UTF8.self)]
         }
     }
-    public func detail(_ id: String, cached: Bool = false) async throws -> Video {
+    /// The details kept when the video was last played, for some hours. The file read and the whole
+    /// `Video` decode run detached: a detail can carry every episode of a long series, and neither
+    /// belongs on the caller's thread (the page that asked is usually on the main actor).
+    public func storedDetail(_ id: String) async -> Video? {
         let scope = EpisodeSkipSettings.scope(origin: origin, source: site.sourceKey, video: id)
-        if cached, let data = MediaCache.shared.data(for: "detail", kind: .catalog, scope: scope),
-           let video = try? JSONDecoder().decode(Video.self, from: data), video.id == id { return video }
+        return await Task.detached(priority: .userInitiated) {
+            guard let data = MediaCache.shared.data(for: "detail", kind: .catalog, scope: scope),
+                  let video = try? JSONDecoder().decode(Video.self, from: data), video.id == id else { return nil }
+            return video
+        }.value
+    }
+    public func detail(_ id: String, cached: Bool = false) async throws -> Video {
+        if cached, let video = await storedDetail(id) { return video }
         var json = try await request(["ac": "detail", "ids": id])
         if let list = json["list"]?.array {
             json["list"] = .array(list.map { item in

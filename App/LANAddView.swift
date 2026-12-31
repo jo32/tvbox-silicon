@@ -18,6 +18,7 @@ import TVCore
     private(set) var deadline: Date?
     /// The address a phone sent, waiting for Add or Don't Add.
     private(set) var received: LANDrop.Submission?
+    let conflictPresenter = UUID()
     private(set) var adding = false
     /// The backup another device sent, for Copy from iPhone or iPad; the server stops once one comes.
     private(set) var backup: BackupDocument?
@@ -139,7 +140,35 @@ import TVCore
         guard let submission = received, !adding else { return }
         adding = true
         defer { adding = false }
-        await store.importSubscription(address: submission.address, name: submission.name.isEmpty ? nil : submission.name)
+        let id = serverID
+        if let upload = submission.upload {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                defer { try? FileManager.default.removeItem(at: directory) }
+                let file = directory.appendingPathComponent(upload.filename, isDirectory: false)
+                try await Task.detached { try upload.data.write(to: file, options: .atomic) }.value
+                guard id == serverID else { return }
+                let result = await store.importSubscriptionFiles([file], presenter: conflictPresenter, allowBooks: false)
+                guard id == serverID else { return }
+                if result == .cancelled {
+                    received = nil
+                    outcome = L10n.text("Not added.")
+                    server?.update(.declined)
+                    return
+                }
+            } catch {
+                guard id == serverID else { return }
+                received = nil
+                let message = L10n.text("Import failed: %@", error.localizedDescription)
+                outcome = message
+                server?.update(.failed(message))
+                return
+            }
+        } else {
+            await store.importSubscription(address: submission.address, name: submission.name.isEmpty ? nil : submission.name)
+            guard id == serverID else { return }
+        }
         received = nil
         if let error = store.importError {
             outcome = error
@@ -195,6 +224,13 @@ struct LANAddView: View {
 
     var body: some View {
         page
+            #if os(tvOS)
+            // Asked in the page itself (`LANReceivedSection`): an alert on a pushed page hangs tvOS 27.
+            .onAppear { store.importConflicts.appear(session.conflictPresenter) }
+            .onDisappear { store.importConflicts.dismiss(presenter: session.conflictPresenter) }
+            #else
+            .importConflictDialog(presenter: session.conflictPresenter)
+            #endif
             .task { session.start() }
             .onDisappear { session.stop() }
             // Never listens in the background; iOS and tvOS would take the socket back anyway.
@@ -386,11 +422,20 @@ private struct LANReceivedSection: View {
         #if os(tvOS)
         TVSettingsSection(title: L10n.text("Received from Another Device")) {
             fields
-            TVSettingsAction(title: session.adding ? L10n.text("Importing…") : L10n.text("Add"), busy: session.adding) {
-                Task { await session.add(store) }
+            if let prompt = store.importConflicts.current(for: session.conflictPresenter) {
+                LANFieldText(title: nil, value: L10n.text("“%@” Is Already Added", prompt.question.names.first ?? ""))
+                TVSettingsAction(title: L10n.text("Replace")) { store.importConflicts.answer(prompt.id, with: .replace) }
+                if prompt.question.canKeepBoth {
+                    TVSettingsAction(title: L10n.text("Keep Both")) { store.importConflicts.answer(prompt.id, with: .keepBoth) }
+                }
+                TVSettingsAction(title: L10n.text("Cancel")) { store.importConflicts.answer(prompt.id, with: .cancel) }
+            } else {
+                TVSettingsAction(title: session.adding ? L10n.text("Importing…") : L10n.text("Add"), busy: session.adding) {
+                    Task { await session.add(store) }
+                }
+                .disabled(session.adding)
+                TVSettingsAction(title: L10n.text("Don't Add")) { session.decline() }.disabled(session.adding)
             }
-            .disabled(session.adding)
-            TVSettingsAction(title: L10n.text("Don't Add")) { session.decline() }.disabled(session.adding)
         }
         #else
         VStack(alignment: .leading, spacing: 14) {
@@ -405,7 +450,7 @@ private struct LANReceivedSection: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButton()
                 .keyboardShortcut(.defaultAction)
             }
             .disabled(session.adding)
@@ -416,8 +461,82 @@ private struct LANReceivedSection: View {
     }
 
     @ViewBuilder private var fields: some View {
-        LANFieldText(title: L10n.text("Subscription URL"), value: received.address)
+        if let upload = received.upload {
+            LANFieldText(title: L10n.text("File"), value: upload.filename)
+        } else {
+            LANFieldText(title: L10n.text("Subscription URL"), value: received.address)
+        }
         if !received.name.isEmpty { LANFieldText(title: L10n.text("Name"), value: received.name) }
         if !received.guide.isEmpty { LANFieldText(title: L10n.text("Program Guide"), value: received.guide) }
     }
 }
+
+#if os(tvOS)
+struct PhonePanelButton: View {
+    let client: CatalogClient
+    let videoID: String
+    @Environment(Store.self) private var store
+    @Environment(\.scenePhase) private var scene
+    @State private var showing = false
+    @State private var address: URL?
+    @State private var error: String?
+
+    var body: some View {
+        Button {
+            address = nil
+            error = nil
+            showing = true
+        } label: {
+            Label(L10n.text("Open Config Center"), systemImage: "qrcode")
+        }
+        .controlButton(prominent: true)
+        .accessibilityIdentifier("detail.configCenter")
+        // Over the whole screen: on Apple TV a sheet from a pushed page never settles.
+        .fullScreenCover(isPresented: $showing) {
+            VStack(spacing: 36) {
+                Text(L10n.text("Source Config Center")).font(.title)
+                if let error {
+                    Text(error)
+                } else if let address {
+                    LANQRCode(address: address, side: 400)
+                    Text(L10n.text("Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes."))
+                        .multilineTextAlignment(.center).frame(maxWidth: 1100)
+                } else {
+                    ProgressView()
+                }
+                Button(L10n.text("Done")) { showing = false }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Backdrop() }
+            .onChange(of: scene) { _, phase in if phase != .active { showing = false } }
+            .task { await share() }
+        }
+    }
+
+    private func share() async {
+        guard let host = LANDrop.networkAddress() else {
+            error = L10n.text("Connect this device to Wi-Fi or Ethernet first.")
+            return
+        }
+        let id = UUID()
+        var opened: URL?
+        do {
+            // Details can outlive the port the worker had before the app was suspended.
+            let fresh = try await client.detail(videoID)
+            guard let page = CatPawOpen.configCenter(of: fresh, site: client.site) else { throw URLError(.badURL) }
+            try Task.checkCancellation()
+            address = try await EmbeddedNodeHost.shared.openPanel(client: client, page: page, host: host, id: id)
+            opened = page
+            try await Task.sleep(for: .seconds(LANDrop.lifetime))
+            showing = false
+        } catch {
+            if !Task.isCancelled { self.error = L10n.text("Couldn't start: %@", error.localizedDescription) }
+        }
+        // Dismissing the sheet cancels its task. Finish closing and reloading outside that cancellation.
+        Task { [opened] in
+            await EmbeddedNodeHost.shared.closePanel(id: id)
+            if let opened { await store.refreshBundle(of: client.site, page: opened, origin: client.origin) }
+        }
+    }
+}
+#endif

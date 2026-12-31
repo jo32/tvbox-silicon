@@ -1,8 +1,9 @@
 import SwiftUI
 
 // A page grows out of the cover that opened it, and shrinks back into it. iPhone and iPad, from iOS 26 as the mini player's
-// zoom: earlier systems, the Mac, Apple TV and Reduce Motion keep their own way of opening a page.
+// zoom; the Mac has its own way there (`MacMotion.swift`). Earlier systems, Apple TV and Reduce Motion open a page as ever.
 
+#if !os(macOS)
 /// One cover that can open a page. A link hands it to its label, the cover in there marks itself (`zoomCover`), and the
 /// page asks it whether there is a cover to grow from: a link without one opens as ever.
 @MainActor final class CoverZoom {
@@ -11,6 +12,7 @@ import SwiftUI
     fileprivate var inSight = true
     fileprivate var opens: Bool { hasCover && inSight && !ContinuousMotion.reduced }
 }
+#endif
 
 /// The bookshelf's last tapped cover, for the reader it opens.
 @MainActor final class OpenedCover { var zoom: CoverZoom? }
@@ -25,6 +27,15 @@ extension EnvironmentValues {
 extension View {
     /// The cover in a link's label: the page the link opens grows out of it. Nothing outside a link.
     func zoomCover(cornerRadius: CGFloat) -> some View { modifier(ZoomCover(cornerRadius: cornerRadius)) }
+    /// A card with no cover, in a link's label: on the Mac the card itself becomes the page. `panel` is false for one filled
+    /// with a picture of its own, which is enlarged whole. Elsewhere the page opens as ever.
+    @ViewBuilder func growsIntoPage(cornerRadius: CGFloat, panel: Bool = true) -> some View {
+        #if os(macOS)
+        MacGrowingCard(card: self, cornerRadius: cornerRadius, hasPanel: panel)
+        #else
+        self
+        #endif
+    }
     /// The large cover of a book's or comic's page, which its reader grows out of while it is in sight.
     func readerCover(_ zoom: CoverZoom, cornerRadius: CGFloat) -> some View {
         zoomCover(cornerRadius: cornerRadius).environment(\.coverZoom, zoom).modifier(CoverInSight(zoom: zoom))
@@ -49,6 +60,8 @@ private struct ZoomCover: ViewModifier {
         } else {
             content
         }
+        #elseif os(macOS)
+        if let zoom { content.modifier(MacCoverMark(zoom: zoom, cornerRadius: cornerRadius)) } else { content }
         #else
         content
         #endif
@@ -73,7 +86,11 @@ private struct GrowsFromCover: ViewModifier {
     @State private var grows: Bool
     init(zoom: CoverZoom?) {
         self.zoom = zoom
+        #if os(macOS)
+        _grows = State(initialValue: false)
+        #else
         _grows = State(initialValue: zoom?.opens ?? false)
+        #endif
     }
     func body(content: Content) -> some View {
         #if os(iOS)

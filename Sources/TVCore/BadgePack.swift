@@ -27,6 +27,12 @@ public struct BadgePack: Sendable {
 
     public var count: Int { filters.count }
 
+    /// Every picture of the pack, once each, in the pack's order.
+    var pictures: [URL] {
+        var seen = Set<URL>()
+        return filters.map(\.badge.image).filter { seen.insert($0).inserted }
+    }
+
     /// Reads a pack: its enabled filters with a picture, in the order of their groups, then of the file. A filter
     /// whose expression doesn't compile is left out.
     public init(data: Data) throws {
@@ -182,13 +188,11 @@ public actor BadgePacks {
         if let task = fetching[address] { return await task.value }
         tried.insert(address)
         let task = Task.detached(priority: .utility) { () -> Bool in
-            var request = URLRequest(url: address, timeoutInterval: 20)
-            request.cachePolicy = .reloadIgnoringLocalCacheData
-            guard let (data, response) = try? await MetadataProxy.data(for: request),
-                  (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+            guard let data = await BadgeDownload.data(address),
                   let pack = try? BadgePack(data: data), pack.count > 0 else { return false }
             let saved = BadgePacks.file(for: address)
             try? FileManager.default.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+            BadgePackDownloads.update(address, data: data)
             return (try? data.write(to: saved, options: .atomic)) != nil
         }
         fetching[address] = task
@@ -213,7 +217,10 @@ public actor BadgePacks {
     /// is already here while a refresh runs (#8073).
     public func saved(_ address: URL) async -> BadgePack? {
         let file = Self.file(for: address)
-        return await Task.detached(priority: .utility) { (try? Data(contentsOf: file)).flatMap { try? BadgePack(data: $0) } }.value
+        return await Task.detached(priority: .utility) {
+            // A downloaded pack outlives the cache (#6240).
+            ((try? Data(contentsOf: file)) ?? BadgePackDownloads.packData(address)).flatMap { try? BadgePack(data: $0) }
+        }.value
     }
 
     /// The badges of the pack at `address` for `text` (`BadgePack.text`); nil when there is no pack.
@@ -236,6 +243,31 @@ public actor BadgePacks {
     }
 }
 
+/// A pack or one of its pictures from the metadata relay, and from its own host once the relay fails, refuses or takes
+/// too long, as covers load (`MetadataProxy.first`). A relay that stalled held each picture back for its whole 20 s, and
+/// one that refused left it out for good: the row stayed on the plain tags however often it was refreshed (#10219).
+enum BadgeDownload {
+    private static let pace = MetadataProxy.Pace()
+
+    static func data(_ url: URL, session: URLSession = .shared) async -> Data? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let direct = request, relayed = MetadataProxy.route(request)
+        guard relayed.url != direct.url else { return try? await load(direct, session: session, relay: false) }
+        return try? await MetadataProxy.first(pace: pace) { try await load(relayed, session: session, relay: true) }
+            host: { try await load(direct, session: session, relay: false) }
+    }
+
+    private static func load(_ request: URLRequest, session: URLSession, relay: Bool) async throws -> Data {
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse {
+            guard (200..<300).contains(http.statusCode), !relay || http.value(forHTTPHeaderField: MetadataProxy.mark) != nil
+            else { throw URLError(.badServerResponse) }
+        }
+        return data
+    }
+}
+
 /// Badge pictures saved under Caches, by their exact address (#10032, #8079). The pack itself was already saved,
 /// but its pictures lived only in memory caches shared with artwork: every launch downloaded them again, and they
 /// arrived one by one over the seek bar, changing the row's width as each landed. A saved picture is read back
@@ -253,18 +285,26 @@ public enum BadgePictures {
 
     /// The picture at `url`: the saved copy when there is one, else fetched through the metadata relay (as the
     /// pack is) and saved for the next launch. Nil when it doesn't load.
-    public static func data(for url: URL) async -> Data? { await data(for: url, in: directory) }
+    public static func data(for url: URL) async -> Data? {
+        if let kept = BadgePackDownloads.picture(url) { return kept }
+        return await data(for: url, in: directory)
+    }
 
     /// Drops the saved picture at `url`, so the next row that draws it fetches it again.
-    public static func forget(_ url: URL) { forget(url, in: directory) }
+    public static func forget(_ url: URL) {
+        forget(url, in: directory)
+        BadgePackDownloads.forget(url)
+    }
+
+    /// For a whole-pack download, which shouldn't push the other pictures out of this cache.
+    static func uncached(_ url: URL) async -> Data? {
+        if let kept = BadgePackDownloads.picture(url) ?? saved(for: url, in: directory) { return kept }
+        return await BadgeDownload.data(url)
+    }
 
     static func data(for url: URL, in directory: URL) async -> Data? {
         if let saved = saved(for: url, in: directory) { return saved }
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        guard let (data, response) = try? await MetadataProxy.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
-              !data.isEmpty else { return nil }
+        guard let data = await BadgeDownload.data(url), !data.isEmpty else { return nil }
         save(data, for: url, in: directory)
         return data
     }
