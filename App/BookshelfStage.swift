@@ -25,6 +25,8 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @State private var flight: BookshelfFlight?
     /// Cover Flow's book in the middle.
     @State private var flowCurrent: String?
+    /// A preview's Read or Details is already opening its page: a second tap must not push it again.
+    @State private var opening = false
     #if os(tvOS)
     @FocusState private var flowFocus: String?
     #endif
@@ -82,9 +84,17 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     }
 
     private func open(_ entry: ShelfVolume, reads: Bool) {
+        // The preview comes down before its page is pushed, never under the push: taking the overlay (and its
+        // swipe-back holder) out of the stack part-way through the push could leave the shelf frozen, and a
+        // second tap in that window pushed the same page twice.
+        guard !opening else { return }
+        opening = true
         Task {
+            withAnimation(.easeOut(duration: 0.15)) { flight = nil }
+            hand.pull(nil)
+            try? await Task.sleep(for: .seconds(0.16))
             if reads { await read(entry) } else { details(entry) }
-            try? await Task.sleep(for: .seconds(0.6)); flight = nil; hand.pull(nil)
+            opening = false
         }
     }
 

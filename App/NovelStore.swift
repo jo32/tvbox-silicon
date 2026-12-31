@@ -1108,10 +1108,9 @@ struct NovelCard: View {
 struct NovelBookLink: View {
     let book: NovelBook
     var alternatives: [NovelBook] = []
-    var continuesReading = false
     var caption: String? = nil
     var body: some View {
-        RouteLink { NovelDetailView(book: book, alternatives: alternatives, continuesReading: continuesReading) } label: {
+        RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: {
             NovelCard(book: book, caption: caption)
         }
         .cardButton()

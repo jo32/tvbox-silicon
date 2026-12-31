@@ -444,7 +444,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { progress in
-                        MangaComicLink(comic: progress.comic, continuesReading: true, caption: MangaProgressText.short(progress)).frame(width: Layout.cardMin)
+                        MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress)).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -459,7 +459,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { entry in
-                        NovelBookLink(book: entry.book, continuesReading: true, caption: NovelProgressText.short(entry)).frame(width: Layout.cardMin)
+                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry)).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -474,7 +474,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { favorite in
-                        MangaComicLink(comic: favorite.comic, continuesReading: true).frame(width: Layout.cardMin)
+                        MangaComicLink(comic: favorite.comic).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -489,7 +489,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { entry in
-                        NovelBookLink(book: entry.book, continuesReading: true).frame(width: Layout.cardMin)
+                        NovelBookLink(book: entry.book).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }

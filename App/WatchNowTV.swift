@@ -116,7 +116,7 @@ struct WatchNowTVPage: View {
             if !comics.isEmpty {
                 WatchNowTVRail(title: HomeSection.mangaRecent.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .manga }) {
                     ForEach(Array(comics.prefix(20))) { progress in
-                        RouteLink { MangaDetailView(comic: progress.comic, continuesReading: true) } label: {
+                        RouteLink { MangaDetailView(comic: progress.comic) } label: {
                             WatchNowTVCover(title: progress.comic.title, detail: MangaProgressText.short(progress), poster: nil, comic: progress.comic)
                         }
                         .cardButton()
@@ -129,7 +129,7 @@ struct WatchNowTVPage: View {
             if !novels.isEmpty {
                 WatchNowTVRail(title: HomeSection.novelRecent.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .novels }) {
                     ForEach(Array(novels.prefix(20))) { entry in
-                        RouteLink { NovelDetailView(book: entry.book, continuesReading: true) } label: {
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
                             WatchNowTVCover(title: entry.book.name, detail: NovelProgressText.short(entry), poster: nil, book: entry.book)
                         }
                         .cardButton()
@@ -142,7 +142,7 @@ struct WatchNowTVPage: View {
             if !comics.isEmpty {
                 WatchNowTVRail(title: HomeSection.mangaFavorites.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .manga }) {
                     ForEach(Array(comics.prefix(20))) { favorite in
-                        RouteLink { MangaDetailView(comic: favorite.comic, continuesReading: true) } label: {
+                        RouteLink { MangaDetailView(comic: favorite.comic) } label: {
                             WatchNowTVCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: nil, comic: favorite.comic)
                         }
                         .cardButton()
@@ -155,7 +155,7 @@ struct WatchNowTVPage: View {
             if !novels.isEmpty {
                 WatchNowTVRail(title: HomeSection.novelFavorites.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .novels }) {
                     ForEach(Array(novels.prefix(20))) { entry in
-                        RouteLink { NovelDetailView(book: entry.book, continuesReading: true) } label: {
+                        RouteLink { NovelDetailView(book: entry.book) } label: {
                             WatchNowTVCover(title: entry.book.name, detail: entry.book.author, poster: nil, book: entry.book)
                         }
                         .cardButton()
