@@ -30,7 +30,7 @@ public struct MusicSearchFilter: Hashable, Codable, Sendable {
     public func admits(_ collection: MusicCollection) -> Bool {
         if let platform, collection.platform != platform { return false }
         guard collection.kind == .album, let decade else { return true }
-        return collection.year.flatMap { Int($0.prefix(4)) }.map(decade.contains) ?? false
+        return collection.releaseYear.map(decade.contains) ?? false
     }
 
     /// The filters a kind's results can be narrowed by: the platform for playlists, the year too for albums.

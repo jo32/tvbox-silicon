@@ -45,6 +45,11 @@ public struct MusicCollection: Identifiable, Hashable, Codable, Sendable {
         self.trackCount = trackCount.flatMap { $0 > 0 ? $0 : nil }; self.year = year.flatMap { $0.isEmpty ? nil : $0 }
     }
     public var id: String { platform.rawValue + ":" + kind.rawValue + ":" + collectionID }
+
+    var releaseYear: Int? {
+        guard let year, let value = Int(year.prefix(4)), value > 0 else { return nil }
+        return value
+    }
 }
 
 /// Albums and playlists in a catalog: search, and their tracks.
@@ -81,6 +86,30 @@ public enum MusicCollections {
         }
         let order: [Int] = collections.indices.sorted { (a: Int, b: Int) -> Bool in scores[a] == scores[b] ? a < b : scores[a] > scores[b] }
         return order.map { collections[$0] }
+    }
+}
+
+/// The order of album search results (#2559).
+public enum MusicAlbumSearchOrder: CaseIterable, Sendable {
+    case relevance, newestFirst, oldestFirst
+
+    public var name: String {
+        switch self {
+        case .relevance: L10n.text("Default")
+        case .newestFirst: L10n.text("Newest First")
+        case .oldestFirst: L10n.text("Oldest First")
+        }
+    }
+
+    /// Albums of the same year keep their search rank, as do the undated ones at the end.
+    public func sorted(_ albums: [MusicCollection]) -> [MusicCollection] {
+        guard self != .relevance else { return albums }
+        let undated = self == .newestFirst ? Int.min : Int.max
+        let years = albums.map { $0.releaseYear ?? undated }
+        return albums.indices.sorted { a, b in
+            if years[a] == years[b] { return a < b }
+            return self == .newestFirst ? years[a] > years[b] : years[a] < years[b]
+        }.map { albums[$0] }
     }
 }
 
