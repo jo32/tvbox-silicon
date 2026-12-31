@@ -116,6 +116,78 @@ enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
 }
 
 #if !os(tvOS)
+/// An imported file with just one source opens on it (#11348). Count the whole file before
+/// hiding sources or turning off part of the subscription.
+enum LocalSubscriptionSource {
+    case playlist(LiveSource)
+    case site(Site)
+
+    init?(_ entry: SubscriptionEntry, document: Subscription, group: SourceGroup?, liveHidden: (LiveSource) -> Bool) {
+        guard entry.enabled else { return nil }
+        if document.sites.isEmpty, document.lives.count == 1, let live = document.lives.first,
+           entry.liveEnabled, !live.isBuiltIn, !liveHidden(live) {
+            self = .playlist(live)
+        } else if document.lives.isEmpty, document.sites.count == 1, entry.sitesEnabled,
+                  let group, group.kind == .subscription(entry.address), group.sites.count == 1, let site = group.sites.first {
+            // The visible group's copy carries the merged key and the spider it came with.
+            self = .site(site)
+        } else {
+            return nil
+        }
+    }
+}
+
+private struct LocalSubscriptionPage: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let address: String
+
+    var body: some View {
+        let entry = store.subscriptions.first { $0.address == address }
+        // Settings can turn off the subscription or just its sources while this page is open.
+        if let entry, store.subscriptionErrors[address] == nil, let document = store.documents[address], let config = store.subscription,
+           let source = LocalSubscriptionSource(entry, document: document,
+                                                group: store.sourceGroups(includeHidden: false).first { $0.id == address },
+                                                liveHidden: store.hiddenLiveSources.contains) {
+            // Replacing a file keeps its address, but the channels or videos need to load again.
+            switch source {
+            case .playlist(let live):
+                ChannelListView(source: live, subscriptionAddress: address)
+                    .id(document.importedAt)
+                    .subscriptionSettings(entry)
+                    .onAppear { SubscriptionUse.note(document.origin) }
+            case .site(let site):
+                SiteView(site: site, origin: config.origin, jarURL: config.spiderURL, subscriptionEntry: entry)
+                    .id(document.importedAt)
+            }
+        } else if entry != nil {
+            SitesView(only: address)
+        } else {
+            // As in SitesView, wait until the settings page that removed the subscription has closed.
+            Color.clear.onAppear { dismiss() }
+        }
+    }
+}
+
+extension View {
+    /// Keep the slider button from the sources page when the subscription opens straight on its source.
+    func subscriptionSettings(_ entry: SubscriptionEntry?) -> some View {
+        toolbar {
+            if let entry {
+                ToolbarItem(placement: .primaryAction) {
+                    RouteLink { SubscriptionDetailView(entry: entry) } label: {
+                        Label(L10n.text("Subscription Settings"), systemImage: "slider.horizontal.3")
+                    }
+                    .accessibilityIdentifier("sources.subscription.settings")
+                    #if os(macOS)
+                    .help(L10n.text("Subscription Settings"))
+                    #endif
+                }
+            }
+        }
+    }
+}
+
 /// A subscription card dragged onto another takes its place in the list, or onto a group card files its sources there (#11123).
 private struct SubscriptionReordering: ViewModifier {
     let address: String
@@ -1248,15 +1320,21 @@ struct SourcesLibraryView: View {
     /// which says why there are none and offers Turn On or Refresh; its settings are that page's slider button. Apple TV
     /// keeps its settings page for those, where its sources' page has no such state.
     @MainActor @ViewBuilder static func destination(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+        #if os(tvOS)
         if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
             SitesView(only: group.id)
         } else {
-            #if os(tvOS)
             settingsPage(entry)
-            #else
-            SitesView(only: entry.address)
-            #endif
         }
+        #else
+        if entry.enabled, let group = opening?.opens, group.id != entry.address, !group.sites.isEmpty {
+            SitesView(only: group.id)
+        } else if entry.enabled, ImportedFiles.isImported(entry.address) {
+            LocalSubscriptionPage(address: entry.address)
+        } else {
+            SitesView(only: entry.address)
+        }
+        #endif
     }
 
     /// A subscription's own page: on or off, name, address, refresh, order and Remove.

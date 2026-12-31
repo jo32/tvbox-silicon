@@ -1449,8 +1449,8 @@
 "Edit Layout" = "レイアウトを編集";
 "Autoplay Trailers" = "予告編を自動再生";
 "Auto Search Sources" = "配信元を自動検索";
-"Show Favorite Movies in Favorites" = "お気に入りの映画をお気に入りに表示";
-"Movies starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画をお気に入りページにも表示します。";
+"Show Starred Titles in Favorites" = "星を付けた作品をお気に入りに表示";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画やテレビ番組をお気に入りページにも表示します。";
 "When off, a title's page waits for Search Sources before searching your sources." = "オフにすると、作品ページは「配信元を検索」が押されるまで配信元を検索しません。";
 "Featured Titles" = "注目の作品";
 "Featured Collections" = "特集";
@@ -2505,6 +2505,8 @@
 "Unfollow Show" = "フォローを解除";
 "Following Show" = "フォロー中";
 "Favorite Movies" = "お気に入りの映画";
+"Favorite TV Shows" = "お気に入りのテレビ番組";
+"Favorite Movies and TV Shows" = "お気に入りの映画とテレビ番組";
 "Favorited" = "お気に入り済み";
 "Add to Favorites" = "お気に入りに追加";
 "Following Calendar" = "フォロー中の番組";
@@ -2880,6 +2882,9 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "オープニングとエンディングの時間をオンラインで調べる";
 "Detect Repeated Intros and Outros" = "繰り返されるオープニングとエンディングを検出";
+"Detected by Sound" = "音声による検出";
+"Detect intros and outros for this series" = "この作品のオープニングとエンディングを検出";
+"Clear detection data for this series" = "この作品の検出データを消去";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "各話の冒頭と終わりの音をこの端末で比較し、2話目以降で繰り返される部分を見つけて、スキップするか「スキップ」ボタンを表示します。アップロードはされません。各話の冒頭と終わりをソースからもう一度読み込むため追加のデータ通信が発生し、モバイル通信では動作しません。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
@@ -3787,10 +3792,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "空欄の場合はAMLL公式サービスを使用します。ミラーには曲IDを表す %s を含むHTTPSアドレスを指定してください。%p は ncm-lyrics または qq-lyrics に置換されます。ミラーでは曲IDのみで検索します。";
 "Enter an HTTPS address containing %s, or leave it empty." = "%s を含むHTTPSアドレスを入力するか、空欄にしてください。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "有効にすると、楽曲 ID が歌詞提供元に送信されます。公式サービスでは照合のために曲名も送信されることがあります。";
-"Import TTML…" = "TTMLを読み込む…";
-"Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
+"Import Lyrics…" = "歌詞を読み込む…";
+"Choose a local LRC or TTML file" = "ローカルのLRCまたはTTMLファイルを選択";
 "Unable to Import Lyrics" = "歌詞を読み込めません";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "同じ曲の再生中に、タイムスタンプ付きのLRCファイルか、UTF-8のTTMLファイルを選んでください。ファイルサイズは1 MB以下にしてください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
 "Lyrics Source" = "歌詞の提供元";
@@ -5845,3 +5850,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "黒帯を使う";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "映像の上下に黒帯がある場合、字幕をその中に置けます。";
+"Removed" = "削除しました";
+"Still in Playback History" = "再生履歴には残ります";
+"Remove from Continue Watching" = "「視聴を続ける」から外す";

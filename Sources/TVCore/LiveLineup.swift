@@ -95,7 +95,9 @@ public struct LastLiveChannel: Codable, Equatable, Sendable {
     /// The channel in the playlist as loaded now: the same address first, else the same name in the same group, else the
     /// same name (a playlist that renews its addresses). Nil when the playlist no longer lists it.
     public func match(in channels: [Channel]) -> Channel? {
-        channels.first { $0.id == channel.id }
+        // A live room is its address: rooms share names, and one from a category isn't in the platform's first list.
+        if LiveCatalog.isRoomAddress(channel.url) { return channels.first { $0.url == channel.url } }
+        return channels.first { $0.id == channel.id }
             ?? channels.first { $0.group == channel.group && $0.name == channel.name }
             ?? channels.first { $0.name == channel.name }
     }

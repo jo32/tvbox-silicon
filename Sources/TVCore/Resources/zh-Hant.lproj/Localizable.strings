@@ -1449,8 +1449,8 @@
 "Edit Layout" = "編輯版面";
 "Autoplay Trailers" = "自動播放預告片";
 "Auto Search Sources" = "自動搜尋片源";
-"Show Favorite Movies in Favorites" = "在收藏中顯示收藏的電影";
-"Movies starred on Discover also appear on the Favorites page." = "在「探索」中加星的電影也會出現在「收藏」頁面。";
+"Show Starred Titles in Favorites" = "在收藏中顯示加星的影視";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "在「探索」中加星的電影和影集也會出現在「收藏」頁面。";
 "When off, a title's page waits for Search Sources before searching your sources." = "關閉後，影片詳細頁會等你點按「搜尋片源」後才搜尋你的來源。";
 "Featured Titles" = "精選影片";
 "Featured Collections" = "精選專題";
@@ -2505,6 +2505,8 @@
 "Unfollow Show" = "取消追劇";
 "Following Show" = "已追劇";
 "Favorite Movies" = "收藏的電影";
+"Favorite TV Shows" = "收藏的影集";
+"Favorite Movies and TV Shows" = "收藏的電影與影集";
 "Favorited" = "已收藏";
 "Add to Favorites" = "加入收藏";
 "Following Calendar" = "追劇日曆";
@@ -2880,6 +2882,9 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "在線查找片頭片尾時間";
 "Detect Repeated Intros and Outros" = "識別重複的片頭片尾";
+"Detected by Sound" = "聲音識別";
+"Detect intros and outros for this series" = "識別本劇的片頭片尾";
+"Clear detection data for this series" = "清除此劇的識別資料";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "在本機比對每集開頭和結尾的聲音，從第二集起找出重複的部分，然後跳過或顯示「跳過」按鈕。不會上傳任何內容。每集的開頭和結尾會從來源再讀取一次，會多用一些流量，因此使用蜂窩網路時不執行。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "在 TheIntroDB、IntroDB 和 TheOtherDB 中查找劇集或電影的片頭片尾時間，這些服務會因此得知你在播放什麼。它們的時間只顯示「跳過」按鈕，不會自動跳過。";
 
@@ -3793,10 +3798,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服務。鏡像須填寫 HTTPS 位址，以 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。鏡像僅依歌曲 ID 查找。";
 "Enter an HTTPS address containing %s, or leave it empty." = "請輸入包含 %s 的 HTTPS 位址，或留空。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "啟用後，會向歌詞提供方傳送歌曲 ID。官方服務還可能接收歌曲標題，以尋找相符歌詞。";
-"Import TTML…" = "匯入 TTML…";
-"Word timing from a local lyrics file" = "使用本機歌詞檔案中的逐字時間";
+"Import Lyrics…" = "匯入歌詞…";
+"Choose a local LRC or TTML file" = "選擇本機 LRC 或 TTML 檔案";
 "Unable to Import Lyrics" = "無法匯入歌詞";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "請在同一首歌曲播放期間選擇小於 1 MB 的 UTF-8 TTML 檔案。";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "請在同一首歌曲播放期間，選擇含時間戳記的 LRC 檔案或 UTF-8 編碼的 TTML 檔案。檔案大小不能超過 1 MB。";
 "Choose Lyrics…" = "選擇歌詞…";
 "Song title or artist" = "歌名或歌手";
 "Lyrics Source" = "歌詞來源";
@@ -5843,3 +5848,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "使用黑邊";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "影片上下有黑邊時，字幕可以放到黑邊裡。";
+"Removed" = "已移除";
+"Still in Playback History" = "仍在播放記錄中";
+"Remove from Continue Watching" = "從繼續觀看移除";

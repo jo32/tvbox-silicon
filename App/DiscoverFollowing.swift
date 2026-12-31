@@ -62,13 +62,12 @@ struct DiscoverFollowButton: View {
     }
 }
 
-/// The page's Favorite Movie button (#2782), the same round icon as Follow Show: a movie is favorited as the TMDB title
-/// itself, without looking for a source to play it from.
+/// Stars the title itself, independently of its sources and of Follow Show (#2782, #8574).
 struct DiscoverFavoriteButton: View {
     @Environment(Store.self) private var store
     let item: TMDBCatalog.Item
     var body: some View {
-        let favorited = store.followedTitles.contains(item.id)
+        let favorited = store.followedTitles.contains(item)
         DiscoverRoundToggle(on: favorited, symbol: favorited ? "star.fill" : "star") {
             DiscoverFollowing.toggleFavorite(item, in: store)
         }
@@ -152,11 +151,10 @@ extension DiscoverFollowing {
         DiscoverToast.shared.show(following ? .followed : .unfollowed)
     }
 
-    /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
-    /// One still to come is remembered with its day, and announced then (#9110).
+    /// Only a coming movie gets a reminder (#9110). A series gets its alerts from Follow Show.
     @MainActor static func toggleFavorite(_ item: TMDBCatalog.Item, in store: Store) {
         withAnimation(.snappy(duration: 0.2)) { store.followedTitles.toggle(item) }
-        guard store.followedTitles.contains(item.id), TMDBUpcoming.isComing(item, today: today) else { return }
+        guard item.mediaType == .movie, store.followedTitles.contains(item.id), TMDBUpcoming.isComing(item, today: today) else { return }
         #if os(tvOS)
         DiscoverToast.shared.show(.film(reminds: false))
         #else
@@ -199,8 +197,8 @@ extension DiscoverFollowing {
         #endif
     }
 
-    @MainActor static func unfavorite(_ id: Int, in store: Store) {
-        withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(id) }
+    @MainActor static func unfavorite(_ item: TMDBCatalog.Item, in store: Store) {
+        withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(item) }
     }
 
     @MainActor static func unfollow(_ id: Int, in store: Store) {
@@ -232,6 +230,8 @@ extension DiscoverFollowing {
         case film(reminds: Bool)
         /// Several coming works reserved in one batch (#10832).
         case reserved(Int)
+        /// Out of Continue Watching, with its place kept (#10676).
+        case leftContinueWatching
 
         var title: String {
             switch self {
@@ -239,12 +239,14 @@ extension DiscoverFollowing {
             case .unfollowed: L10n.text("Unfollowed Show")
             case .film: L10n.text("Added to Favorites")
             case .reserved(let count): L10n.text("%lld reminders set", count)
+            case .leftContinueWatching: L10n.text("Removed")
             }
         }
         var hint: String? {
             switch self {
             case .followed: L10n.text("New episodes show up in Following Calendar")
             case .film(reminds: true): L10n.text("We'll remind you the day it opens")
+            case .leftContinueWatching: L10n.text("Still in Playback History")
             case .unfollowed, .film, .reserved: nil
             }
         }
@@ -301,7 +303,7 @@ struct DiscoverToastHost: ViewModifier {
 
 private struct DiscoverToastLabel: View {
     let kind: DiscoverToast.Kind
-    private var following: Bool { kind != .unfollowed }
+    private var following: Bool { kind != .unfollowed && kind != .leftContinueWatching }
 
     #if os(tvOS)
     private static let icon: CGFloat = 40, title: CGFloat = 28, hint: CGFloat = 24, height: CGFloat = 76, spacing: CGFloat = 14
@@ -324,7 +326,7 @@ private struct DiscoverToastLabel: View {
         .foregroundStyle(.white)
         .padding(.leading, Self.height * 0.22).padding(.trailing, Self.height * 0.42)
         .frame(height: Self.height)
-        .background(Capsule().fill(following ? Color.green.opacity(0.18) : Color.black.opacity(0.25)))
+        .background(Capsule().fill(following ? Color.green.opacity(0.18) : Color.black.opacity(0.4)))
         .glassSurface(.regular, in: Capsule())
         .environment(\.colorScheme, .dark)
         .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
@@ -806,9 +808,19 @@ struct DiscoverFollowingTile: View {
     }
 }
 
-/// A favorited movie as Discover draws its titles: the cover, the name and the year (#2782).
-struct DiscoverFavoriteTile: View {
-    let title: FollowedTitle
+/// The two shelves share their cards, but keep their own order, ratings and Discover links.
+protocol DiscoverFavorite: Identifiable, Sendable where ID == Int {
+    var key: String { get }
+    var name: String { get }
+    var poster: URL? { get }
+    var year: Int? { get }
+    var catalogItem: TMDBCatalog.Item { get }
+    var ratingTitle: LibraryRatings.Title { get }
+    @MainActor var ratedItem: TMDBCatalog.Item { get }
+}
+
+struct DiscoverFavoriteTile<Title: DiscoverFavorite>: View {
+    let title: Title
     var width: CGFloat = DiscoverLayout.posterWidth
     var body: some View {
         #if os(tvOS)
@@ -843,7 +855,7 @@ struct DiscoverFavoriteTile: View {
         #endif
     }
 
-    /// The year, then the movie's scores (`LibraryRatings`).
+    /// The year, then the title's scores (`LibraryRatings`).
     private var scores: some View {
         LibraryScoresLine(item: title.ratedItem, facts: [title.year.map(String.init) ?? ""], factsColor: .primary.opacity(0.56))
     }
@@ -868,19 +880,19 @@ struct LibraryScoresLine: View {
     }
 }
 
-extension FollowedShow {
+extension FollowedShow: DiscoverFavorite {
     /// The Discover item with the scores `LibraryRatings` has for it.
     @MainActor var ratedItem: TMDBCatalog.Item { catalogItem.addingRatings(LibraryRatings.shared.ratings(.tv, id)) }
 }
 
-extension FollowedTitle {
+extension FollowedTitle: DiscoverFavorite {
     @MainActor var ratedItem: TMDBCatalog.Item { catalogItem.addingRatings(LibraryRatings.shared.ratings(.movie, id)) }
 }
 
-/// Opens a favorited movie's Discover page; its menu unfavorites it.
-struct DiscoverFavoriteLink<Label: View>: View {
+/// Opens a favorite's Discover page; its menu unfavorites it.
+struct DiscoverFavoriteLink<Title: DiscoverFavorite, Label: View>: View {
     @Environment(Store.self) private var store
-    let title: FollowedTitle
+    let title: Title
     @ViewBuilder let label: Label
     var body: some View {
         RouteLink { DiscoverDetailView(item: title.catalogItem) } label: { label }
@@ -890,11 +902,11 @@ struct DiscoverFavoriteLink<Label: View>: View {
         .tmdbCardButton()
         #endif
         .contextMenu {
-            Button(role: .destructive) { DiscoverFollowing.unfavorite(title.id, in: store) } label: {
+            Button(role: .destructive) { DiscoverFollowing.unfavorite(title.catalogItem, in: store) } label: {
                 SwiftUI.Label(L10n.text("Remove from Favorites"), menuIcon: "star.slash")
             }
         }
-        .accessibilityIdentifier("discover.favorites.\(title.id)")
+        .accessibilityIdentifier("discover.favorites.\(title.key)")
     }
 }
 

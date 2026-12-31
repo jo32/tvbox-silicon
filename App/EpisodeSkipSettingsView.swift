@@ -111,6 +111,9 @@ struct EpisodeSkipSettingsView: View {
                     } footer: {
                         Text(L10n.text("Looks up this episode's intro and outro in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Times found fill the empty fields below; until you save them they only offer Skip."))
                     }
+                    if let scope = video.fingerprintScope {
+                        FingerprintSkipSection(video: video, scope: scope).id(scope)
+                    }
                 }
                 Section(L10n.text("Intro")) {
                     timeField(L10n.text("Starts at"), text: $introStart, prompt: "00:00", identifier: "player.skip.introStart")
@@ -287,6 +290,53 @@ struct EpisodeSkipSettingsView: View {
                 .autocorrectionDisabled()
                 #endif
         }
+    }
+}
+
+/// A theme can start at a different time in every episode. Keep these out of the series-wide fields.
+private struct FingerprintSkipSection: View {
+    let video: PlaybackSession
+    let scope: String
+    @State private var record: FingerprintSkipStore.Record?
+
+    var body: some View {
+        Section(L10n.text("Detected by Sound")) {
+            Toggle(L10n.text("Detect intros and outros for this series"), isOn: Binding(
+                get: { !video.detectionDisabled }, set: { video.setDetectionDisabled(!$0, scope: scope) }))
+                .settingsSwitch()
+            if let record {
+                results(L10n.text("Intro"), record.intro.found)
+                results(L10n.text("Outro"), record.outro.found)
+                Button(L10n.text("Clear detection data for this series"), role: .destructive) {
+                    video.clearFingerprints(scope: scope)
+                    self.record = nil
+                }
+            }
+        }
+        .task(id: video.detectedSkipTimes) {
+            let loaded = await Task.detached { [scope] in FingerprintSkipStore.shared.load(scope: scope) }.value
+            if !Task.isCancelled { record = loaded }
+        }
+    }
+
+    @ViewBuilder private func results(_ title: String, _ found: [FingerprintSkipStore.Found]) -> some View {
+        if !found.isEmpty {
+            let count = found.count == 1 ? L10n.text("1 episode") : L10n.text("%lld episodes", found.count)
+            DisclosureGroup(title + " · " + count) {
+                ForEach(found.reversed(), id: \.episode) { part in
+                    LabeledContent(episodeName(part.episode)) {
+                        Text(EpisodeSkipSettings.formatTime(part.start) + " – " + EpisodeSkipSettings.formatTime(part.end)).monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+
+    private func episodeName(_ file: String) -> String {
+        if file == video.skipFile { return L10n.text("This episode") }
+        // SkippedPart.file carries the line and episode name. Never show a fallback playback URL.
+        guard let fields = try? JSONDecoder().decode([String].self, from: Data(file.utf8)), fields.count == 4 else { return L10n.text("Unknown") }
+        return [fields[1], fields[3]].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

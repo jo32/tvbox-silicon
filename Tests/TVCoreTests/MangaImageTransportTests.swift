@@ -71,6 +71,19 @@ final class ImageBodyServer: @unchecked Sendable {
     func stop() { listener.cancel(); lock.withLock { connections.forEach { $0.cancel() } } }
 }
 
+@Test func slidingPastAnUncachedPageDoesNotAskTheSite() async throws {
+    let server = try await DroppingServer.start(drops: 0)
+    defer { server.stop() }
+    let url = server.url.absoluteString
+    let preview = Task {
+        try await MangaImages.shared.data(source: "slider", url: url, kind: .page, delayIfUncached: .seconds(30))
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    preview.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await preview.value }
+    #expect(server.connectionCount == 0)
+}
+
 /// A site that drops the connection mid-answer, as a connection closed while the app was in the background does (#5308):
 /// a page is asked again once, on a new connection; a request that changes something is not.
 @Test func mangaConnectionLostIsAskedAgainOnceForPages() async throws {

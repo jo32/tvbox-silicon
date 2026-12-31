@@ -2709,6 +2709,10 @@ struct SiteView: View {
     var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
+    #if !os(tvOS)
+    /// Only the source opened from its subscription's card gets that subscription's settings.
+    var subscriptionEntry: SubscriptionEntry? = nil
+    #endif
     @State private var switched: Site?
     @State private var choosingSource = false
 
@@ -2720,16 +2724,17 @@ struct SiteView: View {
             if let switched, let config = store.subscription {
                 SiteContentView(site: switched, origin: config.origin, jarURL: config.spiderURL, switchAction: { choosingSource = true }).id(switched.id)
             } else {
-                original(switchAction: opensSwitcher ? { choosingSource = true } : nil)
+                original(switchAction: opensSwitcher ? { choosingSource = true } : nil, fromSubscriptionCard: subscriptionEntry != nil)
             }
         }
+        .subscriptionSettings((switched ?? site).key == site.key ? subscriptionEntry : nil)
         .sheet(isPresented: $choosingSource) { picker }
         #endif
     }
 
-    private func original(switchAction: (() -> Void)?) -> some View {
+    private func original(switchAction: (() -> Void)?, fromSubscriptionCard: Bool = false) -> some View {
         SiteContentView(site: site, origin: origin, jarURL: jarURL, initialQuery: initialQuery, folder: folder,
-                        preview: preview, category: category, switchAction: switchAction)
+                        preview: preview, category: category, switchAction: switchAction, fromSubscriptionCard: fromSubscriptionCard)
     }
 
     #if !os(tvOS)
@@ -2817,6 +2822,7 @@ private struct SiteContentView: View {
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
     var switchAction: (() -> Void)? = nil
+    var fromSubscriptionCard = false
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
@@ -2878,6 +2884,10 @@ private struct SiteContentView: View {
     @ViewBuilder private var page: some View {
         if let musicSource {
             MusicSourcePage(source: musicSource)
+                #if !os(tvOS)
+                // A direct opening skips both the subscription's sources page and videoBody.
+                .onAppear { if fromSubscriptionCard { SubscriptionUse.note(site.origin(or: origin)) } }
+                #endif
         } else {
             videoBody
         }
@@ -4482,6 +4492,7 @@ struct VideoDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.swapRoute) private var swapRoute
     @Environment(\.routePage) private var routePage
     let video: Video
     let client: CatalogClient
@@ -5655,7 +5666,8 @@ struct VideoDetailView: View {
 
     #if !os(tvOS)
     /// What was chosen in Change Source, done once its sheet has gone, so nothing is pushed or switched under a sheet
-    /// still closing: another source's page for the title opens on top of this one, or Search searches every source.
+    /// still closing: another source's page for the title takes this one's place, so Back leaves the title however many
+    /// sources were tried (#10350), or Search searches every source.
     private func finishSourceChoice() {
         guard let choice = sourceChoice else { return }
         sourceChoice = nil
@@ -5663,7 +5675,8 @@ struct VideoDetailView: View {
         case .searchAll:
             searchOtherSources()
         case .source(let match):
-            guard let config = store.subscription, let openRoute else { return }
+            // A page that isn't a route on the stack has nothing there to swap: the new one goes on top of it.
+            guard let config = store.subscription, let open = (routePage == nil ? nil : swapRoute) ?? openRoute else { return }
             // This page's copy is dead (its details never loaded) and the title is a favorite: the copy
             // just chosen takes its place in Favorites, in the same spot (#4775). A page that loaded is
             // only being compared, so its favorite stays where it was.
@@ -5672,7 +5685,7 @@ struct VideoDetailView: View {
                                         with: .video(FavoriteVideo(origin: config.origin, site: match.site, video: match.video)))
             }
             let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
-            openRoute(Route { AnyView(CatalogDestination(video: match.video, client: client)) })
+            open(Route { AnyView(CatalogDestination(video: match.video, client: client)) })
         }
     }
     #endif

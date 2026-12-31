@@ -1449,8 +1449,8 @@
 "Edit Layout" = "레이아웃 편집";
 "Autoplay Trailers" = "예고편 자동 재생";
 "Auto Search Sources" = "소스 자동 검색";
-"Show Favorite Movies in Favorites" = "즐겨찾는 영화를 즐겨찾기에 표시";
-"Movies starred on Discover also appear on the Favorites page." = "둘러보기에서 별표한 영화를 즐겨찾기 페이지에도 표시합니다.";
+"Show Starred Titles in Favorites" = "별표한 작품을 즐겨찾기에 표시";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "둘러보기에서 별표한 영화와 TV 프로그램을 즐겨찾기 페이지에도 표시합니다.";
 "When off, a title's page waits for Search Sources before searching your sources." = "끄면 작품 페이지는 소스 검색을 누를 때까지 소스를 검색하지 않습니다.";
 "Featured Titles" = "추천 작품";
 "Featured Collections" = "추천 컉렉션";
@@ -2505,6 +2505,8 @@
 "Unfollow Show" = "팔로우 취소";
 "Following Show" = "팔로잉";
 "Favorite Movies" = "즐겨찾는 영화";
+"Favorite TV Shows" = "즐겨찾는 TV 프로그램";
+"Favorite Movies and TV Shows" = "즐겨찾는 영화 및 TV 프로그램";
 "Favorited" = "즐겨찾기됨";
 "Add to Favorites" = "즐겨찾기에 추가";
 "Following Calendar" = "내 프로그램";
@@ -2880,6 +2882,9 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "오프닝 및 엔딩 시간 온라인으로 찾기";
 "Detect Repeated Intros and Outros" = "반복되는 오프닝과 엔딩 감지";
+"Detected by Sound" = "소리로 감지";
+"Detect intros and outros for this series" = "이 시리즈의 오프닝과 엔딩 감지";
+"Clear detection data for this series" = "이 시리즈의 감지 데이터 지우기";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "이 기기에서 각 회차의 시작과 끝 소리를 비교해 두 번째 회차부터 반복되는 부분을 찾아 건너뛰거나 ‘건너뛰기’ 버튼을 표시합니다. 업로드되는 것은 없습니다. 각 회차의 시작과 끝을 소스에서 한 번 더 읽어 데이터가 추가로 사용되므로 셀룰러에서는 작동하지 않습니다.";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "TheIntroDB, IntroDB, TheOtherDB에서 TV 회차나 영화의 오프닝 및 엔딩 시간을 찾습니다. 이 서비스에는 재생 중인 콘텐츠가 전달됩니다. 찾은 시간에는 ‘건너뛰기’ 버튼만 표시되며 자동으로 건너뛰지 않습니다.";
 
@@ -3787,10 +3792,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "비워 두면 AMLL 공식 서비스를 사용합니다. 미러에는 곡 ID를 나타내는 %s가 포함된 HTTPS 주소가 필요합니다. %p는 ncm-lyrics 또는 qq-lyrics로 대체됩니다. 미러에서는 곡 ID로만 검색합니다.";
 "Enter an HTTPS address containing %s, or leave it empty." = "%s가 포함된 HTTPS 주소를 입력하거나 비워 두세요.";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "활성화하면 가사 제공업체에 곡 ID를 전송합니다. 공식 서비스는 일치하는 가사를 찾기 위해 곡 제목도 받을 수 있습니다.";
-"Import TTML…" = "TTML 가져오기…";
-"Word timing from a local lyrics file" = "로컬 가사 파일의 단어별 타이밍";
+"Import Lyrics…" = "가사 가져오기…";
+"Choose a local LRC or TTML file" = "기기에서 LRC 또는 TTML 파일 선택";
 "Unable to Import Lyrics" = "가사를 가져올 수 없음";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "같은 곡이 재생되는 동안 1 MB 미만의 UTF-8 TTML 파일을 선택하세요.";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "같은 곡이 재생되는 동안 타임스탬프가 있는 LRC 파일이나 UTF-8로 인코딩된 TTML 파일을 선택하세요. 파일 크기는 1 MB 이하여야 합니다.";
 "Choose Lyrics…" = "가사 선택…";
 "Song title or artist" = "곡 제목 또는 아티스트";
 "Lyrics Source" = "가사 제공원";
@@ -5845,3 +5850,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "검은 띠 사용";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "영상 위아래에 검은 띠가 있으면 자막을 그 안에 둘 수 있습니다.";
+"Removed" = "제거함";
+"Still in Playback History" = "재생 기록에는 남아 있음";
+"Remove from Continue Watching" = "이어서 보기에서 빼기";

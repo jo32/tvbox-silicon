@@ -2889,14 +2889,14 @@ struct SeekBar<Accessory: View>: View {
     var previewLength: CGFloat = 160
     /// At the right of the time: the episode buttons.
     @ViewBuilder let accessory: () -> Accessory
-    /// Where a drag began: the position then and the finger's start. The handle moves by as much as the finger does
-    /// (Telegram), rather than jumping under it; a touch away from the handle puts it there first.
+    /// Where a drag began: the time at the handle and the point the finger or mouse moves from.
     @State private var drag: (position: Double, location: CGPoint)?
     /// Slower scrubbing while the finger moves away from the bar: half, a quarter and a tenth of the speed (Telegram).
     @State private var fineness = 1.0
     /// Counts the chapter starts and ends of the video the handle has reached, one tick each (`ScrubPreview.ticks`).
     @State private var ticks = 0
     @State private var width: CGFloat = 0
+    @State private var timeWidth: CGFloat = 0
 
     var body: some View {
         // While it plays, as often as the handle moves (`frameInterval`); paused, held or hidden, only when the clock changes.
@@ -2950,10 +2950,16 @@ struct SeekBar<Accessory: View>: View {
                 }
                 if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
             }
-            .font(.footnote.monospacedDigit().weight(.medium))
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            // Held, the time is what the finger is aiming at, too small to read in the corner (#11532): it grows and rides
+            // above the handle, under the frame there, and goes back to its corner on release.
+            .font((held ? Font.title3 : .footnote).monospacedDigit().weight(held ? .semibold : .medium))
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, held ? 13 : 10).padding(.vertical, 5)
             .playerSurface(.regular, in: Capsule())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { timeWidth = $0 }
             .frame(height: Self.timeRow)
+            .offset(x: held ? min(max(0, x - timeWidth / 2), max(0, width - timeWidth)) : 0)
+            .animation(ContinuousMotion.settle, value: held)
             .accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 // The played part is an overlay, so it never sizes the bar: at the very end it is the bar's whole
@@ -3010,11 +3016,18 @@ struct SeekBar<Accessory: View>: View {
     private func changed(_ gesture: DragGesture.Value, value: Double, duration: Double) {
         guard duration > 0, width > 0 else { return }
         if drag == nil {
-            // From where the video is, wherever the finger lands (YouTube, Telegram): a touch away from the handle used
-            // to jump there first, and the picture lurched. A tap that doesn't slide still jumps (see `ended`).
-            drag = (value, gesture.startLocation)
+            let start = gesture.startLocation
+            #if os(macOS)
+            // Start under the mouse (#6102), unless it took hold of the 14-point handle midway up the 32-point row.
+            let onHandle = hypot(start.x - width * value / duration, start.y - 16) <= 7
+            let position = onHandle ? value : duration * Double(min(max(0, start.x / width), 1))
+            #else
+            // From where the video is, wherever the finger lands (YouTube, Telegram). A tap still jumps (see `ended`).
+            let position = value
+            #endif
+            drag = (position, start)
             hold(true)
-            clock.scrub(to: value, secondsPerPoint: duration / Double(width))
+            clock.scrub(to: position, secondsPerPoint: duration / Double(width))
         }
         guard let begin = drag else { return }
         let away = abs(gesture.location.y - begin.location.y)
@@ -3033,10 +3046,12 @@ struct SeekBar<Accessory: View>: View {
 
     private func ended(_ gesture: DragGesture.Value) {
         guard drag != nil else { return }
-        // A tap on the bar, with no slide, goes to that point.
+        #if !os(macOS)
+        // A tap on the bar, with no slide, goes to that point. On the Mac the press already did, and the shortest drag counts.
         if hypot(gesture.translation.width, gesture.translation.height) < 6, width > 0, clock.duration > 0 {
             clock.scrub(to: clock.duration * Double(min(max(0, gesture.startLocation.x / width), 1)), secondsPerPoint: clock.duration / Double(width))
         }
+        #endif
         drag = nil
         fineness = 1
         hold(false)
@@ -3130,7 +3145,8 @@ struct SlideScrubBar: View {
                     Text(SeekBar<EmptyView>.format(target) + " / " + SeekBar<EmptyView>.format(duration))
                     Text((moved < 0 ? "\u{2212}" : "+") + SeekBar<EmptyView>.format(abs(moved))).foregroundStyle(.white.opacity(0.7))
                 }
-                .font((compact ? Font.caption : .footnote).monospacedDigit().weight(.semibold))
+                // As on the seek bar (#11532): the time a slide is aiming at, large enough to read mid-slide.
+                .font((compact ? Font.headline : .title3).monospacedDigit().weight(.semibold))
                 .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 3 : 5)
                 .playerSurface(.regular, in: Capsule(), backed: true)
             }

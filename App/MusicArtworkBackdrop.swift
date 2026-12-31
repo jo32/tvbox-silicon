@@ -23,8 +23,9 @@ struct MusicArtworkBackdrop: View {
                         .transition(.opacity)
                 }
                 // Darker toward the foot, where the controls are, and a little overall so a light cover keeps white text clear.
-                LinearGradient(stops: [.init(color: .black.opacity(0.12), location: 0), .init(color: .black.opacity(0.22), location: 0.45),
-                                       .init(color: .black.opacity(0.5), location: 1)], startPoint: .top, endPoint: .bottom)
+                // A step darker than it was (#10587): the lyrics over a pale cover read weakly against it.
+                LinearGradient(stops: [.init(color: .black.opacity(0.18), location: 0), .init(color: .black.opacity(0.3), location: 0.45),
+                                       .init(color: .black.opacity(0.58), location: 1)], startPoint: .top, endPoint: .bottom)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
@@ -61,7 +62,8 @@ struct MusicArtworkBackdrop: View {
               let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         context.interpolationQuality = .medium
         context.draw(image, in: CGRect(x: margin, y: margin, width: side, height: side))
-        let saturation: Float = 1.35
+        // A little stronger than it was (#10587), so the backdrop's colour stands against the lyrics.
+        let saturation: Float = 1.5
         for index in stride(from: 0, to: full * full * 4, by: 4) where pixels[index + 3] > 0 {
             let red = Float(pixels[index]), green = Float(pixels[index + 1]), blue = Float(pixels[index + 2])
             let grey = red * 0.213 + green * 0.715 + blue * 0.072, alpha = Float(pixels[index + 3])

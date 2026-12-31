@@ -792,7 +792,7 @@ struct DiscoverView: View {
         case .douban: doubanShelves
         case .upcoming: upcomingShelf
         case .following: if !held.contains(.following) { following }
-        case .favorites: if !held.contains(.favorites) { favorites }
+        case .favorites: favorites
         case .popular: popularShelf
         case .commented: commentedShelf
         case .airingAnime: airing(.anime)
@@ -909,13 +909,16 @@ struct DiscoverView: View {
         }
     }
 
-    /// The movies favorited from Discover (#2782), newest first, as the shelf above opens their pages. Only once the
-    /// viewer favorites something.
+    /// One layout choice for both lists, each newest first (#2782, #8574).
     @ViewBuilder private var favorites: some View {
-        let titles = store.followedTitles.titles
+        if !held.contains(.favorites) { favoriteShelf(store.followedTitles.titles, L10n.text("Favorite Movies")) }
+        favoriteShelf(store.followedTitles.series.shows, L10n.text("Favorite TV Shows"))
+    }
+
+    @ViewBuilder private func favoriteShelf<Title: DiscoverFavorite>(_ titles: [Title], _ heading: String) -> some View {
         if !titles.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                sectionHeading(DiscoverSection.favorites.title)
+                sectionHeading(heading)
                 #if os(tvOS)
                 DiscoverTVRow {
                     ForEach(titles) { title in
@@ -2688,7 +2691,7 @@ enum DiscoverSection: String, CaseIterable, Identifiable {
         switch self {
         case .hero: L10n.text("Featured Titles")
         case .following: L10n.text("Following Calendar")
-        case .favorites: L10n.text("Favorite Movies")
+        case .favorites: L10n.text("Favorite Movies and TV Shows")
         case .popular: L10n.text("Popular on Yingxia")
         case .commented: L10n.text("Most Commented on Yingxia")
         case .airingAnime: TMDBCalendar.Kind.anime.shelfTitle
@@ -3174,13 +3177,13 @@ private struct DiscoverLayoutEditor: View {
                 Text(TMDBCalendar.Kind.tv.shelfTitle)
             }
             Section {
-                Toggle(L10n.text("Show Favorite Movies in Favorites"), isOn: $moviesInFavorites)
+                Toggle(L10n.text("Show Starred Titles in Favorites"), isOn: $moviesInFavorites)
                     #if !os(tvOS)
                     .settingsSwitch()
                     #endif
                     .accessibilityIdentifier("discover.layout.moviesInFavorites")
             } footer: {
-                Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
+                Text(L10n.text("Movies and TV shows starred on Discover also appear on the Favorites page."))
             }
             #if !os(tvOS)
             DiscoverSourceRowsEditor(adding: $addsSource)

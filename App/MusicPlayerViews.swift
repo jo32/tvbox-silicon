@@ -1503,6 +1503,7 @@ struct MusicSheet<Content: View>: View {
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
+        .environment(\.swapRoute, stack.swapper)
         #else
         NavigationStack {
             content

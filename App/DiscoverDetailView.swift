@@ -511,7 +511,7 @@ struct DiscoverDetailView: View {
                 if model.loading, details == nil { ProgressView().padding(10) }
                 if let failure = model.failure { DiscoverLoadFailure(error: failure) { detailsAttempt += 1 } }
             }.frame(maxWidth: .infinity).padding(.horizontal, 20))
-        case "Actions": AnyView(HStack(spacing: 12) { sourceButton; actionButtons }.frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Actions": AnyView(titleActions().frame(maxWidth: .infinity).padding(.horizontal, 20))
         case "Overview": overview.isEmpty ? nil : AnyView(Button { overviewShown = true } label: {
             Text(overview).font(.system(size: 14)).lineSpacing(2).lineLimit(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }.buttonStyle(.plain).padding(.horizontal, 20))
@@ -626,10 +626,7 @@ struct DiscoverDetailView: View {
             .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
             #endif
             Text(metadata).font(.system(size: pad ? 15 : 13)).multilineTextAlignment(.center).opacity(0.88)
-            HStack(spacing: 12) {
-                sourceButton.frame(maxWidth: pad ? 320 : nil)
-                actionButtons
-            }
+            titleActions(sourceWidth: pad ? 320 : nil)
             Button { overviewShown = true } label: {
                 Text(overview).font(.system(size: pad ? 15 : 12)).lineSpacing(pad ? 3 : 0).lineLimit(pad ? 4 : 3)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -647,6 +644,17 @@ struct DiscoverDetailView: View {
         .frame(maxWidth: pad ? 640 : nil)
         #endif
         .frame(maxWidth: .infinity)
+    }
+
+    /// With both Follow and Favorite, give Search Sources its own line when the buttons would squeeze it out.
+    private func titleActions(sourceWidth: CGFloat? = nil) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { sourceButton.frame(maxWidth: sourceWidth); actionButtons }
+            VStack(spacing: 12) {
+                sourceButton.frame(maxWidth: sourceWidth)
+                HStack(spacing: 12) { actionButtons }
+            }
+        }
     }
 
     /// The round buttons beside Search Sources.
@@ -669,7 +677,7 @@ struct DiscoverDetailView: View {
                 .accessibilityIdentifier("discover.detail.recommendButton")
         }
         if item.mediaType == .tv { DiscoverFollowButton(item: followedCard) }
-        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followedCard) }
+        DiscoverFavoriteButton(item: followedCard)
     }
 
     private static var roomy: Bool {
@@ -2654,11 +2662,10 @@ extension DiscoverDetailView {
                             let following = store.followedShows.contains(item.id)
                             tvIconButton(following ? "calendar.badge.checkmark" : "calendar.badge.plus", following ? "Unfollow Show" : "Follow Show",
                                          "discover.detail.follow") { DiscoverFollowing.toggle(followedCard, in: store) }
-                        } else if item.mediaType == .movie {
-                            let favorited = store.followedTitles.contains(item.id)
-                            tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
-                                         "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followedCard, in: store) }
                         }
+                        let favorited = store.followedTitles.contains(item)
+                        tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
+                                     "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followedCard, in: store) }
                         if AccountStore.shared.signedIn {
                             tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }
                         }
@@ -2685,12 +2692,10 @@ extension DiscoverDetailView {
         .frame(maxWidth: .infinity, minHeight: 950, alignment: .bottomLeading)
     }
 
-    /// One of the round buttons under Search Sources. Up to six share the column's 368 pt (Trailer, Overview,
-    /// Follow Show or Favorite, Recommend, Air Calendar, Search Catalog), so they keep little padding: with the usual
-    /// 18 pt each one needs about 76 pt and five overflow the column, wider than Search Sources above them.
+    /// Up to seven buttons share the 368 pt under Search Sources on a series' page.
     private func tvIconButton(_ symbol: String, _ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(maxWidth: .infinity) }
-            .buttonStyle(DiscoverTVActionStyle(height: 75, font: 30, corner: 24, padding: 6))
+            .buttonStyle(DiscoverTVActionStyle(height: 75, font: 30, corner: 24, padding: item.mediaType == .tv ? 3 : 6))
             .accessibilityLabel(L10n.text(label))
             .accessibilityIdentifier(identifier)
     }

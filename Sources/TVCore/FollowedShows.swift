@@ -36,13 +36,14 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
     /// is not saved (or synced) over it until the viewer follows a series again.
     @ObservationIgnored private var listWasDamaged = false
     private let defaults: UserDefaults
-    static let storageKey = "followedShows"
+    private let storageKey: String
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
 
-    public init(defaults: UserDefaults = .standard, damagedFolder: URL? = nil) {
+    public init(defaults: UserDefaults = .standard, damagedFolder: URL? = nil, favorites: Bool = false) {
         self.defaults = defaults
-        let rawList = defaults.data(forKey: Self.storageKey)
+        storageKey = favorites ? "favoriteShows" : "followedShows"
+        let rawList = defaults.data(forKey: storageKey)
         if let rawList, let saved = try? JSONDecoder().decode([FollowedShow].self, from: rawList) {
             var seen = Set<Int>()
             shows = saved.filter { seen.insert($0.id).inserted }
@@ -50,8 +51,8 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
             // A list that is there but can't be decoded is not an empty list: its bytes are set aside, and no
             // empty list is saved or synced over it (`persist`).
             listWasDamaged = true
-            DamagedFile.preserve(rawList, as: "followed-shows-list", in: damagedFolder ?? DamagedFile.folder)
-            DamagedFile.damaged("followedShows")
+            DamagedFile.preserve(rawList, as: favorites ? "favorite-shows-list" : "followed-shows-list", in: damagedFolder ?? DamagedFile.folder)
+            DamagedFile.damaged(storageKey)
             Diagnostics.shared.record(.warning, "followed", "saved shows can't be decoded; set aside")
         }
     }
@@ -109,7 +110,7 @@ public struct FollowedShow: Codable, Hashable, Sendable, Identifiable {
     @discardableResult private func persist() -> Bool {
         guard !listWasDamaged || !shows.isEmpty else { return false }
         guard let data = try? JSONEncoder().encode(shows) else { return false }
-        defaults.set(data, forKey: Self.storageKey)
+        defaults.set(data, forKey: storageKey)
         if !shows.isEmpty { listWasDamaged = false }
         return true
     }

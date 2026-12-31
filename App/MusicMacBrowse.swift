@@ -34,15 +34,16 @@ struct MusicTopResults: View {
 
     private func collections(_ title: String, _ items: [MusicCollection]) -> some View {
         VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
+            let page = MusicCollectionsPage(title: title, collections: items, isAlbumSearch: items.first?.kind == .album)
             #if os(macOS)
-            MusicSectionLink(title: title) { MusicCollectionsPage(title: title, collections: items) }
+            MusicSectionLink(title: title) { page }
             ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
                 // The strip keeps its place by item: results ranked again as catalogs answer left it
                 // scrolled to where the old first item went. A new first item starts it over.
                 .id(items.first?.id)
             #else
             // The Music page's rails (`MusicBrowseShelves`), with See All left of the first cover.
-            let all = Route { AnyView(MusicCollectionsPage(title: title, collections: items)) }
+            let all = Route { AnyView(page) }
             WatchNowTVRail(title: title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.width, route: all), gutter: MusicBrowseMetrics.inset) {
                 ForEach(items.prefix(24)) { MusicCollectionTile(collection: $0) }
             }
@@ -259,22 +260,27 @@ struct MusicBrowseShelves: View {
 struct MusicCollectionsPage: View {
     let title: String
     let collections: [MusicCollection]
+    var isAlbumSearch = false
+    @State private var albumOrder = MusicAlbumSearchOrder.relevance
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 #if os(macOS)
                 Text(title).font(.largeTitle.weight(.bold))
                 #endif
+                if isAlbumSearch { MusicFilterMenus.albumOrderMenu($albumOrder) }
+                let items = isAlbumSearch ? albumOrder.sorted(collections) : collections
                 #if os(tvOS)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: WatchNowTVCover.width), spacing: DiscoverLayout.spacing, alignment: .top)],
                           alignment: .leading, spacing: 30) {
-                    ForEach(collections) { MusicCollectionTile(collection: $0) }
+                    ForEach(items) { MusicCollectionTile(collection: $0) }
                 }
                 .focusSection()
                 #else
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: MusicBrowseMetrics.cover, maximum: MusicBrowseMetrics.cover * 1.35), spacing: 20, alignment: .top)],
                           alignment: .leading, spacing: 24) {
-                    ForEach(collections) { MusicCollectionTile(collection: $0) }
+                    ForEach(items) { MusicCollectionTile(collection: $0) }
                 }
                 #endif
             }

@@ -76,6 +76,19 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
     #expect(ranked.first?.title == "叶惠美")
 }
 
+@Test func albumSearchKeepsRankWithinEachYearAndUndatedAlbumsLast() {
+    func album(_ title: String, _ year: String?) -> MusicCollection {
+        MusicCollection(kind: .album, platform: .qq, collectionID: title, title: title, year: year)
+    }
+    let hit = album("Blue", "2003"), live = album("Blue Live", "2003年")
+    let newer = album("Sky", "2020"), older = album("Sea", "1979")
+    let missing = album("Blue Sessions", nil), unknown = album("Demo", "0000")
+    let ranked = MusicCollections.rank([missing, live, newer, hit, unknown, older], query: "Blue")
+    #expect(MusicAlbumSearchOrder.newestFirst.sorted(ranked) == [newer, hit, live, older, missing, unknown])
+    #expect(MusicAlbumSearchOrder.oldestFirst.sorted(ranked) == [older, hit, live, newer, missing, unknown])
+    #expect(ranked.filter(MusicSearchFilter(decade: .earlier).admits) == [older])
+}
+
 // MARK: - Queue, history and resuming
 
 @Test func queueMovesThroughTracksAndStopsAfterRepeatedFailures() {

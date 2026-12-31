@@ -142,7 +142,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       subscriptions: profiles.reduce(0) { $0 + $1.subscriptions.count },
                       favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count + ($1.videoPlaylists?.count ?? 0) },
                       history: profiles.reduce(0) { $0 + $1.history.count },
-                      followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
+                      followed: count(.followed),
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
                         + liveSourceCount + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
@@ -195,6 +195,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var history: [PlaybackHistoryEntry] = []
     public var followedShows: [FollowedShow] = []
     public var followedTitles: [FollowedTitle] = []
+    /// Series starred separately from following (#8574). Older backups leave them alone, even on Replace.
+    public var favoriteShows: [FollowedShow]?
     public var pinnedSources: [String] = []
     public var hiddenSources: [String] = []
     /// Sources whose titles are kept out of Playback History only (`HiddenHistorySources`, #4497); nil in a backup from
@@ -239,7 +241,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles, bookShelf,
+        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles, favoriteShows, bookShelf,
              pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics, livePlugins
     }
@@ -262,6 +264,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         history = c.lossy(.history)
         followedShows = c.lossy(.followedShows)
         followedTitles = c.lossy(.followedTitles)
+        favoriteShows = c.contains(.favoriteShows) ? c.lossy(.favoriteShows) : nil
         pinnedSources = c.lossy(.pinnedSources)
         hiddenSources = c.lossy(.hiddenSources)
         hiddenHistorySources = c.contains(.hiddenHistorySources) ? c.lossy(.hiddenHistorySources) : nil

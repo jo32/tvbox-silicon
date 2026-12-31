@@ -1453,8 +1453,8 @@
 "Edit Layout" = "Edit Layout";
 "Autoplay Trailers" = "Autoplay Trailers";
 "Auto Search Sources" = "Auto Search Sources";
-"Show Favorite Movies in Favorites" = "Show Favorite Movies in Favorites";
-"Movies starred on Discover also appear on the Favorites page." = "Movies starred on Discover also appear on the Favorites page.";
+"Show Starred Titles in Favorites" = "Show Starred Titles in Favorites";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "Movies and TV shows starred on Discover also appear on the Favorites page.";
 "When off, a title's page waits for Search Sources before searching your sources." = "When off, a title's page waits for Search Sources before searching your sources.";
 "Featured Titles" = "Featured Titles";
 "Featured Collections" = "Featured Collections";
@@ -2509,6 +2509,8 @@
 "Unfollow Show" = "Unfollow Show";
 "Following Show" = "Following";
 "Favorite Movies" = "Favorite Movies";
+"Favorite TV Shows" = "Favorite TV Shows";
+"Favorite Movies and TV Shows" = "Favorite Movies and TV Shows";
 "Favorited" = "Favorited";
 "Add to Favorites" = "Add to Favorites";
 "Following Calendar" = "My Shows";
@@ -2886,6 +2888,9 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "Look Up Intro and Outro Times Online";
 "Detect Repeated Intros and Outros" = "Detect Repeated Intros and Outros";
+"Detected by Sound" = "Detected by Sound";
+"Detect intros and outros for this series" = "Detect intros and outros for this series";
+"Clear detection data for this series" = "Clear detection data for this series";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular.";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.";
 
@@ -3790,10 +3795,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only.";
 "Enter an HTTPS address containing %s, or leave it empty." = "Enter an HTTPS address containing %s, or leave it empty.";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match.";
-"Import TTML…" = "Import TTML…";
-"Word timing from a local lyrics file" = "Word timing from a local lyrics file";
+"Import Lyrics…" = "Import Lyrics…";
+"Choose a local LRC or TTML file" = "Choose a local LRC or TTML file";
 "Unable to Import Lyrics" = "Unable to Import Lyrics";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing.";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller.";
 "Choose Lyrics…" = "Choose Lyrics…";
 "Song title or artist" = "Song title or artist";
 "Lyrics Source" = "Lyrics Source";
@@ -5845,3 +5850,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "Use Black Bars";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "Subtitles can sit in the black bars above and below the picture, where a film has them.";
+"Removed" = "Removed";
+"Still in Playback History" = "Still in Playback History";
+"Remove from Continue Watching" = "Remove from Continue Watching";

@@ -969,6 +969,7 @@ struct MusicPlaylistImportSheet: View {
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
+        .environment(\.swapRoute, stack.swapper)
         #if os(iOS)
         .presentationDetents([.large])
         #elseif os(macOS)

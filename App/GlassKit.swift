@@ -1392,6 +1392,7 @@ private extension EnvironmentValues { @Entry var chipRowHighlights = false }
 struct ChipRow<Content: View>: View {
     /// The chip the strip keeps in view, such as the selection or a freshly pinned one.
     var scrollTo: String? = nil
+    var followsSelectionOnMac = false
     @ViewBuilder let content: Content
     var body: some View {
         #if os(tvOS)
@@ -1400,7 +1401,7 @@ struct ChipRow<Content: View>: View {
         #else
         // Room inside the strip's clip for the glass chips' edges and hover growth, given back
         // outside so the first chip still lines up with the page.
-        ScrollStrip(scrollTo: scrollTo) {
+        ScrollStrip(scrollTo: scrollTo, followsSelectionOnMac: followsSelectionOnMac) {
             content.environment(\.chipRowHighlights, true)
                 .padding(.horizontal, 6)
                 .backgroundPreferenceValue(SelectedChips.self) { ChipHighlight(chips: $0) }

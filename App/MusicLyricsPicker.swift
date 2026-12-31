@@ -50,8 +50,8 @@ import UniformTypeIdentifiers
                         choosingFile = true
                         importing = true
                     } label: {
-                        row(title: L10n.text("Import TTML…"),
-                            detail: (music.usesImportedLyrics ? music.lyrics?.sourceName : nil) ?? L10n.text("Word timing from a local lyrics file"),
+                        row(title: L10n.text("Import Lyrics…"),
+                            detail: (music.usesImportedLyrics ? music.lyrics?.sourceName : nil) ?? L10n.text("Choose a local LRC or TTML file"),
                             trailing: nil, checked: music.usesImportedLyrics, entryID: "import")
                     }
                     .buttonStyle(.plain)
@@ -130,14 +130,15 @@ import UniformTypeIdentifiers
             #endif
         }
         .fileImporter(isPresented: $importing,
-                      allowedContentTypes: [UTType(filenameExtension: "ttml", conformingTo: .xml) ?? .xml, .xml],
+                      allowedContentTypes: [UTType(filenameExtension: "ttml", conformingTo: .xml) ?? .xml, .xml]
+                          + ["lrc"].compactMap { UTType(filenameExtension: $0) },
                       allowsMultipleSelection: false,
                       onCompletion: importFile,
                       onCancellation: { choosingFile = false; importSongID = nil })
         .alert(L10n.text("Unable to Import Lyrics"), isPresented: $importFailed) {
             Button(L10n.text("OK"), role: .cancel) {}
         } message: {
-            Text(L10n.text("Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing."))
+            Text(L10n.text("While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller."))
         }
         .onAppear {
             visible = true
@@ -385,12 +386,12 @@ import UniformTypeIdentifiers
                 let file = try FileHandle(forReadingFrom: url)
                 defer { try? file.close() }
                 let data = try file.read(upToCount: 1_048_577) ?? Data()
-                guard data.count <= 1_048_576, let text = String(data: data, encoding: .utf8) else {
+                guard data.count <= 1_048_576 else {
                     importFailed = true
                     return
                 }
                 guard selectionIsCurrent(mine, songID: songID) else { return }
-                let used = await store.music.importLyrics(text, name: url.lastPathComponent, for: songID)
+                let used = await store.music.importLyrics(data, name: url.lastPathComponent, for: songID)
                 guard selectionIsCurrent(mine, songID: songID) else { return }
                 if used { dismiss() } else { importFailed = true }
             } catch is CancellationError {

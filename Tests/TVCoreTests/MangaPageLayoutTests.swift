@@ -49,4 +49,14 @@ struct MangaPageLayoutTests {
 
     // MARK: Render
 
+    @Test func aTallStripDecodesSmallForTheSliderAndAtReadingWidthForTheReader() throws {
+        let context = try #require(CGContext(data: nil, width: 128, height: 4096, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        let strip = try #require(context.makeImage())
+        let data = try #require(MangaImages.encode(strip))
+        let preview = try #require(MangaImages.bitmap(data, width: 128, maxPixels: 320))
+        #expect(preview.height <= 320 && preview.height > preview.width)
+        let page = try #require(MangaImages.bitmap(data, width: 128))
+        #expect(page.height == strip.height)
+    }
 }

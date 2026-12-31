@@ -10,6 +10,11 @@ public enum FingerprintSkip {
     public static let enabledKey = "player.fingerprintSkip"
     public static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
 
+    /// A title left out on this device stays out when its fingerprints are cleared.
+    public static func disabledKey(for scope: String) -> String {
+        enabledKey + ".disabled." + PluginChecksum.sha256(Data(scope.utf8))
+    }
+
     /// How much of each end is read and compared, in seconds.
     public static let window = 240.0
     /// The shortest repeat taken for an opening or ending, and the longest: a shorter one is a logo or a jingle, a longer
@@ -349,28 +354,50 @@ public final class FingerprintSkipStore: @unchecked Sendable {
     }
 
     public func load(scope: String) -> Record? {
+        lock.withLock { read(scope: scope) }
+    }
+
+    private func read(scope: String) -> Record? {
+        guard let data = try? Data(contentsOf: file(for: scope)),
+              let record = try? JSONDecoder().decode(Record.self, from: data), record.scope == scope else { return nil }
+        return record
+    }
+
+    public func save(_ record: Record) { lock.withLock { write(record) } }
+
+    /// Check cancellation under the same lock as Clear, so a search finishing late can't put the title back.
+    func save(_ side: Side, kind: PlaybackSkip.Kind, replacing previous: Record, cancelled: () -> Bool) -> Bool {
         lock.withLock {
-            guard let data = try? Data(contentsOf: file(for: scope)),
-                  let record = try? JSONDecoder().decode(Record.self, from: data), record.scope == scope else { return nil }
-            return record
+            guard !cancelled() else { return false }
+            // The other end may have finished, or Clear Local Cache may have removed the theme we used.
+            var record = read(scope: previous.scope) ?? Record(scope: previous.scope)
+            guard record[kind] == previous[kind] else { return false }
+            record[kind] = side
+            write(record)
+            return true
         }
     }
 
-    public func save(_ record: Record) {
+    private func write(_ record: Record) {
+        var record = record
+        for kind in [PlaybackSkip.Kind.intro, .outro] {
+            record[kind].unmatched = Array(record[kind].unmatched.suffix(2))
+            record[kind].found = Array(record[kind].found.suffix(24))
+        }
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: file(for: record.scope), options: .atomic)
+        prune()
+    }
+
+    public func clear(scope: String) {
         lock.withLock {
-            var record = record
-            for kind in [PlaybackSkip.Kind.intro, .outro] {
-                record[kind].unmatched = Array(record[kind].unmatched.suffix(2))
-                record[kind].found = Array(record[kind].found.suffix(24))
-            }
-            guard let data = try? JSONEncoder().encode(record) else { return }
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? data.write(to: file(for: record.scope), options: .atomic)
-            prune()
+            guard read(scope: scope) != nil else { return }
+            try? FileManager.default.removeItem(at: file(for: scope))
         }
     }
 
-/// Forget every title's fingerprints: Clear Local Cache removes them with the other caches,
+    /// Forget every title's fingerprints: Clear Local Cache removes them with the other caches,
     /// and they are learned again from the next episodes watched.
     public func clear() {
         lock.withLock { try? FileManager.default.removeItem(at: directory) }
@@ -457,10 +484,7 @@ public enum FingerprintSkipCollector {
                 side.misses += 1
                 side.unmatched.append(.init(episode: episode, sound: sound))
             }
-            // The other kind may have been saved meanwhile.
-            var latest = store.load(scope: scope) ?? record
-            latest[kind] = side
-            store.save(latest)
+            guard store.save(side, kind: kind, replacing: record, cancelled: { flag.cancelled }) else { return nil }
             Diagnostics.shared.record(.debug, "fingerprintSkip", "\(kind.rawValue) " + (heard.map { "\(Int($0.lowerBound))-\(Int($0.upperBound))" } ?? "not found"))
             return heard.map { PlaybackSkip(start: $0.lowerBound, end: min(duration, $0.upperBound), kind: kind) }
         }
