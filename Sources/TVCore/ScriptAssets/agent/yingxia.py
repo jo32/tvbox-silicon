@@ -59,7 +59,7 @@ def send(body, headers={}):  # the key is never sent: it signs a word from the a
     link, path, word = enter()
     try:
         total = hashlib.sha256(body).hexdigest()
-        link.request("POST", path, body, dict(headers, **{"User-Agent": "yingxia-agent", "Authorization": "Signed %s.%s.%s" % (word, total, mark("ask %s %s" % (word, total))), "Content-Type": "application/json", "Connection": "close"}))
+        link.request("POST", path, body, dict(headers, **{"User-Agent": "yingxia-agent", "Authorization": "Signed %s.%s.%s" % (word, total, mark("ask %s %s" % (word, total))), "Content-Type": "application/json"}))
         reply = link.getresponse(); back = reply.read()
     except (OSError, http.client.HTTPException): raise Trouble("The connection was lost. Yingxia has to stay open. Check with app_state how things stand before trying again.")
     finally: link.close()
