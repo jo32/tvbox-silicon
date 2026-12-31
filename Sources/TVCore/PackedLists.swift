@@ -37,11 +37,37 @@ enum PackedLists {
             .filter { $0.2 > limit }.sorted { $0.2 > $1.2 }
         for (key, list, _) in long { defaults.set(value(list, packs: packs), forKey: key) }
     }
+
+    /// The settings' size and largest keys, for the log once they come near the size tvOS ends the app at: its crash names only
+    /// what was saved last, not what took the space (report ff1573c6fe0c). Nil below 600 KB.
+    static func crowded(_ settings: [String: Any], from limit: Int = 600 << 10) -> String? {
+        let sizes = settings.compactMap { key, value in
+            (try? PropertyListSerialization.data(fromPropertyList: [key: value], format: .binary, options: 0)).map { (key: key, size: $0.count) }
+        }.sorted { $0.size > $1.size }
+        let total = sizes.reduce(0) { $0 + $1.size }
+        guard total >= limit else { return nil }
+        // A key can end in an address or a title: its first word is enough to find it.
+        let largest = sizes.prefix(8).map { "\($0.key.prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == ".") }.prefix(32))=\($0.size >> 10)" }
+        return "settings size=\(total >> 10) KB keys=\(sizes.count) largest: " + largest.joined(separator: " ")
+    }
 }
+
+#if os(tvOS)
+/// A copy of the settings handed to a background task; property lists don't change.
+private struct UncheckedSettings: @unchecked Sendable { let values: [String: Any] }
+#endif
 
 public extension UserDefaults {
     /// Compresses the long lists of keys an Apple TV saved in full (`PackedLists`).
-    static func packLongListsAtLaunch() { PackedLists.pack(in: .standard) }
+    static func packLongListsAtLaunch() {
+        PackedLists.pack(in: .standard)
+        #if os(tvOS)
+        guard let name = Bundle.main.bundleIdentifier, let settings = standard.persistentDomain(forName: name) else { return }
+        Task.detached(priority: .utility) { [settings = UncheckedSettings(values: settings)] in
+            if let crowded = PackedLists.crowded(settings.values) { Diagnostics.shared.record(.error, "app", crowded) }
+        }
+        #endif
+    }
 
     /// Saves `value` as JSON under `key`; false, and nothing written, when it can't be encoded.
     /// `set(try? JSONEncoder().encode(value), forKey:)` writes nil on a failure, which removes the

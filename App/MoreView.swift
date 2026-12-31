@@ -810,7 +810,7 @@ struct TabBarEditorPage: View {
                     if let index { Festivals.shared.placement = index == 0 ? .first : .last }
                     else if tabs.more.contains(.festival) { Festivals.shared.placement = .more }
                 }
-                Festivals.shared.keepActivityPlaces(from: initial.bar, to: tabs.bar)
+                Festivals.shared.keepActivityPlaces(from: initial, to: tabs)
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
@@ -824,7 +824,7 @@ struct TabBarEditorPage: View {
                 if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
                     Festivals.shared.placement = index == 0 ? .first : .last
                 }
-                Festivals.shared.keepActivityPlaces(from: sidebar, to: tabs.bar + tabs.more)
+                Festivals.shared.keepActivityPlaces(from: PhoneTabs(bar: sidebar, more: []), to: PhoneTabs(bar: tabs.bar + tabs.more, more: []))
                 storedTabs = tabs.stored
             })
         }
