@@ -91,6 +91,13 @@ typealias MusicTrack = TVCore.MusicTrack
             reloadAutomaticLyrics()
         }
     }
+    #if os(macOS)
+    let windows = MusicMacWindows()
+    var presentsPlayer: Bool {
+        get { windows.presentsPlayer }
+        set { windows.presentsPlayer = newValue }
+    }
+    #else
     /// tvOS shows playback full screen, where the remote reaches every control; set when a song
     /// starts, and by Now Playing.
     var presentsPlayer = false {
@@ -100,6 +107,7 @@ typealias MusicTrack = TVCore.MusicTrack
             if presentsPlayer { MusicSkinAccess.shared.opened() } else { MusicSkinAccess.shared.closed() }
         }
     }
+    #endif
     /// What the Mac's Now Playing shows beside the cover.
     var nowPlayingPanel: MusicNowPlayingPanel = .lyrics
     /// Whether the song playing repeats and whether the list starts over after its last song (#7890): the play order
@@ -1002,7 +1010,7 @@ typealias MusicTrack = TVCore.MusicTrack
     /// one stops the music: a song loaded beside it was started since, and needs its controls (#8959).
     func showsStrip(videoPlaying: Bool) -> Bool {
         #if os(macOS)
-        track != nil
+        track != nil && !windows.showsMini
         #else
         track != nil && !videoPlaying
         #endif
@@ -1039,6 +1047,9 @@ typealias MusicTrack = TVCore.MusicTrack
         dropIncoming()
         qualityTask?.cancel(); changingQuality = false
         queue = nil; selection = nil; attempts = []; phase = .idle; failureDetail = nil; notice = nil; presentsPlayer = false; cued = false
+        #if os(macOS)
+        windows.stop()
+        #endif
         endRadio(); instrumentalChoice = nil
         sourceStream = nil; givenStream = nil
         position = 0; duration = nil; seekingTo = nil; lyrics = nil; lyricsFor = nil

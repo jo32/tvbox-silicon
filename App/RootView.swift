@@ -164,6 +164,10 @@ struct RootView: View {
         detailPath.removeLast()
     }
     @State private var nowPlayingShown = false
+    @State private var musicWindow: ObjectIdentifier?
+    private var showsNowPlaying: Bool {
+        store.music.track != nil && store.music.windows.showsPlayer(in: musicWindow)
+    }
     @State private var hidesToolbar = false
     /// The stack is changing because the section did.
     @State private var changesSection = false
@@ -258,7 +262,7 @@ struct RootView: View {
                     // a sideways swipe scrubs instead.
                     .background {
                         MacSwipeBack(isEnabled: { !detailPath.isEmpty && store.playing == nil
-                                                    && !(store.music.presentsPlayer && store.music.track != nil) },
+                                                    && !showsNowPlaying },
                                      goBack: swipeBack)
                     }
             }
@@ -285,15 +289,15 @@ struct RootView: View {
                 withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
             }
             .overlay {
-                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: MusicMacBar.cover, fades: false) }
+                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: store.music.windows.cover, fades: false) }
             }
             // Now Playing fades in over the window while the bar's cover grows into its place.
             .macCrossfade(nowPlayingShown)
             .overlay { WatchLobbyOverlay() }
             .overlay { MacFlightLayer().ignoresSafeArea() }
             .background { NowPlayingWindowChrome(active: hidesToolbar || store.watchLobbyPresented, store: store) }
-            .background { MusicMiniPlayerTrigger() }
-            .onChange(of: store.music.presentsPlayer && store.music.track != nil, initial: true) { before, show in
+            .background { MusicMiniPlayerTrigger(windowID: $musicWindow) }
+            .onChange(of: showsNowPlaying, initial: true) { before, show in
                 // The song and panel outlive the window (#10792). On reopening there is no bar to
                 // animate from, and the first click must act on the panel the listener actually sees.
                 if before == show {
@@ -304,7 +308,7 @@ struct RootView: View {
                 // Hiding the toolbar moves the page under it. The player covers the window first and
                 // the toolbar goes then; closing brings the toolbar back before the player goes.
                 if show {
-                    MusicMacBar.cover?.prepare(UUID())
+                    store.music.windows.cover?.prepare(UUID())
                     nowPlayingShown = true
                     Task {
                         try? await Task.sleep(for: .seconds(MacMotion.flight))
@@ -384,7 +388,12 @@ struct RootView: View {
         }
         #if !os(tvOS)
         .overlay(alignment: .bottomTrailing) {
-            WatchTogetherPill().padding(.trailing, 16).padding(.bottom, store.music.track == nil ? 66 : 126)
+            WatchTogetherPill().padding(.trailing, 16)
+                #if os(macOS)
+                .padding(.bottom, store.music.showsStrip(videoPlaying: store.playing != nil) ? 126 : 66)
+                #else
+                .padding(.bottom, store.music.track == nil ? 66 : 126)
+                #endif
         }
         #endif
         .modifier(NovelListeningHost(covers: covers))
@@ -1836,6 +1845,9 @@ private struct RouteStack<Root: View>: View {
     private let windows = NSHashTable<NSWindow>.weakObjects()
     private var saved: Paths?
 
+    /// Only library windows can host Now Playing or trigger the automatic mini player.
+    var libraryWindows: [NSWindow] { windows.allObjects.filter { $0.isVisible || $0.isMiniaturized } }
+
     fileprivate func opened(_ window: NSWindow) { windows.add(window) }
 
     fileprivate func closing(_ window: NSWindow, paths: () -> Paths) {
@@ -1843,7 +1855,7 @@ private struct RouteStack<Root: View>: View {
         windows.remove(window)
         // Switching profiles can rebuild the content of a window AppKit already closed.
         // It has an observer again, but only an open or minimized window keeps its place.
-        guard !windows.allObjects.contains(where: { $0.isVisible || $0.isMiniaturized }) else { return }
+        guard libraryWindows.isEmpty else { return }
         saved = paths()
     }
 
