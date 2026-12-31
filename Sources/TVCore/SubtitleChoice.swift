@@ -102,7 +102,7 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
 
     public static func remember(_ track: TrackLabel.Option?, for scope: String?, source: String? = nil, key: String? = nil,
                                 in defaults: UserDefaults = .standard, incognito: Incognito = .shared) {
-        guard incognito.remembers else { return }
+        guard incognito.remembers(title: scope) else { return }
         let key = key ?? Self.key
         keepOldTitleRecord(key: key, in: defaults)
         let choice = track.map { SubtitleChoice(scope: scope ?? "", track: $0) }

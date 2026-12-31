@@ -31,6 +31,56 @@ public enum MusicBrowse {
     public static let charts = "charts", playlists = "playlists", albums = "albums", moreCharts = "moreCharts"
     /// Items a catalog puts on one shelf.
     static let shelfSize = 30
+    public static let shelfOrderKey = "music.home.shelfOrder"
+    public static let shelfStyleKey = "music.home.shelfStyle"
+
+    /// The existing Music page shelf is the default, so listeners who haven't chosen keep the same layout.
+    public enum ShelfStyle: String, CaseIterable, Sendable {
+        case thumbnails, list
+
+        public static let standard = ShelfStyle.thumbnails
+        public static func stored(_ raw: String?) -> ShelfStyle { raw.flatMap(ShelfStyle.init(rawValue:)) ?? standard }
+    }
+
+    /// Orders the currently available shelves; new shelves retain their source-defined position.
+    public static func ordered(_ sections: [MusicBrowseSection], saved: String) -> [MusicBrowseSection] {
+        let defaults = sections.map(\.id)
+        let ids = RowOrder.arrange(shelfOrder(saved), defaults: defaults)
+        let byID = Dictionary(sections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byID[$0] }
+    }
+
+    /// Saves a reordered set of visible shelves without discarding IDs that are temporarily unavailable or hidden.
+    public static func storingShelfOrder(_ ids: [String], preserving saved: String) -> String {
+        var unique = Set<String>()
+        let current = ids.filter { unique.insert($0).inserted }
+        let available = Set(current)
+        var priorSeen = Set<String>()
+        let prior = shelfOrder(saved).filter { priorSeen.insert($0).inserted }
+        var prefix: [String] = []
+        var after: [String: [String]] = [:]
+        var predecessor: String?
+        for id in prior {
+            if available.contains(id) {
+                predecessor = id
+            } else if let predecessor {
+                after[predecessor, default: []].append(id)
+            } else {
+                prefix.append(id)
+            }
+        }
+        var result = prefix
+        for id in current {
+            result.append(id)
+            result.append(contentsOf: after[id] ?? [])
+        }
+        guard let data = try? JSONEncoder().encode(result) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    public static func shelfOrder(_ saved: String) -> [String] {
+        (try? JSONDecoder().decode([String].self, from: Data(saved.utf8))) ?? []
+    }
 
     static func title(_ id: String) -> String {
         switch id {

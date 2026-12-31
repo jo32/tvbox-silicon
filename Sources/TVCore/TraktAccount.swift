@@ -7,7 +7,18 @@ import FoundationNetworking
 /// One actor, and one refresh at a time: Trakt takes each refresh token once, so a second refresh with the same one
 /// would fail and sign the account out.
 public actor TraktAccount {
-    public static let shared = TraktAccount()
+    public static let shared: TraktAccount = {
+        #if DEBUG
+        // Never the real account's Keychain item: with `-qaTrakt`, signed in as `-qaTraktUser <name>`, or signed out.
+        if UserDefaults.standard.string(forKey: "qaTrakt") != nil {
+            let name = UserDefaults.standard.string(forKey: "qaTraktUser")
+            return TraktAccount(store: MemoryTraktTokenStore(name.map {
+                TraktTokens(accessToken: "qa", refreshToken: "qa", expiresAt: .distantFuture, username: $0)
+            }))
+        }
+        #endif
+        return TraktAccount()
+    }()
     public typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     public enum Failure: LocalizedError, Equatable {
@@ -116,16 +127,16 @@ public actor TraktAccount {
 
     /// A call as the signed-in account: the token is refreshed first when it is about to run out, and once more when
     /// Trakt says 401. Throws `signedOut` when there is no account, or its refresh token stopped working.
-    func send(_ path: String, method: String = "POST", json: Data?) async throws -> (data: Data, status: Int) {
+    func send(_ path: String, query: [URLQueryItem] = [], method: String = "POST", json: Data?) async throws -> (data: Data, status: Int) {
         guard var tokens else { throw Failure.signedOut }
         if tokens.isExpiring(at: now()) {
             guard let fresh = try await refresh(tokens) else { throw Failure.signedOut }
             tokens = fresh
         }
-        let answer = try await call(path, method: method, json: json, token: tokens.accessToken)
+        let answer = try await call(path, query: query, method: method, json: json, token: tokens.accessToken)
         guard answer.status == 401 else { return answer }
         guard let fresh = try await refresh(tokens) else { throw Failure.signedOut }
-        return try await call(path, method: method, json: json, token: fresh.accessToken)
+        return try await call(path, query: query, method: method, json: json, token: fresh.accessToken)
     }
 
     /// New tokens for the refresh token. Nil, and signed out, when Trakt refuses it (revoked on trakt.tv, or too old);
@@ -157,9 +168,10 @@ public actor TraktAccount {
         return fresh
     }
 
-    private func call(_ path: String, method: String = "POST", json: Data?, token: String?) async throws -> (data: Data, status: Int) {
+    private func call(_ path: String, query: [URLQueryItem] = [], method: String = "POST", json: Data?, token: String?) async throws -> (data: Data, status: Int) {
         let endpoint = base?() ?? Trakt.base(for: path)
-        var request = URLRequest(url: endpoint.appending(path: path))
+        let url = endpoint.appending(path: path)
+        var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query))
         request.httpMethod = method
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

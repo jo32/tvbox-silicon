@@ -141,7 +141,7 @@ public enum DashStreams {
                       streamInfo: streamInfo[item.quality] ?? "", headers: headers, cid: cid, duration: duration)
         }
         PlaylistStore.shared.add(files, token: token, headers: headers, qualities: qualities, sources: sources)
-        Diagnostics.shared.record(.info, "dash", "qualities=\(video.map { "\($0.0.quality)/\($0.0.codecs)" }.joined(separator: ",")) audio=\(sound?.0.codecs ?? "-") host=\(video[0].1.url.host() ?? "-")")
+        Diagnostics.shared.record(.info, "dash", "qualities=\(video.map { "\($0.0.quality)/\($0.0.codecs)" }.joined(separator: ",")) audio=\(sound?.0.codecs ?? "-") dolbyVision=\(dolby.count)\(showsDolbyVision ? "" : " (not this screen)") dolbyAudio=\(representations("dolbyAudio").count) host=\(video[0].1.url.host() ?? "-")")
         guard let master = URL(string: address("master.m3u8")) else { return nil }
         if let cid { DanmakuSource.register(master, bilibiliCID: cid, duration: duration) }
         return master

@@ -9,6 +9,13 @@ extension Site {
     public var coverRatio: Double? { CoverShape.ratio(style: raw["style"]) }
     /// The source's covers are wider than tall (#3220): rows and grids show them as landscape cards.
     public var landscapeCovers: Bool { (coverRatio ?? 0) > 1 }
+    /// Whether a Watch Now row of this source draws landscape cards (#10365, #10342): what the source says,
+    /// Cover Shape › Landscape, or Bilibili's videos, whose covers are 16:9 stills — its own page already
+    /// tiles those (`showsBilibiliTiles`), while its anime and films keep posters, so the first title decides.
+    public func watchNowLandscapeCovers(firstVideoID: String?, choice: CoverShapePreference = .current()) -> Bool {
+        landscapeCovers || choice.isLandscape
+            || (isBilibili && firstVideoID.map { BilibiliAPI.isVideo($0) } == true)
+    }
     /// Answered by the embedded Node (CatPawOpen) on iPhone, iPad and Apple TV, as `CatalogClient` routes it.
     var runsOnNode: Bool {
         isCatPawOpen && runtime == .javascript && !native && !isCloudFiles && !isTelegram && !runsInProcess && liteScript == nil
@@ -93,8 +100,12 @@ public enum GlobalSearch {
     /// Searches each source once and publishes each answer as it comes. `concurrency` is the width of the lane of
     /// sources the app answers itself; plugin runtimes use `SearchWidths`. `limits`: each source has
     /// `perSource` to answer (#4925, Discover's title page); nil, as long as it takes.
+    /// `prechecked`: `sites` already passed `SearchModel.eligible` (searchable, browsable, each id
+    /// once), as `SearchModel`'s run hands them over; checking again walked every source — and
+    /// `canBrowse` with it — at the start of every search. Callers with a raw subscription leave it off.
     public static func search(sites: [Site], origin: URL, jarURL: URL?, query: String,
                               http: HTTPClient = HTTPClient(), concurrency: Int = apiWidth, limits: SearchLimits? = nil,
+                              prechecked: Bool = false,
                               onStart: @escaping @Sendable (Site) async -> Void = { _ in },
                               onResult: @escaping @Sendable (SearchSourceResult) async -> Void) async {
         // #1364: sources match against simplified-Chinese catalogues, so a Traditional keyword misses titles they
@@ -105,10 +116,15 @@ public enum GlobalSearch {
         // While the search runs, Cloudflare checks its sources trigger stay out of sight (#8126): they pass
         // silently or that source fails this search, instead of each site's human check coming forward in turn.
         await CloudflareRelay.shared.searchBegan()
-        var seen = Set<String>()
-        let eligible = sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && seen.insert($0.id).inserted }
+        let eligible: [Site]
+        if prechecked {
+            eligible = sites
+        } else {
+            var seen = Set<String>()
+            eligible = sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && seen.insert($0.id).inserted }
+        }
         let began = ContinuousClock.now
-        Diagnostics.shared.record(.info, "search", "begin sources=\(eligible.count) plugins=\(eligible.filter { !$0.native }.count) skipped=\(sites.count - eligible.count)")
+        Diagnostics.shared.record(.info, "search", "begin sources=\(eligible.count) plugins=\(eligible.lazy.filter { !$0.native }.count) skipped=\(sites.count - eligible.count)")
         defer { Diagnostics.shared.record(.info, "search", "end elapsed=\(began.duration(to: .now)) cancelled=\(Task.isCancelled)") }
         #if os(iOS) || os(tvOS) || os(macOS)
         // Each runtime has its own lane, so slow JVM searches never hold up the cheaper sources. Each lane's width is
@@ -117,18 +133,27 @@ public enum GlobalSearch {
         let python = SearchWidths.width(.python), javascript = SearchWidths.width(.javascript)
         let nodeWidth = SearchWidths.width(.node), java = SearchWidths.width(.java)
         Diagnostics.shared.record(.debug, "search", "widths python=\(python) javascript=\(javascript) node=\(nodeWidth) java=\(java)")
-        async let plugins: Void = run(eligible.filter { $0.preferredRuntime == .jar }, concurrency: java, origin: origin, jarURL: jarURL,
+        // The lanes, in one pass: five filters each walked every source before the first was asked.
+        // A source can sit in two lanes as before (a native one whose runtime is a script's), so each
+        // lane is filled on its own test, in the order given.
+        var jar: [Site] = [], node: [Site] = [], pythonSites: [Site] = [], script: [Site] = [], native: [Site] = []
+        for site in eligible {
+            if site.preferredRuntime == .jar { jar.append(site) }
+            // CatPawOpen sources answer from Node, whose calls wait on the sites: a lane of their own (#3788).
+            if site.runsOnNode { node.append(site) }
+            else if site.preferredRuntime == .javascript { script.append(site) }
+            if site.preferredRuntime == .python { pythonSites.append(site) }
+            if site.native { native.append(site) }
+        }
+        async let plugins: Void = run(jar, concurrency: java, origin: origin, jarURL: jarURL,
                                       keyword: keyword, http: http, limits: limits, onStart: onStart, onResult: onResult)
-        // CatPawOpen sources answer from Node, whose calls wait on the sites: a lane of their own (#3788).
-        let node = eligible.filter { $0.runsOnNode }
-        let onNode = Set(node.map(\.id))
         async let catPaw: Void = run(node, concurrency: nodeWidth, origin: origin, jarURL: jarURL,
                                      keyword: keyword, http: http, limits: limits, onStart: onStart, onResult: onResult)
-        async let pythons: Void = run(eligible.filter { $0.preferredRuntime == .python }, concurrency: python,
-                                     origin: origin, jarURL: jarURL, keyword: keyword, http: http, limits: limits, onStart: onStart, onResult: onResult)
-        async let scripts: Void = run(eligible.filter { $0.preferredRuntime == .javascript && !onNode.contains($0.id) }, concurrency: javascript,
+        async let pythons: Void = run(pythonSites, concurrency: python,
                                       origin: origin, jarURL: jarURL, keyword: keyword, http: http, limits: limits, onStart: onStart, onResult: onResult)
-        await run(eligible.filter(\.native), concurrency: concurrency, origin: origin, jarURL: jarURL,
+        async let scripts: Void = run(script, concurrency: javascript,
+                                      origin: origin, jarURL: jarURL, keyword: keyword, http: http, limits: limits, onStart: onStart, onResult: onResult)
+        await run(native, concurrency: concurrency, origin: origin, jarURL: jarURL,
                   keyword: keyword, http: http, limits: limits, onStart: onStart, onResult: onResult)
         await scripts
         await pythons

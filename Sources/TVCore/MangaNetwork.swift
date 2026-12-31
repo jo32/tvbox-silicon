@@ -232,6 +232,14 @@ enum MangaHTTP {
         return CloudflareRelay.isChallenge(status: http.statusCode, headers: fields, body: data)
     }
 
+    /// A browser check of the site's own that a request was sent on to, answered 200: MangaDex moves whoever names a
+    /// browser to `/edge/challenge`, and its page then failed to read as JSON ("unexpected token: '<'"). Only worth
+    /// asking again as a plain client; it is no Cloudflare check to solve.
+    static func movedToCheck(_ asked: URL, _ http: HTTPURLResponse) -> Bool {
+        guard let landed = http.url, landed != asked else { return false }
+        return landed.lastPathComponent == "challenge" && asked.lastPathComponent != "challenge"
+    }
+
     /// Puts a clearance on a request: its cookies go in the jar, and the request names the User-Agent they were
     /// issued to, since Cloudflare honours `cf_clearance` only with that agent. A ticket the source named itself
     /// in its Cookie header gives way to the earned one.
@@ -278,7 +286,7 @@ enum MangaHTTP {
         var (data, response) = try await read(request.urlRequest(), maximumBytes: maximumBytes)
         guard var http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         MangaCookieJar.shared.store(http, for: http.url ?? request.url)
-        if isChallenge(http, data), !cleared, !chosenAgent, request.headers["User-Agent"] != plainUserAgent {
+        if isChallenge(http, data) || movedToCheck(request.url, http), !cleared, !chosenAgent, request.headers["User-Agent"] != plainUserAgent {
             plainHosts.insert(host)
             request.headers["User-Agent"] = plainUserAgent
             (data, response) = try await read(request.urlRequest(), maximumBytes: maximumBytes)

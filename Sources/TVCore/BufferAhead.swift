@@ -21,9 +21,39 @@ public enum BufferAhead {
     /// The chosen time ahead in seconds, 0 for Automatic.
     public static var seconds: Double { Double(minutes()) * 60 }
 
-    /// The most every buffered video together may keep on disk. Apple TV has little storage and no way to see what
-    /// fills it, so it gets the least.
-    public static var diskCap: Int64 {
+    /// The most every buffered video together may keep on disk: the limit chosen in Settings, else this device's own.
+    public static var diskCap: Int64 { diskCap(for: capGigabytes()) }
+
+    /// Settings › Playback › Buffer Storage Limit (#11014), in gigabytes; 0 is this device's own limit.
+    public static let capKey = "player.bufferAheadCap"
+    public static var capChoices: [Int] {
+        #if os(tvOS)
+        return [0, 1, 2, 5]
+        #else
+        return [0, 1, 2, 5, 10]
+        #endif
+    }
+
+    /// The chosen limit in gigabytes, 0 for the device's own.
+    public static func capGigabytes(_ defaults: UserDefaults = .standard) -> Int {
+        let value = defaults.integer(forKey: capKey)
+        return capChoices.contains(value) ? value : 0
+    }
+
+    /// The bytes a choice of `capChoices` stands for.
+    public static func diskCap(for gigabytes: Int) -> Int64 {
+        gigabytes > 0 && capChoices.contains(gigabytes) ? Int64(gigabytes) << 30 : standardDiskCap
+    }
+
+    /// "Default (2 GB)", "5 GB".
+    public static func capLabel(_ gigabytes: Int, language: String? = nil) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: diskCap(for: gigabytes), countStyle: .binary)
+        return gigabytes > 0 && capChoices.contains(gigabytes) ? size : L10n.text("Default (%@)", size, language: language)
+    }
+
+    /// The limit unless another is chosen. Apple TV has little storage and no way to see what fills it, so it gets
+    /// the least.
+    public static var standardDiskCap: Int64 {
         #if os(tvOS)
         return 768 << 20
         #elseif os(macOS)
@@ -37,9 +67,9 @@ public enum BufferAhead {
     static let freeMargin: Int64 = 1 << 30
 
     /// Settings' note under the row.
-    public static func note(language: String? = nil) -> String {
+    public static func note(cap: Int64 = BufferAhead.diskCap, language: String? = nil) -> String {
         L10n.text("With Buffer Ahead set to a number of minutes, that much of the playing video is downloaded ahead into storage, not memory: a short skip forward or back plays at once, and a slow source pauses less. It uses up to %@ of storage, deleted when the video stops.",
-                  ByteCountFormatter.string(fromByteCount: diskCap, countStyle: .binary), language: language)
+                  ByteCountFormatter.string(fromByteCount: cap, countStyle: .binary), language: language)
     }
 
     /// Deletes a dead process's buffer files now, for Settings › Clear Local Cache: leftovers of a quit or crash

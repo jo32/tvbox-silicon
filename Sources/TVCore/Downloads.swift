@@ -48,7 +48,9 @@ extension DownloadItem {
                                              poster: poster, episodeID: source.episodeID,
                                              episodeName: source.episodeName, episodeFlag: source.flag)
         context.posterHeaders = posterHeaders.isEmpty ? nil : posterHeaders
-        context.officialPage = nil
+        // The episode's official page is saved with the download, as online: danmaku matching asks it
+        // directly, and a source leaving the subscription does not unname the page (#5663).
+        context.officialPage = OfficialVideoPage.validated(source.address)
         return context
     }
 
@@ -146,6 +148,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         }.map(\.item)
     }
 
+    /// Whether two saved copies are the same episode from different lines: the cleaned name
+    /// `inEpisodeOrder` sorts by, so copies of one episode already sit together.
+    func isSameEpisode(as other: DownloadItem) -> Bool {
+        EpisodeLabels.clean(episode) == EpisodeLabels.clean(other.episode)
+    }
+
     /// What a cached show's Play goes on with (#4484), as Continue does on a video's page: the episode watched last, or
     /// once that one is finished, the one saved after it. Nil when none has been watched, or the last one watched is
     /// finished and was the last saved, so Play starts from the first. `episodes` are in episode order; `progress` is
@@ -154,7 +162,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         let watched = episodes.indices.compactMap { index in progress(episodes[index]).map { (index: index, progress: $0) } }
         guard let last = watched.max(by: { $0.progress.updatedAt < $1.progress.updatedAt }) else { return nil }
         if !last.progress.completed { return episodes[last.index] }
-        return episodes.indices.contains(last.index + 1) ? episodes[last.index + 1] : nil
+        // The same episode saved from another line is not the next episode (#10864): skip its copies,
+        // and keep the finished episode's line for the next one when it was saved from there too.
+        let finished = episodes[last.index]
+        guard let next = episodes[(last.index + 1)...].firstIndex(where: { !$0.isSameEpisode(as: finished) }) else { return nil }
+        let copies = episodes[next...].prefix { $0.isSameEpisode(as: episodes[next]) }
+        return copies.first { $0.source.flag == finished.source.flag } ?? episodes[next]
     }
 }
 
@@ -230,8 +243,16 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             schedule()
         }
     }
+    /// UserDefaults key for caching the next episode once a cached one is half watched (#2492). Off unless chosen.
+    public static let cachesNextKey = "downloadsNextEpisode"
+    /// Half the episode, the same for a short one as for an hour: started and dropped, it asks for nothing more.
+    public static func nextIsDue(position: Double, duration: Double) -> Bool {
+        position.isFinite && duration.isFinite && duration > 0 && position / duration >= 0.5
+    }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
+    /// Failures of offline subtitle backfill, backed off so an unavailable source isn't retried on every play.
+    @ObservationIgnored private var subtitleFailures: [String: Date] = [:]
     /// Called after download rows are deleted, so cached-only history can be cleaned too.
     @ObservationIgnored public var onRemove: (@MainActor ([DownloadItem]) -> Void)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
@@ -253,6 +274,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     @ObservationIgnored private var indexFile: Database?
     @ObservationIgnored private let indexRows = DownloadIndex.List<DownloadItem>("downloads", id: \.id)
     @ObservationIgnored private var indexByID: [String: Int] = [:]
+    /// The JSON list couldn't be decoded at load and was set aside (`DamagedFile`): an empty list is not written
+    /// back over where it lived until the library holds something again.
+    @ObservationIgnored private var indexWasDamaged = false
     @ObservationIgnored private var indexBySource: [SourceKey: Int] = [:]
     @ObservationIgnored private var updatingProgress = false
 
@@ -379,7 +403,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     public func remove(_ ids: [String]) {
         let removed = items.filter { ids.contains($0.id) }
         var leaving: [URL] = []
+        var stopped: [(id: String, task: Task<Void, Never>)] = []
         for id in ids {
+            if let task = running[id]?.task { stopped.append((id, task)) }
             stop(id)
             if let folder = setAside(folder(id)) { leaving.append(folder) }
         }
@@ -387,7 +413,18 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if !removed.isEmpty { onRemove?(removed) }
         save(); schedule()
         let deleting = Self.delete(leaving)
-        Task { await deleting?.value; await measure() }
+        Task {
+            await deleting?.value
+            // A cancelled transfer may still be writing to its folder when setAside runs (#11055):
+            // wait for it to finish unwinding, then remove anything it recreated.
+            var trailing: [URL] = []
+            for (id, task) in stopped {
+                await task.value
+                if indexByID[id] == nil, let folder = setAside(folder(id)) { trailing.append(folder) }
+            }
+            await Self.delete(trailing)?.value
+            await measure()
+        }
     }
 
     /// Moves a download's folder out of the way at once, for `delete` to empty off the main thread: an HLS episode is
@@ -409,7 +446,20 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     private var leftovers: URL { root.appending(path: "Removed") }
     private func deleteLeftovers() {
         if root == Self.defaultRoot { Task.detached(priority: .utility) { await CENCFiles.shared.clearEarlier() } }
-        Self.delete((try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? [])
+        var stale = (try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? []
+        // Sweep orphaned download folders outside the index (e.g. from a cancelled transfer or a crash, #11055).
+        // Only with an index that could be read: without one, every download would look orphaned. A set-aside
+        // damaged list counts as unread too: its downloads are the ones that would look orphaned.
+        if indexFile != nil, !DamagedFile.exists(beside: index), !DamagedFile.exists(beside: index, stem: "downloads-rows") {
+            let known = Set(items.map(\.id))
+            let entries = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+            for url in entries where UUID(uuidString: url.lastPathComponent) != nil && !known.contains(url.lastPathComponent) {
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true, let moved = setAside(url) {
+                    stale.append(moved)
+                }
+            }
+        }
+        Self.delete(stale)
     }
     @discardableResult
     private nonisolated static func delete(_ folders: [URL]) -> Task<Void, Never>? {
@@ -630,16 +680,77 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// order Downloads lists them: what the player's Previous and Next reach, and what plays on after it.
     public func neighbor(of url: URL, offset: Int) -> DownloadItem? {
         let show = completedEpisodes(inShowOf: url)
-        guard let id = url.host() else { return nil }
-        guard let index = show.firstIndex(where: { $0.id == id }), show.indices.contains(index + offset) else { return nil }
-        return show[index + offset]
+        guard offset != 0, let id = url.host(), let index = show.firstIndex(where: { $0.id == id }) else { return nil }
+        // Step by episode, not by saved copy (#10864): the same episode from another line is not the
+        // next episode. Copies of one episode sit together; the target keeps the current line when saved.
+        let current = show[index], step = offset > 0 ? 1 : -1
+        var remaining = abs(offset), place = index
+        while remaining > 0 {
+            let leaving = show[place]
+            var next = place + step
+            while show.indices.contains(next), show[next].isSameEpisode(as: leaving) { next += step }
+            guard show.indices.contains(next) else { return nil }
+            place = next; remaining -= 1
+            if remaining == 0 {
+                var copies = [show[place]]
+                var other = place + step
+                while show.indices.contains(other), show[other].isSameEpisode(as: show[place]) { copies.append(show[other]); other += step }
+                other = place - step
+                while show.indices.contains(other), show[other].isSameEpisode(as: show[place]) { copies.append(show[other]); other -= step }
+                return copies.first { $0.source.flag == current.source.flag } ?? show[place]
+            }
+        }
+        return nil
     }
 
     /// What the player opens for a finished download: under the episode's history entry when there is one
     /// (`DownloadItem.historyContext(in:)`), so it records progress and opens where it stopped.
     public func channel(for item: DownloadItem, context: PlaybackHistoryContext? = nil, resumePosition: Double? = nil) -> Channel {
         Channel(name: item.displayName, group: L10n.text("Offline Cache"), url: URL(string: "\(Self.scheme)://\(item.id)")!,
-                skipScope: context?.id, historyContext: context, resumePosition: resumePosition)
+                skipScope: context?.id, historyContext: context, resumePosition: resumePosition,
+                subtitles: savedSubtitles(for: item.id))
+    }
+
+    /// The source subtitles saved beside `id`, as local files the subtitle player reads directly (#10484).
+    public func savedSubtitles(for id: String) -> [ExternalSubtitle] {
+        let folder = folder(id)
+        guard let data = try? Data(contentsOf: folder.appending(path: "plan.json")),
+              let plan = try? JSONDecoder().decode(TransferPlan.self, from: data) else { return [] }
+        return (plan.subtitles ?? []).compactMap { saved in
+            let url = folder.appending(path: saved.file)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return ExternalSubtitle(name: saved.name, url: url, language: saved.language, format: saved.format)
+        }
+    }
+
+    /// For a video cached before subtitles were kept, resolve its source once and fetch only the matching
+    /// subtitles into its folder — the media itself is never fetched again. Failures stay quiet and back off
+    /// for ten minutes, so offline playback or a vanished source is unaffected.
+    public func fetchSubtitlesIfNeeded(for url: URL) async -> [ExternalSubtitle] {
+        guard url.scheme == Self.scheme, let id = url.host(), let item = item(id: id), item.status == .completed,
+              savedSubtitles(for: id).isEmpty else { return [] }
+        let file = folder(id).appending(path: "plan.json")
+        var plan = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(TransferPlan.self, from: $0) }
+            ?? TransferPlan(kind: .file, headers: [:])
+        // Asked already, and the source had none: it isn't opened again on every play.
+        guard plan.subtitles == nil else { return [] }
+        if let failed = subtitleFailures[id], Date().timeIntervalSince(failed) < 600 { return [] }
+        guard let resolver else { return [] }
+        let folder = folder(id)
+        do {
+            let channel = try await resolver(item)
+            let saved = await Task.detached { await Transfer.saveSubtitles(from: channel, in: folder) }.value
+            // The source offered some and none came: asked again later, not taken for a source without any.
+            guard !saved.isEmpty || channel.subtitles.isEmpty else { subtitleFailures[id] = Date(); return [] }
+            plan.subtitles = saved
+            try? JSONEncoder().encode(plan).write(to: file, options: .atomic)
+            subtitleFailures[id] = nil
+            return savedSubtitles(for: id)
+        } catch {
+            subtitleFailures[id] = Date()
+            Diagnostics.shared.record(.info, "download", "subtitle backfill failed id=\(id) \(error.localizedDescription)")
+            return []
+        }
     }
 
     /// The file (or, for HLS, the loopback address) that plays a `tvbox-download://` address. An HDR MKV saved
@@ -663,6 +774,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             // Deleted or moved away in Finder: stop listing it as downloaded.
             remove([id])
             throw TVError.unsupported(L10n.text("This cached video is no longer on this device."))
+        }
+        if let named = Self.renamed(media, in: folder(id)) {
+            media = named
+            file = folder(id).appending(path: media)
+            update(id) { $0.media = named }
+            save()
         }
         if Remux.handles(name: media) {
             let rewrapped = await Self.rewrap(media, in: folder(id), progress: progress)
@@ -748,6 +865,20 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         #endif
     }
 
+    /// Gives a disc image or an MKV its own name when it was saved as an MP4, as builds before #5179 did with one whose
+    /// address had no name: AVPlayer was handed it, and could never open it (#10557). Nil when the name is right.
+    nonisolated static func renamed(_ media: String, in folder: URL) -> String? {
+        guard media == "media.mp4", let file = try? FileHandle(forReadingFrom: folder.appending(path: media)) else { return nil }
+        defer { try? file.close() }
+        guard let head = try? file.read(upToCount: DiscImage.headLength) else { return nil }
+        let kind = Transfer.fileExtension(folder.appending(path: media), mime: "", head: head)
+        guard ["iso", "mkv"].contains(kind) else { return nil }
+        let name = "media." + kind
+        do { try FileManager.default.moveItem(at: folder.appending(path: media), to: folder.appending(path: name)) } catch { return nil }
+        Diagnostics.shared.record(.info, "download", "a cached \(kind) was named mp4: renamed")
+        return name
+    }
+
     /// Keeps a downloaded HDR MKV as an MP4 that AVPlayer opens itself (see `Rewrap`) and returns the playable
     /// file's name. The MKV stays when no MP4 is needed, there is no room for one, or writing it fails.
     nonisolated static func rewrap(_ name: String, in folder: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async -> String {
@@ -802,7 +933,18 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
             indexFile = database
             stored = rows
         } else {
-            guard let data = try? Data(contentsOf: index), let decoded = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return }
+            guard let data = try? Data(contentsOf: index) else {
+                // Set aside as damaged on the way here (the import above), or an earlier launch: the empty list
+                // is not the truth, and is not written back over the place the list lived.
+                indexWasDamaged = DamagedFile.exists(beside: index)
+                return
+            }
+            guard let decoded = try? JSONDecoder().decode([DownloadItem].self, from: data) else {
+                DamagedFile.setAside(index)
+                indexWasDamaged = true
+                Diagnostics.shared.record(.warning, "download", "downloads list can't be decoded; set aside")
+                return
+            }
             stored = decoded
         }
         items = stored.compactMap { item in
@@ -823,9 +965,11 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         if let database = DownloadIndex.current(&indexFile, root: root, lists: [indexRows]) {
             return DownloadIndex.write([indexRows.changes(items)], to: database)
         }
+        guard !indexWasDamaged || !items.isEmpty else { return }
         guard let data = try? JSONEncoder().encode(items) else { return }
         // The folder itself may have been deleted in Finder.
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? data.write(to: index, options: .atomic)
+        if !items.isEmpty { indexWasDamaged = false }
     }
 }
