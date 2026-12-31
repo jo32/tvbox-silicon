@@ -352,7 +352,7 @@ final class PlayerControlsUITests: XCTestCase {
         if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
         play.tap()
         XCTAssertTrue(full.waitForExistence(timeout: 10))
-        let back = app.buttons["player.close"], episodes = app.staticTexts["Episodes"].firstMatch
+        let back = app.buttons["player.close"], episodes = app.buttons["Translate"].firstMatch
         // Turning upright isn't a request to stay on the page the next time the phone turns.
         if UIDevice.current.userInterfaceIdiom == .phone {
             for _ in 0..<2 {
