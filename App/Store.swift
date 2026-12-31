@@ -137,6 +137,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// first frame merges or shows them, so they decode in the background and land in `documents` when ready.
     /// Switching one on waits for this, so its saved copy is used instead of fetching it again.
     @ObservationIgnored private var deferredCopies: Task<Void, Never>?
+    /// The legacy download-progress backfill (`scheduleDownloadProgressBackfill`), once per profile.
+    @ObservationIgnored private var downloadBackfill: Task<Void, Never>?
+    @ObservationIgnored private var downloadBackfillDoneFor: String?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
@@ -953,6 +956,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // item checked against the disk), so both wait a turn: the downloads resume just after launch instead
         // of holding it up. A page that shows them first still reads the index as it opens, as before.
         Task {
+            // The video downloads' index too: touching `DownloadLibrary.shared` above only sets its resolver and
+            // removal handler now; the index itself reads here, just after launch, with the other two libraries.
+            DownloadLibrary.shared.wake()
             MusicDownloadLibrary.shared.wake()
             #if !os(tvOS)
             // Their failures worded as the comic pages word them.
@@ -2954,14 +2960,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         EncryptedDNS.shared.update(subscription?.dohProviders ?? [])
         refreshOtherProfileExtras()
         if let subscription {
-            // Older downloads only had the last episode in Continue Watching. Keep that position before the
-            // viewer moves on to another episode and the show-level entry is replaced.
-            for item in DownloadLibrary.shared.items where item.status == .completed && item.watchProgress?[profile.id] == nil {
-                if let progress = cachedProgress(item) {
-                    DownloadLibrary.shared.recordPlayback(id: item.id, profile: profile.id, position: progress.position,
-                                                          duration: progress.duration, now: progress.updatedAt)
-                }
-            }
+            scheduleDownloadProgressBackfill()
             Self.registerPlugins(subscription)
             hiddenSources.restoreBuiltIns(subscription.sites, origin: subscription.origin)
             hiddenSources.restoreAutoHidden(subscription.sites, origin: subscription.origin, health: .shared)
@@ -2973,6 +2972,27 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // Opens the source watched last before the viewer goes back to it (#3796).
             if let entry = playbackHistory.entries.first, let client = historyClient(entry) { PluginWarmUp.start(client) }
             #endif
+        }
+    }
+    /// Older downloads only had the last episode in Continue Watching: keep that position before the viewer moves
+    /// on to another episode and the show-level entry is replaced. It walks every finished download, so it runs
+    /// just after the merge that first needs it — once per profile — not inside every `rebuildSubscription`,
+    /// including the one on the launch path, where it also forced the download index to load synchronously.
+    private func scheduleDownloadProgressBackfill() {
+        guard downloadBackfill == nil, downloadBackfillDoneFor != profile.id else { return }
+        let owner = profile.id
+        downloadBackfill = Task { [weak self] in
+            guard let self else { return }
+            downloadBackfill = nil
+            guard profile.id == owner else { scheduleDownloadProgressBackfill(); return }
+            DownloadLibrary.shared.wake()
+            for item in DownloadLibrary.shared.items where item.status == .completed && item.watchProgress?[owner] == nil {
+                if let progress = cachedProgress(item) {
+                    DownloadLibrary.shared.recordPlayback(id: item.id, profile: owner, position: progress.position,
+                                                          duration: progress.duration, now: progress.updatedAt)
+                }
+            }
+            downloadBackfillDoneFor = owner
         }
     }
     /// A source renamed here or on another device shows under its new name at once.
