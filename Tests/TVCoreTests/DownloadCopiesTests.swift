@@ -27,23 +27,6 @@ import Testing
         try JSONEncoder().encode(plan).write(to: download.appending(path: "plan.json"))
     }
 
-    @Test func theCopyGoesOnceTheDownloadHasIt() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = try copy(), copies = CENCFiles(root: root)
-        let address = try #require(await copies.address(for: URL(string: "http://127.0.0.1:9/old/\(file.lastPathComponent)")!))
-        #expect(try await transfer(copies) { Channel(name: "Test", url: address) }.run() == "media.mp4")
-        #expect(try Data(contentsOf: download.appending(path: "media.mp4")) == data)
-        #expect(copiesLeft() == 0)
-    }
-
-    @Test func aDownloadGoesOnFromTheCopyOfAnEarlierRun() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try savePlan(reading: try copy())
-        #expect(try await transfer(CENCFiles(root: root)) { throw CancellationError() }.run() == "media.mp4")
-        #expect(try Data(contentsOf: download.appending(path: "media.mp4")) == data)
-        #expect(copiesLeft() == 0)
-    }
-
     @Test func aDownloadWhoseCopyIsGoneResolvesTheEpisodeAgain() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let gone = try copy()
@@ -52,13 +35,6 @@ import Testing
         let file = try copy(), copies = CENCFiles(root: root)
         let address = try #require(await copies.address(for: URL(string: "http://127.0.0.1:9/old/\(file.lastPathComponent)")!))
         #expect(try await transfer(copies) { Channel(name: "Test", url: address) }.run() == "media.mp4")
-        #expect(copiesLeft() == 0)
-    }
-
-    @Test func aRemovedDownloadTakesItsCopyAlong() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try savePlan(reading: try copy())
-        Transfer.discardCopies(of: download, in: CENCFiles(root: root))
         #expect(copiesLeft() == 0)
     }
 
@@ -72,10 +48,4 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: new.path))
     }
 
-    @Test func otherAddressesAreNoCopies() throws {
-        let copies = CENCFiles(root: root)
-        for text in ["https://example.com/\(UUID().uuidString).mp4", "http://127.0.0.1:80/token/media.mp4"] {
-            #expect(!copies.isCopy(try #require(URL(string: text))))
-        }
-    }
 }

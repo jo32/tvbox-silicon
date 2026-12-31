@@ -309,13 +309,30 @@ public enum NovelLibrary {
             guard entry.newChapters > 0, let date = entry.newSince, date > entry.updated else { return nil }
             return date
         }
-        var updated = shelf.compactMap { entry in since(entry).map { (entry: entry, date: $0) } }.sorted { $0.date > $1.date }[...]
+        let updated = shelf.compactMap { entry in since(entry).map { (entry: entry, date: $0) } }.sorted { $0.date > $1.date }
         var order: [ShelfBook] = []
+        order.reserveCapacity(shelf.count)
+        // An index into `updated`, not `removeFirst()`: taking from the front of an array shifts
+        // everything after it, so weaving a long shelf's updated books in was quadratic.
+        var next = updated.startIndex
         for entry in shelf where since(entry) == nil {
-            while let next = updated.first, next.date > entry.updated { order.append(next.entry); updated.removeFirst() }
+            while next < updated.endIndex, updated[next].date > entry.updated { order.append(updated[next].entry); next += 1 }
             order.append(entry)
         }
-        return order + updated.map(\.entry)
+        order += updated[next...].map(\.entry)
+        return order
+    }
+
+    /// The books reading has started in, the one read last first, for Watch Now's row of them (#10787). Unlike `shown`,
+    /// a book with new chapters keeps its place until it is read.
+    public static func recentlyRead(_ shelf: [ShelfBook]) -> [ShelfBook] {
+        shelf.filter(\.started).sorted { $0.updated > $1.updated }
+    }
+
+    /// Whether `recentlyRead` would hold anything, for a page that only asks if the row shows:
+    /// filtering and sorting the whole shelf to test it for emptiness ran on every redraw.
+    public static func hasRecentlyRead(_ shelf: [ShelfBook]) -> Bool {
+        shelf.contains(where: \.started)
     }
 
     /// How the shelf is ordered (#8490): as it always was — recently read first, books with new
@@ -496,28 +513,30 @@ public struct NovelSearchHit: Sendable, Identifiable, Hashable {
     }
 }
 
-/// What a novel search matches: the title, or the author (#2974).
-public enum NovelSearchDimension: String, CaseIterable, Sendable {
+/// What a book or comic search matches: the title, or the author (#2974, #10039).
+public enum CatalogSearchDimension: String, CaseIterable, Sendable {
     case title, author
 }
 
-/// How closely a novel search filters the answers a source returns.
-public enum NovelSearchMode: String, CaseIterable, Sendable {
+/// How closely a book or comic search filters the answers a source returns.
+public enum CatalogSearchMode: String, CaseIterable, Sendable {
     case fuzzy, exact
 }
 
-/// Pure matching policy shared by novel search and its tests.
-public struct NovelSearchMatcher: Sendable {
+/// Pure matching policy shared by the book and comic searches and their tests (#10039): the comic search
+/// page offers the same Title/Author and Fuzzy/Exact choices as the book one, and a comic's subtitle
+/// (often its author) stands where a book's author does.
+public struct CatalogSearchMatcher: Sendable {
     private let keyword: String
     private let normalizedKeyword: String
-    private let dimension: NovelSearchDimension
-    private let mode: NovelSearchMode
+    private let dimension: CatalogSearchDimension
+    private let mode: CatalogSearchMode
 
-    public init(keyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+    public init(keyword: String, dimension: CatalogSearchDimension, mode: CatalogSearchMode) {
         self.init(keyword: keyword, normalizedKeyword: NovelBook.normalized(keyword), dimension: dimension, mode: mode)
     }
 
-    init(keyword: String, normalizedKeyword: String, dimension: NovelSearchDimension, mode: NovelSearchMode) {
+    init(keyword: String, normalizedKeyword: String, dimension: CatalogSearchDimension, mode: CatalogSearchMode) {
         self.keyword = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         self.normalizedKeyword = normalizedKeyword
         self.dimension = dimension
@@ -551,6 +570,13 @@ public struct NovelSearchMatcher: Sendable {
         self.receive = receive
     }
 
+    /// Check one book behind an opening that did not wait for it, unless already checked or queued.
+    public func start(_ book: NovelBook) {
+        guard !NovelLibrary.isLocal(book) else { return }
+        if let index = pending.firstIndex(where: { $0.id == book.id }) { pending.remove(at: index) }
+        check(book)
+    }
+
     public func start(_ shelf: [NovelLibrary.ShelfBook]) {
         // Re-entering while a slow source is running may bring new books or sources.
         if running.isEmpty { started.removeAll() }
@@ -571,6 +597,20 @@ public struct NovelSearchMatcher: Sendable {
             guard let chapters = try? await fetch(book), !chapters.isEmpty else { return nil }
             receive(book, chapters)
             return chapters
+        }
+    }
+
+    /// Asks every book again, even one this visit already checked, and returns once all of them have answered.
+    public func restart(_ shelf: [NovelLibrary.ShelfBook]) async {
+        let books = shelf.map(\.book).filter { !NovelLibrary.isLocal($0) }
+        let again = Set(books.map(\.id))
+        started.subtract(again)
+        // Books still queued keep their place; the rest go to the back of the queue.
+        let queued = Set(pending.map(\.id))
+        pending += books.reversed().filter { !queued.contains($0.id) && running[$0.id] == nil }
+        fill()
+        while !Task.isCancelled, let task = running.values.first {
+            _ = await task.value
         }
     }
 
@@ -617,6 +657,11 @@ public actor NovelBooks {
         let began = Date()
         return AsyncStream { continuation in
             let task = Task {
+                // While the search runs, Cloudflare checks its sources trigger stay out of sight
+                // (#8126): they pass silently or that source fails this search, instead of each
+                // site's human check coming forward in turn. Book sources answer checks in
+                // NovelHTTP now, so the relay has to know a search is running.
+                await CloudflareRelay.shared.searchBegan()
                 await withTaskGroup(of: (NovelSource, Result<[NovelBook], Error>).self) { group in
                     var queue = sources[...]
                     func next() -> Bool {
@@ -634,6 +679,7 @@ public actor NovelBooks {
                         _ = next()
                     }
                 }
+                await CloudflareRelay.shared.searchEnded()
                 continuation.finish()
                 let seconds = String(format: "%.1f", Date().timeIntervalSince(began))
                 Diagnostics.shared.record(.info, "novel.search", "sources=\(sources.count) width=\(width) elapsed=\(seconds)s")
@@ -647,12 +693,12 @@ public actor NovelBooks {
     /// dimension (#2974), only answers whose author matches are kept, and the rank is by author match instead: a
     /// source's search takes only one keyword, so the client can only filter what the sources return for it.
     public nonisolated static func merge(_ found: [NovelBook], into hits: inout [NovelSearchHit], keyword: String,
-                                         dimension: NovelSearchDimension = .title, mode: NovelSearchMode = .fuzzy) {
+                                         dimension: CatalogSearchDimension = .title, mode: CatalogSearchMode = .fuzzy) {
         // This runs on the main thread after every source's answer. Each title is normalized once, not again for every
         // comparison: with a few thousand results from a few hundred sources that took seconds per answer, and the
         // watchdog ended the app (1b60dff9c5c8).
         let wanted = NovelBook.normalized(keyword)
-        let matcher = NovelSearchMatcher(keyword: keyword, normalizedKeyword: wanted, dimension: dimension, mode: mode)
+        let matcher = CatalogSearchMatcher(keyword: keyword, normalizedKeyword: wanted, dimension: dimension, mode: mode)
         var position = Dictionary(hits.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         for book in found where !book.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !book.url.isEmpty
             && matcher.matches(name: book.name, author: book.author) {

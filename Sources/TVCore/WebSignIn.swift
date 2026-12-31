@@ -145,7 +145,7 @@ extension WebSignIn {
             _ = await account.refresh()
             try account.save()
         case .cookie(let cookie):
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+            var accounts = try CloudDriveAccounts.loadForChange()
             switch self {
             case .quark:
                 accounts.quarkCookie = cookie
@@ -161,9 +161,7 @@ extension WebSignIn {
             try accounts.save()
             if self == .quark { await CloudDriveAccounts.completeQuarkSignIn() }
         case .refreshToken(let token):
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-            accounts.token = token
-            try accounts.save()
+            try CloudDriveAccounts.update { $0.token = token; return true }
         }
         Diagnostics.shared.record(.info, "cloud.signin", "signed in on the \(rawValue) page\(detail)")
     }

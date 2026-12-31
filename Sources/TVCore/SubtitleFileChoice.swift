@@ -37,8 +37,15 @@ public enum SubtitleFileChoiceStore {
     /// known, and bringing it back on every episode was the fault this key fixes.
     public static func choice(for scope: String?, episode: String? = nil, _ defaults: UserDefaults = .standard) -> SubtitleCandidate? {
         guard let key = entryKey(scope, episode: episode) else { return nil }
-        guard let entry = entries(defaults)[key], entry.off != true else { return nil }
-        return entry.candidate
+        let kept = entries(defaults)
+        if let entry = kept[key] { return entry.off == true ? nil : entry.candidate }
+        // A cached episode whose source left the subscription plays under an offline scope
+        // (`tvbox-offline://…`), while the pick was kept under the subscription's address: the same
+        // source and video under another address is the same title (#10484), as history folds it.
+        guard let title = offlineTitle(scope) else { return nil }
+        return kept.filter { key, entry in
+            entry.off != true && sameTitle(key, title: title, episode: episode)
+        }.max(by: { $0.value.at < $1.value.at })?.value.candidate
     }
 
     /// The most recent pick for another episode of `scope` (#8637): the source and language the viewer
@@ -51,8 +58,43 @@ public enum SubtitleFileChoiceStore {
         guard let scope, !scope.isEmpty else { return nil }
         let kept = entries(defaults)
         if let own = entryKey(scope, episode: episode), kept[own]?.off == true { return nil }
-        guard let latest = latest(in: kept, scope: scope, excluding: episode), latest.off != true else { return nil }
+        if let latest = latest(in: kept, scope: scope, excluding: episode) {
+            return latest.off == true ? nil : latest.candidate
+        }
+        // As `choice`: an offline scope finds the title's picks kept under its old address (#10484).
+        guard let title = offlineTitle(scope) else { return nil }
+        let same = kept.filter { key, _ in sameTitle(key, title: title, episode: nil, anyEpisode: true) }
+        let latest = same.filter { key, _ in !sameTitle(key, title: title, episode: episode) }
+            .max(by: { $0.value.at < $1.value.at })?.value
+        guard let latest, latest.off != true else { return nil }
+        // Off for this episode under the old address, after that pick, still turns it off here.
+        let ownOff = same.filter { key, entry in entry.off == true && sameTitle(key, title: title, episode: episode) }
+            .map(\.value.at).max()
+        guard ownOff.map({ $0 < latest.at }) ?? true else { return nil }
         return latest.candidate
+    }
+
+    /// The source and video an offline scope names, or nil for any other scope: only a cached
+    /// episode's scope is bridged to the address its pick was kept under, nothing else rescopes.
+    private static func offlineTitle(_ scope: String?) -> [String]? {
+        guard let scope, let parts = try? JSONDecoder().decode([String].self, from: Data(scope.utf8)),
+              parts.count == 3, parts[0].hasPrefix("tvbox-offline://") else { return nil }
+        return [parts[1], parts[2]]
+    }
+
+    /// Whether a kept entry's key names `title` (source and video, whatever address) and, unless
+    /// `anyEpisode`, exactly `episode` (a title-wide key only for a video without an episode).
+    private static func sameTitle(_ key: String, title: [String], episode: String?, anyEpisode: Bool = false) -> Bool {
+        let scope: String, keptEpisode: String?
+        if let parts = try? JSONDecoder().decode([String].self, from: Data(key.utf8)), parts.count == 2 {
+            scope = parts[0]; keptEpisode = parts[1]
+        } else {
+            scope = key; keptEpisode = nil
+        }
+        guard let parts = try? JSONDecoder().decode([String].self, from: Data(scope.utf8)),
+              parts.count == 3, [parts[1], parts[2]] == title else { return false }
+        if anyEpisode { return keptEpisode != nil }
+        return keptEpisode == episode || (keptEpisode == nil && (episode == nil || episode?.isEmpty == true))
     }
 
     private static func latest(in kept: [String: Entry], scope: String, excluding episode: String?) -> Entry? {
@@ -90,8 +132,14 @@ public enum SubtitleFileChoiceStore {
             kept[key] = Entry(candidate: candidate, at: Date())
         } else {
             let own = kept.removeValue(forKey: key)
+            // An offline scope's pick may live under the title's old address (`choice`): turning it
+            // off here still needs its own record, or the fallback brings it straight back.
+            let bridged = offlineTitle(scope).flatMap { title in
+                kept.filter { key, entry in entry.off != true && sameTitle(key, title: title, episode: episode) }
+                    .max(by: { $0.value.at < $1.value.at })?.value
+            }
             if let scope, let episode, !episode.isEmpty,
-               let last = own ?? latest(in: kept, scope: scope, excluding: episode) {
+               let last = own ?? bridged ?? latest(in: kept, scope: scope, excluding: episode) {
                 kept[key] = Entry(candidate: last.candidate, at: Date(), off: true)
             } else if own == nil { return }
         }

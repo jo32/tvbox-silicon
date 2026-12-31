@@ -403,7 +403,7 @@ private struct ComicCoverThumb: View {
     var width: CGFloat = 44
     var body: some View {
         Color.clear.frame(width: width, height: width * 4 / 3)
-            .overlay { if let comic { MangaCover(source: comic.sourceKey, url: comic.cover) } }
+            .overlay { if let comic { MangaCover(source: comic.sourceKey, url: comic.cover, title: comic.title, author: comic.subtitle) } }
             .background(Color.primary.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .accessibilityHidden(true)

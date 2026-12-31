@@ -239,7 +239,7 @@ public enum LivePluginCatalog {
             // The plugin named the audio rendition itself (#7466): pair the two playlists.
             Diagnostics.shared.record(.info, "plugins", "\(plugin) option=\(chosen.label) plays with its named audio host=\(url.host() ?? "-")")
             address = paired
-        } else if let paired = await LiveVariantSound.address(for: url, headers: chosen.headers, masters: masters(for: chosen, in: options)) {
+        } else if let paired = await LiveVariantSound.address(for: url, headers: chosen.headers, masters: masters(for: chosen, in: options), label: chosen.label) {
             // One variant of another quality's master, whose sound is in the master's audio rendition.
             Diagnostics.shared.record(.info, "plugins", "\(plugin) option=\(chosen.label) plays with its master's audio host=\(url.host() ?? "-")")
             address = paired

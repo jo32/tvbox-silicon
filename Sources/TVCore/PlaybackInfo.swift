@@ -1,10 +1,116 @@
 import Foundation
 
-/// The Apple TV player's clock (#7942): with the transport bar as it always has, or kept on the picture while
-/// the controls are hidden when Always Show Clock is on. Off unless chosen, so the picture stays bare by default.
+/// The Apple TV player's clock (#7942, #10915): off, with the transport bar as it always has, or kept on the
+/// picture while the controls are hidden. With the controls unless chosen otherwise, so the picture stays bare
+/// by default; Always Show Clock from before the choice existed still means always.
 public enum TVPlayerClock {
     public static let alwaysKey = "player.tvClockAlways"
     public static func shows(always: Bool, controls: Bool) -> Bool { always || controls }
+
+    /// When the clock is on the picture (#10915): never, while the controls show, or always.
+    public enum Mode: String, CaseIterable, Sendable {
+        case off
+        case withControls
+        case always
+        public static let key = "player.tvClockMode"
+        /// A stored choice wins; without one, Always Show Clock as it was left decides.
+        public init(stored: String?, always: Bool) {
+            self = stored.flatMap(Self.init(rawValue:)) ?? (always ? .always : .withControls)
+        }
+        public var next: Mode {
+            let all = Self.allCases
+            return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+        }
+        public func shows(controls: Bool) -> Bool {
+            switch self {
+            case .off: false
+            case .withControls: controls
+            case .always: true
+            }
+        }
+        public func title(language: String? = nil) -> String {
+            switch self {
+            case .off: L10n.text("Off", language: language)
+            case .withControls: L10n.text("With Controls", language: language)
+            case .always: L10n.text("Always Show", language: language)
+            }
+        }
+    }
+
+    /// Which top corner the clock sits in (#7942): the right, as it always has, or the left. The bottom corners
+    /// hold the title logo and the video tags over the transport bar, so the clock stays at the top.
+    public enum Corner: String, CaseIterable, Sendable {
+        case topRight
+        case topLeft
+        public static let key = "player.tvClockCorner"
+        public init(stored: String?) { self = stored.flatMap(Self.init(rawValue:)) ?? .topRight }
+        public var next: Corner { self == .topRight ? .topLeft : .topRight }
+        public func title(language: String? = nil) -> String {
+            switch self {
+            case .topRight: L10n.text("Top Right", language: language)
+            case .topLeft: L10n.text("Top Left", language: language)
+            }
+        }
+    }
+}
+
+/// The title's artwork (its logo) at the bottom left of the picture (#11037): with the controls as it always
+/// has, or kept there while they are hidden when Always Show Title Artwork is on. Off unless chosen, so the
+/// picture stays bare by default.
+public enum TitleArtwork {
+    public static let alwaysKey = "player.titleArtworkAlways"
+
+    /// Whether the artwork is kept on the bare picture: only when chosen, and only while the controls are
+    /// hidden, since their row over the seek bar carries it while they show, so there are never two.
+    public static func showsOnBarePicture(always: Bool, controls: Bool) -> Bool { always && !controls }
+}
+
+/// The clock shown by itself on the hour (#7925): the corner readout (or the TV's clock) comes up for the first minute of each
+/// hour and then goes again, for viewers who don't want it kept on the picture. A whole minute, so the clock still redraws only
+/// as the minute turns. Off unless chosen; Always Show still keeps it there the whole time.
+public enum PlayerHourlyClock {
+    public static let key = "player.timeOnHour"
+    public static func shows(enabled: Bool, at date: Date, calendar: Calendar = .current) -> Bool {
+        enabled && calendar.component(.minute, from: date) == 0
+    }
+}
+
+/// What the playing variant needs, from AVFoundation's once-a-second bitrate samples (#10912). Its average counts a
+/// half-fetched segment's bytes against finished durations, so it runs high mid-segment and settles at each boundary:
+/// the lowest of the recent samples is the settled one. The lowest ever seen is not: one early sample of a stream
+/// still opening (14 KB/s in the report) then stayed for the whole play, and the slow-connection line, which compares
+/// what arrives against this, could never appear. A sample only holds for `window` seconds, so that one lets go.
+public struct RequiredRate: Sendable, Equatable {
+    /// Samples kept: at one a second, how long a low sample can hold the answer down.
+    static let window = 10
+    private var samples: [Double] = []
+
+    public init() {}
+
+    /// The next sample in bytes a second (nil when the log says nothing this second: the recent samples stand), and
+    /// what the video needs now. A sample that is not a positive finite rate is no sample.
+    public mutating func update(_ current: Double?) -> Double? {
+        if let current, current > 0, current.isFinite {
+            samples.append(current)
+            if samples.count > Self.window { samples.removeFirst(samples.count - Self.window) }
+        }
+        return samples.min()
+    }
+
+    /// Forgets the samples (a new item).
+    public mutating func reset() { samples = [] }
+}
+
+/// Whether a host is worth naming on the wait screen (#10912). A stream's segment host can be a bare identifier —
+/// 32 hex digits in the report — which tells the viewer nothing and reads as a fault; the wait says "the video
+/// server" for those, as it already did for this device's own proxies. A name with a dot in it, an address, and a
+/// short local name are a server the viewer can recognise, so they stand.
+public enum PlaybackServer {
+    public static func isDisplayable(_ host: String?) -> Bool {
+        guard let host, !host.isEmpty, !["127.0.0.1", "localhost"].contains(host) else { return false }
+        let bareIdentifier = !host.contains(".") && host.count >= 16 && host.allSatisfy { $0.isHexDigit }
+        return !bareIdentifier
+    }
 }
 
 /// What the player's info panel shows (Settings → Show Video Info, off by default): the picture, the sound and the
@@ -28,6 +134,9 @@ public struct PlaybackInfo: Equatable, Sendable {
     public var bitrate: Double?
     /// What arrives over the network, in bytes per second.
     public var download: Double?
+    /// The video plays from a file on this device (a download, a local file): its bytes are read from disk,
+    /// not downloaded, so the network line says Local instead of a download speed (#10704).
+    public var local = false
     /// The Dolby Vision profile the playing picture carries (its dvcC/dvvC box: 5, 8, …), else nil.
     public var dolbyVisionProfile: Int?
     /// The source's Dolby Vision profile when the repackager served its picture without it or as another profile:
@@ -99,7 +208,9 @@ public struct PlaybackInfo: Equatable, Sendable {
     public func network(language: String? = nil) -> String? {
         var parts: [String] = []
         if let bitrate, bitrate.isFinite, bitrate > 0 { parts.append(L10n.text("Bitrate %@", Self.bits(bitrate), language: language)) }
-        if let download, download.isFinite, download >= 0, bitrate != nil || download > 0 {
+        if local {
+            parts.append(L10n.text("Local", language: language))
+        } else if let download, download.isFinite, download >= 0, bitrate != nil || download > 0 {
             parts.append(L10n.text("Download %@", Self.bytes(download), language: language))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -342,10 +453,11 @@ public enum NetworkSpeedReadout {
     }
 
     /// "Bitrate 4.2 Mb/s · Download 1.3 MB/s", from what the player measures: nil until there is something to show.
-    public static func text(bitrate: Double?, download: Double?, language: String? = nil) -> String? {
+    public static func text(bitrate: Double?, download: Double?, local: Bool = false, language: String? = nil) -> String? {
         var info = PlaybackInfo()
         info.bitrate = bitrate
         info.download = download
+        info.local = local
         return info.network(language: language)
     }
 }

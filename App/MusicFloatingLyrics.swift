@@ -328,7 +328,8 @@ private struct MusicFloatingScrollingText: View {
         observe()
     }
 
-    @objc private func preferenceChanged() {
+    /// Posted on whichever thread wrote the setting.
+    @objc nonisolated private func preferenceChanged() {
         Task { @MainActor [weak self] in self?.update() }
     }
 
@@ -551,15 +552,17 @@ private struct MusicFloatingScrollingText: View {
                 let fitted = width > room ? CTLineCreateTruncatedLine(whole, Double(room), .end, set("…")) ?? whole : whole
                 return Line(fitted: fitted, whole: whole, width: width, ascent: ascent, descent: descent, scrolls: scrolls)
             }
+            let picked = MusicLyricsFace.weight(appearance.weight)
+            func letters(_ size: CGFloat) -> CTFont { picked.map { face.ctFont(size: size, weight: $0) } ?? face.boldFont(size: size) }
             var lines: [Line] = []
             if !frame.title.isEmpty, frame.content.index != nil {
-                lines.append(line(frame.title, face.boldFont(size: 24), CGColor(gray: 1, alpha: 0.45)))
+                lines.append(line(frame.title, letters(24), CGColor(gray: 1, alpha: 0.45)))
             }
-            let current = line(frame.content.current, face.boldFont(size: 50 * scale),
+            let current = line(frame.content.current, letters(50 * scale),
                                cg(appearance.highlightColor ?? appearance.sungColor, CGColor(gray: 1, alpha: 1)), scrolls: true)
             lines.append(current)
             if let next = frame.content.next, !next.isEmpty {
-                lines.append(line(next, face.boldFont(size: 36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
+                lines.append(line(next, letters(36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
             }
             self.lines = lines
             gap = 14 * CGFloat(appearance.lineSpacing)

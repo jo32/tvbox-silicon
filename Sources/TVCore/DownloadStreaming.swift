@@ -182,9 +182,9 @@ enum DownloadStream {
             let transfer = Transfer(folder: folder, meter: DownloadMeter(), session: session, resolve: { throw CancellationError() }, note: { _ in })
             do {
                 return try await limited { try await transfer.get(wanted.urls, headers: current.plan.headers, range: wanted.range, counts: false).0 }
-            } catch TransferError.expired(let status) {
+            } catch let error as TransferError where error.renews {
                 attempt += 1
-                guard current.live != nil, attempt < 5 else { throw TransferError.expired(status) }
+                guard current.live != nil, attempt < 5 else { throw error }
                 try await Task.sleep(for: .seconds(3))
             }
         }
