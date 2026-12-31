@@ -71,3 +71,21 @@ private func tones(seconds: Double, frequencies: [Double], seed: UInt64) -> [Flo
     #expect(times.markers(duration: 2700) == [PlaybackSkip(start: 30, end: 120, kind: .intro),
                                                PlaybackSkip(start: 2610, end: 2690, kind: .outro)])
 }
+
+@Test func clearingOneSeriesKeepsTheOtherAndRejectsLateResults() {
+    let store = FingerprintSkipStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { store.clear() }
+    var first = FingerprintSkipStore.Record(scope: "first")
+    first.intro.found = [.init(episode: "one", start: 30, end: 120)]
+    var other = first; other.scope = "other"
+    store.save(other)
+    #expect(store.save(first.intro, kind: .intro, replacing: .init(scope: first.scope), cancelled: { false }))
+    #expect(store.load(scope: first.scope) == first)
+    store.clear(scope: first.scope)
+    #expect(store.load(scope: first.scope) == nil)
+    #expect(store.load(scope: other.scope) == other)
+    // An intro search used the old results, and an outro search was cancelled before it found its first match.
+    #expect(!store.save(first.intro, kind: .intro, replacing: first, cancelled: { false }))
+    #expect(!store.save(first.intro, kind: .outro, replacing: first, cancelled: { true }))
+    #expect(store.load(scope: first.scope) == nil)
+}

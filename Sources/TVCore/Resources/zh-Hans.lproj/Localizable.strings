@@ -2886,6 +2886,9 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "在线查找片头片尾时间";
 "Detect Repeated Intros and Outros" = "识别重复的片头片尾";
+"Detected by Sound" = "声音识别";
+"Detect intros and outros for this series" = "识别本剧的片头片尾";
+"Clear detection data for this series" = "清除本剧的识别数据";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "在本机比对每集开头和结尾的声音，从第二集起找出重复的部分，然后跳过或显示“跳过”按钮。不会上传任何内容。每集的开头和结尾会从源再读取一次，会多用一些流量，因此使用蜂窝网络时不运行。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "在 TheIntroDB、IntroDB 和 TheOtherDB 中查找剧集或电影的片头片尾时间，这些服务会因此得知你在播放什么。它们的时间只显示“跳过”按钮，不会自动跳过。";
 
