@@ -78,7 +78,11 @@ import UniformTypeIdentifiers
                 let name = MediaName(context.videoName, isFile: false)
                 if name.isTitle { poster = await CloudPosters.shared.work(for: name)?.poster }
             }
-            let image = await save(poster, headers: context.posterHeaders ?? [:], in: storage)
+            var image = await save(poster, headers: context.posterHeaders ?? [:], in: storage)
+            // None, or one that wouldn't load: the library's cover, as the title's card in the app shows (#11263).
+            if image == nil, !Task.isCancelled, let known = await WatchNowHeroState.knownDetails(context) {
+                image = await save(known.poster ?? known.heroPoster ?? known.backdrop, headers: [:], in: storage)
+            }
             // Select and Play both resume it, as its card in the app does.
             watching.append(TopShelfItem(id: entry.id, title: context.videoName, subtitle: context.episodeName,
                                          progress: entry.completed ? nil : entry.progress, image: image,

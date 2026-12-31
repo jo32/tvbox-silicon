@@ -77,11 +77,10 @@ struct LiveView: View {
                         }
                     }.pageContainer()
                 }
-                .browseSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
+                .browseSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"), onSubmit: { remember(query); searchFocused = false })
                 #if !os(tvOS)
                 .searchFieldFocused($searchFocused)
                 #endif
-                .onSearchSubmit { remember(query); searchFocused = false }
                 // Merge Channels Across Playlists reads the playlists while the viewer picks one.
                 .task { store.refreshLiveLineIndex() }
                 #if os(macOS)
@@ -834,7 +833,9 @@ private struct TVChannelGuide: View {
                                     .focused($focusedChannel, equals: channel.id)
                             }
                         }.padding(4)
-                    }.scrollClipDisabled().tvFocusSection()
+                    }
+                    // Rows run on to the screen's bottom edge, but never up over the count above them (#11218).
+                    .scrollClipDisabled().clipShape(BelowTopEdge()).tvFocusSection()
                 }
             }
         }
@@ -966,6 +967,11 @@ private struct TVGuideLogo: View {
             .background(TVStyle.raised, in: RoundedRectangle(cornerRadius: 8))
             .clipShape(RoundedRectangle(cornerRadius: 8))
     }
+}
+
+/// Clips at the top edge alone.
+private struct BelowTopEdge: Shape {
+    func path(in rect: CGRect) -> Path { Path(CGRect(x: rect.minX - 200, y: rect.minY, width: rect.width + 400, height: rect.height + 200)) }
 }
 
 private struct TVGuideRowStyle: ButtonStyle {
