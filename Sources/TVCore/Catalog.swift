@@ -925,6 +925,7 @@ public struct CatalogClient: Sendable {
                     } else {
                         address = try CENCStreams.register(url: remote, backups: backups, key: key, headers: headers, retry: retry, http: http)
                     }
+                    DanmakuSource.register(address, feed: danmaku, duration: duration)
                     choices = [PlaybackChoice(id: 0, name: episode.name, address: address.absoluteString)]
                     headers = [:]
                 } catch {

@@ -39,6 +39,9 @@ private final class MockProtocol: URLProtocol, @unchecked Sendable {
             status = 200; body = #"{"parse":0,"url":"","errMsg":"未扫码登录无法观看"}"#
         } else if path == "/qualities" {
             status = 200; body = #"{"parse":0,"url":["480P","https://example.com/480.mp4","360P","https://example.com/360.mp4"]}"#
+        } else if path == "/cenc" {
+            status = 200
+            body = #"{"url":"https://cdn.example.com/film.mp4","decryptKey":"00112233445566778899aabbccddeeff","danmaku":"https://example.com/comments.xml"}"#
         } else if path == "/subs" {
             status = 200
             body = #"{"parse":0,"url":"https://cdn.example.com/film.mkv","subs":[{"name":"film.chs.srt","url":"http://127.0.0.1:9978/proxy?do=quark&type=sub","lang":"chs","format":"application/x-subrip"}]}"#
@@ -122,6 +125,15 @@ private func client() -> HTTPClient {
     #expect(!SourceHealth.shared.paused(sub.sites[0], origin: base))
     for _ in 0..<2 { _ = try? await api.list(category: nil, query: "movie", page: 1) }
     #expect(SourceHealth.shared.paused(sub.sites[0], origin: base))
+}
+
+@Test func playResultDanmakuFollowsTheCENCStream() async throws {
+    let base = URL(string: "https://example.com/config.json")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/cenc"}]}"#.utf8), origin: base)
+    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
+    let channel = try await api.playback(Episode(id: "a", name: "Episode", address: "id", flag: ""))
+    #expect(channel.url.scheme == CENCStreams.scheme)
+    #expect(DanmakuSource.feed(for: channel.url) == "https://example.com/comments.xml")
 }
 
 @Test func playResultSubtitleFilesReachThePlayer() async throws {
