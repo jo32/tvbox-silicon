@@ -230,12 +230,12 @@ import CoreAudio
     @ObservationIgnored private var castPlace: Double?
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
-    func skipSourceSegment(_ marker: PlaybackSkip? = nil) {
-        guard let skip = marker ?? skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
+    func skipSourceSegment() {
+        guard let skip = skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
         skippedSource.insert(skip)
         skipOffer = nil
         let length = mpv?.duration ?? item?.duration.seconds ?? 0
-        let target = length.isFinite && length > 0 && skip.end >= length - 1 ? max(0, length - 0.05) : skip.end
+        let target = skip.target(duration: length)
         Diagnostics.shared.record(.info, "player", "skip source \(skip.kind.rawValue) to=\(Int(target))")
         jump(to: target)
     }
@@ -283,9 +283,8 @@ import CoreAudio
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// The source's credits: skipped by themselves when the viewer has intros and outros skipped and set no times of
-    /// their own for this video; otherwise offered while they play.
-    private func updateSourceSkip(time: Double, duration: Double, playing: Bool) {
+    /// Online markers only offer Skip (#2653).
+    private func updateSourceSkip(time: Double, duration: Double) {
         // A source's own markers take priority for each kind. Online markers only fill what it did not supply,
         // and recognised times outrank online ones. Recognised times skip by themselves through the pass below
         // while automatic skipping is on, so they are offered as a button only while it is off.
@@ -302,7 +301,6 @@ import CoreAudio
                                              : effectiveSkipSettings.outroLength > 0 && skipSettings.outroLength == 0))
         }
         let markers = sourceSkips + recognised + online
-        let current = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
         #if os(tvOS)
         // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
         let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
@@ -318,13 +316,9 @@ import CoreAudio
             }
         }
         #else
-        let offered = current
+        let offered = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
         #endif
         if offered != skipOffer { skipOffer = offered }
-        // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
-        guard let current, sourceSkips.contains(current), playing, skipSettings.enabled, skipSettings.introEnd == 0,
-              skipSettings.outroLength == 0 else { return }
-        skipSourceSegment(current)
     }
 
     /// Once the playing item's duration is known, ask all three marker services without delaying playback.
@@ -494,19 +488,25 @@ import CoreAudio
         guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition else { return }
         loadRemoteSkipsIfNeeded(duration: length)
         findRepeatedParts(time: time, duration: length)
-        updateSourceSkip(time: time, duration: length, playing: playing)
+        updateSourceSkip(time: time, duration: length)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: playing, settings: effectiveSkipSettings, episode: skipEpisode) else {
+        var skipped = skippedSource
+        guard let (target, saved) = pass.target(time: time, duration: length, playing: playing, settings: effectiveSkipSettings,
+                                              episode: skipEpisode, source: sourceSkips, skippedSource: &skipped) else {
             skipPass = pass
             return
         }
         let destination = CMTime(seconds: target, preferredTimescale: 600)
-        if mpv == nil, item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
+        if saved != nil, mpv == nil,
+           item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
         skipPass = pass
-        // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
-        if time < effectiveSkipSettings.introEnd, target == effectiveSkipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
+        skippedSource = skipped
+        if let skipOffer, skipped.contains(skipOffer) { self.skipOffer = nil }
         Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
+        guard let saved else { return jump(to: target) }
+        // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
+        if time < effectiveSkipSettings.introEnd, saved == effectiveSkipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
         if let mpv { return mpv.seek(to: target) }
         seekingSegment = true
         let activeGeneration = generation
