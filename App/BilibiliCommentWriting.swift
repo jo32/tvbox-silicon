@@ -17,6 +17,9 @@ import TVCore
     private(set) var posted: [BilibiliAPI.Comment] = []
     private(set) var answers: [Int: [BilibiliAPI.Comment]] = [:]
     private(set) var deleted: Set<Int> = []
+    /// Optimistic like state and count overrides keyed by comment id (#11407).
+    private var likeOverrides: [Int: (liked: Bool, likes: Int)] = [:]
+    private var liking: Set<Int> = []
     /// What this list added to the video's count.
     private(set) var added = 0
     @ObservationIgnored private var me: Int?
@@ -28,6 +31,8 @@ import TVCore
 
     func readSender() { sender = BilibiliAPI.commenter; me = BilibiliAPI.accountID }
     func isMine(_ comment: BilibiliAPI.Comment) -> Bool { me != nil && comment.mid == me }
+    func isLiked(_ comment: BilibiliAPI.Comment) -> Bool { likeOverrides[comment.id]?.liked ?? comment.liked }
+    func likes(for comment: BilibiliAPI.Comment) -> Int { likeOverrides[comment.id]?.likes ?? comment.likes }
 
     var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var ready: Bool { !trimmed.isEmpty && trimmed.count <= BilibiliAPI.commentLimit && !sending }
@@ -70,6 +75,30 @@ import TVCore
             added -= 1
         }
         return true
+    }
+
+    /// Likes or unlikes a comment with optimistic UI update, rolling back on failure (#11407).
+    func toggleLike(_ comment: BilibiliAPI.Comment) async {
+        guard !liking.contains(comment.id) else { return }
+        liking.insert(comment.id)
+        defer { liking.remove(comment.id) }
+        let previous = likeOverrides[comment.id]
+        let currentLiked = previous?.liked ?? comment.liked
+        let currentLikes = previous?.likes ?? comment.likes
+        let targetLiked = !currentLiked
+        let targetLikes = max(0, currentLikes + (targetLiked ? 1 : -1))
+        withAnimation(ContinuousMotion.settle) {
+            likeOverrides[comment.id] = (targetLiked, targetLikes)
+            failure = nil
+        }
+        do {
+            try await BilibiliAPI.likeComment(comment.id, aid: aid, liked: targetLiked)
+        } catch {
+            withAnimation(ContinuousMotion.settle) {
+                if let previous { likeOverrides[comment.id] = previous } else { likeOverrides.removeValue(forKey: comment.id) }
+                failure = error.localizedDescription
+            }
+        }
     }
 
     /// The replies to show under a comment: those read, and the viewer's own after them.
@@ -211,16 +240,35 @@ struct BilibiliCommentBar: View {
 struct BilibiliCommentActions: View {
     let comment: BilibiliAPI.Comment
     var size: CGFloat = 12
+    var liked = false
+    var likes: Int? = nil
+    var like: (() -> Void)? = nil
     let reply: () -> Void
     var delete: (() -> Void)?
 
     var body: some View {
+        let count = likes ?? comment.likes
         HStack(spacing: 18) {
-            #if os(iOS)
-            if comment.likes > 0 {
-                Label(BilibiliAPI.count(comment.likes), systemImage: "hand.thumbsup").monospacedDigit().labelStyle(.titleAndIcon)
+            if let like {
+                Button(action: like) {
+                    HStack(spacing: 4) {
+                        Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        if count > 0 {
+                            Text(BilibiliAPI.count(count)).monospacedDigit()
+                        }
+                    }
+                    .foregroundStyle(liked ? AnyShapeStyle(BilibiliMark.pink) : AnyShapeStyle(.secondary))
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(L10n.text("Like"))
+                .accessibilityValue(count > 0 ? Text(BilibiliAPI.count(count)) : Text(""))
+                .accessibilityAddTraits(liked ? .isSelected : [])
+                .accessibilityIdentifier("bilibili.comment.like")
+            } else if count > 0 {
+                Label(BilibiliAPI.count(count), systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .monospacedDigit().labelStyle(.titleAndIcon)
             }
-            #endif
             Button(action: reply) { Text(L10n.text("Reply")).fontWeight(.semibold).padding(.vertical, 6).contentShape(Rectangle()) }
                 .accessibilityIdentifier("bilibili.comment.reply")
             if let delete {
