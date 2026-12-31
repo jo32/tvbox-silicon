@@ -82,6 +82,15 @@ struct ZipMaker {
     }
 }
 
+/// Bytes whose read never answers in time: a hung drive or server.
+struct HangingBytes: RandomAccessBytes {
+    var size: Int64 { 1 << 20 }
+    func read(at offset: Int64, count: Int) async throws -> Data {
+        try await Task.sleep(for: .seconds(60))
+        return Data(count: count)
+    }
+}
+
 struct ComicFilesTests {
     static func page(_ path: String) -> Data { Data(String(repeating: path + "\n", count: 300).utf8) }
 
@@ -209,6 +218,25 @@ struct ComicFilesTests {
                 #expect(try await ComicFiles.data(page) == Self.page(path))
             }
         }
+    }
+
+    /// A RAR page declaring more than the in-memory bound is refused from its header, before a
+    /// byte is read or reserved for it.
+    @Test func aRarPagePastTheMemoryLimitIsRefusedBeforeReading() async {
+        let entry = ComicArchiveEntry(path: "001.jpg", size: 600 << 20, packed: 1024, offset: 0,
+                                      dataOffset: 0, method: 1, encrypted: false, ordinal: 0)
+        let index = ComicArchiveIndex(format: .rar5, solid: false, entries: [entry])
+        await #expect(throws: ComicArchiveError.tooLarge) {
+            try await ComicLibArchive.unpackAlone(entry, of: index, in: MemoryBytes(data: Data(count: 2048)))
+        }
+    }
+
+    /// Cancelling the reader stops an unpack whose read is hung, instead of waiting on it.
+    @Test func cancellingAnUnpackStopsAHungRead() async {
+        let task = Task { try await ComicLibArchive.index7z(HangingBytes()) }
+        try? await Task.sleep(for: .milliseconds(200))
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     @Test func aCBZOverHTTPReadsOnlyWhatItShows() async throws {
