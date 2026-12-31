@@ -23,6 +23,18 @@ struct BufferAheadTests {
         #expect(BufferAhead.diskCap(for: 7) == BufferAhead.standardDiskCap)
     }
 
+    /// The iOS default follows the room left (#11531): full 2 GB only with room to spare, smaller tiers as
+    /// the disk fills, and the middle tier when the volume can't be read.
+    @Test func standardCapFollowsFreeSpace() {
+        #expect(BufferAhead.standardDiskCap(freeSpace: nil) == Int64(1) << 30)
+        #expect(BufferAhead.standardDiskCap(freeSpace: Int64(64) << 30) == Int64(2) << 30)
+        #expect(BufferAhead.standardDiskCap(freeSpace: Int64(32) << 30) == Int64(2) << 30)
+        #expect(BufferAhead.standardDiskCap(freeSpace: Int64(20) << 30) == Int64(1) << 30)
+        #expect(BufferAhead.standardDiskCap(freeSpace: Int64(12) << 30) == Int64(1) << 30)
+        #expect(BufferAhead.standardDiskCap(freeSpace: Int64(4) << 30) == Int64(512) << 20)
+        #expect(BufferAhead.standardDiskCap(freeSpace: 0) == Int64(512) << 20)
+    }
+
     /// The buffers share one cap and never take the disk's last gigabyte.
     @Test func roomIsSharedWithinTheCapAndTheFreeSpace() {
         let disk = BufferAheadDisk()
