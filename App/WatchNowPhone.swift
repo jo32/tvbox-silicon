@@ -402,6 +402,7 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     @StoredSetting(WatchNowHeroTitle.key) private var titleStyle = WatchNowHeroTitle.logo
+    @State private var changingSourceFor: PlaybackHistoryEntry?
     let entries: [PlaybackHistoryEntry]
     let state: WatchNowHeroState
     let width: CGFloat
@@ -472,6 +473,15 @@ private struct WatchNowPhoneHero: View {
         }
         .frame(height: height)
         .accessibilityIdentifier("home.upNext")
+        .sheet(item: $changingSourceFor) { entry in
+            DetailSourcesSheet(name: entry.context.videoName, year: entry.context.year, site: entry.context.sourceKey) { match in
+                changingSourceFor = nil
+                store.switchHistorySource(entry, to: match)
+            } searchAll: {
+                changingSourceFor = nil
+                store.searchVideos(entry.context.videoName)
+            }
+        }
     }
 
     private func page(_ entry: PlaybackHistoryEntry) -> some View {
@@ -537,6 +547,9 @@ private struct WatchNowPhoneHero: View {
         .contextMenu {
             if let openDetails, let route = store.historyDetailsRoute(entry) {
                 Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails(route) }
+            }
+            if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSourceFor = entry }
             }
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.removeHistory([entry.id])
