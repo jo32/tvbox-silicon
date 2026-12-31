@@ -3591,6 +3591,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
     @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
+    @StoredSetting(PictureSlide.middleEpisodesKey) private var slidesMiddleEpisodes = false
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     #if os(iOS)
@@ -3803,11 +3804,12 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.doubleTap")
                 .settingsAnchor(.playbackRow("doubleTap"))
-                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes) },
-                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes })) {
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes, middleEpisodes: slidesMiddleEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes; slidesRightEpisodes = $0.switchesRightEpisodes; slidesMiddleEpisodes = $0.switchesMiddleEpisodes })) {
                     Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
                     Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
                     Text(L10n.text("Brightness Left, Episodes Right")).tag(PictureSlide.rightEpisodes)
+                    Text(L10n.text("Brightness, Episodes, Volume")).tag(PictureSlide.middleEpisodes)
                     Text(L10n.text("Off")).tag(PictureSlide.off)
                 } label: {
                     FormLabel(symbol: "arrow.up.and.down", tint: .orange, title: L10n.text("Slide Up or Down"))

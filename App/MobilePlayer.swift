@@ -239,6 +239,7 @@ struct MobilePlayerView: View {
     /// Or going to the next or the previous episode, where there is one (`PictureSlide`).
     @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
     @StoredSetting(PictureSlide.rightEpisodesKey) private var slidesRightEpisodes = false
+    @StoredSetting(PictureSlide.middleEpisodesKey) private var slidesMiddleEpisodes = false
     /// An episode slide is under way, and what it says so far.
     @State private var slidingEpisodes = false
     @State private var episodeSlide: EpisodeSlide?
@@ -1988,7 +1989,7 @@ struct MobilePlayerView: View {
 
     private var pictureGestures: PictureGestures {
         PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
-                        episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
+                        episodes: { x, width in PictureSlide(levels: slidesLevels, episodes: slidesEpisodes, rightEpisodes: slidesRightEpisodes, middleEpisodes: slidesMiddleEpisodes).switchesEpisode(atX: x, width: width) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
@@ -3459,9 +3460,9 @@ struct PictureGestures: UIViewRepresentable {
     let swipe: (Swipe) -> Void
     /// Whether slides up or down set the brightness and the volume.
     var levels = true
-    /// Whether they go to another episode here instead, asked as a slide begins with whether it
-    /// began on the picture's right half (#9109).
-    var episodes: (Bool) -> Bool = { _ in false }
+    /// Whether they go to another episode here instead, asked as a slide begins with its horizontal
+    /// position and picture width (#9109, #11166).
+    var episodes: (Double, Double) -> Bool = { _, _ in false }
     /// Whether slides sideways change the live channel here, asked as a slide begins.
     var channels: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
@@ -3548,7 +3549,7 @@ struct PictureGestures: UIViewRepresentable {
             if abs(velocity.x) > abs(velocity.y) { slide = parent?.channels() == true ? .channel : .seek; return true }
             let location = pan.location(in: view)
             guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
-            if parent?.episodes(location.x >= view.bounds.width / 2) == true { slide = .episode; return true }
+            if parent?.episodes(location.x, view.bounds.width) == true { slide = .episode; return true }
             guard parent?.levels == true else { return false }
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
