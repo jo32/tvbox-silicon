@@ -12,6 +12,8 @@ import Observation
     public var completed = 0
     public var total = 0
     public var keyword = ""
+    /// Release year carried from a Discover title so Global Search ranks matching-year works first (#10231).
+    public var preferredYear: Int?
     public var stopped = false
     /// A single bounded notice also covers answers omitted because even their error would exceed the budget.
     public private(set) var resultLimitMessage: String?
@@ -343,7 +345,7 @@ import Observation
 
     public func reset() {
         stop()
-        draft = ""; keyword = ""; results = []; completed = 0; total = 0; paused = []; asking = []; leftOut = []
+        draft = ""; keyword = ""; preferredYear = nil; results = []; completed = 0; total = 0; paused = []; asking = []; leftOut = []
         selectedSource = nil; scrollID = nil; stopped = false
         clearPages()
         store?.discard(owner: owner); storeRun = nil; subscriptionID = nil
@@ -378,7 +380,7 @@ import Observation
         results.filter { !hidden($0.site) }
     }
 
-    public func search(_ query: String, config: Subscription, excluding outside: @escaping @MainActor (Site) -> Bool = { _ in false }) {
+    public func search(_ query: String, config: Subscription, preferredYear: Int? = nil, excluding outside: @escaping @MainActor (Site) -> Bool = { _ in false }) {
         let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { trace("search-ignored", "empty"); return }
         trace("search", "same=\(keyword == value) len=\(value.count)")
@@ -393,11 +395,11 @@ import Observation
         let hidden: @MainActor (Site) -> Bool
         if let scope { hidden = { !scope.contains($0) || outside($0) } } else { hidden = outside }
         excluded = hidden
-        if busy && keyword == value { trace("search-ignored", "busy-same"); return }
+        if busy && keyword == value && self.preferredYear == preferredYear { trace("search-ignored", "busy-same"); return }
         stop()
         // The same words again (after changing where to search) are still the search the chip was picked in.
         let picked = value == keyword ? selectedSource : nil
-        keyword = value; draft = value; results = []; completed = 0
+        keyword = value; draft = value; self.preferredYear = preferredYear; results = []; completed = 0
         clearPages()
         let eligible = Self.eligible(config.sites, jarURL: config.spiderURL, excluding: hidden)
         // The failing sources, worked out once for the whole start: the paused list, the limited
