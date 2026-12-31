@@ -50,14 +50,18 @@ import Testing
     @Test func neverHoldsSecrets() throws {
         var document = sample()
         document.profiles[0].favorites = [.live(Channel(name: "Room", url: URL(string: "https://live.example/2.flv")!,
-                                                         headers: ["Cookie": "SESSDATA=abc", "Authorization": "Bearer x", "Referer": "https://live.example"]))]
+                                                         headers: ["Cookie": "SESSDATA=abc", "Authorization": "Bearer x", "Referer": "https://live.example",
+                                                                   "X-Auth": "auth-value", "Session-Id": "session-value", "Private-Key": "private-value",
+                                                                   "X-Bearer": "bearer-value", "PrivateKey": "privatekey-value", "Author": "someone"]))]
         document.servers = [BackupServer(AListServer(name: "DAV", address: "https://me:pw@dav.example", username: "me", password: "pw",
                                                      folderPassword: "1234", kind: .webdav))]
         let text = String(decoding: try document.encoded(), as: UTF8.self)
-        for secret in ["SESSDATA", "Bearer", "pw@", "1234", "password", "secret"] { #expect(!text.contains(secret), "\(secret) leaked") }
+        for secret in ["SESSDATA", "Bearer", "pw@", "1234", "password", "secret",
+                       "auth-value", "session-value", "private-value", "bearer-value", "privatekey-value"] { #expect(!text.contains(secret), "\(secret) leaked") }
         #expect(text.contains("Referer"))
+        #expect(text.contains("Author"))
         let read = try BackupDocument.decode(document.encoded())
-        if case .live(let channel) = read.profiles[0].favorites.first { #expect(channel.headers == ["Referer": "https://live.example"]) }
+        if case .live(let channel) = read.profiles[0].favorites.first { #expect(channel.headers == ["Referer": "https://live.example", "Author": "someone"]) }
         else { Issue.record("the live favorite didn't restore") }
         #expect(read.servers.first?.server.password == "")
         #expect(read.servers.first?.address == "https://dav.example")
