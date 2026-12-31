@@ -25,6 +25,8 @@ import TVCore
     var position: Position
     /// Where to scroll or page to; the views clear it once there.
     var target: Position?
+    /// Where the slider points while held. Only letting go asks the reader to move (#10446).
+    var scrub: Position?
     private(set) var failure: String?
     private(set) var loadingNext = false
     /// Why the next chapter would not load in vertical mode, shown at the chapter's end with a retry:
@@ -422,14 +424,15 @@ import TVCore
     func chapterID(_ chapter: Int) -> String? { chapters.indices.contains(chapter) ? chapters[chapter].id : nil }
 
     /// A page's bytes, as its source asks for them.
-    func pageData(_ url: String, chapter: Int) async throws -> Data {
+    func pageData(_ url: String, chapter: Int, delayIfUncached: Duration? = nil) async throws -> Data {
         #if DEBUG
         if comic.sourceKey == MangaQA.localSource {
             try await MangaQA.waitAsASite()
             return try Data(contentsOf: URL(fileURLWithPath: String(url.prefix { $0 != "#" })))
         }
         #endif
-        return try await MangaImages.shared.data(source: comic.sourceKey, url: url, kind: .page, comic: comic.id, chapter: chapterID(chapter))
+        return try await MangaImages.shared.data(source: comic.sourceKey, url: url, kind: .page, comic: comic.id, chapter: chapterID(chapter),
+                                                 delayIfUncached: delayIfUncached)
     }
 
     /// What a page's margins are kept under (see `MangaPageRender`).
@@ -757,7 +760,7 @@ struct MangaReaderView: View {
         .onAppear { store.hidesSidebar = true }
         .onDisappear { store.hidesSidebar = false; store.readerChromeVisible = true }
         .onChange(of: chrome, initial: true) { _, shown in store.readerChromeVisible = shown }
-        .modifier(ReaderBarsAtPointer(shown: $chrome))
+        .modifier(ReaderBarsAtPointer(shown: $chrome, inUse: model.scrub != nil))
         #endif
         #if os(tvOS)
         // Back puts the bar away first, as in the player, then leaves. With no pages to read there is only leaving.
@@ -2356,11 +2359,10 @@ private struct MangaReaderChrome: View {
                 .buttonStyle(.plain).disabled(!model.hasPrevious).opacity(model.hasPrevious ? 1 : 0.35)
                 .accessibilityLabel(L10n.text("Previous Chapter"))
             if count > 1 {
-                Slider(value: Binding(get: { Double(min(model.position.page, count - 1)) },
-                                      set: { value in model.target = .init(chapter: model.position.chapter, page: Int(value.rounded())) }),
-                       in: 0...Double(count - 1), step: 1)
-                    .tint(.white)
-                    .environment(\.layoutDirection, model.mode == .rightToLeft || (model.mode == .horizontal || model.mode == .panels) && store.scrollsRightToLeft ? .rightToLeft : .leftToRight)
+                MangaPageSlider(model: model, chapter: model.position.chapter, pages: model.currentPages,
+                                rtl: model.mode == .rightToLeft || (model.mode == .horizontal || model.mode == .panels) && store.scrollsRightToLeft)
+                    .id(model.position.chapter)
+                    .onChange(of: visible) { _, shown in if !shown { model.scrub = nil } }
             } else { Spacer() }
             #else
             Spacer()
@@ -2380,6 +2382,87 @@ private struct MangaReaderChrome: View {
 }
 
 #if !os(tvOS)
+private struct MangaPageSlider: View {
+    let model: MangaReaderModel
+    let chapter: Int
+    let pages: [String]
+    let rtl: Bool
+
+    var body: some View {
+        let last = pages.count - 1
+        let page = min(max(model.scrub?.page ?? model.position.page, 0), last)
+        Slider(value: Binding(get: { Double(page) }, set: { value in
+            guard chapter == model.position.chapter else { return }
+            let spot = MangaReaderModel.Position(chapter: chapter, page: min(max(Int(value.rounded()), 0), last))
+            // Keyboard and VoiceOver adjustments can arrive without a drag.
+            if model.scrub != nil { model.scrub = spot } else { model.target = spot }
+        }), in: 0...Double(last), step: 1, onEditingChanged: { editing in
+            guard chapter == model.position.chapter else { return }
+            if editing {
+                model.scrub = model.position
+            } else {
+                defer { model.scrub = nil }
+                guard let scrub = model.scrub, scrub.chapter == model.position.chapter,
+                      model.currentPages.indices.contains(scrub.page), scrub.page != model.position.page else { return }
+                model.target = scrub
+            }
+        })
+        .tint(.white)
+        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+        .accessibilityLabel(L10n.text("Pages"))
+        .accessibilityValue(L10n.text("%lld of %lld pages", Int64(page + 1), Int64(pages.count)))
+        .overlay {
+            if model.scrub?.chapter == chapter {
+                GeometryReader { proxy in
+                    let fraction = CGFloat(rtl ? last - page : page) / CGFloat(last)
+                    MangaPagePreview(model: model, chapter: chapter, page: page, url: pages[page])
+                        .id(pages[page])
+                        .fixedSize()
+                        .frame(width: proxy.size.width, height: 0, alignment: .bottom)
+                        .offset(x: (fraction - 0.5) * max(0, proxy.size.width - 32), y: -16)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .onDisappear { if model.scrub?.chapter == chapter { model.scrub = nil } }
+    }
+}
+
+/// One picture for the slider. Changing pages drops the old picture and cancels its task, including
+/// the wait before a cache miss reaches the source. A page on screen still gets the first decode.
+private struct MangaPagePreview: View {
+    let model: MangaReaderModel
+    let chapter: Int
+    let page: Int
+    let url: String
+    @State private var image: CGImage?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if let image {
+                Image(decorative: image, scale: 1).resizable().scaledToFit()
+                    .frame(width: 92, height: 112)
+            }
+            Text(L10n.text("Page %lld", Int64(page + 1))).font(.caption.monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: 92)
+        }
+        .padding(8)
+        .background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+        .task(priority: .utility) {
+            if let kept = model.decodedPage(url, width: model.pagedWidth, part: .whole, trim: MangaStore.shared.trimsMargins) {
+                image = kept.image
+                return
+            }
+            guard let data = try? await model.pageData(url, chapter: chapter, delayIfUncached: .milliseconds(300)), !Task.isCancelled else { return }
+            let picture = await MangaDecodeGate.shared.decode(foreground: false) {
+                MangaImages.bitmap(data, width: 276, maxPixels: 336)
+            }
+            if !Task.isCancelled { image = picture }
+        }
+    }
+}
+
 /// The readers' auto-advance speed, under the speedometer button: a small popover on an iPhone too, where a plain
 /// popover became a whole-screen sheet around one slider.
 struct ReadingSpeedPanel: View {
