@@ -77,6 +77,9 @@ public enum FollowUpdates {
 
     /// The hour of the air date an alert planned ahead comes at.
     public static let alertHour = 10
+    /// A day with at most this many series gets a notification each; more share one summary. The plan's limit counts
+    /// the requests that leaves, not the alerts behind them.
+    public static let ownAlertLimit = 5
     static let planKey = "followUpdatePlan"
 
     public static func loadPlan(from defaults: UserDefaults = .standard) -> [FollowAlert] {
@@ -88,8 +91,10 @@ public enum FollowUpdates {
     }
 
     /// The coming days' alerts, soonest first: a check only runs when the app is opened or iOS grants it a moment, so
-    /// an alert left to one came late or never (#9801, #10111). Two weeks ahead and at most `limit`, as the system keeps
-    /// 64 for an app; every check plans again. A day already counted by the baseline isn't announced again.
+    /// an alert left to one came late or never (#9801, #10111). Two weeks ahead and at most `limit` notification
+    /// requests, as the system keeps 64 for an app: a day over `ownAlertLimit` series costs the one summary it is
+    /// announced as, so its alerts are never cut to fit. Every check plans again. A day already counted by the
+    /// baseline isn't announced again.
     public static func plan(shows: [FollowedShow], schedules: [Int: AirSchedule], baseline: [Int: FollowUpdateEntry],
                             now: Date, timeZone: TimeZone = .current, limit: Int = 40) -> [FollowAlert] {
         let last = AirSchedule.day(now.addingTimeInterval(14 * 86_400), timeZone: timeZone)
@@ -107,7 +112,16 @@ public enum FollowUpdates {
                 return alert
             }
         }
-        return Array(alerts.sorted { ($0.day, $0.showID) < ($1.day, $1.showID) }.prefix(limit))
+        let byDay = Dictionary(grouping: alerts, by: \.day)
+        var planned: [FollowAlert] = [], requests = 0
+        for day in byDay.keys.sorted() {
+            let dayAlerts = byDay[day]!
+            let cost = dayAlerts.count > ownAlertLimit ? 1 : dayAlerts.count
+            guard requests + cost <= limit else { break }
+            requests += cost
+            planned += dayAlerts.sorted { $0.showID < $1.showID }
+        }
+        return planned
     }
 
     /// The baseline with the planned alerts that have come counted as seen, so a check doesn't announce them again.
