@@ -65,6 +65,8 @@ struct WatchNowPhonePage: View {
                     }
                     .padding(.top, showHero ? 0 : 8)
                     .padding(.bottom, 28)
+                    // A row laid out at once may ask for more than the screen before its covers are in (#11332).
+                    .frame(width: proxy.size.width, alignment: .leading)
                     // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
                     .modifier(WatchNowPhoneTheme(state: hero, on: showHero && usesPosterTint))
                     // As Discover (#3412): the geometry reader only on iOS 17 and macOS 14. On later systems it changed on
@@ -459,6 +461,8 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = shown } }
             }))
             .scrollIndicators(.hidden)
+            // Its pages' width whatever the page around it takes: wider for a moment, it opened between two titles (#11332).
+            .frame(width: width)
             // No animation from the copy to its page: with one the pager would scroll back through every title (#9995).
             .modifier(WatchNowHeroScrollFeed(width: width, state: state, lead: loops ? 1 : 0) {
                 guard copy != nil else { return }

@@ -28,7 +28,8 @@ struct PlayerLayoutsView: View {
                 ForEach(library.items) { item in
                     row(item.id, name: item.name, detail: Self.detail(item))
                         .swipeActions {
-                            Button(L10n.text("Remove"), role: .destructive) { library.remove(item.id) }
+                            // Red without the role: on iOS 17 the role takes the row out itself, and taking it out again quit the app (#11377).
+                            Button(L10n.text("Remove")) { library.remove(item.id) }.tint(.red)
                             if item.address != nil { Button(L10n.text("Update")) { update(item) }.tint(.blue) }
                             else { Button(L10n.text("Edit")) { edit(item) }.tint(.blue) }
                         }
@@ -274,7 +275,7 @@ private struct LayoutProjectEditor: View {
                                 .ignoresSafeArea(.container, edges: .bottom)
                                 .navigationTitle(file).navigationBarTitleDisplayMode(.inline)
                         } label: { Text(file).font(.callout.monospaced()) }
-                        .swipeActions { if file != LayoutProject.manifest { Button(L10n.text("Remove"), role: .destructive) { files[file] = nil } } }
+                        .swipeActions { if file != LayoutProject.manifest { Button(L10n.text("Remove")) { files[file] = nil }.tint(.red) } }
                     }
                     ForEach(draft.project.assets.keys.sorted(), id: \.self) { Text($0).font(.callout.monospaced()).foregroundStyle(.secondary) }
                 } footer: {

@@ -55,15 +55,16 @@ struct LiveView: View {
                                 }
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
+                                // The app's own glass: the system's bordered button drew its words in its own accent colour (#11215).
                                 RouteLink { LiveSourcesEditor(presented: false) } label: {
                                     Label(L10n.text("Hide or Show Live TV"), systemImage: "eye.slash")
                                 }
-                                .buttonStyle(.bordered)
+                                .controlButton()
                                 if !store.checkablePlaylists.isEmpty {
                                     RouteLink { LiveSourceCheckView() } label: {
                                         Label(L10n.text("Check Live Sources"), systemImage: "checklist")
                                     }
-                                    .buttonStyle(.bordered)
+                                    .controlButton()
                                 }
                                 #endif
                             }
@@ -96,7 +97,7 @@ struct LiveView: View {
                 VStack(spacing: 40) {
                     EmptyResults(symbol: "eye.slash", title: L10n.text("All Live TV Is Hidden"),
                                  message: L10n.text("Show platforms and playlists again in Hide or Show Live TV."))
-                    RouteLink { LiveSourcesEditor(presented: false) } label: { Text(L10n.text("Hide or Show Live TV")) }.buttonStyle(.bordered)
+                    RouteLink { LiveSourcesEditor(presented: false) } label: { Text(L10n.text("Hide or Show Live TV")) }.controlButton()
                 }
                 #else
                 EmptyPage(symbol: "eye.slash", title: L10n.text("All Live TV Is Hidden"),

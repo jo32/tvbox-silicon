@@ -4792,13 +4792,15 @@ extension PlaybackSession {
         var canRetryDirectHLS = false
         /// A replay endpoint named as HLS whose actual response is a continuous transport stream.
         var replayTransportStream = false
+        /// A queued episode repackaged before it plays, as AVPlayer would show no picture (`repackagedUpcoming`).
+        var repackagedPicture = false
     }
 
     private func adoptHLSAdapter(_ prepared: Prepared, channel: Channel, generation active: UUID) {
         if let proxy, proxy !== prepared.adapter { Task { await proxy.stop() } }
         proxy = prepared.adapter; proxyOrigin = prepared.adapterOrigin
         canRetryDirectHLS = prepared.canRetryDirectHLS
-        if prepared.replayTransportStream { repackagedForPicture = true }
+        if prepared.replayTransportStream || prepared.repackagedPicture { repackagedForPicture = true }
         if let proxy { renewLive(proxy, channel: channel, generation: active) }
     }
 
@@ -5190,11 +5192,14 @@ extension PlaybackSession {
         let activeGeneration = generation
         upcomingTask = Task { [weak self] in
             guard let next = await upcomingEpisode(), let self, self.generation == activeGeneration, !Task.isCancelled else { return }
-            let prepared: Prepared
+            var prepared: Prepared
             do { prepared = try await self.prepare(next) }
             catch {
                 Diagnostics.shared.record(.warning, "player", "upcoming not prepared \(Self.describe(error))")
                 return
+            }
+            if self.generation == activeGeneration, !Task.isCancelled, let remuxed = await self.repackagedUpcoming(next, url: prepared.url) {
+                prepared.url = remuxed; prepared.repackagedPicture = true
             }
             guard self.generation == activeGeneration, !Task.isCancelled, !self.looping, self.playsOn(),
                   !prepared.matroska, !prepared.pluginProxy, self.player.currentItem === item else {
@@ -5298,6 +5303,27 @@ extension PlaybackSession {
         }
         guard upcoming != nil else { return }
         player.actionAtItemEnd = SleepTimer.shared.endsWithItem || sleepFadeRevision != nil ? .pause : .advance
+    }
+
+    /// The next episode repackaged before it is queued, when AVPlayer would play only its sound (HEVC in MPEG-TS): queued as
+    /// it was, each episode began with seconds of sound over a black screen until its frames were missed (#11415). Nil for
+    /// any other stream, and for one that can't be repackaged, which is queued as it is.
+    private func repackagedUpcoming(_ next: Channel, url: URL) async -> URL? {
+        let upstream = LiveRepair.upstream(url) ?? url
+        guard !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
+              upstream.absoluteString.lowercased().contains("m3u8") else { return nil }
+        if !repackagedForPicture, !RepackagedServers.contains(next.url) {
+            guard await HLSPicture.hevcInTransportStream(upstream, headers: next.headers) else { return nil }
+        }
+        Remux.screenCaptured = Self.screenCaptured
+        do {
+            let remuxed = try await HLSRemux.open(upstream, headers: next.headers)
+            Diagnostics.shared.record(.info, "player", "upcoming repackaged host=\(upstream.host() ?? "-")")
+            return remuxed
+        } catch {
+            if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "upcoming not repackaged \(Self.describe(error))") }
+            return nil
+        }
     }
 
     /// Plays the queued next episode now (the Next Episode button); false when none is queued yet.
