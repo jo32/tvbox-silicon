@@ -35,10 +35,12 @@ struct PhoneTabs: Equatable {
     static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts, .audiobooks])
     /// The iPad sidebar's order until the viewer arranges it, without the sections only the phone lists (`phoneOnly`).
     /// RSS (#6035) is not among them: it lives on the Sources page.
-    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
-    /// Pages the phone lists in More, or its tab bar, that the iPad's sidebar leaves out: Podcasts and Audiobooks are
-    /// in Music's library there, as on the Mac and Apple TV.
-    static let phoneOnly: Set<AppSection> = [.messages, .podcasts, .audiobooks]
+    static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .podcasts, .audiobooks, .settings]
+    /// Pages the phone lists in More, or its tab bar, that the iPad's sidebar leaves out. Podcasts and
+    /// Audiobooks were left out too, on the grounds that Music's library holds them there as on the Mac
+    /// and Apple TV; on the iPad that read as the tabs not showing at all (#11199), so the sidebar lists
+    /// them as the phone does, still hidden with Music or Novels (`Store.hiddenSections`).
+    static let phoneOnly: Set<AppSection> = [.messages]
     var bar: [AppSection]
     var more: [AppSection]
     /// The editor saved a bar with fewer sections than its screen had places for, so it keeps that many (#3488):
@@ -168,7 +170,9 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : icon
         case .kubai(let name)?: IconStyle.symbol(for: name).flatMap { TabIconPalette.hasSymbol($0) ? $0 : nil } ?? icon
-        case nil: icon
+        // Incognito's own symbol says whether it is on (#10112): a crossed-out eye while it is off read as
+        // already on. A picked icon stays the viewer's pick, on or off.
+        case nil: self == .incognito && !Incognito.shared.isOn ? "eye.fill" : icon
         }
     }
 
@@ -178,7 +182,7 @@ extension AppSection {
         switch icons.glyph(for: rawValue) {
         case .kubai(let name)?: TabIconPalette.hasArtwork(name) ? name : kubai
         case .system(let name)?: TabIconPalette.hasSymbol(name) ? name : kubai
-        case nil: kubai
+        case nil: self == .incognito && !Incognito.shared.isOn ? "k-eye-blue" : kubai
         }
     }
 }
@@ -269,6 +273,44 @@ struct TabBarPreview: View {
     }
 }
 
+/// One entry of More: a section, or Send Feedback, which is not a section and never goes into the tab bar (#10735).
+enum MoreItem: Hashable, Identifiable {
+    case section(AppSection)
+    case feedback
+
+    var id: String {
+        switch self {
+        case .section(let section): "section." + section.rawValue
+        case .feedback: "feedback"
+        }
+    }
+    var section: AppSection? {
+        if case .section(let value) = self { value } else { nil }
+    }
+}
+
+/// Whether More shows Send Feedback, and where. Separate from the tab order, which the iPad's sidebar saves too.
+enum MoreFeedbackPlacement {
+    static let hiddenKey = "more.feedbackHidden"
+    /// The sections that follow Send Feedback, comma-separated. Empty: at the end of More, as it starts.
+    static let positionKey = "more.feedbackPosition"
+
+    static func items(_ sections: [AppSection], position: String, hidden: Bool) -> [MoreItem] {
+        var items = sections.map(MoreItem.section)
+        guard !hidden else { return items }
+        let following = Set(position.split(separator: ",").compactMap { AppSection(rawValue: String($0)) })
+        // The first of them still in More: one that is hidden or in the tab bar leaves the entry before the next.
+        let index = sections.firstIndex { following.contains($0) } ?? sections.count
+        items.insert(.feedback, at: index)
+        return items
+    }
+
+    static func position(in items: [MoreItem]) -> String {
+        guard let index = items.firstIndex(of: .feedback) else { return "" }
+        return items[(index + 1)...].compactMap(\.section).map(\.rawValue).joined(separator: ",")
+    }
+}
+
 /// The phone's More tab: the sections that are not in the tab bar, as tiles. The tab bar editor is in Settings
 /// (`EditTabBarRow`): a miniature tab bar here sat right above the real one and was easy to tap by mistake (#326).
 enum MoreLayout: String, CaseIterable, Identifiable {
@@ -284,6 +326,8 @@ struct MoreView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// Tiles or one list of rows (#2849); remembered.
     @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
+    @AppStorage(MoreFeedbackPlacement.positionKey) private var feedbackPosition = ""
     // These two libraries notify about changes but are not Observable. Keep only their counts, not copies of the entries.
     @State private var musicExtensionCount = 0
     @State private var musicServerCount = 0
@@ -297,24 +341,35 @@ struct MoreView: View {
 
     var body: some View {
         let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        let items = MoreFeedbackPlacement.items(tabs.more, position: feedbackPosition, hidden: feedbackHidden)
         ScrollView {
             VStack(spacing: 12) {
                 if layout == .list {
                     // One list of rows: name, state, chevron — for those who find the tiles' two columns hard to scan (#2849).
                     LazyVStack(spacing: 12) {
-                        ForEach(tabs.more) { section in
-                            MoreRow(section: section, count: count(section), badge: badge(section))
+                        ForEach(items) { item in
+                            switch item {
+                            case .section(let section):
+                                MoreRow(section: section, count: count(section), badge: badge(section))
+                            case .feedback:
+                                MoreFeedbackEntry(list: true)
+                            }
                         }
                     }
                     .padding(.horizontal, 2)
                 } else {
-                    // Pairs; an odd last tile spans the row instead of leaving a hole.
-                    ForEach(Array(stride(from: 0, to: tabs.more.count, by: 2)), id: \.self) { start in
+                    // Pairs; an odd last tile spans the row instead of leaving a hole. Send Feedback is one of them (#10735).
+                    ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { start in
                         HStack(spacing: 12) {
-                            let row = tabs.more[start..<min(start + 2, tabs.more.count)]
-                            ForEach(row) { section in
-                                MoreTile(section: section, count: count(section),
-                                         badge: badge(section), wide: row.count == 1)
+                            let row = items[start..<min(start + 2, items.count)]
+                            ForEach(row) { item in
+                                switch item {
+                                case .section(let section):
+                                    MoreTile(section: section, count: count(section),
+                                             badge: badge(section), wide: row.count == 1)
+                                case .feedback:
+                                    MoreFeedbackEntry(list: false)
+                                }
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -635,23 +690,31 @@ struct TabBarEditorPage: View {
     /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
     /// (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
     /// Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
-    private var phoneArrangement: PhoneTabs {
+    private func phoneArrangement(from stored: String) -> PhoneTabs {
         var initial = Festivals.shared.placing(
-            PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
-        if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+            PhoneTabs(stored: stored).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+        if Festivals.shared.current != nil, !store.hiddenSections.contains(.festival),
+           !initial.bar.contains(.festival), !initial.more.contains(.festival) {
             initial.more.append(.festival)
         }
         return initial
     }
+    private var phoneArrangement: PhoneTabs { phoneArrangement(from: storedTabs) }
     private var sidebarArrangement: [AppSection] {
         Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+    }
+    /// Reset's target through the editor's own pipeline, from the standard order: a bare standard never
+    /// round-tripped past hidden sections and the holiday/activity tabs, so Reset looked unsaved.
+    private var phoneStandard: PhoneTabs { phoneArrangement(from: PhoneTabs.standard.stored) }
+    private var sidebarStandard: [AppSection] {
+        Festivals.shared.placing(PhoneTabs.sidebar(stored: PhoneTabs(order: PhoneTabs.sidebarStandard).stored, hiding: store.hiddenSections))
     }
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
             var initial = phoneArrangement
             let place = initial.bar.firstIndex(of: .festival)
-            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+            return AnyView(TabBarEditor(tabs: initial, slots: slots, standard: phoneStandard) { tabs in
                 // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
                 let index = tabs.bar.firstIndex(of: .festival)
                 if index != place {
@@ -667,7 +730,7 @@ struct TabBarEditorPage: View {
         } else {
             let sidebar = sidebarArrangement
             return AnyView(TabBarEditor(
-                sidebar: sidebar
+                sidebar: sidebar, standard: sidebarStandard
             ) { tabs in
                 if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
                     Festivals.shared.placement = index == 0 ? .first : .last
@@ -690,6 +753,12 @@ private struct TabBarEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var tabs: PhoneTabs
     @State private var done = false
+    /// Send Feedback's place among More's entries, saved with Done and dropped with Cancel like the tabs (#10735).
+    @State private var feedbackPosition = UserDefaults.standard.string(forKey: MoreFeedbackPlacement.positionKey) ?? ""
+    @State private var feedbackChanged = false
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
+    /// This editor hid the music strip, so leaving it brings the strip back exactly once.
+    @State private var hidStrip = false
     /// Edit Tab Bar › Icons (#5525), over the editor so leaving it doesn't end the editor's own Done or Cancel.
     @State private var showsIcons = false
     /// Edit Tab Bar › Long Press (#9361), over the editor for the same reason.
@@ -699,20 +768,20 @@ private struct TabBarEditor: View {
     private let standard: PhoneTabs
     private let save: (PhoneTabs) -> Void
 
-    init(tabs: PhoneTabs, slots: Int, save: @escaping (PhoneTabs) -> Void) {
+    init(tabs: PhoneTabs, slots: Int, standard: PhoneTabs, save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: tabs)
         self.slots = slots
         sidebar = false
-        standard = PhoneTabs.standard.arranged(slots: slots)
+        self.standard = standard
         self.save = save
     }
 
     /// The iPad sidebar's sections in their order.
-    init(sidebar order: [AppSection], save: @escaping (PhoneTabs) -> Void) {
+    init(sidebar order: [AppSection], standard: [AppSection], save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: PhoneTabs(order: order))
         slots = PhoneTabs.wideBarSlots
         sidebar = true
-        standard = PhoneTabs(order: PhoneTabs.sidebarStandard.filter(order.contains))
+        self.standard = PhoneTabs(order: standard)
         self.save = save
     }
 
@@ -747,7 +816,11 @@ private struct TabBarEditor: View {
                 .environment(\.editMode, .constant(.active))
                 .scrollContentBackground(.hidden)
             } else {
-                TabBarCollectionView(tabs: $tabs, slots: slots, footerText: footerText)
+                TabBarCollectionView(tabs: $tabs, slots: slots, footerText: footerText,
+                                     feedbackPosition: Binding(get: { feedbackPosition }, set: { value in
+                                         if value != feedbackPosition { feedbackPosition = value; feedbackChanged = true }
+                                     }),
+                                     showsFeedback: !feedbackHidden)
                     .ignoresSafeArea()
             }
         }
@@ -760,10 +833,17 @@ private struct TabBarEditor: View {
         // Done saves once the page is gone: on iOS 17 a new tab set rebuilds the tab view (`RootView`), and doing
         // that while this page was still on More's path brought it back, or crashed when it was mid-pop (#1231).
         .onDisappear {
-            if done { save(tabs) }
-            store.music.stripGivesWay = false
+            if done {
+                save(tabs)
+                if !sidebar, feedbackChanged {
+                    UserDefaults.standard.set(feedbackPosition, forKey: MoreFeedbackPlacement.positionKey)
+                }
+            }
+            if hidStrip { hidStrip = false; store.music.showStrip() }
         }
-        .onAppear { if !sidebar { store.music.stripGivesWay = true } }
+        .onAppear {
+            if !sidebar, !hidStrip { hidStrip = true; store.music.hideStrip() }
+        }
         // The real tab bar covered Reset in the bottom toolbar, and a tap on it left the page mid-edit. The preview
         // above stands in for it; the iPad's sidebar has no tab bar to hide (#355).
         .toolbar(sidebar ? .automatic : .hidden, for: .tabBar)
@@ -786,8 +866,13 @@ private struct TabBarEditor: View {
                 }
             }
             ToolbarItem(placement: .bottomBar) {
-                Button(L10n.text("Reset")) { withAnimation(.smooth) { tabs = standard } }
-                    .disabled(tabs == standard)
+                Button(L10n.text("Reset")) {
+                    withAnimation(.smooth) {
+                        tabs = standard
+                        if !sidebar, !feedbackPosition.isEmpty { feedbackPosition = ""; feedbackChanged = true }
+                    }
+                }
+                    .disabled(tabs == standard && (sidebar || feedbackHidden || feedbackPosition.isEmpty))
             }
         }
         // More itself too (#9955): its tab draws the picked symbol as any other tab does. The iPad sidebar
@@ -951,9 +1036,10 @@ private struct TabLongPressSheet: View {
                                     SectionGlyph(section: section, size: 26).frame(width: 30, height: 30)
                                     Text(section.title).font(.body.weight(.medium)).lineLimit(1)
                                     Spacer(minLength: 8)
-                                    if let target = actions.action(for: section.rawValue),
-                                       let destination = AppSection(rawValue: target) {
-                                        Text(destination.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    let destinations = actions.actions(for: section.rawValue)
+                                        .compactMap { AppSection(rawValue: $0)?.title }
+                                    if !destinations.isEmpty {
+                                        Text(destinations.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                                     } else {
                                         Text(L10n.text("None")).font(.subheadline).foregroundStyle(.secondary)
                                     }
@@ -985,21 +1071,23 @@ private struct TabLongPressSheet: View {
     }
 }
 
-/// One tab's long-press destination: None, or any browsable section other than the tab itself.
+/// One tab's long-press destinations: None, or any browsable sections other than the tab itself, picked several
+/// at once (#10381), including one switched off in Hide or Show Sections, which the shortcut still opens
+/// (#10363). One the app itself keeps out (automaticHiddenSections) is not offered.
 private struct TabLongPressPicker: View {
     let section: AppSection
     @Environment(Store.self) private var store
     @AppStorage(TabLongPressActions.key) private var storedActions = ""
 
     var body: some View {
-        let picked = TabLongPressActions(stored: storedActions).action(for: section.rawValue)
+        let picked = TabLongPressActions(stored: storedActions).actions(for: section.rawValue)
         List {
             Section {
                 option(nil, title: L10n.text("None"), picked: picked) {
                     Image(systemName: "xmark.circle").font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(.secondary).frame(width: 30, height: 30)
                 }
-                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.hiddenSections.contains($0) }) { target in
+                ForEach(AppSection.longPressTargets.filter { $0 != section && !store.automaticHiddenSections.contains($0) }) { target in
                     option(target.rawValue, title: target.title, picked: picked) {
                         SectionGlyph(section: target, size: 26).frame(width: 30, height: 30)
                     }
@@ -1013,9 +1101,9 @@ private struct TabLongPressPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func option(_ target: String?, title: String, picked: String?,
+    private func option(_ target: String?, title: String, picked: [String],
                         @ViewBuilder icon: () -> some View) -> some View {
-        let selected = picked == target
+        let selected = target.map { picked.contains($0) } ?? picked.isEmpty
         return Button { pick(target) } label: {
             HStack(spacing: 12) {
                 icon()
@@ -1024,6 +1112,8 @@ private struct TabLongPressPicker: View {
                 if selected { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
             }
             .padding(.vertical, 3)
+            // The whole row, not just the icon and the words (#10553).
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1032,7 +1122,7 @@ private struct TabLongPressPicker: View {
 
     private func pick(_ target: String?) {
         var actions = TabLongPressActions(stored: storedActions)
-        actions.set(target, for: section.rawValue)
+        if let target { actions.toggle(target, for: section.rawValue) } else { actions.set(nil, for: section.rawValue) }
         storedActions = actions.stored
     }
 }
@@ -1054,6 +1144,8 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
     @Binding var tabs: PhoneTabs
     let slots: Int
     let footerText: String
+    @Binding var feedbackPosition: String
+    let showsFeedback: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
@@ -1106,8 +1198,23 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
     enum Item: Hashable, Sendable {
         case preview
         case section(AppSection)
+        case feedback
+
+        init(_ item: MoreItem) {
+            switch item {
+            case .section(let section): self = .section(section)
+            case .feedback: self = .feedback
+            }
+        }
         var section: AppSection? {
             if case .section(let value) = self { value } else { nil }
+        }
+        var moreItem: MoreItem? {
+            switch self {
+            case .preview: nil
+            case .section(let section): .section(section)
+            case .feedback: .feedback
+            }
         }
     }
 
@@ -1167,6 +1274,28 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 cell.backgroundConfiguration = bg
             }
 
+            let feedbackReg = UICollectionView.CellRegistration<UICollectionViewListCell, Void> { cell, _, _ in
+                cell.contentConfiguration = UIHostingConfiguration {
+                    HStack(spacing: 12) {
+                        MoreFeedbackRowGlyph()
+                        Text(L10n.text("Send Feedback")).font(.body.weight(.medium)).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 3)
+                }
+                .margins(.horizontal, 16)
+                .margins(.vertical, 8)
+                cell.accessories = [.reorder(displayed: .always, options: .init(showsVerticalSeparator: false))]
+                cell.automaticallyUpdatesBackgroundConfiguration = false
+                var bg = UIBackgroundConfiguration.clear()
+                bg.backgroundColor = UIColor { traits in
+                    let palette = ColorThemes.shared.current.palette
+                    return UIColor(traits.userInterfaceStyle == .dark ? palette.surfaceDark : palette.surfaceLight)
+                }
+                bg.cornerRadius = 16
+                cell.backgroundConfiguration = bg
+            }
+
             let headerReg = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(
                 elementKind: UICollectionView.elementKindSectionHeader
             ) { cell, _, indexPath in
@@ -1208,6 +1337,8 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                     collectionView.dequeueConfiguredReusableCell(using: previewReg, for: indexPath, item: ())
                 case .section(let section):
                     collectionView.dequeueConfiguredReusableCell(using: sectionReg, for: indexPath, item: section)
+                case .feedback:
+                    collectionView.dequeueConfiguredReusableCell(using: feedbackReg, for: indexPath, item: ())
                 }
             }
             dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
@@ -1217,8 +1348,8 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 return collectionView.dequeueConfiguredReusableSupplementary(using: footerReg, for: indexPath)
             }
             dataSource.reorderingHandlers.canReorderItem = { item in
-                if case .section = item { return true }
-                return false
+                if case .preview = item { return false }
+                return true
             }
             dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
                 self?.handleReorder(transaction)
@@ -1229,16 +1360,19 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
         func apply(_ tabs: PhoneTabs, animated: Bool) {
             guard let dataSource else { return }
             let current = dataSource.snapshot()
+            let barItems = tabs.bar.map(Item.section)
+            let moreItems = MoreFeedbackPlacement.items(tabs.more, position: parent.feedbackPosition,
+                                                        hidden: !parent.showsFeedback).map(Item.init)
             if current.sectionIdentifiers == [.preview, .bar, .more],
-               current.itemIdentifiers(inSection: .bar).compactMap(\.section) == tabs.bar,
-               current.itemIdentifiers(inSection: .more).compactMap(\.section) == tabs.more {
+               current.itemIdentifiers(inSection: .bar) == barItems,
+               current.itemIdentifiers(inSection: .more) == moreItems {
                 return
             }
             var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
             snapshot.appendSections([.preview, .bar, .more])
             snapshot.appendItems([.preview], toSection: .preview)
-            snapshot.appendItems(tabs.bar.map(Item.section), toSection: .bar)
-            snapshot.appendItems(tabs.more.map(Item.section), toSection: .more)
+            snapshot.appendItems(barItems, toSection: .bar)
+            snapshot.appendItems(moreItems, toSection: .more)
             dataSource.apply(snapshot, animatingDifferences: animated)
         }
 
@@ -1257,7 +1391,20 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             let next = PhoneTabs(bar: bar, more: more)
             previewModel.bar = next.bar
             parent.tabs = next
-            if proposedBar != next.bar || proposedMore != next.more {
+            let feedbackInBar = final.itemIdentifiers(inSection: .bar).contains(.feedback)
+            if parent.showsFeedback, !proposedBar.isEmpty {
+                let finalMore = final.itemIdentifiers(inSection: .more)
+                if feedbackInBar {
+                    // Send Feedback only lives in More: dropped on the tab bar, it goes to the top of More.
+                    parent.feedbackPosition = MoreFeedbackPlacement.position(in: [.feedback] + more.map(MoreItem.section))
+                } else if finalMore.contains(.feedback) {
+                    // Keep Send Feedback where the editor now shows it.
+                    let recorded = MoreFeedbackPlacement.position(in: finalMore.compactMap(\.moreItem))
+                    let shown = MoreFeedbackPlacement.items(more, position: recorded, hidden: false)
+                    parent.feedbackPosition = MoreFeedbackPlacement.position(in: shown)
+                }
+            }
+            if proposedBar != next.bar || proposedMore != next.more || feedbackInBar {
                 Task { @MainActor [weak self] in
                     self?.apply(next, animated: true)
                 }
@@ -1270,6 +1417,10 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
             atCurrentIndexPath currentIndexPath: IndexPath,
             toProposedIndexPath proposedIndexPath: IndexPath
         ) -> IndexPath {
+            if dataSource?.itemIdentifier(for: originalIndexPath) == .feedback,
+               proposedIndexPath.section != Section.more.rawValue {
+                return IndexPath(item: 0, section: Section.more.rawValue)
+            }
             if proposedIndexPath.section == Section.preview.rawValue {
                 return IndexPath(item: 0, section: Section.bar.rawValue)
             }
@@ -1279,6 +1430,83 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
                 return IndexPath(item: 0, section: Section.bar.rawValue)
             }
             return proposedIndexPath
+        }
+    }
+}
+
+/// Send Feedback's icon in the tab bar editor, as its More row draws it.
+private struct MoreFeedbackRowGlyph: View {
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    var body: some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: "k-messages-square-indigo", tint: Brand.indigo, size: 30)
+        } else {
+            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                .font(.system(size: 18)).foregroundStyle(Brand.indigo)
+                .frame(width: 30, height: 30)
+        }
+    }
+}
+
+/// Send Feedback among More's sections, so it is easy to find without going through Settings (#10044).
+private struct MoreFeedbackEntry: View {
+    let list: Bool
+    @Environment(\.openRoute) private var openRoute
+    @AppStorage(MoreFeedbackPlacement.hiddenKey) private var feedbackHidden = false
+    @AppStorage(IconStyle.key) private var iconStyle = IconStyle.kubai
+    private let tint = Brand.indigo
+
+    var body: some View {
+        RouteLink { FeedbackView() } label: {
+            if list {
+                HStack(spacing: 12) {
+                    glyph(30)
+                    Text(L10n.text("Send Feedback")).font(.body.weight(.medium)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 14).frame(height: 52)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.primary.opacity(0.06)) }
+                .contentShape(.rect(cornerRadius: 14))
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    glyph(42)
+                    Spacer(minLength: 0)
+                    Text(L10n.text("Send Feedback")).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 104, maxHeight: .infinity, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+                .contentPanel(cornerRadius: 22)
+                .contentShape(.rect(cornerRadius: 22))
+            }
+        }
+        .buttonStyle(LiftButtonStyle())
+        .accessibilityIdentifier("more.feedback")
+        .contextMenu {
+            Button { openRoute?(Route { AnyView(TabBarEditorPage()) }) } label: {
+                Label(L10n.text("Edit Tab Bar"), menuIcon: "arrow.up.arrow.down")
+            }
+            Button {
+                withAnimation(ContinuousMotion.rows) { feedbackHidden = true }
+            } label: {
+                Label(L10n.text("Hide"), menuIcon: "eye.slash")
+            }
+        }
+    }
+
+    @ViewBuilder private func glyph(_ size: CGFloat) -> some View {
+        if iconStyle == .kubai {
+            GlyphTile(symbol: "k-messages-square-indigo", tint: tint, size: size)
+        } else {
+            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                .font(.system(size: size * 0.6)).foregroundStyle(tint)
+                .frame(width: size, height: size, alignment: .topLeading)
         }
     }
 }
