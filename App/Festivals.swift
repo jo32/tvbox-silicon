@@ -138,7 +138,12 @@ import TVCore
     /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. Dragging it in Edit Tab Bar saves its
     /// place in the order and sets Holiday Page to match (`HolidayTab`).
     func placing(_ sections: [AppSection]) -> [AppSection] {
-        placedActivities.reduce(HolidayTab.order(.festival, at: tab, in: sections)) { HolidayTab.order($1.section, at: $1.place, in: $0) }
+        let placed = placedActivities.reduce(HolidayTab.order(.festival, at: tab, in: sections)) { HolidayTab.order($1.section, at: $1.place, in: $0) }
+        #if os(iOS)
+        return movedActivities.reduce(placed) { HolidayTab.insert($1.section, at: $1.spot, in: $0) }
+        #else
+        return placed
+        #endif
     }
 
     #if os(iOS)
@@ -146,9 +151,15 @@ import TVCore
     func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
         let placed = HolidayTab.arrange(.festival, at: tab, bar: tabs.bar, more: tabs.more, slots: slots)
         // One visiting tab at a time in the bar, the holiday's first: another would push that one out. The rest are in More.
-        let all = placedActivities.reduce(placed) { tabs, activity in
+        var all = placedActivities.reduce(placed) { tabs, activity in
             let taken = tabs.bar.contains { $0 == .festival || AppSection.activities.contains($0) }
             return HolidayTab.arrange(activity.section, at: taken ? .more : activity.place, bar: tabs.bar, more: tabs.more, slots: slots)
+        }
+        all = movedActivities.reduce(all) { tabs, activity in
+            let taken = tabs.bar.contains { $0 == .festival || AppSection.activities.contains($0) }
+            var spot = activity.spot
+            if taken, case .bar(let index) = spot, index < slots { spot = .more(0) }
+            return HolidayTab.insert(activity.section, at: spot, bar: tabs.bar, more: tabs.more, slots: slots)
         }
         return PhoneTabs(bar: all.bar, more: all.more, trimmed: tabs.trimmed)
     }
@@ -162,7 +173,7 @@ import TVCore
     func show(_ activity: FestivalFeed.WebTab, _ shown: Bool) { move(activity, to: shown ? nil : "off") }
     /// The slots of the tabs that aren't hidden and where each goes, in the order to put them in.
     private var placedActivities: [(section: AppSection, place: HolidayTab.Place)] {
-        let shown = zip(AppSection.activities, activities).filter { isShown($0.1) }.map { section, activity in
+        let shown = zip(AppSection.activities, activities).filter { isShown($0.1) && spot(of: $0.1) == nil }.map { section, activity in
             let place: HolidayTab.Place = switch activityPlaces[activity.id] ?? activity.place {
             case "first": .first
             case "last": .last
@@ -177,13 +188,30 @@ import TVCore
         return shown.filter { $0.place != .first } + shown.filter { $0.place == .first }.reversed()
         #endif
     }
-    /// Edit Tab Bar was used: a website tab dragged somewhere else stays there. Its slot is never in the saved order.
-    func keepActivityPlaces(from before: [AppSection], to after: [AppSection]) {
-        for (section, activity) in zip(AppSection.activities, activities) {
-            let index = after.firstIndex(of: section)
-            guard isShown(activity), index != before.firstIndex(of: section) else { continue }
-            move(activity, to: index.map { $0 == 0 ? "first" : "last" } ?? "more")
+    #if os(iOS)
+    /// The tabs the viewer dragged to a place of their own in Edit Tab Bar, in the order to put them in.
+    private var movedActivities: [(section: AppSection, spot: HolidayTab.Spot)] {
+        func order(_ spot: HolidayTab.Spot) -> Int { switch spot { case .bar(let index), .more(let index): index } }
+        return zip(AppSection.activities, activities).compactMap { section, activity in spot(of: activity).map { (section, $0) } }
+            .sorted { order($0.spot) < order($1.spot) }
+    }
+    /// Edit Tab Bar was used: a website tab dragged somewhere else stays there, at that very place (#11614). Its slot is never
+    /// in the saved order. A sidebar is one list, with no More.
+    func keepActivityPlaces(from before: PhoneTabs, to after: PhoneTabs) {
+        for (section, activity) in zip(AppSection.activities, activities) where isShown(activity) {
+            guard let spot = HolidayTab.Spot(of: section, bar: after.bar, more: after.more),
+                  spot != HolidayTab.Spot(of: section, bar: before.bar, more: before.more) else { continue }
+            move(activity, to: spot.saved)
         }
+    }
+    #endif
+    /// Only the phone's and iPad's editor saves one; anywhere else a tab goes where its feed puts it.
+    private func spot(of activity: FestivalFeed.WebTab) -> HolidayTab.Spot? {
+        #if os(iOS)
+        activityPlaces[activity.id].flatMap { HolidayTab.Spot($0) }
+        #else
+        nil
+        #endif
     }
     private func move(_ activity: FestivalFeed.WebTab, to place: String?) {
         activityPlaces[activity.id] = place
@@ -338,9 +366,27 @@ import TVCore
     /// `name` prefixes the defaults keys ("messages" keeps the keys messages always had).
     init(name: String, address: URL, empty: Feed, defaults: UserDefaults) {
         self.name = name; self.address = address; self.defaults = defaults
-        feed = defaults.data(forKey: "\(name).feed").flatMap { try? JSONDecoder().decode(Feed.self, from: $0) } ?? empty
+        feed = Self.saved(name, defaults).flatMap { try? JSONDecoder().decode(Feed.self, from: $0) } ?? empty
+        #if os(tvOS)
+        if defaults.object(forKey: "\(name).feed") != nil { defaults.removeObject(forKey: "\(name).feed") }
+        #endif
         // A new build asks right away.
         if defaults.string(forKey: "\(name).build") == Self.build { lastChecked = defaults.object(forKey: "\(name).lastChecked") as? Date }
+    }
+    /// The saved feed: in the settings, or a file on Apple TV, which ends an app whose settings come to about 1 MB (`PackedLists`).
+    private static func saved(_ name: String, _ defaults: UserDefaults) -> Data? {
+        #if os(tvOS)
+        try? Data(contentsOf: .keptFiles.appending(path: "\(name).feed.json"))
+        #else
+        defaults.data(forKey: "\(name).feed")
+        #endif
+    }
+    private func save(_ data: Data?) {
+        #if os(tvOS)
+        try? data?.write(to: .keptFiles.appending(path: "\(name).feed.json"), options: .atomic)
+        #else
+        defaults.set(data, forKey: "\(name).feed")
+        #endif
     }
     private static var build: String {
         ["CFBundleShortVersionString", "CFBundleVersion"].map { Bundle.main.infoDictionary?[$0] as? String ?? "" }.joined(separator: "-")
@@ -354,11 +400,11 @@ import TVCore
         do {
             // The validator only counts with the saved copy it names, and only for the build that saved it: an older one
             // left out what it didn't know, and "unchanged" kept Year in Review away after an update (#10987).
-            let known = defaults.data(forKey: "\(name).feed") == nil || defaults.string(forKey: "\(name).build") != Self.build ? nil
+            let known = Self.saved(name, defaults) == nil || defaults.string(forKey: "\(name).build") != Self.build ? nil
                 : defaults.data(forKey: "\(name).validator").flatMap { try? JSONDecoder().decode(MessageFeed.Validator.self, from: $0) }
             if case .changed(let fetched, let validator) = try await FeedFile<Feed>.fetch(address, ifChangedFrom: known, session: .shared) {
                 feed = fetched
-                defaults.set(try? JSONEncoder().encode(fetched), forKey: "\(name).feed")
+                save(try? JSONEncoder().encode(fetched))
                 defaults.set(try? JSONEncoder().encode(validator), forKey: "\(name).validator")
                 defaults.set(Self.build, forKey: "\(name).build")
             }
