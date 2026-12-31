@@ -278,7 +278,7 @@ struct PlaybackView: View {
                                  subtitles: session.subtitles, qualities: session.qualities, quality: session.quality, choose: { session.choose(quality: $0) },
                                  sourceQualities: channel.qualities, sourceQuality: channel.quality,
                                  chooseSourceQuality: { store.switchQuality(to: $0, from: channel, session: session) },
-                                 audioTracks: session.mediaTracks.audio,
+                                 nativeAudioTracks: session.mediaTracks.audio,
                                  selectedAudioTrack: session.mediaTracks.audio.flatMap { session.mediaTracks.selected(in: $0) },
                                  chooseAudioTrack: { session.chooseAudioTrack($0, in: $1) },
                                  audio: session.audioChoices, audioChoice: session.audioChoice, chooseAudio: { session.chooseAudio($0) },
@@ -1703,7 +1703,14 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var sourceQuality: String? = nil
     var chooseSourceQuality: @MainActor (String) -> Void = { _ in }
     /// The item's selectable audio tracks, with `TrackLabel` names (the system Audio menu only shows languages).
-    var audioTracks: MediaTracks.Group? = nil
+    var nativeAudioTracks: MediaTracks.Group? = nil
+    // AVKit already lists native tracks in Audio. Only supplement it when identical display
+    // names hide a real distinction such as stereo vs 5.1 (#2388).
+    private var audioTracks: MediaTracks.Group? {
+        guard let tracks = nativeAudioTracks, tracks.options.count > 1,
+              Set(tracks.options.map(\.displayName)).count < Set(tracks.options.map(tracks.name)).count else { return nil }
+        return tracks
+    }
     var selectedAudioTrack: AVMediaSelectionOption? = nil
     var chooseAudioTrack: @MainActor (AVMediaSelectionOption, AVMediaSelectionGroup) -> Void = { _, _ in }
     /// The sound tracks AVKit's own Audio menu can't offer (`PlaybackSession.audioChoices`), and the one playing.
@@ -2357,13 +2364,14 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
         if let skipping, !live { more.append(SkipTimesMenu.make(skipping, set: setSkipping, mark: markSkip,
                                                                                  online: onlineSkips, setOnline: setOnlineSkips)) }
+        var adjustments: [UIMenuElement] = []
         if !live {
             let setSpeed = setSpeed, speed = speed
             // Apple TV's menu has never offered 0.25×: keep it from 0.5× up.
             let options = PlaybackSpeed.menuSpeeds().filter { $0 >= 0.5 }.map { rate in UIAction(title: Self.speedLabel(rate), state: rate == speed ? .on : .off) { _ in setSpeed(rate) } }
             // The speed it plays at: 2× when 3× is chosen for a video that can't play faster (`speedLimit`).
             let playing = PlaybackSpeed.playable(speed, limit: speedLimit)
-            items.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: PlayerIcon.uiImage("gauge.with.dots.needle.67percent"), children: options))
+            adjustments.append(UIMenu(title: L10n.text("Playback Speed") + " · " + Self.speedLabel(playing), image: PlayerIcon.uiImage("gauge.with.dots.needle.67percent"), children: options))
         }
         if lines.count > 1 {
             let choose = chooseLine, line = line
@@ -2422,8 +2430,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 options.append(UIDeferredMenuElement.uncached { $0([PlayerHDR.menuElement()]) })
             }
             let enhances = VideoEnhancement.offered
-            items.append(UIMenu(title: L10n.text("Picture"), image: PlayerIcon.uiImage(enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
+            adjustments.append(UIMenu(title: L10n.text("Picture"), image: PlayerIcon.uiImage(enhances ? "wand.and.sparkles" : "aspectratio"), children: options))
         }
+        // Reserve Audio and More before fitting Playback Speed and Picture on a crowded episode bar.
+        let available = max(0, 8 - items.count - 1 - (audioMenu == nil ? 0 : 1))
+        items.append(contentsOf: adjustments.prefix(available))
+        more.insert(contentsOf: adjustments.dropFirst(available), at: 0)
         // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620): first under More, where the
         // subtitle files' Delay steps used to be a menu further in. The panel sits over the top of the playing picture.
         if let syncSession, syncOffered, !live {
