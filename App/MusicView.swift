@@ -1121,6 +1121,7 @@ struct MusicArtistMenu: View {
 /// "Go to Album" in a song's menu (#3862), beside Go to Artist: the album's page, as an album found in search opens.
 /// Left out for a song naming no album, and where no stack can take the page.
 struct MusicAlbumMenu: View {
+    @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let track: MusicTrack
@@ -1128,7 +1129,10 @@ struct MusicAlbumMenu: View {
     var body: some View {
         if let openRoute, MusicAlbumLookup.canLook(track), albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button {
-                openRoute(Self.route(for: track))
+                // That album's page is already on screen under the player: close onto it
+                // instead of pushing a second copy of it (#8675).
+                if MusicCurrentPage.isCurrent(albumOf: track) { store.music.presentsPlayer = false }
+                else { openRoute(Self.route(for: track)) }
             } label: { Label(L10n.text("Go to Album"), menuIcon: "square.stack") }
         }
     }
@@ -1146,7 +1150,11 @@ struct MusicQueuePlaylistMenu: View {
 
     var body: some View {
         if let openRoute, let target = Self.target(store) {
-            Button { openRoute(target.route) } label: { Label(L10n.text("Go to Playlist"), menuIcon: "music.note.list") }
+            Button {
+                // The playlist's page is already on screen under the player (#8675).
+                if MusicCurrentPage.isCurrent(playlistOrigin: store.music.queue?.playlistOrigin) { store.music.presentsPlayer = false }
+                else { openRoute(target.route) }
+            } label: { Label(L10n.text("Go to Playlist"), menuIcon: "music.note.list") }
                 .accessibilityIdentifier("music.goToPlaylist")
         }
     }
@@ -1228,7 +1236,10 @@ struct MusicTrackLink<Face: View>: View {
         #endif
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
-            Button { opener(MusicAlbumMenu.route(for: track)) } label: { label }
+            Button {
+                if MusicCurrentPage.isCurrent(albumOf: track) { store.music.presentsPlayer = false }
+                else { opener(MusicAlbumMenu.route(for: track)) }
+            } label: { label }
                 .buttonStyle(PressFade())
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
@@ -1327,6 +1338,36 @@ extension RouteOpener {
 extension EnvironmentValues {
     /// The album whose page is on screen: its songs' menus leave out Go to Album, which would open it again.
     @Entry var musicAlbumOnScreen: String? = nil
+}
+
+/// The album or playlist page on screen, for Go to Album and Go to Playlist from Now Playing (#8675): the
+/// player is presented over that page, so `musicAlbumOnScreen` never reaches it, and entering the same
+/// album or playlist pushed a second copy. The page registers itself as it appears and leaves as it goes;
+/// before pushing, the target is compared by catalog and id, and a match only closes the player onto the
+/// page already there. A song carrying no album id for that catalog never matches, and pushes as before.
+@MainActor enum MusicCurrentPage {
+    private(set) static var collection: MusicCollection?
+    private(set) static var playlistID: String?
+
+    static func show(_ collection: MusicCollection) { self.collection = collection; playlistID = nil }
+    static func show(playlist id: String) { playlistID = id; collection = nil }
+    static func hide(_ collection: MusicCollection) { if self.collection?.id == collection.id { self.collection = nil } }
+    static func hide(playlist id: String) { if playlistID == id { playlistID = nil } }
+
+    /// The track's album is the album page on screen: the same catalog, the same album id.
+    static func isCurrent(albumOf track: MusicTrack) -> Bool {
+        guard let collection, collection.kind == .album else { return false }
+        return track.albumIDs?[collection.platform] == collection.collectionID
+    }
+
+    /// The queue's playlist is the playlist page on screen, the listener's own or a catalog's.
+    static func isCurrent(playlistOrigin origin: MusicQueue.Origin?) -> Bool {
+        switch origin {
+        case .playlist(let id)?: playlistID == id
+        case .collection(let target)?: collection?.id == target.id
+        case nil: false
+        }
+    }
 }
 
 /// A song's album page. A song that carries its album's ID opens it at once; an older saved one, or one only Migu or
@@ -1892,6 +1933,8 @@ struct MusicCollectionView: View {
             #endif
         }
         .environment(\.musicAlbumOnScreen, collection.kind == .album ? collection.title : nil)
+        .onAppear { MusicCurrentPage.show(collection) }
+        .onDisappear { MusicCurrentPage.hide(collection) }
         .screenBackdrop()
         .screenTitle(ContentText.display(collection.title))
         .musicPickerBar(picker, tracks: tracks)
