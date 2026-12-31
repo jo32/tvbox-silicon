@@ -579,14 +579,16 @@ import TVCore
     /// Books the details page's shelf button took off in this session, by id: adding one back restores its place and
     /// bookmarks. One Select on On Bookshelf took a started book off, and the next put it back as unread (QA, 12-22).
     @ObservationIgnored private var takenOff: [String: NovelLibrary.ShelfBook] = [:]
-    func toggleShelf(_ book: NovelBook, count: Int) {
+    func toggleShelf(_ book: NovelBook, count: Int = 0, chapters: [NovelChapter] = []) {
         if let entry = shelfBook(book) {
             shelf.removeAll { $0.id == entry.id }
             takenOff[entry.id] = entry
         } else if let entry = takenOff.removeValue(forKey: book.match) {
             shelf.insert(entry, at: 0)
         } else {
-            shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0)
+            var entry = NovelLibrary.ShelfBook(book: book, chapterCount: count)
+            entry.found(chapters: chapters)
+            shelf.insert(entry, at: 0)
         }
         saveShelf()
     }
@@ -639,7 +641,7 @@ import TVCore
         }
         guard !chapters.isEmpty else { throw chapterFailure ?? detailFailure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
         guard asked == shelfGeneration else { throw CancellationError() }
-        if !isOnShelf(book) { toggleShelf(book, count: chapters.count) }
+        if !isOnShelf(book) { toggleShelf(book, chapters: chapters) }
         return book
     }
 
