@@ -231,3 +231,32 @@ private struct FakeCollections: MusicCatalogSource, MusicCollectionSource {
     #expect(other.history.map(\.id) == library.history.map(\.id))
     #expect(other.resumePoint == nil)
 }
+
+/// One unreadable entry or point must not empty the whole library (#11411): Recently Played, the
+/// songs' Continue point and the listening point share one file, and reading a damaged file as
+/// empty let the next save overwrite it, so music and audiobooks remembered nothing.
+@MainActor @Test func damagedLibraryKeepsReadableParts() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let a = song("A", "a")
+    let point = MusicResumePoint(queue: MusicQueue(tracks: [a]), position: 42, savedAt: Date(timeIntervalSince1970: 4))
+    func json(_ value: some Encodable) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+    }
+    let entry = MusicHistoryEntry(track: a, playedAt: Date(timeIntervalSince1970: 3))
+    try JSONSerialization.data(withJSONObject: [
+        "history": [try json(entry), ["track": ["id": 7], "playedAt": 0]],
+        "resumePoint": try json(point),
+        "listeningResumePoint": ["queue": ["tracks": "gone"]],
+    ]).write(to: file)
+    let library = MusicLibrary(file: file)
+    #expect(library.history.map(\.id) == [a.id])
+    #expect(library.musicResumePoint == point)
+    #expect(library.listeningResumePoint == nil)
+    // The damaged bytes are kept beside the file, not overwritten by the next save.
+    #expect(DamagedFile.exists(beside: file))
+    library.recordPlay(song("B", "b"))
+    library.flush()
+    #expect(MusicLibrary(file: file).history.count == 2)
+    #expect(DamagedFile.exists(beside: file))
+}
