@@ -738,7 +738,13 @@ struct SourcesLibraryView: View {
             }
         } else {
             let groups = store.sourceGroups(includeHidden: false)
-            let shelf = shelfSubscriptions(unhidden(subscriptions, groups: groups))
+            // Hide Grouped Subscriptions (#9935) stands a filed subscription's card down in the list;
+            // the shelf kept it, so it was still outside its group here (#11367). One with a problem
+            // keeps its card, as in the list, or its way back to managing it would be gone.
+            let away = hidesGrouped ? store.filedAway(subscriptions, groups: groups) : []
+            let shown = away.isEmpty ? subscriptions
+                : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
+            let shelf = shelfSubscriptions(unhidden(shown, groups: groups))
             let size = OverviewMetrics.cover(roomy: overviewRoomy)
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))

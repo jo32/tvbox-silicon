@@ -258,7 +258,7 @@ struct PodcastsView: View {
             PodcastRail {
                 ForEach(library.shows) { show in
                     RouteLink { PodcastShowView(feed: show.feed) } label: {
-                        PodcastShowTile(show: show, failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
+                        PodcastShowTile(show: show, failed: library.failures[show.id] != nil)
                     }
                     .buttonStyle(.plain)
                     .opacity(show.isEnabled ? 1 : 0.45)
@@ -390,7 +390,7 @@ struct PodcastsView: View {
             ForEach(library.shows) { show in
                 RouteLink { PodcastShowView(feed: show.feed) } label: {
                     PodcastShowLabel(title: show.title, author: show.author, artwork: show.image,
-                                     failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
+                                     failed: library.failures[show.id] != nil)
                 }
                 .glassRow()
                 .opacity(show.isEnabled ? 1 : 0.45)
@@ -545,7 +545,6 @@ struct PodcastShowView: View {
     @State private var preview: PodcastShow?
     @State private var previewEpisodes: [PodcastEpisode] = []
     @State private var loading = false
-    @State private var error: String?
     @State private var expanded = false
     /// The big title is on screen: the navigation bar leaves the name out until it scrolls away.
     @State private var titleInView = true
@@ -573,6 +572,7 @@ struct PodcastShowView: View {
     var body: some View {
         let episodes = episodes
         let listed = order.sorted(episodes)
+        let error = library.failures[feed.absoluteString]
         ScrollView {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
@@ -590,6 +590,8 @@ struct PodcastShowView: View {
                         EmptyResults(symbol: "dot.radiowaves.left.and.right", title: L10n.text("No Episodes"),
                                      message: L10n.text("This feed lists no episodes to play."))
                     }
+                } else if let error {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Brand.amber)
                 }
                 #if !os(tvOS)
                 if !episodes.isEmpty {
@@ -660,12 +662,8 @@ struct PodcastShowView: View {
         }
         loading = true
         defer { loading = false }
-        do {
-            let fetched = try await library.refresh(feed, appleID: hint?.id)
-            error = nil
-            if !library.isSubscribed(feed) { preview = fetched.show; previewEpisodes = fetched.episodes }
-        } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        if let fetched = try? await library.refresh(feed, appleID: hint?.id), !library.isSubscribed(feed) {
+            preview = fetched.show; previewEpisodes = fetched.episodes
         }
     }
 

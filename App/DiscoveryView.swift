@@ -641,6 +641,7 @@ struct GlobalSearchView: View {
     private var displayed: (cards: [SearchCard], others: Int) {
         let key = [model.keyword, model.selectedSource ?? "*", "\(model.preferredYear ?? 0)", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+            + "|\(model.orderRevision)"
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
@@ -1107,6 +1108,24 @@ struct GlobalSearchView: View {
             #else
             .pageContainer()
             #endif
+        }
+        .onChange(of: store.sourceOrder.revision, initial: true) { _, _ in
+            guard let config = store.subscription else { return }
+            let previous = cardCache.value.cards
+            guard model.refreshSourceOrder(config: config), model.selectedSource == nil else { return }
+            // At the top, show the new first card. Further down, keep the card the viewer was reading.
+            if model.scrollID == previous.first?.id {
+                model.scrollID = displayed.cards.first?.id
+            } else if merged, let id = model.scrollID, let card = previous.first(where: { $0.id == id }) {
+                // A work's id takes the first year seen, which can change when another source leads.
+                let cards = displayed.cards
+                guard !cards.contains(where: { $0.id == id }) else { return }
+                let copies = Set(card.posters.map(\.id))
+                // In Best Copy Only the copy that used to lead may now be hidden.
+                let works = bestCopyOnly ? SearchCard.cards(posters, merged: true, sourceRank: [:], memo: cardCache.works) : cards
+                let replacement = works.first { work in work.posters.contains { copies.contains($0.id) } }
+                model.scrollID = cards.first { $0.id == replacement?.id }?.id
+            }
         }
         #if os(iOS)
         .modifier(GridScrollMargins())
@@ -2819,17 +2838,14 @@ struct RecommendationsView: View {
     /// picks and its first category often hold the very same titles, so the page showed the row twice (#8361), as the
     /// Music page's shelves did before they dropped the repeat. Only an exact repeat of what is shown goes — the picks
     /// as shown, a category's first twenty — so a row with anything of its own stays. A category still loading keeps
-    /// its skeleton row and goes once its titles land as a repeat. Picks that name no title (an index source's
-    /// searches) cannot be compared, so every category stays.
+    /// its skeleton row and goes once its titles land as a repeat.
     private func railCategories(_ client: CatalogClient) -> [TVCore.Category] {
         let categories = Array(model.categories.prefix(4))
-        let picks = model.items.compactMap { item -> String? in if case .detail(let video) = item.destination { video.id } else { nil } }
-        guard picks.count == model.items.count else { return categories }
-        let rows = [picks] + categories.map { category in
-            store.watchNowLayout.categoryRows.rows[WatchNowRows.key(category: category, client: client, profile: store.profile.id)]?.videos.prefix(20).map(\.id) ?? []
+        let rows = categories.map { category in
+            store.watchNowLayout.categoryRows.rows[WatchNowRows.key(category: category, client: client, profile: store.profile.id)]?.videos ?? []
         }
-        let keep = Set(DuplicateRows.keepingFirst(rows))
-        return categories.enumerated().compactMap { keep.contains($0.offset + 1) ? $0.element : nil }
+        let isIndex = (client.site.raw["indexs"]?.int ?? 0) == 1
+        return DuplicateRows.keepingCategories(picks: model.items, categories: rows, isIndex: isIndex).map { categories[$0] }
     }
 
     /// A long press on a source (a right click on Mac): hide it, open its page to search only that source, as the

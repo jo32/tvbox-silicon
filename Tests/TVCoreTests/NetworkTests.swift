@@ -39,6 +39,9 @@ private final class MockProtocol: URLProtocol, @unchecked Sendable {
             status = 200; body = #"{"parse":0,"url":"","errMsg":"未扫码登录无法观看"}"#
         } else if path == "/qualities" {
             status = 200; body = #"{"parse":0,"url":["480P","https://example.com/480.mp4","360P","https://example.com/360.mp4"]}"#
+        } else if path == "/cenc" {
+            status = 200
+            body = #"{"url":"https://cdn.example.com/film.mp4","decryptKey":"00112233445566778899aabbccddeeff","danmaku":"https://example.com/comments.xml"}"#
         } else if path == "/subs" {
             status = 200
             body = #"{"parse":0,"url":"https://cdn.example.com/film.mkv","subs":[{"name":"film.chs.srt","url":"http://127.0.0.1:9978/proxy?do=quark&type=sub","lang":"chs","format":"application/x-subrip"}]}"#
@@ -122,6 +125,15 @@ private func client() -> HTTPClient {
     #expect(!SourceHealth.shared.paused(sub.sites[0], origin: base))
     for _ in 0..<2 { _ = try? await api.list(category: nil, query: "movie", page: 1) }
     #expect(SourceHealth.shared.paused(sub.sites[0], origin: base))
+}
+
+@Test func playResultDanmakuFollowsTheCENCStream() async throws {
+    let base = URL(string: "https://example.com/config.json")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/cenc"}]}"#.utf8), origin: base)
+    let api = CatalogClient(site: sub.sites[0], origin: base, http: client())
+    let channel = try await api.playback(Episode(id: "a", name: "Episode", address: "id", flag: ""))
+    #expect(channel.url.scheme == CENCStreams.scheme)
+    #expect(DanmakuSource.feed(for: channel.url) == "https://example.com/comments.xml")
 }
 
 @Test func playResultSubtitleFilesReachThePlayer() async throws {
@@ -295,6 +307,38 @@ private actor SearchCollector {
     // Page 4 repeats page 3: nothing new, so the source is done although it claimed four pages.
     model.loadMore("p", config: config); try await settle()
     #expect(!model.canLoadMore("p") && model.batches.count == 2)
+}
+
+@Test @MainActor func returningToSearchFollowsTheNewSourceOrderAndKeepsLaterPages() async throws {
+    let suite = "order." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let order = SourceOrder(defaults: defaults)
+    let base = URL(string: "https://order-\(UUID().uuidString).example/config")!
+    let sub = try Subscription.parse(Data(#"{"sites":[{"key":"a","type":4,"api":"/paged"},{"key":"b","type":4,"api":"/paged"}]}"#.utf8), origin: base)
+    order.save(sub.sites, origin: base)
+    order.enabled = true
+    let model = SearchModel(http: client(), store: nil)
+    model.order = order
+    model.search("x", config: sub)
+    await model.task?.value
+    model.loadMore(nil, config: sub)
+    await model.moreTask?.value
+    #expect(model.matches.map(\.id) == ["a", "b"])
+    model.leave()
+    // A background refresh changed the subscription's own order. Turning off the viewer's order
+    // should restore the order this search started with.
+    let refreshed = Subscription(origin: base, importedAt: sub.importedAt.addingTimeInterval(60),
+                                 sites: [sub.sites[1], sub.sites[0]], lives: [], raw: [:])
+    order.save(refreshed.sites, origin: base)
+    model.refreshSourceOrder(config: refreshed)
+    model.resumeSuspended(config: refreshed)
+    #expect(model.matches.map(\.id) == ["b", "a"])
+    #expect(model.batches.map(\.source) == ["a", "b"])
+    #expect(model.task == nil && model.moreTask == nil)
+    order.enabled = false
+    model.refreshSourceOrder(config: refreshed)
+    #expect(model.matches.map(\.id) == ["a", "b"])
 }
 
 @Test @MainActor func leavingCompletedSearchCancelsPaginationWithoutLosingItsCursor() async throws {

@@ -1060,7 +1060,7 @@ struct BilibiliRelatedRow: View {
     }
 }
 
-/// A Bilibili video as its site shows one: the 16:9 cover, two lines of title, and its length and UP主.
+/// A Bilibili video as its site shows one: the 16:9 cover, title, and its length and UP主.
 struct BilibiliVideoTile: View {
     /// The tiles' grid: two or more across, as Bilibili's own apps show them.
     static var columns: [GridItem] {
@@ -1076,16 +1076,16 @@ struct BilibiliVideoTile: View {
     var live = false
     /// Its width in a row; nil in a grid, whose column sets it.
     var width: CGFloat? = BilibiliMetrics.tile
+    @Environment(\.fullPosterTitles) private var fullTitles
     var body: some View {
         #if os(iOS)
-        // Discover's landscape card: the cover with a hairline edge, two lines of title and a quiet line under them.
+        // Discover's landscape card: the cover with a hairline edge, the title and a quiet line under it.
         VStack(alignment: .leading, spacing: 7) {
             cover(corner: 12)
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 3) {
-                Text(video.displayName).font(.system(size: DiscoverLayout.caption, weight: .medium)).foregroundStyle(.primary)
-                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                title.font(.system(size: DiscoverLayout.caption, weight: .medium))
                 Text(video.remarks.isEmpty ? " " : video.remarks).font(.system(size: DiscoverLayout.secondary, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.56)).lineLimit(1)
             }
@@ -1095,6 +1095,15 @@ struct BilibiliVideoTile: View {
         #else
         standard
         #endif
+    }
+
+    @ViewBuilder private var title: some View {
+        let text = Text(video.displayName).foregroundStyle(.primary).multilineTextAlignment(.leading)
+        if let lines = PosterTitlePreference.lineLimit(fullTitles: width == nil && fullTitles) {
+            text.lineLimit(lines, reservesSpace: true)
+        } else {
+            text.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func cover(corner: CGFloat) -> some View {
@@ -1124,8 +1133,7 @@ struct BilibiliVideoTile: View {
                 }
             // Moves down with the cover's lift, as Discover's captions do.
             VStack(alignment: .leading, spacing: 8) {
-                Text(video.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                title.font(.subheadline.weight(.semibold))
                 if !video.remarks.isEmpty {
                     Text(video.remarks).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }

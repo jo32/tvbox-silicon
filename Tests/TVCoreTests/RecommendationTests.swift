@@ -41,3 +41,24 @@ import Testing
     #expect(DuplicateRows.keepingFirst([[], ["a"], [], ["b"], ["a"]]) == [0, 1, 2, 3])
     #expect(DuplicateRows.keepingFirst([]) == [])
 }
+
+@Test func watchNowIndexRowsCompareSearchesAndFoldersSeparately() throws {
+    let origin = URL(string: "https://example.com/config.json")!
+    let pick = try #require(Recommendation(json: ["vod_name": .string("Dune")], origin: origin, isIndex: true))
+    let chart = try #require(Recommendation(json: ["vod_id": .string("top"), "vod_name": .string("Top"),
+                                                  "vod_tag": .string("folder")], origin: origin, isIndex: true))
+    let film = Video(id: "1", name: "Dune")
+    let folder = Video(id: "top", name: "Top", category: "folder")
+    // The same search and folder in reverse order go. A different folder or a second film of the same name stays.
+    let rows = [[folder, film], [Video(id: "new", name: "Top", category: "folder"), film],
+                [folder, film, Video(id: "2", name: "Dune")], [film]]
+    #expect(DuplicateRows.keepingCategories(picks: [pick, chart], categories: rows, isIndex: true) == [1, 2, 3])
+}
+
+@Test func watchNowIndexRowsKeepDifferentActionsWithTheSameID() {
+    let folder = Video(id: "drive", name: "Drive", category: "folder")
+    let login = Video(id: "drive", name: "Login", action: "LoginShow")
+    let clean = Video(id: "drive", name: "Clean", action: "quarkClean")
+    let rows = [[folder], [login], [clean], [login]]
+    #expect(DuplicateRows.keepingCategories(picks: [], categories: rows, isIndex: true) == [0, 1, 2])
+}
