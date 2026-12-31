@@ -5334,6 +5334,10 @@
 "Select Books" = "Select Books";
 "Select Comics" = "Select Comics";
 "Remove %lld comics" = "Remove %lld comics";
+"Cache all chapters of %lld comics?" = "Cache all chapters of %lld comics?";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
+"%lld comics queued for caching." = "%lld comics queued for caching.";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";
 "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.";
 "Imported Books" = "Imported Books";
 "Books you add stand on this shelf." = "Books you add stand on this shelf.";
