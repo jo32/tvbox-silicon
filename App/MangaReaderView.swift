@@ -786,8 +786,7 @@ struct MangaReaderView: View {
             }
         }
         .task { await model.open(start.chapter, page: start.page, part: model.position.part); opened = true }
-        // The bars hide two seconds in, and again two seconds after Page Adjustments closes: while it is
-        // open the timer does not run, so closing it restarts the count instead of leaving the bars up.
+        // The bars hide two seconds in. Closing a page panel or letting go of the slider restarts the count.
         .task(id: "\(opened)-\(hideTimer)") {
             try? await Task.sleep(for: .seconds(2))
             #if DEBUG
@@ -853,7 +852,7 @@ struct MangaReaderView: View {
 
     private var hideTimer: Bool {
         #if !os(tvOS)
-        sheet == .adjustments || sheet == .upscaling
+        sheet == .adjustments || sheet == .upscaling || model.scrub != nil
         #else
         false
         #endif
@@ -2387,6 +2386,8 @@ private struct MangaPageSlider: View {
     let chapter: Int
     let pages: [String]
     let rtl: Bool
+    /// The end screen keeps the last page's number, so dragging away and back still asks for that page.
+    @State private var moved = false
 
     var body: some View {
         let last = pages.count - 1
@@ -2395,15 +2396,18 @@ private struct MangaPageSlider: View {
             guard chapter == model.position.chapter else { return }
             let spot = MangaReaderModel.Position(chapter: chapter, page: min(max(Int(value.rounded()), 0), last))
             // Keyboard and VoiceOver adjustments can arrive without a drag.
-            if model.scrub != nil { model.scrub = spot } else { model.target = spot }
+            guard let scrub = model.scrub else { model.target = spot; return }
+            if spot.page != scrub.page { moved = true }
+            model.scrub = spot
         }), in: 0...Double(last), step: 1, onEditingChanged: { editing in
             guard chapter == model.position.chapter else { return }
             if editing {
+                moved = false
                 model.scrub = model.position
             } else {
                 defer { model.scrub = nil }
-                guard let scrub = model.scrub, scrub.chapter == model.position.chapter,
-                      model.currentPages.indices.contains(scrub.page), scrub.page != model.position.page else { return }
+                guard moved, let scrub = model.scrub, scrub.chapter == model.position.chapter,
+                      model.currentPages.indices.contains(scrub.page) else { return }
                 model.target = scrub
             }
         })
