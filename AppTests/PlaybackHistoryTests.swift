@@ -57,6 +57,53 @@ final class PlaybackHistoryTests: XCTestCase {
         return (session, history, file)
     }
 
+    #if os(iOS)
+    @MainActor func testMusicVideoReturnsToThePausedSongAndItsQueue() {
+        let music = MusicPlaybackSession(library: MusicLibrary(file: nil))
+        let shuffle = UserDefaults.standard.object(forKey: "musicShuffle")
+        defer { music.stop(); UserDefaults.standard.set(shuffle, forKey: "musicShuffle") }
+        let first = TVCore.MusicTrack(platform: .qq, songID: "one", title: "One", artists: [], duration: 180)
+        let second = TVCore.MusicTrack(platform: .qq, songID: "two", title: "Two", artists: [], duration: 180)
+        let queue = MusicQueue(tracks: [second, first], start: 1, playlistID: "mix")
+        let video = Channel(name: first.title, url: URL(fileURLWithPath: "/one.mp4"))
+        music.resume(MusicResumePoint(queue: queue, position: 42, shuffled: true, unshuffled: [first, second]))
+        music.stopForMusicVideo(video)
+        XCTAssertNil(music.track)
+        XCTAssertNil(music.player.currentItem)
+
+        music.returnFromMusicVideo()
+        XCTAssertTrue(music.presentsPlayer)
+        XCTAssertEqual(music.phase, .paused)
+        XCTAssertTrue(music.cued)
+        XCTAssertNil(music.player.currentItem)
+        XCTAssertEqual(music.queue, queue)
+        XCTAssertEqual(music.position, 42)
+        XCTAssertTrue(music.shuffled)
+        music.toggleShuffle()
+        XCTAssertEqual(music.queue?.tracks, [first, second])
+        music.toggle()
+        XCTAssertFalse(music.cued)
+        XCTAssertEqual(music.position, 42)
+        XCTAssertEqual(music.phase, .resolving)
+    }
+
+    @MainActor func testStoppingForAProfileChangeCancelsTheMusicVideoReturn() {
+        let music = MusicPlaybackSession(library: MusicLibrary(file: nil))
+        let song = TVCore.MusicTrack(platform: .qq, songID: "one", title: "One", artists: [])
+        let video = Channel(name: song.title, url: URL(fileURLWithPath: "/one.mp4"))
+        music.play(song)
+        music.stopForMusicVideo(video)
+        let next = Channel(name: "Two", url: URL(fileURLWithPath: "/two.mp4"))
+        music.musicVideoAdvanced(from: video, to: next)
+        XCTAssertTrue(music.stoppedForMusicVideo(next))
+        music.stop() // Store.openProfile
+        XCTAssertFalse(music.stoppedForMusicVideo(next))
+        music.returnFromMusicVideo()
+        XCTAssertNil(music.track)
+        XCTAssertFalse(music.presentsPlayer)
+    }
+    #endif
+
     @MainActor func testRemovingCacheUsesTheCurrentlyOpenProfilesHistory() throws {
         let mainFile = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
         let guestFile = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")

@@ -389,7 +389,9 @@ struct RootView: View {
         // A video and a song never play over each other. The song stops rather than pausing, so its strip
         // doesn't stay over the video and every page after it (#289); where it was stays saved, and
         // Music's Continue Playing picks it up.
-        .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
+        .onChange(of: store.playing) { _, channel in
+            if let channel, !store.music.stoppedForMusicVideo(channel) { store.music.stop() }
+        }
         .task {
             WatchSharePlay.shared.listen(store)
             #if DEBUG
@@ -1204,7 +1206,12 @@ private struct PlayerPresentation: ViewModifier {
         // A catalog search sheet on screen presents the player itself: a cover from here is under that sheet,
         // and presenting over it tears the sheet down, so the viewer lands back on the page under it (#1618).
         content.fullScreenCover(item: Binding(get: { store.playsInWatchPage(playing) || !store.catalogSearchSheets.isEmpty ? nil : playing.map(PlayerSlot.init) },
-                                              set: { if $0 == nil, !store.playsInWatchPage(playing) { playing = nil } })) {
+                                              set: { if $0 == nil, !store.playsInWatchPage(playing) { playing = nil } }), onDismiss: {
+            #if os(iOS)
+            // Wait for the cover to close before presenting Now Playing. A floating video is still playing.
+            if playing == nil, !store.videoFloats { store.music.returnFromMusicVideo() }
+            #endif
+        }) {
             // Handed in: the iPad app on a Mac presents a full-screen cover without the presenter's environment
             // objects, and every video stopped the app there ("No Observable object of type Store found").
             PlaybackView(channel: $0.channel).environment(store)
@@ -1213,6 +1220,14 @@ private struct PlayerPresentation: ViewModifier {
                 .background { HoldTabBarHidden(usesPresentingTabBar: true) }
             #endif
         }
+        #if os(iOS)
+        // Closing the floating window itself dismisses no cover. Returning it to full screen sets playing first.
+        .onChange(of: FloatingPlayback.shared.parked?.channel) { previous, current in
+            if let previous, current == nil, playing == nil, store.music.stoppedForMusicVideo(previous) {
+                store.music.returnFromMusicVideo()
+            }
+        }
+        #endif
         #endif
     }
 }

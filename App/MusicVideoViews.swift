@@ -40,6 +40,11 @@ extension Store {
     /// Now Playing closes first, as for a source's episode handed to the video player.
     func playMusicVideo(_ video: MusicVideo, for track: MusicTrack, queue: [MusicVideoQueue.Item] = [], at index: Int = 0) {
         let covered = music.presentsPlayer
+        let origin = importOrigin
+        #if os(iOS)
+        if covered, playing != nil { return }
+        let run = music.generation
+        #endif
         music.presentsPlayer = false
         Diagnostics.shared.record(.info, "music", "music video \(video.quality ?? "-")")
         let channel = Channel(name: track.title, group: track.artistLine, url: video.url, logo: track.artwork, headers: video.headers)
@@ -47,8 +52,18 @@ extension Store {
             ? MusicVideoQueue(items: queue, index: index, currentChannelID: channel.id)
             : nil
         Task { @MainActor [weak self] in
+            #if os(iOS)
+            if covered {
+                guard let self, self.playing == nil, self.music.generation == run else { return }
+                self.music.stopForMusicVideo(channel)
+            }
+            #endif
             // The video player can't open while Now Playing is still closing.
             if covered { try? await Task.sleep(for: .milliseconds(700)) }
+            guard self?.importOrigin == origin else { return }
+            #if os(iOS)
+            if covered, self?.music.stoppedForMusicVideo(channel) != true { return }
+            #endif
             guard let self, self.playing == nil else { return }
             self.musicVideoQueue = nextQueue
             self.playing = channel
@@ -80,6 +95,7 @@ extension Store {
                     let track = item.track
                     let nextChannel = Channel(name: track.title, group: track.artistLine, url: video.url, logo: track.artwork, headers: video.headers)
                     self.musicVideoQueue = MusicVideoQueue(items: queue.items, index: cursor, currentChannelID: nextChannel.id)
+                    self.music.musicVideoAdvanced(from: channel, to: nextChannel)
                     self.playing = nextChannel
                     return
                 }
@@ -137,9 +153,11 @@ struct MusicVideoMenuItem: View {
     var body: some View {
         if track.source == nil {
             Button {
-                let store = store, track = track
+                let store = store, track = track, origin = store.importOrigin
                 Task { @MainActor in
-                    if let video = await MusicVideoFinder.shared.video(for: track) {
+                    let video = await MusicVideoFinder.shared.video(for: track)
+                    guard store.importOrigin == origin else { return }
+                    if let video {
                         store.playMusicVideo(video, for: track)
                     } else {
                         store.error = L10n.text("No music video was found for this song.")
@@ -301,16 +319,18 @@ struct MusicVideosView: View {
     private func play(_ track: MusicTrack) {
         guard lookingID == nil else { return }
         lookingID = track.id
-        let store = store
+        let store = store, origin = store.importOrigin
         Task { @MainActor in
             let video = await MusicVideoFinder.shared.video(for: track)
             lookingID = nil
+            guard store.importOrigin == origin else { return }
             if let video {
                 let items = shown
                 let idx = items.firstIndex(where: { $0.id == track.id }) ?? 0
                 store.playMusicVideo(video, for: track, queue: items.map(MusicVideoQueue.Item.track), at: idx)
             } else {
                 if case .some(.none) = await MusicVideoFinder.shared.known(track) { withoutVideo.insert(track.id) }
+                guard store.importOrigin == origin else { return }
                 store.error = L10n.text("No music video was found for this song.")
             }
         }
@@ -380,12 +400,13 @@ struct MusicVideoShelf: View {
     private func play(_ listing: MusicVideoListing) {
         guard lookingID == nil else { return }
         lookingID = listing.id
-        let store = store
+        let store = store, origin = store.importOrigin
         Task { @MainActor in
             let track = MusicTrack(platform: .ext, songID: listing.id, title: listing.title,
                                    artists: listing.artist.isEmpty ? [] : [listing.artist], artwork: listing.artwork)
             let video = await MusicVideoFinder.shared.video(for: listing)
             lookingID = nil
+            guard store.importOrigin == origin else { return }
             if let video {
                 let idx = listings.firstIndex(where: { $0.id == listing.id }) ?? 0
                 store.playMusicVideo(video, for: track, queue: listings.map(MusicVideoQueue.Item.listing), at: idx)
