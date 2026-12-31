@@ -62,3 +62,13 @@ test('serve says that a JAR needs its class name', async t => {
     const { until } = await serve(t, { 'spider.jar': 'PK' }, 'spider.jar');
     await until(/warning: .*name the class with --api/);
 });
+
+test('serve replaces a stale yingxiaDev and prints an address that can be pasted', async t => {
+    const stale = JSON.stringify({ yingxiaDev: { token: 'stale', revision: 99 }, sites: [] });
+    const { until, address } = await serve(t, { 'my config.json': stale }, 'my config.json');
+    const output = await until(/0 sources in my config\.json/);
+    assert.match(output, /my%20config\.json/);
+    const config = await (await fetch(address + 'my%20config.json')).json();
+    assert.notEqual(config.yingxiaDev.token, 'stale');
+    assert.equal(config.yingxiaDev.revision, 1);
+});
