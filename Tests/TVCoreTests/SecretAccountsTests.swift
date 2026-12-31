@@ -257,3 +257,24 @@ private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath
     #expect(took6)
     #expect(accounts.baiduCookie == "BDUSS=b2; STOKEN=s2")
 }
+
+/// A cookie set without `Domain` stays on its own host: the jar must not hand a comic
+/// site's sign-in to every subdomain its pages or images point at. One set with
+/// `Domain` (Foundation writes it with a leading dot) still reaches subdomains, and a
+/// cookie's path ends at a "/" boundary.
+@Test func comicCookiesStayInTheScopeTheyWereSetWith() throws {
+    let jar = MangaCookieJar(vault: SecretVault(store: MemorySecretStore(), account: "comic-cookies", legacyFile: nil))
+    jar.add([
+        try #require(HTTPCookie(properties: [.name: "session", .value: "host", .domain: "example.com", .path: "/"])),
+        try #require(HTTPCookie(properties: [.name: "wide", .value: "domain", .domain: ".example.com", .path: "/"])),
+        try #require(HTTPCookie(properties: [.name: "scoped", .value: "path", .domain: "example.com", .path: "/admin"])),
+    ])
+    func names(_ address: String) throws -> Set<String> {
+        Set(jar.cookies(for: try #require(URL(string: address))).map(\.name))
+    }
+    #expect(try names("https://example.com/") == ["session", "wide"])
+    #expect(try names("https://images.example.com/") == ["wide"])
+    #expect(try names("https://example.com/admin") == ["session", "wide", "scoped"])
+    #expect(try names("https://example.com/admin/page") == ["session", "wide", "scoped"])
+    #expect(try names("https://example.com/administrator") == ["session", "wide"])
+}

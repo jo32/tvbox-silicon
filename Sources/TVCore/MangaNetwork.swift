@@ -456,11 +456,16 @@ public final class MangaCookieJar: @unchecked Sendable {
         if let expires = cookie.expiresDate, expires < Date() { return false }
         if cookie.isSecure, url.scheme != "https" { return false }
         var domain = cookie.domain.lowercased()
+        // Foundation writes a domain cookie's domain with a leading dot; without one the
+        // cookie is host-only, as a browser keeps it, and no subdomain receives it.
         let hostOnly = !domain.hasPrefix(".")
         if domain.hasPrefix(".") { domain.removeFirst() }
-        guard host == domain || (!hostOnly && host.hasSuffix("." + domain)) || host.hasSuffix("." + domain) else { return false }
+        guard host == domain || (!hostOnly && host.hasSuffix("." + domain)) else { return false }
         let path = url.path.isEmpty ? "/" : url.path
-        return path.hasPrefix(cookie.path) || cookie.path.isEmpty
+        // RFC 6265 path-match: equal, or a prefix ending at a "/" boundary — a cookie for
+        // /admin is not sent to /administrator.
+        return cookie.path.isEmpty || path == cookie.path
+            || (path.hasPrefix(cookie.path) && (cookie.path.hasSuffix("/") || path.dropFirst(cookie.path.count).first == "/"))
     }
 
     public func cookies(for url: URL) -> [HTTPCookie] { lock.withLock { ensureLoaded(); return cookies.filter { Self.matches($0, url) } } }
