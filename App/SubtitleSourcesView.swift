@@ -4,7 +4,8 @@ import TVCore
 /// Settings › Subtitle Sources (#576 M2): the services subtitle search asks, each switched on or off, with the key
 /// it needs; and scripts added by address. Keys go to the Keychain, never to the app's files or its logs.
 struct SubtitleSourcesView: View {
-    @State private var items: [SubtitleSourceItem] = []
+    var availabilityChanged: ((Bool) -> Void)?
+    @State private var sources: [SubtitleSourceSettings] = []
     @State private var address = ""
     @State private var adding = false
     @State private var failure: String?
@@ -13,14 +14,17 @@ struct SubtitleSourcesView: View {
     var body: some View {
         page
             .task { await reload() }
+            .onChange(of: sources.contains(where: \.enabled)) { _, any in availabilityChanged?(any) }
     }
 
     @ViewBuilder private var page: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "captions.bubble", title: L10n.text("Subtitle Sources"), subtitle: Self.note) {
             TVSettingsSection {
-                ForEach(items) { item in
-                    TVSettingsLink(title: item.name, value: status(item), warning: item.enabled && missingKey(item)) { SubtitleSourcePage(item: item) }
+                ForEach(sources, id: \.item.id) { source in
+                    TVSettingsLink(title: source.item.name, value: source.status, warning: source.needsKey) {
+                        detail(source)
+                    }
                 }
             }
             TVSettingsSection(footer: Self.timeLimitNote) {
@@ -38,10 +42,11 @@ struct SubtitleSourcesView: View {
         #else
         Form {
             Section {
-                ForEach(items) { item in
-                    RouteLink { SubtitleSourcePage(item: item) } label: {
+                ForEach(sources, id: \.item.id) { source in
+                    let item = source.item
+                    RouteLink { detail(source) } label: {
                         LabeledContent {
-                            Text(status(item)).foregroundStyle(item.enabled && missingKey(item) ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
+                            Text(source.status).foregroundStyle(source.needsKey ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
                         } label: {
                             FormLabel(symbol: "captions.bubble.fill", tint: .orange, title: item.name,
                                       subtitle: item.builtIn ? nil : item.origin?.host())
@@ -85,23 +90,20 @@ struct SubtitleSourcesView: View {
     static func seconds(_ value: Double) -> String { L10n.text("%@ seconds", String(Int(value))) }
     static var addNote: String { L10n.text("A source script reaches only the sites it lists, and can't read your files or other sources' keys.") }
 
-    private func status(_ item: SubtitleSourceItem) -> String {
-        guard item.enabled else { return L10n.text("Off") }
-        return missingKey(item) ? L10n.text("Needs a Key") : L10n.text("On")
-    }
-
-    private func missingKey(_ item: SubtitleSourceItem) -> Bool {
-        let values = SubtitleSourceKeys.values[item.id] ?? [:]
-        return item.credentials.contains { $0.required && (values[$0.key] ?? "").isEmpty }
+    private func detail(_ source: SubtitleSourceSettings) -> some View {
+        SubtitleSourcePage(source: source) {
+            sources.removeAll { $0.item.id == source.item.id }
+        }
     }
 
     private func reload() async {
         let library = SubtitleSourceLibrary.shared
-        let listed = await library.items()
-        var keys: [String: [String: String]] = [:]
-        for item in listed { keys[item.id] = await library.values(for: item.id) }
-        SubtitleSourceKeys.values = keys
-        items = listed
+        var listed: [SubtitleSourceSettings] = []
+        for item in await library.items() {
+            listed.append(SubtitleSourceSettings(item: item, values: await library.values(for: item.id)))
+        }
+        guard !Task.isCancelled else { return }
+        sources = listed
     }
 
     private func add() {
@@ -125,49 +127,57 @@ struct SubtitleSourcesView: View {
     }
 }
 
-/// The keys read for the list, so a row can say one is missing without reading the Keychain while drawing.
-@MainActor enum SubtitleSourceKeys {
-    static var values: [String: [String: String]] = [:]
+/// The list can stay mounted while a source is open. Its row and the editor share the same settings.
+@MainActor @Observable private final class SubtitleSourceSettings {
+    let item: SubtitleSourceItem
+    var enabled: Bool {
+        didSet {
+            guard enabled != oldValue else { return }
+            Task { [enabled] in await SubtitleSourceLibrary.shared.setEnabled(item.id, enabled) }
+        }
+    }
+    var values: [String: String] {
+        didSet {
+            guard values != oldValue else { return }
+            Task { [values] in await SubtitleSourceLibrary.shared.setValues(values, for: item.id) }
+        }
+    }
+
+    init(item: SubtitleSourceItem, values: [String: String]) {
+        self.item = item
+        self.enabled = item.enabled
+        self.values = values
+    }
+
+    var needsKey: Bool {
+        enabled && item.credentials.contains { field in
+            field.required && (values[field.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    var status: String {
+        guard enabled else { return L10n.text("Off") }
+        return needsKey ? L10n.text("Needs a Key") : L10n.text("On")
+    }
 }
 
 /// One source: on or off, its key, what it reaches; an added one can be removed.
-struct SubtitleSourcePage: View {
-    let item: SubtitleSourceItem
+private struct SubtitleSourcePage: View {
+    @Bindable var source: SubtitleSourceSettings
+    let removed: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var enabled = false
-    @State private var values: [String: String] = [:]
-    @State private var loaded = false
-
-    var body: some View {
-        page
-            .task {
-                guard !loaded else { return }
-                enabled = item.enabled
-                values = await SubtitleSourceLibrary.shared.values(for: item.id)
-                loaded = true
-            }
-            .onChange(of: enabled) { _, on in
-                guard loaded else { return }
-                Task { await SubtitleSourceLibrary.shared.setEnabled(item.id, on) }
-            }
-            .onChange(of: values) { _, new in
-                guard loaded else { return }
-                SubtitleSourceKeys.values[item.id] = new
-                Task { await SubtitleSourceLibrary.shared.setValues(new, for: item.id) }
-            }
-    }
-
+    private var item: SubtitleSourceItem { source.item }
     private var reaches: String { L10n.text("Reaches %@.", item.domains.joined(separator: ", ")) }
 
     private func binding(_ key: String) -> Binding<String> {
-        Binding(get: { values[key] ?? "" }, set: { values[key] = $0 })
+        Binding(get: { source.values[key] ?? "" }, set: { source.values[key] = $0 })
     }
 
-    @ViewBuilder private var page: some View {
+    var body: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "captions.bubble", title: item.name, subtitle: reaches) {
             TVSettingsSection {
-                TVSettingsToggle(title: L10n.text("Search This Source"), isOn: $enabled)
+                TVSettingsToggle(title: L10n.text("Search This Source"), isOn: $source.enabled)
             }
             if !item.credentials.isEmpty {
                 TVSettingsSection(title: L10n.text("Account"), footer: item.credentials.compactMap(\.note).joined(separator: "\n")) {
@@ -185,7 +195,7 @@ struct SubtitleSourcePage: View {
         #else
         Form {
             Section {
-                Toggle(isOn: $enabled) {
+                Toggle(isOn: $source.enabled) {
                     FormLabel(symbol: "magnifyingglass", tint: .blue, title: L10n.text("Search This Source"))
                 }
                 .settingsSwitch()
@@ -243,6 +253,7 @@ struct SubtitleSourcePage: View {
     private func remove() {
         Task {
             await SubtitleSourceLibrary.shared.remove(item.id)
+            removed()
             dismiss()
         }
     }
@@ -287,7 +298,9 @@ struct SubtitleSearchSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     // Value links only: a value link on a page pushed by a destination link doesn't push.
-                    RouteLink { SubtitleSourcesView() } label: { Label(L10n.text("Subtitle Sources"), systemImage: "gearshape") }
+                    RouteLink { SubtitleSourcesView(availabilityChanged: subtitles.sourcesChanged) } label: {
+                        Label(L10n.text("Subtitle Sources"), systemImage: "gearshape")
+                    }
                 }
             }
             .routeDestinations()
@@ -311,7 +324,9 @@ struct SubtitleSearchSheet: View {
         case .noSources:
             Section {
                 Text(L10n.text("No subtitle sources are on."))
-                RouteLink { SubtitleSourcesView() } label: { Text(L10n.text("Subtitle Sources")) }
+                RouteLink { SubtitleSourcesView(availabilityChanged: subtitles.sourcesChanged) } label: {
+                    Text(L10n.text("Subtitle Sources"))
+                }
             } footer: {
                 Text(SubtitleSourcesView.note)
             }

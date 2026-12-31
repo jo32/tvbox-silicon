@@ -56,15 +56,34 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     @ObservationIgnored private var tasks: [String: Task<URL, Error>] = [:]
     @ObservationIgnored private var catalog: Catalog?
 
+    private init() { Self.excludeFromBackup() }
+
     nonisolated static var folder: URL {
         URL.keptFiles.appending(path: "AIUpscale", directoryHint: .isDirectory)
+    }
+
+    /// The models download again when needed, so their folder stays out of iCloud backup, as the speech and
+    /// voice models' folders do. Models downloaded before this was set are covered when the shared instance
+    /// starts or `installed` finds one; a fresh download sets it on the folder it creates, which `removeAll`
+    /// may have deleted since the check ran, so that path forces it. Once set in a run it is not set again:
+    /// `installed` is asked about on the way to every page.
+    private nonisolated static let backupLock = NSLock()
+    nonisolated(unsafe) private static var backupExcluded = false
+    private nonisolated static func excludeFromBackup(force: Bool = false) {
+        backupLock.withLock {
+            guard force || !backupExcluded, FileManager.default.fileExists(atPath: folder.path) else { return }
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var excluded = folder
+            if (try? excluded.setResourceValues(values)) != nil { backupExcluded = true }
+        }
     }
 
     /// Where a downloaded model is: an `.a4k` file or a compiled `.mlmodelc` folder; nil until downloaded.
     public nonisolated static func installed(_ id: String) -> URL? {
         for name in [id + ".a4k", id + ".mlmodelc", id + ".onnx"] {
             let url = folder.appending(path: name)
-            if FileManager.default.fileExists(atPath: url.path) { return url }
+            if FileManager.default.fileExists(atPath: url.path) { excludeFromBackup(); return url }
         }
         return nil
     }
@@ -228,6 +247,7 @@ public enum AIUpscaleUse: Sendable { case pages, video }
     private nonisolated static func download(_ model: Catalog.Model, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        excludeFromBackup(force: true)
         let staging = manager.temporaryDirectory.appending(path: "aiupscale-" + UUID().uuidString, directoryHint: .isDirectory)
         try manager.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: staging) }

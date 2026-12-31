@@ -74,4 +74,23 @@ struct EmbyVersionsTests {
     #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Emby-Token") == nil)
     moved.url = URL(string: "https://emby.example/Videos/1/stream")
     #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Emby-Token") == "secret")
+    // The same host stepped down from HTTPS to plain HTTP gets no token either.
+    var secure = URLRequest(url: URL(string: "https://emby.example/Videos/1/stream")!)
+    secure.setValue("secret", forHTTPHeaderField: "X-Emby-Token")
+    var clear = secure
+    clear.url = URL(string: "http://emby.example/Videos/1/stream")
+    #expect(MediaServerRedirect.request(clear, from: secure).value(forHTTPHeaderField: "X-Emby-Token") == nil)
+    // Stepping up to HTTPS on the same host keeps it, as a share that redirects to its secure address needs.
+    #expect(MediaServerRedirect.request(secure, from: clear).value(forHTTPHeaderField: "X-Emby-Token") == "secret")
+}
+
+/// Plex's token goes the same way: kept on its own host, taken off when playback moves to another.
+@Test func thePlexTokenStaysWithTheServer() {
+    var original = URLRequest(url: URL(string: "http://plex.example:32400/library/parts/1/file.mp4")!)
+    original.setValue("secret", forHTTPHeaderField: "X-Plex-Token")
+    var moved = original
+    moved.url = URL(string: "https://cdn.example/file.mp4")
+    #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Plex-Token") == nil)
+    moved.url = URL(string: "https://plex.example/library/parts/1/file.mp4")
+    #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Plex-Token") == "secret")
 }

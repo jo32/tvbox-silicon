@@ -1063,6 +1063,9 @@ private struct TVMoreView: View {
 
 /// A pushed page with no focusable content cannot receive Back. Supply a focus target only
 /// when the focus engine found nothing after the push, so normal pages keep their focus order.
+/// The same target returns when a page that had focus loses it to nothing — its focused row
+/// was removed by a refresh, say — since Back then leaves the app instead of returning one
+/// level, and Back Stays in the App only hears presses made on the sidebar (#11357, #10869).
 private struct TVEmptyPageBack: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var pageFocused: Bool
@@ -1075,13 +1078,27 @@ private struct TVEmptyPageBack: ViewModifier {
             if needed {
                 Color.clear.frame(height: 1).loadingFocus(takeFocus: true) { dismiss() }
             }
-        }.task {
+        }.task(id: pageFocused) {
+            guard !pageFocused else { return }
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            guard !pageFocused else { return }
             // UIKit can still report the button on the previous page as focused. Check the
-            // destination itself, and leave a viewer who already moved to the sidebar alone.
-            needed = !receivedFocus && !pageFocused
+            // destination itself, and leave a viewer who already moved to the sidebar alone:
+            // after focus was received, only a press with nothing focused anywhere is ours.
+            needed = !receivedFocus || Self.nothingFocused
         }
         .onChange(of: pageFocused) { if pageFocused { receivedFocus = true; needed = false } }
+    }
+
+    /// Whether the focus engine has no focused item at all, as opposed to focus resting on
+    /// the sidebar or a previous page, which keeps its own Back.
+    private static var nothingFocused: Bool {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows where window.isKeyWindow {
+                return UIFocusSystem.focusSystem(for: window)?.focusedItem == nil
+            }
+        }
+        return false
     }
 }
 

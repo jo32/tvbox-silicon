@@ -254,10 +254,16 @@ actor RangedLink {
         }
     }
 
-    /// The whole file in one request: a picture in a folder of pictures.
-    func whole() async throws -> Data {
+    /// The whole file in one request: a picture in a folder of pictures. Past `limit` it is refused:
+    /// from the size the drive declared, where it declared one, and from the bytes that arrived where
+    /// it didn't (those are held once, then let go, rather than decoded or kept).
+    func whole(limit: Int64 = .max) async throws -> Data {
         if let probe { _ = try? await probe.value }
-        if let wholeFile { return try await wholeFile.bytes.read(at: 0, count: Int(wholeFile.bytes.size)) }
+        if let wholeFile {
+            guard wholeFile.bytes.size <= limit else { throw ComicArchiveError.pageTooLarge }
+            return try await wholeFile.bytes.read(at: 0, count: Int(wholeFile.bytes.size))
+        }
+        guard Int64(source.length) <= limit else { throw ComicArchiveError.pageTooLarge }
         func get() async throws -> Data {
             if let cap = source.maxConnections { await RangeGate.shared.acquire(cap) }
             defer { if source.maxConnections != nil { Task { await RangeGate.shared.release() } } }
@@ -267,9 +273,11 @@ actor RangedLink {
             let (data, response) = try await session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard (200..<300).contains(status) else { throw TVError.http(status) }
+            guard Int64(data.count) <= limit else { throw ComicArchiveError.pageTooLarge }
             return data
         }
-        do { return try await get() } catch is CancellationError { throw CancellationError() } catch {
+        do { return try await get() } catch is CancellationError { throw CancellationError() }
+        catch let error as ComicArchiveError where error == .pageTooLarge { throw error } catch {
             source = try await refresh()
             return try await get()
         }

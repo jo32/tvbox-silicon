@@ -49,9 +49,15 @@ public enum SourceCookies {
     /// before `ENV` sees the rest. `@` keeps it apart from every Source Variable's name.
     public static let payloadKey = "@cookies"
 
+    /// Throws when the Keychain can't be read. A copy that reads but is damaged is set aside and starts
+    /// empty, as AList's servers are (`AListServers.loadOrThrow`): read as empty with no copy kept, the
+    /// next save of one cookie would replace every saved sign-in.
     public static func load() throws -> [SourceCookie] {
         guard let data = try vault.read() else { return [] }
-        return (try? JSONDecoder().decode([SourceCookie].self, from: data)) ?? []
+        do { return try JSONDecoder().decode([SourceCookie].self, from: data) } catch {
+            if vault.setAside(data) { Diagnostics.shared.record(.error, "secrets", "saved source cookies damaged, set aside: \(error)") }
+            return []
+        }
     }
 
     public static func save(_ cookies: [SourceCookie]) throws {

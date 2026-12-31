@@ -200,6 +200,14 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     var rejoining = false
     /// The cloud's copy was sent back only to rename its items (`migrateID`) since launch.
     private var rewrote = false
+    /// The cloud bytes this channel last merged or pushed, and whether there were any. A flush that finds the
+    /// same bytes again — every `start`, `syncNow` and external-change notice flushes every kind — has nothing
+    /// to take from the cloud, so it skips decompressing and decoding the whole ledger and merging it record by
+    /// record on the main actor, unless something changed on this device. Nil bytes are a state too (a kind the
+    /// cloud has never held), hence the separate flag. Cleared whenever a push does not go up, so the next flush
+    /// takes the full path and tries again.
+    private var lastRemote: Data?
+    private var hasSeenRemote = false
 
     init(key: String, file: URL, delay: Duration, limit: Int, modifiedAt: ((Value) -> Date)?, movedAt: ((Value) -> Date)?,
          combining: ((Value, Value) -> Value)?, migrateID: ((String) -> String?)?, current: @escaping @MainActor () -> [String: Value],
@@ -235,8 +243,17 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             if adopt(cloud, cutoff: cutoff, now: now) { adoptingAccount = false; rejoining = false }
             return
         }
+        let remoteData = cloud.data(forKey: key)
+        if hasSeenRemote, remoteData == lastRemote, !rejoining, migrateID == nil {
+            // The cloud's copy is the one already merged (or the one this device pushed): nothing to take from it.
+            // Whether something changed here is asked of a copy of the ledger. If so, the full path below runs: a value
+            // that carries its own, older date (a restored backup's history) must still lose to the cloud's newer one.
+            var noted = ledger
+            let restamped = noted.useModificationDates(modifiedAt)
+            guard noted.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining) || restamped else { return }
+        }
         var remote = CloudSyncLedger<Value>()
-        if let data = cloud.data(forKey: key) {
+        if let data = remoteData {
             // A copy this build cannot read is left alone rather than treated as empty and overwritten.
             guard let decoded = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return }
             remote = decoded
@@ -257,9 +274,9 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         ledger.prune(before: cutoff)
         if migrated || forgot || restamped || noted || incoming { save() }
         if incoming || !held.isEmpty || (combining != nil && noted && ledger.values != local) { apply(ledger.live) }
-        guard rewrite || ledger != remote else { return }
+        guard rewrite || ledger != remote else { lastRemote = remoteData; hasSeenRemote = true; return }
         if rewrite { rewrote = true }
-        push(cloud)
+        remember(push(cloud))
     }
 
     func adoptAccount() { adoptingAccount = true }
@@ -277,7 +294,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             ledger = CloudSyncLedger()
             let noted = ledger.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining)
             if hadRecords || noted { save() }
-            if noted { push(cloud) }
+            if noted { remember(push(cloud)) } else { lastRemote = nil; hasSeenRemote = true }
             return true
         }
         guard var remote = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return false }
@@ -287,18 +304,27 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         let rewrite = migrate(&remote, removed: remote.removed, held: &held)
         ledger = remote
         save()
-        if rewrite { push(cloud) }
+        if rewrite { remember(push(cloud)) } else { lastRemote = data; hasSeenRemote = true }
         apply(ledger.live)
         return true
     }
 
-    private func push(_ cloud: any CloudValueStore) {
-        guard let data = CloudSync.encode(ledger) else { return }
+    /// The bytes pushed, or nil when nothing went up (over the limit, or unencodable).
+    @discardableResult private func push(_ cloud: any CloudValueStore) -> Data? {
+        guard let data = CloudSync.encode(ledger) else { return nil }
         guard data.count <= limit else {
             Diagnostics.shared.record(.warning, "icloud", "\(key) is \(data.count) bytes, over the \(limit) byte limit; not synced")
-            return
+            return nil
         }
         cloud.set(data, forKey: key)
+        return data
+    }
+
+    /// Remembers what the cloud now holds after a push, so the next flush can skip it; a push that did not go
+    /// up is forgotten, so the next flush merges in full and tries again.
+    private func remember(_ pushed: Data?) {
+        lastRemote = pushed
+        hasSeenRemote = pushed != nil
     }
 
     private func save() {
@@ -474,7 +500,11 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// Merges the given cloud keys (every kind when nil) both ways.
     func flush(_ keys: Set<String>? = nil, now: Date = Date()) {
         guard isEnabled, !isSuspended else { return }
-        for key in order where keys?.contains(key) ?? true { channels[key]?.flush(cloud, now: now) }
+        for key in order where keys?.contains(key) ?? true {
+            // A list that couldn't be read is not one the viewer emptied: take it back from iCloud, delete nothing there.
+            if DamagedFile.takeDamaged(String(key.dropFirst("sync.".count))) { channels[key]?.rejoin() }
+            channels[key]?.flush(cloud, now: now)
+        }
         status.lastSync = now
     }
 

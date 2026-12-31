@@ -590,6 +590,9 @@ enum QALaunch {
         if section == self.section, page == "open-empty" {
             // No controls to take focus after the push, as on an empty source page.
             RouteLink { Text("Empty page") } label: { Text("Open empty page") }
+        } else if section == self.section, page == "open-vanishing" {
+            // The pushed page's only control removes itself, as a refresh removing the focused row does.
+            RouteLink { QAVanishingPage() } label: { Text("Open vanishing page") }
         } else if section == self.section, page == "bangumi" {
             // `-qaPage bangumi`: Settings › Bangumi, against `-qaBangumi http://127.0.0.1:<port>`; `-qaBangumiUser <name>` signs in.
             BangumiAccountView()
@@ -1319,6 +1322,21 @@ private struct QATitlePage: View {
             if let item { DiscoverDetailView(item: item) } else { ProgressView() }
         }
         .task { item = await WorkTitles.shared.load(work) }
+    }
+}
+#endif
+
+#if DEBUG
+/// `-qaPage open-vanishing`: a pushed page whose only control removes itself when chosen,
+/// leaving nothing focused, as a refresh removing the focused row does (#11357).
+private struct QAVanishingPage: View {
+    @State private var gone = false
+    var body: some View {
+        if gone {
+            Text("Vanishing page")
+        } else {
+            Button("Remove this button") { gone = true }
+        }
     }
 }
 #endif

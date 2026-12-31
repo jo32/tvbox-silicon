@@ -1040,7 +1040,7 @@ struct DiscoverFollowingView: View {
         let today = DiscoverFollowing.today
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today)
         let listed = Set(agenda.flatMap { $0.entries.map(\.show.id) })
-        let quiet = shows.filter { !listed.contains($0.id) }
+        let (later, quiet) = AirSchedule.laterAndQuiet(shows, schedules: schedules, today: today, listed: listed)
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 #if os(tvOS)
@@ -1056,8 +1056,14 @@ struct DiscoverFollowingView: View {
                     group("\(DiscoverFollowing.dayName(day.date, today: today)) · \(DiscoverFollowing.monthDay(day.date))",
                           entries: day.entries, today: day.date == today) { DiscoverFollowing.episodes($0.day!) }
                 }
+                if !later.isEmpty {
+                    group(L10n.text("Airing Later"), entries: later, today: false) { entry in
+                        guard let schedule = entry.schedule else { return " " }
+                        return DiscoverFollowing.progress(schedule, today: today)
+                    }
+                }
                 if !quiet.isEmpty {
-                    group(L10n.text("No upcoming episodes"), entries: quiet.map { AirSchedule.Upcoming(show: $0, schedule: schedules[$0.id], day: nil) }, today: false) { entry in
+                    group(L10n.text("No upcoming episodes"), entries: quiet, today: false) { entry in
                         guard let schedule = entry.schedule else { return " " }
                         return DiscoverFollowing.progress(schedule, today: today)
                     }
@@ -1187,7 +1193,7 @@ struct DiscoverFollowingView: View {
         let weeks = DiscoverFollowing.weeks(today: today)
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today, from: weeks.first?.start, days: weeks.count * 7)
         let listed = Set(agenda.flatMap { $0.entries.map(\.show.id) })
-        let quiet = shows.filter { !listed.contains($0.id) }.map { AirSchedule.Upcoming(show: $0, schedule: schedules[$0.id], day: nil) }
+        let (later, quiet) = AirSchedule.laterAndQuiet(shows, schedules: schedules, today: today, listed: listed)
         let pastShown = agenda.contains { $0.date < today }
         ScrollViewReader { proxy in
         ScrollView {
@@ -1211,6 +1217,20 @@ struct DiscoverFollowingView: View {
                                     DiscoverFollowing.format(week.start, Date.FormatStyle().month(.abbreviated).day()) + "–"
                                         + DiscoverFollowing.format(week.end, Date.FormatStyle().month(.abbreviated).day()))
                         }
+                    }
+                }
+                if !later.isEmpty {
+                    Section {
+                        VStack(spacing: 12) {
+                            ForEach(later) { entry in
+                                DiscoverFollowingLink(show: entry.show) {
+                                    DiscoverFollowingCard(entry: entry, date: entry.day?.date, today: today)
+                                }
+                            }
+                        }
+                        .padding(.leading, Self.column + 12).padding(.top, 8).padding(.bottom, 26)
+                    } header: {
+                        heading(L10n.text("Airing Later"), nil)
                     }
                 }
                 if !quiet.isEmpty {

@@ -179,12 +179,26 @@
   for (const name of ["progress", "buffered", "time", "duration", "remaining"]) live[name] = new Live(name);
 
   // What a page asked the app for, by question. `undefined` until the answer is there, which runs the script again.
+  // The last 100 answers are kept, the least recently asked let go first, so a page that keeps asking new
+  // questions (a search for each word typed) doesn't run out of room and fall back to the app's own page.
   const answers = new Map();
   let asks = [];
   const load = (name, options = {}) => {
     const key = JSON.stringify([String(name), options]);
-    if (!answers.has(key)) { if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at most"); answers.set(key, {}); asks.push({ key, name: String(name), options }); }
-    const found = answers.get(key);
+    let found = answers.get(key);
+    // An answer that never came (no network, say) is asked again once the page has run a while without it,
+    // not on the very next run, which would ask and fail in a circle while the network is still away.
+    if (found && found.failed !== undefined && run_ - found.failed >= 20) { answers.delete(key); found = undefined; }
+    if (!found) {
+      if (answers.size >= 100) {
+        // Not one this run or the last one used: a page that needs them all would ask in a circle.
+        for (const [old, kept] of answers) if (kept.used < run_ - 1) { answers.delete(old); break; }
+        if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at once");
+      }
+      answers.set(key, {}); asks.push({ key, name: String(name), options });
+      return undefined;
+    }
+    found.used = run_; answers.delete(key); answers.set(key, found);
     if (found.error) throw new Error(found.error);
     return found.value;
   };
@@ -198,7 +212,9 @@
   let last = {}, onPage = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
-    const view = onPage ? main({ page: Object.freeze({ ...last, ...does }), state }) : main({ player: Object.freeze({ ...last, ...live, ...actions }), state });
+    const view = onPage
+      ? main({ page: Object.freeze({ ...last, ...does }), state })
+      : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state });
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);
     kept.delete(run_ - 5);
@@ -216,7 +232,7 @@
     // Only a touch asks the player for something: asked while drawing, each answer would ask again.
     render(player) { last = player; onPage = false; const view = render(); commands = []; return answer(view); },
     page(data) { last = data; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
-    answered(key, value, error) { answers.set(key, { value, error }); const view = render(); commands = []; return answer(view); },
+    answered(key, value, error) { answers.set(key, value === undefined && !error ? { failed: run_, used: run_ } : { value, error, used: run_ }); const view = render(); commands = []; return answer(view); },
     call(index, value, run) {
       const action = kept.get(run)?.[index];
       if (action) action(value);

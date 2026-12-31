@@ -243,14 +243,20 @@ public final class FeedLibrary: @unchecked Sendable {
     /// `root` is the RSS section's folder; tests pass their own.
     init(root: URL = FeedLibrary.defaultRoot) {
         self.root = root
-        listed = (try? JSONDecoder().decode([FeedSubscription].self,
-                                             from: Data(contentsOf: root.appendingPathComponent("feeds.json")))) ?? []
-        starred = (try? JSONDecoder().decode([Starred].self, from: Data(contentsOf: root.appendingPathComponent("starred.json")))) ?? []
+        listed = Self.savedList(root.appendingPathComponent("feeds.json"))
+        starred = Self.savedList(root.appendingPathComponent("starred.json"))
         // A list saved before it kept unread counts: count them once, off the main thread, a feed at a time.
         let uncounted = listed.filter { $0.unread == nil }.map(\.address)
         if !uncounted.isEmpty {
             Task.detached(priority: .utility) { [weak self] in self?.count(uncounted) }
         }
+    }
+
+    /// A saved list (`feeds.json`, `starred.json`): a file this build can't decode is set aside under a
+    /// `.corrupt-` name before the empty list it reads as is saved back over it, as the download lists do
+    /// (`DamagedFile`). No file, or an empty one, is an empty list.
+    private static func savedList<Item: Decodable>(_ file: URL) -> [Item] {
+        DamagedFile.list([Item].self, from: file) ?? []
     }
 
     private func count(_ feeds: [URL]) {

@@ -1050,7 +1050,22 @@ import CoreAudio
         if session.category != choice.avCategory || session.mode != choice.avMode {
             try? choice.apply()
         }
-        try? session.setActive(true)
+        do { try session.setActive(true) }
+        catch {
+            // After a long pause the system can refuse the activation — '!act', or '!pla' when another app
+            // holds the session — and the player then goes on without sound (#11405), quitting and reopening
+            // the video being the only way back. Deactivating, putting the category back and trying once more
+            // recovers the session; the swallowed failure used to leave no trace, and the start line below
+            // still reported a start that never happened.
+            Diagnostics.shared.failure("player", "audio reactivation", error)
+            do {
+                try? session.setActive(false, options: [])
+                try choice.apply()
+                try session.setActive(true)
+            } catch {
+                Diagnostics.shared.failure("player", "audio reactivation retry", error)
+            }
+        }
         // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
         // the system actually applied, for logs the viewer sends from Settings.
         Diagnostics.shared.record(.info, "player",

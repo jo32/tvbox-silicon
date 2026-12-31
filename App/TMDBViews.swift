@@ -146,18 +146,31 @@ struct CatalogRatingTitle: Hashable, Sendable {
 }
 
 /// Keep scrolling lists from starting a burst of network calls. Visible views can share the same request.
+///
+/// Waiting is cancellable, the way `CloudPosters` paces its searches: a view that goes away while its title
+/// queues is taken out of the queue at once, instead of staying parked until a slot frees and then spending
+/// that wake-up only to notice it was cancelled — with a long queue of scrolled-past titles, every finished
+/// lookup woke one dead waiter, which woke the next, and live titles waited behind all of them. Waiters for
+/// a title that starts are woken together so they join that one request; before, duplicates queued behind
+/// the limit and the first of them to be woken after it finished started the same lookup again.
 private actor CatalogRatingLookups {
     static let shared = CatalogRatingLookups()
-    private var pending: [CheckedContinuation<Void, Never>] = []
+    private struct Waiter {
+        let id: UUID
+        let title: CatalogRatingTitle
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var pending: [Waiter] = []
     private var active: [CatalogRatingTitle: Task<DoubanRating.Score?, Never>] = [:]
     private let limit = 3
 
     func score(for title: CatalogRatingTitle) async -> DoubanRating.Score? {
-        while active.count >= limit && active[title] == nil && !Task.isCancelled {
-            await withCheckedContinuation { pending.append($0) }
+        while active[title] == nil && active.count >= limit {
+            // False only when this caller was cancelled while queued; it is already out of `pending`.
+            guard await waitTurn(for: title) else { return nil }
         }
-        guard !Task.isCancelled else { resumeNext(); return nil }
-        if let existing = active[title] { resumeNext(); return await existing.value }
+        guard !Task.isCancelled else { wakeWaiters(); return nil }
+        if let existing = active[title] { return await existing.value }
         let task = Task<DoubanRating.Score?, Never> {
             if let season = title.season {
                 guard let year = title.year else { return nil }
@@ -168,14 +181,75 @@ private actor CatalogRatingLookups {
                                             originalName: title.originalName, year: title.year)
         }
         active[title] = task
+        // Duplicates queued for this title join it now, rather than one wake-up at a time after it ends.
+        wakeWaiters()
         let score = await task.value
         active[title] = nil
-        resumeNext()
+        wakeWaiters()
         return score
     }
 
-    private func resumeNext() {
-        if active.count < limit && !pending.isEmpty { pending.removeFirst().resume() }
+    /// Parks the caller until its title starts, a slot frees for it, or it is cancelled.
+    private func waitTurn(for title: CatalogRatingTitle) async -> Bool {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await suspend(id: id, title: title)
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    /// The continuation lives in its own actor method on purpose, as in `CloudPosters`: written inline inside
+    /// `withTaskCancellationHandler`, both resolve to `nonisolated(nonsending)` overloads, and optimized builds
+    /// could resume a woken waiter off this actor.
+    private func suspend(id: UUID, title: CatalogRatingTitle) async -> Bool {
+        await withCheckedContinuation { continuation in
+            enqueueWaiter(id: id, title: title, continuation: continuation)
+        }
+    }
+
+    private func enqueueWaiter(id: UUID, title: CatalogRatingTitle, continuation: CheckedContinuation<Bool, Never>) {
+        if Task.isCancelled {
+            continuation.resume(returning: false)
+            return
+        }
+        // The title started, or a slot is free and nobody is ahead: no need to park. A free slot with a
+        // queue ahead is spoken for by `wakeWaiters`, so a new arrival does not jump it.
+        if active[title] != nil || (active.count < limit && pending.isEmpty) {
+            continuation.resume(returning: true)
+            return
+        }
+        pending.append(Waiter(id: id, title: title, continuation: continuation))
+        wakeWaiters()
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = pending.firstIndex(where: { $0.id == id }) else { return }
+        pending.remove(at: index).continuation.resume(returning: false)
+        wakeWaiters()
+    }
+
+    /// Wakes every waiter whose title is already running (they join it), plus the waiters of the first
+    /// queued titles that fit in the free slots — all of a title's waiters together, so its duplicates
+    /// join the one request instead of queueing behind the limit and repeating it.
+    private func wakeWaiters() {
+        var slots = limit - active.count
+        var starting: Set<CatalogRatingTitle> = []
+        var woken: [Waiter] = []
+        var remaining: [Waiter] = []
+        for waiter in pending {
+            if active[waiter.title] != nil || starting.contains(waiter.title) {
+                woken.append(waiter)
+            } else if slots > 0 {
+                slots -= 1
+                starting.insert(waiter.title)
+                woken.append(waiter)
+            } else {
+                remaining.append(waiter)
+            }
+        }
+        pending = remaining
+        for waiter in woken { waiter.continuation.resume(returning: true) }
     }
 }
 
@@ -1299,14 +1373,20 @@ struct TMDBEpisodeTile: View {
             let lines = EpisodeTitleStyle.lines(tmdbTitle: episodeTitle, label: shownName, source: source, style: style)
             // The number leads the line where nothing else on the tile says it (#5087); a file name stands as it is.
             let number = lines.primary == (episodeTitle ?? shownName)
-                ? TMDBMatch.tileNumber(info?.number, name: shownName, titled: episodeTitle != nil) : nil
+                ? TMDBMatch.tileNumber(oneLine ? TMDBMatch.episodeNumber(shownName) ?? info?.number : info?.number, name: shownName,
+                                       titled: episodeTitle != nil, oneLine: oneLine) : nil
             let primary = [number.map { L10n.text("Episode %1$@", String($0)) }, lines.primary].compactMap { $0 }.joined(separator: " · ")
             // Not a title the first line already holds ("3. Name" over "Name"): it pushed the file's size off (#10948).
             let resourceName = lines.secondary.flatMap { lines.primary.contains($0) ? nil : $0 }
             if oneLine {
+                // The number leads the line (#11262); a short label after the title only repeats it, at the end
+                // where the line is cut off anyway.
+                let trailing = resourceName.flatMap { name in
+                    number != nil && name.count <= 8 && TMDBMatch.episodeNumber(name) == number ? nil : name
+                }
                 HStack(spacing: 4) {
                     if watch.isWatched { WatchedCheck(font: .caption2.weight(.bold)) }
-                    Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
+                    Text(([primary] + [trailing].compactMap { $0 }).joined(separator: " · "))
                         .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
                         .truncationMode(style == .fileName ? .middle : .tail)
                 }

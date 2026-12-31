@@ -41,8 +41,11 @@ for language, table in tables.items():
         assert arguments(key) == arguments(value), f"Format mismatch: {language} {key}"
         if language == "en":
             assert value == english_labels.get(key, key), f"English source drift: {key}"
-# App's subfolders too (App/Agent); TVCore's top level only.
-for paths in ((root / "App").rglob("*.swift"), (root / "Sources/TVCore").glob("*.swift")):
+# App's and TVCore's subfolders too (App/Agent, Sources/TVCore/Agent): a key used only there
+# was checked against nothing. TVCore is named folder by folder, not rglobbed, so the script
+# assets under it (Sources/TVCore/ScriptAssets) stay out.
+for paths in ((root / "App").rglob("*.swift"), (root / "Sources/TVCore").glob("*.swift"),
+              (root / "Sources/TVCore/Agent").glob("*.swift")):
     for path in paths:
         for literal in re.findall(r'L10n.text\(("(?:[^"\\]|\\.)*")', path.read_text()):
             # Swift spells Unicode escapes as \u{201C}; normalize them before JSON decodes the quoted literal.
@@ -76,4 +79,20 @@ for path in [*(root / "Widgets").rglob("*.swift"), *(root / "App").glob("Widget*
 unused = sorted(set(widget_source) - widget_keys)
 assert not unused, f"Unused widget keys: {unused}"
 print(f"Verified {len(source)} keys in {len(languages)} languages, including format arguments and Swift references.")
+# The app's own InfoPlist table (App/Resources): the permission prompts. Its keys are Info.plist
+# keys, not English labels, so there is no English-drift check; the languages must agree on the
+# keys, none may be empty, and format arguments must match.
+info_tables = {}
+for language in languages:
+    path = root / "App/Resources" / f"{language}.lproj/InfoPlist.strings"
+    rows = [(json.loads(k), json.loads(v)) for k, v in entry.findall(path.read_text())]
+    assert len(rows) == len(dict(rows)), f"Duplicate InfoPlist keys: {language}"
+    info_tables[language] = dict(rows)
+info_source = info_tables["en"]
+for language, table in info_tables.items():
+    assert table.keys() == info_source.keys(), f"Mismatched InfoPlist keys: {language}"
+    for key, value in table.items():
+        assert value.strip(), f"Empty InfoPlist translation: {language} {key}"
+        assert arguments(info_source[key]) == arguments(value), f"InfoPlist format mismatch: {language} {key}"
+print(f"Verified {len(info_source)} InfoPlist keys in {len(languages)} languages.")
 print(f"Verified {len(widget_source)} widget keys in {len(languages)} languages.")

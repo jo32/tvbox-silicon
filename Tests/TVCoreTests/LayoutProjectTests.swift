@@ -84,6 +84,19 @@ import Testing
         #expect(again.project == nil && left == ["layouts.json"])
     }
 
+    @MainActor @Test func aDamagedLayoutListIsSetAside() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("[{\"id\":".utf8).write(to: folder.appending(path: "layouts.json"))
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(library.items.isEmpty)
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+        let copy = try #require(left.first { $0.hasPrefix("layouts.json.corrupt-") })
+        #expect(try Data(contentsOf: folder.appending(path: copy)) == Data("[{\"id\":".utf8))
+    }
+
     @Test func isKeptInAFolder() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), home = folder.appending(path: "one")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -109,6 +122,36 @@ import Testing
         zip.executableURL = URL(filePath: "/usr/bin/zip"); zip.arguments = ["-qr", "out.zip", "mine-main"]; zip.currentDirectoryURL = folder
         try zip.run(); zip.waitUntilExit()
         #expect(try LayoutProject(zip: Data(contentsOf: folder.appending(path: "out.zip"))) == project)
+    }
+
+    @Test func enforcesTheZippedProjectsFileLimitWithoutDroppingFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appending(path: "project"), withIntermediateDirectories: true)
+        let names = ["project/project.json", "project/player.js"]
+            + (2..<LayoutProject.mostFiles).map { "project/file\($0).js" }
+        let outside = "outside.js", overflow = "project/overflow.js"
+        for name in names + [outside, overflow] {
+            let text = name.hasSuffix("/project.json") ? #"{"pages":{"player":"player.js"}}"# : "// \(name)"
+            try Data(text.utf8).write(to: folder.appending(path: name))
+        }
+
+        func archive(_ name: String, _ entries: [String]) throws -> Data {
+            let zip = Process()
+            zip.executableURL = URL(filePath: "/usr/bin/zip"); zip.arguments = ["-q", name] + entries; zip.currentDirectoryURL = folder
+            try zip.run(); zip.waitUntilExit()
+            try #require(zip.terminationStatus == 0)
+            return try Data(contentsOf: folder.appending(path: name))
+        }
+
+        // Put an unrelated file before the last two project files so it can't consume a slot.
+        let entries = Array(names.dropLast(2)) + [outside] + Array(names.suffix(2))
+        let atLimit = try LayoutProject(zip: archive("fits.zip", entries))
+        #expect(atLimit.files.count == LayoutProject.mostFiles)
+        let tooMany = try archive("overflow.zip", entries + [overflow])
+        #expect(throws: LayoutProject.Problem(L10n.text("A layout project can have at most %d files.", LayoutProject.mostFiles))) {
+            try LayoutProject(zip: tooMany)
+        }
     }
     #endif
 }

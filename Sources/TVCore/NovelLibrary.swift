@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Where the Novels section keeps its files, and the viewer's bookshelf.
 public enum NovelLibrary {
@@ -1107,26 +1108,52 @@ public actor NovelBooks {
         try? FileManager.default.removeItem(at: Self.folder(book))
     }
 
+    /// The last count of the default folder and when it was taken. The cache page and Storage Cleanup
+    /// both ask within seconds of each other, and a full folder is thousands of chapter files; a count
+    /// this fresh is reused. `clearSavedText` forgets it, so the number read back after deleting is
+    /// measured. A folder passed in (tests) is always measured.
+    private nonisolated static let savedTextCache =
+        OSAllocatedUnfairLock<(chapters: Int, bytes: Int64, at: Date)?>(initialState: nil)
+    private nonisolated static let savedTextCacheLifetime: TimeInterval = 30
+
     /// Every saved chapter at once, for the cache page (#4387): how many, and the space the saved text
     /// takes. The storage bar counts this folder as Comics & Books, but the cache page listed only
     /// comics, so the space looked unaccounted for.
+    ///
+    /// One enumerator pass over the folder. Before, each book's folder was listed three times — once
+    /// for the chapter count, then again inside `size(of:)` for the files and their `Images` — and
+    /// every file's size was asked for on its own. Chapters are still the `.json` files directly in a
+    /// book's folder (`toc.json` aside); bytes are still every file's size, pictures included.
+    /// Walks the folder: call it off the main actor.
     public nonisolated static func savedText(in folder: URL? = nil) -> (chapters: Int, bytes: Int64) {
+        if folder == nil, let hit = savedTextCache.withLock({ $0 }),
+           Date().timeIntervalSince(hit.at) < savedTextCacheLifetime {
+            return (hit.chapters, hit.bytes)
+        }
         let root = folder ?? NovelLibrary.cache
-        let manager = FileManager.default
-        let books = (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
         var chapters = 0
         var bytes: Int64 = 0
-        for book in books {
-            let files = (try? manager.contentsOfDirectory(at: book, includingPropertiesForKeys: nil)) ?? []
-            chapters += files.count { $0.pathExtension == "json" && $0.lastPathComponent != "toc.json" }
-            bytes += size(of: book)
+        let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [],
+                                                    errorHandler: { _, _ in true })
+        while let url = walker?.nextObject() as? URL {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            bytes += Int64(values.fileSize ?? 0)
+            // root/<book>/<chapter>.json — a chapter sits exactly one folder down. By depth, not by path: the walker
+            // answers /private/var for a folder asked as /var.
+            if walker?.level == 2, url.pathExtension == "json", url.lastPathComponent != "toc.json" {
+                chapters += 1
+            }
         }
+        let found = (chapters: chapters, bytes: bytes)
+        if folder == nil { savedTextCache.withLock { $0 = (found.chapters, found.bytes, Date()) } }
         return (chapters, bytes)
     }
 
     /// Forgets every book's saved table of contents and chapters (#4387). The folder itself stays: it is
     /// created once, marked out of backups, and the next chapter read refills it.
     public nonisolated static func clearSavedText(in folder: URL? = nil) {
+        if folder == nil { savedTextCache.withLock { $0 = nil } }
         let root = folder ?? NovelLibrary.cache
         let manager = FileManager.default
         for book in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {

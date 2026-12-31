@@ -417,6 +417,7 @@ import TVCore
 
     private static func downloadsList(_ args: AgentArguments) throws -> JSONValue {
         let wanted = try args.choice("status", ["active", "paused", "completed", "failed"])
+        DownloadLibrary.shared.loadIfNeeded()
         let items: [JSONValue] = DownloadLibrary.shared.items.reversed().compactMap { item in
             let status: String = switch item.status {
             case .queued, .downloading, .finishing: "active"

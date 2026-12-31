@@ -92,7 +92,7 @@ struct PlayerLayoutsView: View {
             Task {
                 do {
                     guard let url = try result.get().first else { return }
-                    let item = try await library.keep(PlayerLayoutLibrary.project(data: Data(contentsOf: url)), named: url.deletingPathExtension().lastPathComponent)
+                    let item = try await library.keep(PlayerLayoutLibrary.project(fileAt: url), named: url.deletingPathExtension().lastPathComponent)
                     library.choose(item.id)
                 } catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
             }
@@ -115,11 +115,20 @@ struct PlayerLayoutsView: View {
 
     /// The viewer's own layout, or a copy of one that isn't.
     private func edit(_ item: PlayerLayoutLibrary.Item?) {
+        failure = nil
+        // A layout whose file can't be read says so, instead of opening an empty editor whose Save would
+        // write over what is still there (or doing nothing at all, for a project).
         if let item, item.pages != nil {
-            project = library.project(of: item.id).map { LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: $0) }
+            guard let existing = library.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            project = LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: existing)
             return
         }
-        editing = PlayerLayoutDraft(id: item?.address == nil ? item?.id : nil, text: item.map { library.text(of: $0.id) ?? "" } ?? PlayerLayoutLibrary.template)
+        if let item {
+            guard let text = library.text(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            editing = PlayerLayoutDraft(id: item.address == nil ? item.id : nil, text: text)
+            return
+        }
+        editing = PlayerLayoutDraft(id: nil, text: PlayerLayoutLibrary.template)
     }
 
     static func name(_ page: LayoutProject.Page) -> String {
@@ -186,6 +195,7 @@ struct PlayerLayoutDraft: Identifiable {
     let text: String
     static let types: [UTType] = [.javaScript, .plainText, .text, .data]
     static func text(of url: URL) throws -> String {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > PlayerLayoutScript.largest { throw PlayerLayoutError.large }
         let data = try Data(contentsOf: url)
         guard data.count <= PlayerLayoutScript.largest else { throw PlayerLayoutError.large }
         guard let text = String(data: data, encoding: .utf8) else { throw PlayerLayoutError.unreadable }

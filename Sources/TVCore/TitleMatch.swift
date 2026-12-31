@@ -7,7 +7,7 @@ public enum TitleMatch {
     /// and "機動搜查隊" and "机动搜查队" compare equal.
     public static func normalize(_ text: String) -> String {
         var value = text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text
-        value = value.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? value
+        value = NovelScript.simplified.convert(value)
         return String(value.lowercased().filter { $0.isLetter || $0.isNumber })
     }
 

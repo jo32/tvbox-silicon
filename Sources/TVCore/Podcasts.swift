@@ -289,10 +289,18 @@ public final class PodcastStore: @unchecked Sendable {
         #endif
     }
 
+    /// The subscriptions that decode. A row this build can't read is left out of the list but kept in
+    /// the table by `save(shows:)`, so subscribing or unsubscribing another show doesn't delete it.
     public func loadShows() throws -> [PodcastShow] {
-        try database.read { db in
+        let rows = try database.read { db in
             try db.query("SELECT show FROM shows ORDER BY ord") { row in row.data(0).flatMap { try? JSONDecoder().decode(PodcastShow.self, from: $0) } }
-        }.compactMap { $0 }
+        }
+        let unreadable = rows.count { $0 == nil }
+        if unreadable > 0 {
+            Diagnostics.shared.record(.warning, "podcasts", "\(unreadable) saved shows can't be decoded; kept aside")
+            DamagedFile.damaged("podcasts")
+        }
+        return rows.compactMap { $0 }
     }
 
     public func loadProgress() throws -> [String: PodcastProgress] {
@@ -305,13 +313,28 @@ public final class PodcastStore: @unchecked Sendable {
         return Dictionary(rows, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The whole list, in its order: a few dozen rows at most.
+    /// The whole list, in its order: a few dozen rows at most. A saved row this build can't decode
+    /// stays, after the list, unless the list now holds that feed: it was never shown as removed, so
+    /// saving the list it was left out of must not be what deletes it.
     public func save(shows: [PodcastShow]) {
         let rows = shows.enumerated().compactMap { index, show in (try? JSONEncoder().encode(show)).map { (show.id, index, $0) } }
+        let kept = Set(rows.map(\.0))
         database.writeLater { db in
+            let existing = (try? db.query("SELECT feed, show FROM shows ORDER BY ord") { row in
+                (feed: row.string(0) ?? "", data: row.data(1))
+            }) ?? []
+            let unreadable = existing.filter { row in
+                !kept.contains(row.feed) && row.data.map { (try? JSONDecoder().decode(PodcastShow.self, from: $0)) == nil } == true
+            }
             try db.execute("DELETE FROM shows")
             for (feed, ord, data) in rows {
                 try db.execute("INSERT INTO shows(feed, ord, show) VALUES (?, ?, ?)", [.text(feed), .init(ord), .init(data)])
+            }
+            for (index, row) in unreadable.enumerated() {
+                if let data = row.data {
+                    try db.execute("INSERT INTO shows(feed, ord, show) VALUES (?, ?, ?)",
+                                   [.text(row.feed), .init(rows.count + index), .init(data)])
+                }
             }
         }
     }

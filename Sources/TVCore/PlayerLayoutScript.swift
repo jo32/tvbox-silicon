@@ -272,6 +272,9 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public static let shared = PlayerLayoutLibrary()
     public typealias Item = SavedPlayerLayout
     nonisolated static let chosenKey = "player.layout"
+    /// The largest layout file taken in, by address or picked: a project is at most 2 MB of scripts and
+    /// 10 MB of pictures, so this leaves room for the archive around them.
+    public nonisolated static let largestFile = 14 << 20
 
     public private(set) var items: [Item]
     /// Nil is the app's own layout.
@@ -292,15 +295,18 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public init(folder: URL? = nil, defaults: UserDefaults = .standard, fetch: (@Sendable (URL) async throws -> Data)? = nil) {
         let folder = folder ?? URL.keptFiles.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
         self.folder = folder; self.defaults = defaults
-        self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: 14 << 20) }
-        items = (try? JSONDecoder().decode([Item].self, from: Data(contentsOf: folder.appending(path: "layouts.json")))) ?? []
+        self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: Self.largestFile) }
+        items = DamagedFile.list([Item].self, from: folder.appending(path: "layouts.json")) ?? []
         let saved = defaults.string(forKey: Self.chosenKey)
         chosen = items.contains { $0.id == saved } ? saved : nil
         project = chosen.flatMap { self.project(of: $0) }
+        // Chosen but unreadable (its file is gone or damaged): the standard layout shows, and says why,
+        // instead of a checkmark beside a layout that silently isn't in use.
+        if chosen != nil, project == nil { failure = PlayerLayoutError.unreadable.errorDescription }
         #if DEBUG
         // `-qaLayoutProject <folder>`: that project, whatever is chosen.
         if let path = UserDefaults.standard.string(forKey: "qaLayoutProject") {
-            do { project = try LayoutProject(folder: URL(filePath: path)) } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
+            do { project = try LayoutProject(folder: URL(filePath: path)); failure = nil } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
         }
         #endif
     }
@@ -330,7 +336,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     /// The chosen one is another now, or runs again.
     public func restart() {
         project = chosen.flatMap { self.project(of: $0) }
-        failure = nil; pageFailures = [:]
+        failure = chosen != nil && project == nil ? PlayerLayoutError.unreadable.errorDescription : nil
+        pageFailures = [:]
         revision += 1
     }
     /// A page's script gave up: the app's own page shows.
@@ -450,6 +457,13 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
             return LayoutProject(player: text)
         }
         return try LayoutProject(files: files, assets: assets)
+    }
+    /// A file someone picked, refused by its size before it is read whole into memory.
+    public nonisolated static func project(fileAt url: URL) throws -> LayoutProject {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > largestFile {
+            throw LayoutProject.Problem(L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most."))
+        }
+        return try project(data: Data(contentsOf: url))
     }
     /// A file someone picked or an address answered with: a zipped project or a player layout.
     public nonisolated static func project(data: Data) throws -> LayoutProject {

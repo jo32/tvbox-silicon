@@ -350,7 +350,12 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         // A write the last library queued lands before this one reads the file.
         Self.writer.sync {}
         self.file = file
-        if let file, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+        if let file, let data = try? Data(contentsOf: file), !data.isEmpty {
+            // Each part decodes on its own (#11411): Recently Played, the songs' point and the
+            // listening point share this file, so one entry or point this build can't read — a
+            // field a newer build wrote, a truncated write — must not empty all three and then be
+            // overwritten by the next save, which read as music and audiobooks remembering nothing.
+            let saved = Self.salvage(data)
             history = saved.history
             // A point saved before the two were kept apart (#10353) goes to its own kind's place.
             // A radio station's point, saved before #11107, is dropped rather than shown as a book's.
@@ -358,7 +363,44 @@ public struct MusicHistoryEntry: Codable, Equatable, Identifiable, Sendable {
                 if Self.isListening(point) { listeningResumePoint = point } else { musicResumePoint = point }
             }
             if let point = saved.listeningResumePoint, !Self.isRadio(point) { listeningResumePoint = point }
+            if saved.damaged {
+                DamagedFile.keep(data, of: file, kind: "musicHistory")
+            }
         }
+    }
+
+    /// The saved library read part by part: history entries one by one, each resume point on its
+    /// own. `damaged` says something present couldn't be read, so the caller keeps the bytes aside.
+    private static func salvage(_ data: Data) -> (history: [MusicHistoryEntry], resumePoint: MusicResumePoint?,
+                                                   listeningResumePoint: MusicResumePoint?, damaged: Bool) {
+        if let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+            return (saved.history, saved.resumePoint, saved.listeningResumePoint, false)
+        }
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return ([], nil, nil, true)
+        }
+        var damaged = false
+        func part<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
+            guard let value = root[key], !(value is NSNull) else { return nil }
+            guard let bytes = try? JSONSerialization.data(withJSONObject: value),
+                  let decoded = try? JSONDecoder().decode(type, from: bytes) else { damaged = true; return nil }
+            return decoded
+        }
+        var history: [MusicHistoryEntry] = []
+        if let entries = root["history"] as? [Any] {
+            for entry in entries {
+                guard let bytes = try? JSONSerialization.data(withJSONObject: entry),
+                      let decoded = try? JSONDecoder().decode(MusicHistoryEntry.self, from: bytes) else {
+                    damaged = true
+                    continue
+                }
+                history.append(decoded)
+            }
+        } else if root["history"] != nil {
+            damaged = true
+        }
+        return (history, part(MusicResumePoint.self, "resumePoint"),
+                part(MusicResumePoint.self, "listeningResumePoint"), damaged)
     }
 
     /// The queue a Recently Played row plays (#10380): the recent songs in the order the page lists them,

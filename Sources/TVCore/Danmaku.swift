@@ -132,7 +132,7 @@ public enum DanmakuSource {
         guard let url = URL(string: feed) else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: CatalogDanmakuParser.maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200,
               let parsed = try? CatalogDanmakuParser.parse(data) else { return [] }
         let comments = parsed.map { Danmaku($0) }
         Diagnostics.shared.record(.info, "danmaku", "feed=\(feed) comments=\(comments.count)")
@@ -155,8 +155,10 @@ enum BilibiliDanmaku {
     /// opening, made the service refuse the lot after two or three openings: it answers `{"code":-352}` with status
     /// 200, which read as "no comments", so the same video had comments one time and none the next (#5639).
     static let wave = 4
-    /// One segment's answer: its comments (none past the end of the video), or the service refusing to answer.
-    enum Segment: Sendable { case comments([Danmaku]), refused }
+    /// One segment's answer: its comments (none past the end of the video), the service refusing to answer, or the
+    /// request failing (no answer at all). A failed segment is not an empty one: the answer is incomplete, so it
+    /// is not kept and opening the video again asks for it again.
+    enum Segment: Sendable { case comments([Danmaku]), refused, failed }
 
     /// The comments of the videos opened last, so that opening one again asks for nothing. Only complete answers.
     nonisolated(unsafe) private static var kept: [(cid: String, comments: [Danmaku])] = []
@@ -171,7 +173,7 @@ enum BilibiliDanmaku {
         if let known = lock.withLock({ kept.first { $0.cid == cid }?.comments }) { return known }
         // Unknown length: try the first hour; segments past the end come back empty.
         let count = max(1, min(60, Int(((duration ?? 3600) / segment).rounded(.up))))
-        var all: [Danmaku] = [], refused = false, next = 1
+        var all: [Danmaku] = [], refused = false, failed = false, next = 1
         // A few at a time, in order, and no further once the service refuses: asking on only keeps it refusing.
         while next <= count, !refused, !Task.isCancelled {
             let indexes = next...min(count, next + wave - 1)
@@ -184,6 +186,7 @@ enum BilibiliDanmaku {
                 switch reply {
                 case .comments(let comments): all += comments
                 case .refused: refused = true
+                case .failed: failed = true
                 }
             }
         }
@@ -191,8 +194,8 @@ enum BilibiliDanmaku {
         var fromFile = false
         if refused, !Task.isCancelled, case let file = await whole(), file.count > all.count { all = file; fromFile = true }
         all.sort { $0.time < $1.time }
-        Diagnostics.shared.record(.info, "danmaku", "cid=\(cid) segments=\(count) comments=\(all.count)\(refused ? " refused" : "")\(fromFile ? " file" : "")")
-        if !refused || fromFile, !all.isEmpty, !Task.isCancelled {
+        Diagnostics.shared.record(.info, "danmaku", "cid=\(cid) segments=\(count) comments=\(all.count)\(refused ? " refused" : "")\(failed ? " failed" : "")\(fromFile ? " file" : "")")
+        if (!refused && !failed) || fromFile, !all.isEmpty, !Task.isCancelled {
             lock.withLock {
                 kept.removeAll { $0.cid == cid }
                 kept.append((cid, all))
@@ -207,7 +210,11 @@ enum BilibiliDanmaku {
         components.queryItems = [URLQueryItem(name: "type", value: "1"), URLQueryItem(name: "oid", value: cid), URLQueryItem(name: "segment_index", value: String(index))]
         var request = URLRequest(url: components.url!, timeoutInterval: 15)
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return .comments([]) }
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: CatalogDanmakuParser.maximumBytes),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return .failed }
+        // Asked for a part past the video's end, Bilibili answers 304 with nothing in it: an answer, not a failure.
+        if status == 304 { return .comments([]) }
+        guard status == 200 else { return .failed }
         return isRefusal(data) ? .refused : .comments(parse(data))
     }
 
@@ -216,7 +223,7 @@ enum BilibiliDanmaku {
         guard let url = URL(string: "https://comment.bilibili.com/\(cid).xml") else { return [] }
         var request = URLRequest(url: url, timeoutInterval: 15)
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: session, maximumBytes: CatalogDanmakuParser.maximumBytes), (response as? HTTPURLResponse)?.statusCode == 200,
               let comments = try? CatalogDanmakuParser.parse(data) else { return [] }
         return comments.map { Danmaku($0) }
     }

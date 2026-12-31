@@ -1412,6 +1412,7 @@
 "Top Rated Movies" = "高分电影";
 "Top Rated TV Shows" = "高分剧集";
 "Coming Soon" = "即将上映";
+"Airing Later" = "更晚播出";
 "Chinese TV Shows" = "华语剧集";
 "Korean TV Shows" = "韩语剧集";
 "Variety Shows" = "综艺";
@@ -5685,7 +5686,6 @@
 "Book Page" = "书籍详情页";
 "Music Player" = "音乐播放器";
 "Title Page" = "影片详情页";
-"Video Page" = "视频播放页";
 "The page “%@” shows the standard layout. %@" = "页面“%@”已改用标准布局。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone 和 iPad 上的播放器与各个页面。布局只改变它包含文件的页面。";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "布局无法使用网络、你的文件或账号。播放器布局不知道你在看什么；页面布局能看到该页面显示的内容。";

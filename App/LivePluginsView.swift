@@ -663,13 +663,29 @@ struct PluginIconView: View {
     }
 }
 
-/// Decoded plugin icons, kept while the app runs (a handful of 128-pixel images).
+/// Decoded plugin icons, kept while the app runs. Nothing draws one on a tile larger than 56 points, so each
+/// is decoded at most 192 pixels on its longer side however large the file a plugin ships: this runs in
+/// `PluginIconView.body`, on the main thread, and a full-size decode there is a hitch and a bitmap the
+/// tile never shows. The cache is capped the same way — a source can offer more plugins than anyone
+/// installs, and their preview icons all pass through here.
 @MainActor enum PluginIcons {
-    private static var cache: [URL: CGImage] = [:]
+    private final class Box { let image: CGImage; init(_ image: CGImage) { self.image = image } }
+    private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        cache.countLimit = 128
+        return cache
+    }()
     static func image(_ file: URL) -> CGImage? {
-        if let image = cache[file] { return image }
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        cache[file] = image
+        let key = file.absoluteString as NSString
+        if let image = cache.object(forKey: key)?.image { return image }
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 192,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else { return nil }
+        cache.setObject(Box(image), forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }
 }

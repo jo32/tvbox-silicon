@@ -96,7 +96,19 @@ struct FoldingText: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture { if expanded || folds { withAnimation(.smooth) { expanded.toggle() } } }
+        .onTapGesture { toggle() }
+        // The tap is the only way to open the prose, so VoiceOver gets the same toggle as an
+        // action on the text itself, named for what it does next.
+        .accessibilityElement(children: .combine)
+        .accessibilityActions {
+            if expanded || folds {
+                Button(L10n.text(expanded ? "Show Less" : "More")) { toggle() }
+            }
+        }
+    }
+
+    private func toggle() {
+        if expanded || folds { withAnimation(.smooth) { expanded.toggle() } }
     }
 
     private var styled: some View {

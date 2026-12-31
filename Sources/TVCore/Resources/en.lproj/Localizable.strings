@@ -1412,6 +1412,7 @@
 "Top Rated Movies" = "Top Rated Movies";
 "Top Rated TV Shows" = "Top Rated TV Shows";
 "Coming Soon" = "Coming Soon";
+"Airing Later" = "Airing Later";
 "Chinese TV Shows" = "Chinese TV Shows";
 "Korean TV Shows" = "Korean TV Shows";
 "Variety Shows" = "Variety Shows";
@@ -5685,7 +5686,6 @@
 "Book Page" = "Book Page";
 "Music Player" = "Music Player";
 "Title Page" = "Title Page";
-"Video Page" = "Video Page";
 "The page “%@” shows the standard layout. %@" = "The page “%@” shows the standard layout. %@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for.";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows.";

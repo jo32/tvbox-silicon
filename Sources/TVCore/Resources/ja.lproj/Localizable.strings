@@ -1408,6 +1408,7 @@
 "Top Rated Movies" = "高評価の映画";
 "Top Rated TV Shows" = "高評価のテレビ番組";
 "Coming Soon" = "近日公開";
+"Airing Later" = "今後放送";
 "Chinese TV Shows" = "中国語のドラマ";
 "Korean TV Shows" = "韓国語のドラマ";
 "Variety Shows" = "バラエティ";
@@ -5682,7 +5683,6 @@
 "Book Page" = "本のページ";
 "Music Player" = "ミュージックプレーヤー";
 "Title Page" = "作品ページ";
-"Video Page" = "動画ページ";
 "The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone と iPad のプレーヤーと各ページ。レイアウトは、ファイルがあるページだけを変えます。";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "レイアウトはネットワーク、ファイル、アカウントを使えません。プレーヤーのレイアウトには視聴中の内容が伝わらず、ページのレイアウトにはそのページに表示される内容が見えます。";

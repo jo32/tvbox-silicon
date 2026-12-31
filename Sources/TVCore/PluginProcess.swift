@@ -20,6 +20,8 @@ final class PluginProcess: @unchecked Sendable {
         let input = Pipe.toPluginHost()
         let output = Pipe()
         let root: URL
+        /// When this host last answered a request; read and written under `PluginProcess.lock`.
+        var lastAnswer = Date()
         init(root: URL) { self.root = root }
         var responses: URL { root.appendingPathComponent("responses", isDirectory: true) }
     }
@@ -27,7 +29,7 @@ final class PluginProcess: @unchecked Sendable {
     private let lock = NSLock()
     private var instance: Instance?
 
-    /// Blocks the calling worker thread until Java answers or the process exits.
+    /// Blocks the calling worker thread until Java answers, the process exits, or the deadline below passes.
     func call(resources: String, json: String) -> Result<String, Error> {
         let current: Instance
         do { current = try running(resources: resources) } catch { return .failure(error) }
@@ -40,22 +42,52 @@ final class PluginProcess: @unchecked Sendable {
         } catch {
             return .failure(TVError.unsupported(L10n.text("The plugin stopped unexpectedly. Retry this source.")))
         }
-        // The worker's own watchdog decides when a call is too slow; this only notices a dead host.
+        // The worker's own watchdog decides when a call is too slow for its caller; this is the
+        // last resort for a host that never answers at all, which would otherwise hold its
+        // worker thread (and slot) polling for ever. Half a minute past the worker's own limits (180 s, or 900 s for
+        // a cold start): the worker cancels at those, and a healthy host needs a moment to answer the cancel.
+        // Polling backs off after two seconds, so a long call wakes ten times a second, not fifty.
+        let began = Date()
+        let limit: TimeInterval = PluginPreparation.runtimeReady ? 210 : 930
+        let deadline = began.addingTimeInterval(limit)
         while true {
             if let data = try? Data(contentsOf: response) {
                 try? FileManager.default.removeItem(at: response)
+                lock.withLock { current.lastAnswer = Date() }
                 return .success(String(decoding: data, as: UTF8.self))
             }
             guard current.process.isRunning else {
                 return .failure(TVError.unsupported(L10n.text("The plugin stopped unexpectedly. Retry this source.")))
             }
-            usleep(20_000)
+            guard Date() < deadline else {
+                // One slow spider is not a stuck host: if other requests were answered while
+                // this one waited, fail only this call. A host that answered nothing in the
+                // whole window is hung, so retire it; the next call starts a fresh one and
+                // the other in-flight calls fail as the process stops.
+                let silent = lock.withLock { current.lastAnswer <= began }
+                Diagnostics.shared.record(.warning, "jar.process",
+                                          "no answer in \(Int(limit))s; \(silent ? "restarting the plugin host" : "the host answered other requests, keeping it")")
+                if silent { retire(current) }
+                return .failure(TVError.unsupported(L10n.text("The source took too long to respond.")))
+            }
+            usleep(Date().timeIntervalSince(began) < 2 ? 20_000 : 100_000)
         }
     }
 
     /// Stops the host; the next call starts a fresh one. In-flight calls fail.
     func restart() {
         let retired = lock.withLock { () -> Instance? in defer { instance = nil }; return instance }
+        if let retired { stop(retired) }
+    }
+
+    /// Stops `target` if it is still the current host, so concurrent timeouts retire it once
+    /// and a host started since (by `restart()` or a later call) is never stopped by an old call.
+    private func retire(_ target: Instance) {
+        let retired = lock.withLock { () -> Instance? in
+            guard instance === target else { return nil }
+            defer { instance = nil }
+            return instance
+        }
         if let retired { stop(retired) }
     }
 

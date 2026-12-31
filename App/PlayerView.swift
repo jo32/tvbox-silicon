@@ -3334,19 +3334,29 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             }
             return event
         }
+        menus = [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)].map { name, open in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hold(open, by: .menu) }
+            }
+        }
         poke()
     }
 
     func detach() {
         task?.cancel(); task = nil
+        menus.forEach(NotificationCenter.default.removeObserver); menus = []; holders = []
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
     }
 
-    /// The seek bar held: the controls stay until it is let go.
-    @ObservationIgnored private var held = false
-    func hold(_ on: Bool) {
-        held = on
+    /// What holds the controls up until it is let go: hidden, they are gone from the page, with an open menu's button
+    /// and a slider in the middle of a drag.
+    enum Holder { case seekBar, volume, menu }
+    @ObservationIgnored private var holders: Set<Holder> = []
+    @ObservationIgnored private var menus: [any NSObjectProtocol] = []
+    private var held: Bool { !holders.isEmpty }
+    func hold(_ on: Bool, by holder: Holder = .seekBar) {
+        if on { holders.insert(holder) } else { holders.remove(holder) }
         poke()
     }
 
@@ -3913,14 +3923,16 @@ private struct DesktopPlaybackView: View {
             }
             .allowsHitTesting(false)
             VStack(spacing: 0) {
-                topRow
+                // Opacity and hit testing alone leave the Mac's current tooltip over the picture. Remove the
+                // buttons with their help, but keep the logo and seek bar (whose disappearance releases a drag).
+                if showsChrome { topRow }
                 Spacer(minLength: 0)
                 if showsTransport {
                     infoRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing)
                     bottomRow.padding(.horizontal, 16).padding(.bottom, 14)
                 }
             }
-            if showsTransport { centerRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing) }
+            if showsChrome && showsTransport { centerRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing) }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -4053,7 +4065,11 @@ private struct DesktopPlaybackView: View {
 
     /// At the right of the time: the volume, then Previous, the speed, Episodes and Next in one capsule (Previous and Next
     /// at its two ends, as on iPhone, #1113), and Full Screen on its own.
-    private var accessory: some View {
+    @ViewBuilder private var accessory: some View {
+        if showsChrome { accessoryButtons }
+    }
+
+    private var accessoryButtons: some View {
         let previous = store.step(back: true, from: channel, session: session)
         let next = store.step(back: false, from: channel, session: session)
         let episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
@@ -4128,7 +4144,7 @@ private struct DesktopPlaybackView: View {
     }
 
     /// Mute and the volume, the same player.volume the wheel and the arrow keys change; dragging it also unmutes.
-    private var volumeControl: some View { DesktopVolumeControl(session: session) }
+    private var volumeControl: some View { DesktopVolumeControl(session: session, hold: { idle.hold($0, by: .volume) }) }
 
     private static func speedLabel(_ speed: Float) -> String {
         Double(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
@@ -4613,6 +4629,7 @@ private struct DesktopAirPlayButton: NSViewRepresentable {
 /// the pointer and jump.
 private struct DesktopVolumeControl: View {
     let session: PlaybackSession
+    let hold: (Bool) -> Void
     @State private var dragged: Float?
 
     var body: some View {
@@ -4631,7 +4648,7 @@ private struct DesktopVolumeControl: View {
                     if session.player.isMuted { session.player.isMuted = false }
                     session.player.volume = level
                 }
-            ), in: 0...1, onEditingChanged: { editing in if !editing { dragged = nil } })
+            ), in: 0...1, onEditingChanged: { editing in hold(editing); if !editing { dragged = nil } })
             .controlSize(.small)
             // White like the controls around it, not the accent colour.
             .tint(.white)
