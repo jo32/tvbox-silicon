@@ -187,6 +187,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `lent`: a friend's playlist in a Watch Together room, which isn't where the viewer's channels come from.
     func watch(_ channel: Channel, in lineup: LiveLineup, guide: LiveGuide? = nil, source: LiveSource? = nil, shelf: LiveShelf? = nil, lent: Bool = false) {
         if shelf == nil, !lent { liveBase = LiveBase(lineup: lineup, guide: guide, source: source) }
+        #if !os(tvOS)
+        // Opened from the favorites or the recent channels, not switched to them in the player: there is no other list to
+        // go back to (#10961).
+        if shelf != nil, playing == nil { liveBase = nil }
+        #endif
         liveShelf = shelf
         liveLineup = lineup
         liveGuide = guide
@@ -197,7 +202,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The rest of the playlist for a channel that started before it had loaded, if it still plays and is listed.
     func fillLineup(of channel: Channel, from playlist: LivePlaylist, source: LiveSource) {
         guard playing?.id == channel.id, liveLineupSource == source.id, liveShelf == nil, liveLineup?.channels.count == 1 else { return }
-        let lineup = LiveLineup(title: source.name, channels: playlist.channels)
+        let lineup = LiveLineup(title: source.name, channels: playlist.channels, isRooms: source.isBuiltIn, more: LiveCatalog.pager(source))
         guard lineup.position(of: channel) != nil else { return }
         let guide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: self)
         liveBase = LiveBase(lineup: lineup, guide: guide, source: source)
@@ -215,7 +220,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Which of them `liveLineup` is.
     private(set) var liveShelf: LiveShelf?
     struct LiveBase { let lineup: LiveLineup, guide: LiveGuide?, source: LiveSource? }
-    /// The playlist or the rooms last watched from. It stays while a favorite or a recent channel plays, so the channel
+    /// The playlist or the rooms the player opened on. It stays while a favorite or a recent channel plays, so the channel
     /// list still leads back to it.
     private(set) var liveBase: LiveBase?
     /// The channels on a shelf now, whatever platform or playlist they are from.
@@ -276,8 +281,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Live page, Watch Now or the Favorites page (#1172).
     /// `rooms`: the platform's rooms it was picked among, which the channel list keeps a tap away.
     func watchFavorite(_ channel: Channel, among rooms: LiveLineup? = nil, source: LiveSource? = nil) {
-        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: source) }
         watch(channel, on: .favorites)
+        if let rooms { liveBase = LiveBase(lineup: rooms, guide: nil, source: source) }
     }
     /// The list with its platform's next page of rooms, where it is playing too (#10093); nil when there are no more.
     @discardableResult func loadMoreRooms(in lineup: LiveLineup) async -> LiveLineup? {
@@ -751,7 +756,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                                    opens: historyLineOpens)
         playbackHistory.remove(PlaybackHistory.foldedCopies(of: ids, in: lines, since: since))
     }
-    /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
+    /// Takes a title out of Continue Watching and keeps its place (#10676), with the other sources' lines folded into it.
+    func leaveContinueWatching(_ entry: PlaybackHistoryEntry) {
+        let ids: Set<String> = [entry.id]
+        let lines = mergesHistorySources ? playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources, opens: historyLineOpens) : []
+        withAnimation(ContinuousMotion.rows) { playbackHistory.leaveContinueWatching(PlaybackHistory.foldedCopies(of: ids, in: lines)) }
+        DiscoverToast.shared.show(.leftContinueWatching)
+    }
+    /// Continue Watching: the visible history but titles taken out of it (#10676) or marked watched (#3833), which come
+    /// back once played again.
     var continueWatching: [PlaybackHistoryEntry] { WatchNowQueue.continueWatching(visibleHistory) }
     /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
     /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
@@ -2462,7 +2475,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("followedShows", current: { followed.syncValues }, apply: { followed.adopt($0) })
         sync.register("followedTitles", current: { titles.syncValues }, apply: { titles.adopt($0) })
         sync.register("favoriteShows", current: { titles.series.syncValues }, apply: { titles.series.adopt($0) })
-        sync.register("history", delay: .seconds(30), modifiedAt: { $0.updatedAt },
+        sync.register("history", delay: .seconds(30), modifiedAt: { $0.changedAt },
                       current: { Dictionary(history.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { history.adopt($0.map(\.value)) })
         sync.register("subscriptions", current: { [weak self] in self?.syncedSubscriptions ?? [:] }, apply: { [weak self] in self?.adoptSubscriptions($0) })

@@ -289,3 +289,35 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     let old = #"{"origin":"https://example.com/sub.json","sourceKey":"source","sourceName":"Movies","videoID":"series","videoName":"Series","episodeID":"1","episodeName":"Episode 1","episodeFlag":"line"}"#
     #expect(try JSONDecoder().decode(PlaybackHistoryContext.self, from: Data(old.utf8)).episodeTotal == nil)
 }
+
+/// Remove from Continue Watching (#10676) keeps the place, comes back with the next play, and in iCloud beats only the
+/// play it was about: a later one on another device wins and keeps its own place.
+@Test @MainActor func leavingContinueWatchingKeepsThePlaceUntilPlayedAgain() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let suite = "leave-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+    defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+    let history = PlaybackHistory(file: root.appending(path: "history.json"), defaults: defaults)
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    history.record(historyContext(), position: 600, duration: 3000, now: start)
+    let played = try #require(history.entries.first)
+    history.leaveContinueWatching([played.id])
+    let left = try #require(history.entries.first)
+    #expect(WatchNowQueue.continueWatching(history.entries).isEmpty)
+    #expect(left.position == 600 && left.updatedAt == played.updatedAt)
+    #expect(try JSONDecoder().decode(PlaybackHistoryEntry.self, from: JSONEncoder().encode(left)) == left)
+
+    func ledger(_ entry: PlaybackHistoryEntry) -> CloudSyncLedger<PlaybackHistoryEntry> {
+        var ledger = CloudSyncLedger<PlaybackHistoryEntry>()
+        ledger.note([entry.id: entry], now: start, modifiedAt: { $0.changedAt })
+        return ledger
+    }
+    var other = ledger(played)
+    other.merge(ledger(left))
+    #expect(other.records[played.id]?.value == left)
+    let later = PlaybackHistoryEntry(context: played.context, position: 900, duration: 3000, updatedAt: start.addingTimeInterval(60))
+    other.merge(ledger(later))
+    #expect(other.records[played.id]?.value == later)
+
+    history.record(historyContext(), position: 700, duration: 3000, now: start.addingTimeInterval(120))
+    #expect(WatchNowQueue.continueWatching(history.entries).map(\.position) == [700])
+}

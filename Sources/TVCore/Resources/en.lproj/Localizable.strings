@@ -5850,3 +5850,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "Use Black Bars";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "Subtitles can sit in the black bars above and below the picture, where a film has them.";
+"Removed" = "Removed";
+"Still in Playback History" = "Still in Playback History";
+"Remove from Continue Watching" = "Remove from Continue Watching";

@@ -230,6 +230,8 @@ extension DiscoverFollowing {
         case film(reminds: Bool)
         /// Several coming works reserved in one batch (#10832).
         case reserved(Int)
+        /// Out of Continue Watching, with its place kept (#10676).
+        case leftContinueWatching
 
         var title: String {
             switch self {
@@ -237,12 +239,14 @@ extension DiscoverFollowing {
             case .unfollowed: L10n.text("Unfollowed Show")
             case .film: L10n.text("Added to Favorites")
             case .reserved(let count): L10n.text("%lld reminders set", count)
+            case .leftContinueWatching: L10n.text("Removed")
             }
         }
         var hint: String? {
             switch self {
             case .followed: L10n.text("New episodes show up in Following Calendar")
             case .film(reminds: true): L10n.text("We'll remind you the day it opens")
+            case .leftContinueWatching: L10n.text("Still in Playback History")
             case .unfollowed, .film, .reserved: nil
             }
         }
@@ -299,7 +303,7 @@ struct DiscoverToastHost: ViewModifier {
 
 private struct DiscoverToastLabel: View {
     let kind: DiscoverToast.Kind
-    private var following: Bool { kind != .unfollowed }
+    private var following: Bool { kind != .unfollowed && kind != .leftContinueWatching }
 
     #if os(tvOS)
     private static let icon: CGFloat = 40, title: CGFloat = 28, hint: CGFloat = 24, height: CGFloat = 76, spacing: CGFloat = 14
@@ -322,7 +326,7 @@ private struct DiscoverToastLabel: View {
         .foregroundStyle(.white)
         .padding(.leading, Self.height * 0.22).padding(.trailing, Self.height * 0.42)
         .frame(height: Self.height)
-        .background(Capsule().fill(following ? Color.green.opacity(0.18) : Color.black.opacity(0.25)))
+        .background(Capsule().fill(following ? Color.green.opacity(0.18) : Color.black.opacity(0.4)))
         .glassSurface(.regular, in: Capsule())
         .environment(\.colorScheme, .dark)
         .shadow(color: .black.opacity(0.25), radius: 16, y: 6)

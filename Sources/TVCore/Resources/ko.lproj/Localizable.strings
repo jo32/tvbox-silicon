@@ -5850,3 +5850,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "검은 띠 사용";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "영상 위아래에 검은 띠가 있으면 자막을 그 안에 둘 수 있습니다.";
+"Removed" = "제거함";
+"Still in Playback History" = "재생 기록에는 남아 있음";
+"Remove from Continue Watching" = "이어서 보기에서 빼기";

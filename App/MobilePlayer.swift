@@ -2896,6 +2896,7 @@ struct SeekBar<Accessory: View>: View {
     /// Counts the chapter starts and ends of the video the handle has reached, one tick each (`ScrubPreview.ticks`).
     @State private var ticks = 0
     @State private var width: CGFloat = 0
+    @State private var timeWidth: CGFloat = 0
 
     var body: some View {
         // While it plays, as often as the handle moves (`frameInterval`); paused, held or hidden, only when the clock changes.
@@ -2949,12 +2950,16 @@ struct SeekBar<Accessory: View>: View {
                 }
                 if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
             }
-            // Held, the time is what the finger is aiming at: footnote was too small to read while
-            // scrubbing (#11532), so it grows for the drag and settles back on release.
+            // Held, the time is what the finger is aiming at, too small to read in the corner (#11532): it grows and rides
+            // above the handle, under the frame there, and goes back to its corner on release.
             .font((held ? Font.title3 : .footnote).monospacedDigit().weight(held ? .semibold : .medium))
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, held ? 13 : 10).padding(.vertical, 5)
             .playerSurface(.regular, in: Capsule())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { timeWidth = $0 }
             .frame(height: Self.timeRow)
+            .offset(x: held ? min(max(0, x - timeWidth / 2), max(0, width - timeWidth)) : 0)
+            .animation(ContinuousMotion.settle, value: held)
             .accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 // The played part is an overlay, so it never sizes the bar: at the very end it is the bar's whole

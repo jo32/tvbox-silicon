@@ -5848,3 +5848,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "使用黑边";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "影片上下有黑边时，字幕可以放到黑边里。";
+"Removed" = "已移除";
+"Still in Playback History" = "仍在播放历史中";
+"Remove from Continue Watching" = "从继续观看移除";

@@ -187,6 +187,11 @@ private final class TimeCapsule: UIView {
         label.font = .monospacedDigitSystemFont(ofSize: size, weight: own?.weight ?? weight)
     }
 
+    /// How much larger the capsule is drawn while the seek bar is held, to about a title's size whatever its own.
+    var enlarged: CGFloat { max(1, min(1.5, 24 / max(1, label.font.pointSize))) }
+    /// Its text is drawn for the larger size, so that growing doesn't blur it.
+    func sharpen(for scale: CGFloat) { label.contentScaleFactor = max(1, traitCollection.displayScale) * scale }
+
     // What a player layout asks for: another type, no glass.
     private var own: (size: CGFloat, weight: UIFont.Weight)?, plain = false, asked = false
     func restyle(font: (size: CGFloat, weight: UIFont.Weight)?, plain: Bool) {
@@ -363,6 +368,31 @@ final class SeekBarView: UIView {
     }
 
     private var held: Bool { drag != nil || state.sliding }
+    private var shownHeld = false
+
+    /// Held, the time is what the finger is aiming at, too small to read in the corner (#11532): it grows and rides above
+    /// the handle, under the frame there, and goes back to its corner on release. Moved and scaled, never laid out again.
+    private func placeTime() {
+        let size = time.sizeThatFits(bounds.size), scale = shownHeld ? time.enlarged : 1
+        let middle = bounds.height - Self.barRow - Self.gap - Self.timeRow / 2, half = size.width * scale / 2
+        let handle = track.frame.minX + (clock.duration > 0 ? track.frame.width * shownPosition / clock.duration : 0)
+        time.bounds.size = size
+        time.center = CGPoint(x: shownHeld ? min(max(half, handle), max(half, bounds.width - half)) : half, y: middle)
+        time.transform = CGAffineTransform(scaleX: scale, y: scale)
+    }
+
+    private func updateHeld() {
+        guard held != shownHeld else { return }
+        layoutIfNeeded()
+        shownHeld = held
+        if shownHeld { time.sharpen(for: time.enlarged) }
+        // Its text may have changed with the hold: that size first, so only the move is animated.
+        time.bounds.size = time.sizeThatFits(bounds.size)
+        time.layoutIfNeeded()
+        guard !UIAccessibility.isReduceMotionEnabled else { return placeTime() }
+        UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) { self.placeTime() }
+    }
 
     /// Follows the clock only while there is something to see.
     private func updateWatch() {
@@ -399,6 +429,7 @@ final class SeekBarView: UIView {
         time.isHidden = state.timeBeside && !held
         played.isHidden = !state.timeBeside
         left.isHidden = !state.timeBeside
+        updateHeld()
         frameView.show(held ? clock.preview : nil)
         if held { setNeedsLayout() }
     }
@@ -407,10 +438,8 @@ final class SeekBarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let size = time.sizeThatFits(bounds.size)
         // With no row for the time (`barRow` tall), it goes over the bar while scrubbing.
         let bar = bounds.height - Self.barRow, row = bar - Self.gap - Self.timeRow
-        time.frame = CGRect(x: 0, y: row + (Self.timeRow - size.height) / 2, width: size.width, height: size.height)
         var ends: CGFloat = 0
         if state.timeBeside {
             let start = played.sizeThatFits(bounds.size), end = left.sizeThatFits(bounds.size)
@@ -420,6 +449,7 @@ final class SeekBarView: UIView {
             left.frame = CGRect(x: bounds.width - end.width, y: bar + (Self.barRow - end.height) / 2, width: end.width, height: end.height)
         }
         track.frame = CGRect(x: ends, y: bar, width: max(0, bounds.width - ends * 2), height: Self.barRow)
+        placeTime()
         // The frame at the finger, above the time, centred on the handle and kept on screen.
         if let image = frameView.image {
             let size = SeekBar<EmptyView>.previewSize(width: image.width, height: image.height, length: state.previewLength)

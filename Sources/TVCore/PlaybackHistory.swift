@@ -226,6 +226,12 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     /// Marked as watched as a whole (#3833): finished, and out of Continue Watching until it is played again. Absent
     /// when false, so entries read and write as before.
     public var watched: Bool?
+    /// Taken out of Continue Watching with its place kept (#10676). The next play makes a new entry without it, so the
+    /// title comes back then. Absent when false, so entries read and write as before.
+    public var leftContinueWatching: Bool?
+    /// When this last changed, for sync. Taking it out counts as just after this very play: it wins over that play on
+    /// every device, and any later play, wherever it was, wins over it and keeps its own place.
+    public var changedAt: Date { leftContinueWatching == true ? updatedAt.addingTimeInterval(0.0005) : updatedAt }
     /// Episodes played to their end (or marked watched), as `episodeKey`s (#7547): the marks an episode list shows
     /// come from this, never from guessing that everything before the episode watched last was watched — skipping
     /// ahead left the skipped episodes marked. Absent when none, so entries read and write as before.
@@ -342,12 +348,12 @@ extension PlaybackHistoryEntry {
 }
 
 /// Watch Now's Up Next hero and Continue Watching shelf (#7932), worked out together so they always list the same
-/// titles: every visible record not marked watched as a whole, newest first. An episode played to its end is
+/// titles: every visible record not taken out or marked watched as a whole, newest first. An episode played to its end is
 /// finished (`completed`) but stays in Continue Watching until the whole title is marked watched (`isWatched`), so
 /// Up Next keeps it instead of dropping it and showing an earlier, unfinished episode in its place.
 public enum WatchNowQueue {
     public static func continueWatching(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
-        entries.filter { !$0.isWatched }
+        entries.filter { !$0.isWatched && $0.leftContinueWatching != true }
     }
 
     public static func upNext(_ entries: [PlaybackHistoryEntry], limit: Int = 5) -> [PlaybackHistoryEntry] {
@@ -469,6 +475,7 @@ public enum WatchNowQueue {
             var moved = PlaybackHistoryEntry(context: entry.context.moved(to: new), position: entry.position,
                                              duration: entry.duration, updatedAt: entry.updatedAt)
             moved.watched = entry.watched
+            moved.leftContinueWatching = entry.leftContinueWatching
             moved.watchedEpisodes = entry.watchedEpisodes
             return moved
         }.filter { seen.insert($0.id).inserted }
@@ -499,6 +506,21 @@ public enum WatchNowQueue {
         refreshPendingEntries()
         guard let title = entries.first(where: { $0.id == id })?.context.titleKey else { return }
         entries.removeAll { $0.id == id || $0.context.titleKey == title }
+        persist(); onChange?()
+    }
+
+    /// Remove from Continue Watching (#10676): these titles, under every address they were watched at. The history page,
+    /// favorites and the title's own page keep the episode and its place.
+    public func leaveContinueWatching(_ ids: Set<String>) {
+        refreshPendingEntries()
+        let titles = Set(entries.filter { ids.contains($0.id) }.map(\.context.titleKey))
+        guard !titles.isEmpty else { return }
+        entries = entries.map { entry in
+            guard titles.contains(entry.context.titleKey) else { return entry }
+            var entry = entry
+            entry.leftContinueWatching = true
+            return entry
+        }
         persist(); onChange?()
     }
 

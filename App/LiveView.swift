@@ -197,8 +197,12 @@ extension LiveView {
             }
             return
         }
-        guard let found = last.match(in: playlist.channels) else { return }
-        store.watch(found, from: playlist, of: source)
+        if let found = last.match(in: playlist.channels) {
+            store.watch(found, from: playlist, of: source)
+        } else if LiveCatalog.isRoomAddress(last.channel.url) {
+            // A room picked in a category isn't in the platform's first list, but its address still opens it.
+            store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel], isRooms: true), source: source)
+        }
     }
 }
 
@@ -208,7 +212,7 @@ typealias LivePlaylist = (channels: [Channel], guide: String?)
 extension Store {
     /// Plays a playlist's channel as its channel list does, with the rest of the playlist and its guide.
     func watch(_ channel: Channel, from playlist: LivePlaylist, of source: LiveSource) {
-        watch(channel, in: LiveLineup(title: source.name, channels: playlist.channels),
+        watch(channel, in: LiveLineup(title: source.name, channels: playlist.channels, isRooms: source.isBuiltIn, more: LiveCatalog.pager(source)),
               guide: LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: self), source: source)
     }
 }
@@ -270,6 +274,10 @@ struct RecentLiveRow: View {
     private func open(_ recent: LastLiveChannel) {
         task?.cancel()
         guard let source = store.liveSources.first(where: { $0.id == recent.source }) else { opening = nil; return store.watch(recent.channel, on: .recents) }
+        #if !os(tvOS)
+        // A room opens by its address, among the other recent channels (#10961); the platform's list isn't where it was picked.
+        if LiveCatalog.isRoomAddress(recent.channel.url) { opening = nil; return store.watch(recent.channel, on: .recents) }
+        #endif
         opening = recent.channel.id
         task = Task {
             let playlist = await Self.playlist(source, within: .seconds(4))

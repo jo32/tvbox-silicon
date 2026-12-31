@@ -133,7 +133,7 @@ import WidgetKit
         var entries: [WidgetEntry] = []
         var snapshot = WidgetProfileSnapshot(profile: WidgetProfile(id: id, name: profile.title), locked: locks.guards(profile))
         if !snapshot.locked {
-            let watching = WidgetItems.watching(store.visibleHistory, profile: id)
+            let watching = WidgetItems.watching(store.continueWatching, profile: id)
             let favorites = WidgetItems.favorites(store.visibleFavorites, profile: id)
             let channels = WidgetItems.channels(store.favorites.liveChannels, profile: id)
             let songs = features.music ? WidgetItems.songs(store.favorites.musicTracks, profile: id) : []

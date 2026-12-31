@@ -35,6 +35,7 @@ struct HomeView: View {
         if let config = store.subscription, settled {
             WatchNowTVPage(config: config, sections: shownSections)
                 .historyDetailsDestination()
+                .modifier(DiscoverToastHost())
                 // The tab sidebar already names this page; a second heading just repeats it.
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
@@ -49,6 +50,7 @@ struct HomeView: View {
                     .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
             }
                 .historyDetailsDestination()
+                .modifier(DiscoverToastHost())
                 // A liked song in Favorites plays from here (#1596): before iOS 26.1 there is no tab bar accessory, so
                 // without the strip the tap showed nothing at all, not even a song that failed. Empty from 26.1.
                 .musicPlayerInset()
@@ -59,6 +61,7 @@ struct HomeView: View {
         if let config = store.subscription, settled {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
+                .modifier(DiscoverToastHost())
                 .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
         } else {
             classic
@@ -114,6 +117,7 @@ struct HomeView: View {
         .screenBackdrop()
         .festivalCelebration()
         .historyDetailsDestination()
+        .modifier(DiscoverToastHost())
         .task {
             // Yield so this navigation paints the placeholders before the source row and posters are laid out.
             await Task.yield()

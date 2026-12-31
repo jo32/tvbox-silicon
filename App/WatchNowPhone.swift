@@ -556,9 +556,7 @@ private struct WatchNowPhoneHero: View {
             if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSourceFor = entry }
             }
-            Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
-                store.removeHistory([entry.id])
-            }
+            Button(HistoryFormat.leaveContinueWatching, menuIcon: "minus.circle") { store.leaveContinueWatching(entry) }
         }
     }
 

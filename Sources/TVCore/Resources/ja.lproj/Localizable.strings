@@ -5850,3 +5850,6 @@
 /* Subtitles in the black bars (#11460) */
 "Use Black Bars" = "黒帯を使う";
 "Subtitles can sit in the black bars above and below the picture, where a film has them." = "映像の上下に黒帯がある場合、字幕をその中に置けます。";
+"Removed" = "削除しました";
+"Still in Playback History" = "再生履歴には残ります";
+"Remove from Continue Watching" = "「視聴を続ける」から外す";

@@ -455,7 +455,7 @@ import CoreAudio
     private func stopDetection() {
         fingerprintTasks.values.forEach { $0.cancel() }; fingerprintTasks = [:]
         detectedSkipTimes = FingerprintSkipTimes()
-        updateSourceSkip(time: position, duration: duration, playing: false)
+        updateSourceSkip(time: position, duration: duration)
         updateSkipNotice(time: position, duration: duration)
     }
 
