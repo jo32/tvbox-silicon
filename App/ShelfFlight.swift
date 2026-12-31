@@ -58,8 +58,8 @@ private struct FlyingCover: View {
         Image(decorative: cover, scale: 1).resizable().scaledToFill()
             .frame(width: from.width, height: from.height)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .drawingGroup()
-            .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+            // The shadow is a plain shape's, so the picture needs no pass of its own before the first frame.
+            .background { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.black).shadow(color: .black.opacity(0.35), radius: 14, y: 8) }
             .keyframeAnimator(initialValue: Pose(), trigger: flies) { content, pose in
                 content.scaleEffect(pose.scale)
                     .rotation3DEffect(.degrees(pose.turn), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
@@ -136,7 +136,7 @@ private struct Sparks: View, Animatable {
                 var spark = Path()
                 spark.move(to: CGPoint(x: center.x + way.dx * reach, y: center.y + way.dy * reach + fall))
                 spark.addLine(to: CGPoint(x: center.x + way.dx * (reach + length), y: center.y + way.dy * (reach + length) + fall))
-                context.stroke(spark, with: .color(colors[index % max(colors.count, 1)].opacity(fade)), style: StrokeStyle(lineWidth: far ? 2.6 : 2, lineCap: .round))
+                context.stroke(spark, with: .color((colors.isEmpty ? .accentColor : colors[index % colors.count]).opacity(fade)), style: StrokeStyle(lineWidth: far ? 2.6 : 2, lineCap: .round))
             }
         }
     }

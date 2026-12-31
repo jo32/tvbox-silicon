@@ -5311,7 +5311,7 @@ struct VideoDetailView: View {
             SearchFollowControl(key: TMDBMatchStore.key(source: client.site.key, video: video.id),
                                 details: details, answer: tmdb.answer)
         }
-        // Without a TMDB match the button stands beside that matcher's, in `TMDBLookupStatus`.
+        // Without a TMDB match it is in that matcher's menu, in `TMDBLookupStatus`.
         if let detail, doubanApplies(detail), tmdb.phase != .notFound || currentVideo().name.isEmpty {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
                 .accessibilityIdentifier("detail.douban.match")

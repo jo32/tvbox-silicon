@@ -334,7 +334,7 @@ struct NovelDetailView: View {
         }
     }
     private func land() {
-        withAnimation(ContinuousMotion.settle) { flight = nil }
+        flight = nil
         landings += 1
     }
 
@@ -485,7 +485,8 @@ struct NovelDetailView: View {
                 Button(action: shelve) {
                     groupIcon(shelved ? "books.vertical.fill" : "plus")
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                        .contentTransition(.symbolEffect(.replace))
+                        // A landing swaps the symbol at once, under the cover: replacing it left the button empty for a moment.
+                        .contentTransition(shelved && !reduceMotion ? .identity : .symbolEffect(.replace))
                         .modifier(ShelfLanding(landings: landings, colors: [tint.button(scheme), Brand.accent, .yellow]))
                         .shelfPlace(.mark)
                 }

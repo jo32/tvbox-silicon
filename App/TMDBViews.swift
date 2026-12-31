@@ -550,7 +550,7 @@ struct TMDBLookupStatus: View {
     let lookup: TMDBLookup
     /// The source's title, for the manual picker's search; empty leaves the entry out.
     var title: String = ""
-    /// Opens the Douban matcher, beside the TMDB one while the title has no match; nil leaves it out.
+    /// Opens the Douban matcher, offered with the TMDB one while the title has no match; nil leaves it out.
     var matchDouban: (() -> Void)? = nil
     @State private var choosing = false
     var body: some View {
@@ -575,10 +575,9 @@ struct TMDBLookupStatus: View {
         case .ambiguous:
             TMDBChoices(lookup: lookup)
         case .notFound where !title.isEmpty:
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { matchButtons }
-                VStack(alignment: .leading, spacing: 10) { matchButtons }
-            }
+            matchButton
+                .controlButton()
+                .accessibilityIdentifier("detail.tmdb.match")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 #if os(tvOS)
                 .fullScreenCover(isPresented: $choosing) { TMDBTVPicker(lookup: lookup, title: title) }
@@ -589,14 +588,16 @@ struct TMDBLookupStatus: View {
             EmptyView()
         }
     }
-    @ViewBuilder private var matchButtons: some View {
-        Button { choosing = true } label: { Label(L10n.text("Match This Title…"), systemImage: "magnifyingglass") }
-            .controlButton()
-            .accessibilityIdentifier("detail.tmdb.match")
+    /// One button for both databases: a small menu where Douban applies as well.
+    @ViewBuilder private var matchButton: some View {
+        let label = Label(L10n.text("Match This Title…"), systemImage: "magnifyingglass")
         if let matchDouban {
-            Button(action: matchDouban) { Label(L10n.text("Match Douban Title"), systemImage: "link") }
-                .controlButton()
-                .accessibilityIdentifier("detail.douban.match")
+            Menu {
+                Button("TMDB", menuIcon: "magnifyingglass") { choosing = true }
+                Button(L10n.text("Douban"), menuIcon: "link", action: matchDouban)
+            } label: { label }
+        } else {
+            Button { choosing = true } label: { label }
         }
     }
 }

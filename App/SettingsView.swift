@@ -807,6 +807,7 @@ enum KubaiSymbols {
         "arrow.left.arrow.right": "k-arrow-left-right-gray",
         "arrow.right.to.line": "k-arrow-right-mint",
         "arrow.triangle.2.circlepath": "k-repeat-gray",
+        "repeat.1": "k-repeat-teal",
         "arrow.triangle.merge": "k-merge-indigo",
         "arrow.up.and.down": "k-move-orange",
         "arrow.up.arrow.down": "k-arrow-up-down-indigo",

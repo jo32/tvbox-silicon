@@ -178,13 +178,12 @@ extension LiveView {
         var playlist: LivePlaylist?
         var waited = true
         if startsWithoutWaiting {
-            (playlist, waited) = await withTaskGroup(of: (LivePlaylist?, Bool).self) { group in
-                group.addTask { (await loading.value, true) }
-                group.addTask { try? await Task.sleep(for: .seconds(4)); return (nil, false) }
-                let first = await group.next() ?? (nil, true)
-                group.cancelAll()
-                return first
+            // A task group would wait for the slow list after all: it ends only when each of its tasks has.
+            let first = AsyncStream<(LivePlaylist?, Bool)> { answer in
+                Task { answer.yield((await loading.value, true)); answer.finish() }
+                Task { try? await Task.sleep(for: .seconds(4)); answer.yield((nil, false)); answer.finish() }
             }
+            for await answer in first { (playlist, waited) = answer; break }
         } else {
             playlist = await loading.value
         }
