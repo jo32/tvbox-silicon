@@ -544,13 +544,21 @@ typealias MusicTrack = TVCore.MusicTrack
         return await MusicLyricsSearch().lyrics(for: choice)
     }
 
-    /// Associates an imported file with the song that was playing when the file picker opened.
     func importLyrics(_ text: String, name: String, for songID: String) async -> Bool {
+        await importLyrics(Data(text.utf8), name: name, for: songID)
+    }
+
+    /// Associates an imported file with the song that was playing when the file picker opened.
+    func importLyrics(_ data: Data, name: String, for songID: String) async -> Bool {
         guard !Task.isCancelled, track?.id == songID else { return false }
         lyricsChoiceRevision += 1
         let revision = lyricsChoiceRevision
-        guard var found = await Task.detached(priority: .userInitiated, operation: {
-            MusicLyrics.parseTTML(text, platform: .ext)
+        guard var found = await Task.detached(priority: .userInitiated, operation: { () -> MusicLyrics? in
+            if (name as NSString).pathExtension.lowercased() == "lrc" {
+                return MusicLyrics.parseImportedLRC(data)
+            }
+            guard let text = String(data: data, encoding: .utf8) else { return nil }
+            return MusicLyrics.parseTTML(text, platform: .ext)
         }).value else {
             if lyricsChoiceRevision == revision, track?.id == songID { reloadAutomaticLyrics() }
             return false
@@ -1840,7 +1848,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     #if DEBUG
     /// `-qaLyricsTTML <path of a .ttml file>` imports that file for each song once its lyrics load, as Choose Lyrics ›
-    /// Import TTML… does, so word-timed lyrics can be checked on a simulator.
+    /// Import Lyrics… does, so word-timed lyrics can be checked on a simulator.
     @ObservationIgnored private var qaImportedLyrics: Set<String> = []
     private func qaImportLyrics(songID: String) {
         guard let path = UserDefaults.standard.string(forKey: "qaLyricsTTML"), !path.isEmpty,
