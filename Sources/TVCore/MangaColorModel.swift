@@ -8,15 +8,10 @@ import UIKit
 
 /// AI Coloring on the device: a small network (32 MB, downloaded the first time by `AIUpscaleModels`) that guesses a page's
 /// colours at a reduced size. Only the colours are taken from it, as from a service's answer (`MangaColoring.apply`), so
-/// lines and letters stay the page's own. iPhone, iPad and Mac: ONNX Runtime, which runs it, has no Apple TV build.
+/// lines and letters stay the page's own.
 public actor MangaColorModel {
     public static let shared = MangaColorModel()
     public nonisolated static let modelID = "manga-colorizer-int8"
-    #if os(tvOS)
-    public nonisolated static let available = false
-    #else
-    public nonisolated static let available = true
-    #endif
 
     private var model: OpaquePointer?
     private var idle: Task<Void, Never>?
@@ -25,7 +20,7 @@ public actor MangaColorModel {
     /// with everything around it: 0.72 GB at 576, 0.41 GB at 384), so by what the app may still use.
     public nonisolated static func longSide(free: Int = MangaColorModel.free) -> Int { free > 1600 << 20 ? 576 : free > 800 << 20 ? 384 : 288 }
     public nonisolated static var free: Int {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         // Zero where it isn't known, as in the simulator.
         let left = os_proc_available_memory()
         return left > 0 ? left : 1200 << 20

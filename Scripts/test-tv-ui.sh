@@ -20,6 +20,10 @@ if [ ! -f "$OUT/hls/index.m3u8" ]; then
   ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i anullsrc=r=44100:cl=stereo -t 120 \
     -c:v libx264 -preset ultrafast -g 20 -pix_fmt yuv420p -c:a aac -hls_time 2 -hls_list_size 0 -hls_playlist_type vod "$OUT/hls/index.m3u8"
 fi
+# The remote's on-demand playback tests also need a seekable clip on a fresh checkout.
+if [ ! -f "$OUT/clip.mp4" ]; then
+  ffmpeg -hide_banner -loglevel error -i "$OUT/hls/index.m3u8" -c copy -movflags +faststart "$OUT/clip.mp4"
+fi
 python3 Scripts/qa-server.py --port 8776 --media "$OUT/clip.mp4" --hls "$OUT/hls" > "$OUT/server.log" 2>&1 &
 QA_SERVER_PID=$!
 trap 'kill "$QA_SERVER_PID" 2>/dev/null || true' EXIT
@@ -86,6 +90,6 @@ schemes:
       targets: [TVUITests]
 YAML
 xcodegen generate --spec "$OUT/project.yml"
-xcodebuild -project "$OUT/TVUI.xcodeproj" -scheme TVAcceptance \
+Scripts/xcodebuild-cached.sh -project "$OUT/TVUI.xcodeproj" -scheme TVAcceptance \
   -destination "platform=tvOS Simulator,id=$SIMULATOR_ID" \
   -derivedDataPath "$OUT/DerivedData" CODE_SIGNING_ALLOWED=NO -collect-test-diagnostics never test "$@"

@@ -1,6 +1,7 @@
 import ImageIO
 import SwiftUI
 import TVCore
+import UniformTypeIdentifiers
 
 /// Settings › Live Plugins: live platforms added as AngelLive plugins. A source (an index address, an
 /// `angellive://install-source` link or a short key from plugins.carsonn.works) lists plugins; installed ones are
@@ -11,6 +12,7 @@ struct LivePluginsView: View {
     @State private var installed = LivePlugins.shared.installed
     @State private var sources = LivePlugins.shared.sources
     @State private var address = ""
+    @FocusState private var addressFocused: Bool
     @State private var adding = false
     @State private var failure: String?
     /// The source just added, its plugins listed for installing.
@@ -24,6 +26,10 @@ struct LivePluginsView: View {
     @State private var loginTask: Task<Void, Never>?
     @State private var loginRequest: UUID?
     @State private var checkingPlugin: String?
+    @Environment(Store.self) private var store: Store?
+    @State private var pickingFavorites = false
+    @State private var importingFavorites = false
+    @State private var favoritesResult: String?
 
     private struct LoginScope: Equatable {
         let profile: String
@@ -64,6 +70,12 @@ struct LivePluginsView: View {
                 }
             }
             #if !os(tvOS)
+            .copyingFileImporter(isPresented: $pickingFavorites, allowedContentTypes: [.json, .data]) { result in
+                switch result {
+                case .success(let files): if let file = files.first { importFavorites(file) }
+                case .failure(let error): favoritesResult = L10n.text("Import failed: %@", error.localizedDescription)
+                }
+            }
             .onChange(of: loginScope) { _, _ in clearLoginChecks() }
             .onReceive(NotificationCenter.default.publisher(for: LivePluginAccounts.changed).receive(on: RunLoop.main)) { _ in
                 clearLoginChecks()
@@ -155,12 +167,27 @@ struct LivePluginsView: View {
                     }
                 }
             }
+            // Above the address field, which stays at the foot of the form (#10312).
+            if store != nil {
+                Section {
+                    SettingsActionRow(symbol: "doc.badge.plus", tint: .green, title: L10n.text("Import AngelLive Favorites"), busy: importingFavorites) {
+                        pickingFavorites = true
+                    }
+                    .disabled(installed.isEmpty || importingFavorites)
+                    .accessibilityIdentifier("live.plugins.importFavorites")
+                } header: {
+                    Text(L10n.text("Favorites"))
+                } footer: {
+                    Text(favoritesResult ?? L10n.text("Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first."))
+                }
+            }
             Section {
                 TextField(L10n.text("Source Address or Key"), text: $address, prompt: Text("https://… · angellive://…"))
                     #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never)
                     #endif
                     .autocorrectionDisabled()
+                    .focused($addressFocused)
                     .onSubmit(add)
                 SettingsActionRow(symbol: "plus", tint: .green, title: L10n.text("Add"), busy: adding) { add() }
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || adding)
@@ -171,9 +198,42 @@ struct LivePluginsView: View {
             }
         }
         .formStyle(.grouped)
+        // Scrolling puts the keyboard down, and Done on its toolbar does too (#10312): the field is at
+        // the foot of the form, and the keyboard covered the Add row it was typed for.
+        .scrollDismissesKeyboard(.interactively)
+        #if os(iOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button(L10n.text("Done")) { addressFocused = false }
+            }
+        }
+        #endif
         .navigationTitle(L10n.text("Live Plugins"))
         #endif
     }
+
+    #if !os(tvOS)
+    private func importFavorites(_ file: URL) {
+        guard let favorites = store?.favorites, !importingFavorites else { return }
+        importingFavorites = true
+        favoritesResult = nil
+        Task {
+            defer { importingFavorites = false }
+            do {
+                let report = try await AngelLiveFavorites.importBackup(file, into: favorites)
+                var lines = [L10n.text("Added: %1$lld. Already in Favorites: %2$lld.", report.added, report.existing)]
+                if report.missing > 0 {
+                    lines.append(L10n.text("No plugin installed for %1$lld rooms (%2$@). Install it and import again.", report.missing, report.missingPlatforms.prefix(8).joined(separator: ", ")))
+                }
+                if report.skipped > 0 { lines.append(L10n.text("Skipped: %lld.", report.skipped)) }
+                favoritesResult = lines.joined(separator: "\n")
+            } catch {
+                favoritesResult = L10n.text("Import failed: %@", error.localizedDescription)
+            }
+        }
+    }
+    #endif
 
     @ViewBuilder private func offerSection(_ offer: Offer) -> some View {
         LivePluginOfferSection(title: offer.name, address: offer.address, entries: offer.entries)

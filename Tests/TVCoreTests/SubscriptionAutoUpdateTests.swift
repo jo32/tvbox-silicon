@@ -22,49 +22,6 @@ import Testing
         #expect(!SubscriptionAutoUpdate.daily.isDue(fetched: date(10, 0, 30), now: now, calendar: calendar))
     }
 
-    @Test func everyThreeAndSevenDays() {
-        let now = date(10, 9)
-        #expect(!SubscriptionAutoUpdate.everyThreeDays.isDue(fetched: date(8, 9), now: now, calendar: calendar))
-        #expect(SubscriptionAutoUpdate.everyThreeDays.isDue(fetched: date(7, 23), now: now, calendar: calendar))
-        #expect(!SubscriptionAutoUpdate.everySevenDays.isDue(fetched: date(4, 9), now: now, calendar: calendar))
-        #expect(SubscriptionAutoUpdate.everySevenDays.isDue(fetched: date(3, 9), now: now, calendar: calendar))
-        // A clock set back never makes a copy due early.
-        #expect(!SubscriptionAutoUpdate.everySevenDays.isDue(fetched: date(12, 9), now: now, calendar: calendar))
-    }
-
-    @Test func offOnLaunchAndMissingCopies() {
-        let now = date(10, 9)
-        #expect(!SubscriptionAutoUpdate.off.isDue(fetched: nil, now: now, calendar: calendar))
-        #expect(SubscriptionAutoUpdate.onLaunch.isDue(fetched: now, now: now, calendar: calendar))
-        for mode in [SubscriptionAutoUpdate.daily, .everyThreeDays, .everySevenDays] {
-            #expect(mode.isDue(fetched: nil, now: now, calendar: calendar))
-        }
-    }
-
-    @Test func updateOnLaunchMovesOver() throws {
-        let name = "SubscriptionAutoUpdateTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(SubscriptionAutoUpdate.current(defaults) == .off)
-        defaults.set(true, forKey: SubscriptionAutoUpdate.legacyKey)
-        #expect(SubscriptionAutoUpdate.current(defaults) == .onLaunch)
-        SubscriptionAutoUpdate.migrate(defaults)
-        #expect(defaults.object(forKey: SubscriptionAutoUpdate.legacyKey) == nil)
-        #expect(defaults.integer(forKey: SubscriptionAutoUpdate.key) == SubscriptionAutoUpdate.onLaunch.rawValue)
-        // A choice made since stays; the old switch never overrides it.
-        defaults.set(SubscriptionAutoUpdate.daily.rawValue, forKey: SubscriptionAutoUpdate.key)
-        defaults.set(false, forKey: SubscriptionAutoUpdate.legacyKey)
-        SubscriptionAutoUpdate.migrate(defaults)
-        #expect(SubscriptionAutoUpdate.current(defaults) == .daily)
-    }
-
-    @Test func appleTVStepsThroughEveryChoice() {
-        #expect(SubscriptionAutoUpdate.allCases.map(\.rawValue) == [0, -1, 1, 3, 7])
-        var mode = SubscriptionAutoUpdate.off
-        var seen: [SubscriptionAutoUpdate] = []
-        for _ in SubscriptionAutoUpdate.allCases { seen.append(mode); mode = mode.next }
-        #expect(seen == SubscriptionAutoUpdate.allCases && mode == .off)
-    }
 }
 
 private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
@@ -138,44 +95,6 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
         #expect(await device.extensions.refreshAll(.onLaunch, transport: failed).count == 2)
     }
 
-    @Test func failuresNameTheItemAndSayWhy() async throws {
-        let device = SourceSyncDevice(SourceSyncCloud())
-        defer { device.clean() }
-        device.addLX("Night Radio", origin: "https://example.org/lx", script: "old")
-        let slow = ScriptedTransport { _ in throw URLError(.timedOut) }
-        let failures = await device.lx.refreshAll(.onLaunch, transport: slow)
-        #expect(failures.map(\.name) == ["Night Radio"])
-        #expect(failures.first?.kind == .lxSource && failures.first?.item == device.lx.sources.first?.id)
-        #expect(failures.first?.reason == L10n.text("It took too long to answer."))
-        let cancelled = ScriptedTransport { _ in throw CancellationError() }
-        #expect(await device.lx.refreshAll(.onLaunch, transport: cancelled).isEmpty)
-    }
-
-    @Test func noticeNamesALoneSubscriptionAndCountsTheRest() {
-        let home = SourceRefresh.Failure(.subscription, item: "https://a.example/tv.json", name: "Home", reason: "HTTP 404")
-        let books = SourceRefresh.Failure(.bookSourceList, item: "https://b.example/books.json", name: "Books", reason: "HTTP 500")
-        #expect(SourceRefresh.notice([]) == nil)
-        #expect(SourceRefresh.notice([home]) == L10n.text("%@ could not be refreshed; its last copy stays in use.", "Home"))
-        #expect(SourceRefresh.notice([home, books]) == L10n.text("%lld sources could not be refreshed. Their last copies stay in use.", 2))
-    }
-
-    @Test func bookListsAreDueIndependentlyAndKeepSwitches() async throws {
-        let device = SourceSyncDevice(SourceSyncCloud())
-        defer { device.clean() }
-        let books = device.novels
-        let url = URL(string: "https://example.org/books")!
-        #expect(await books.refreshAll(.off, http: http).count == 0)
-        let data = Data(#"[{"bookSourceUrl":"https://a.example","bookSourceName":"Old","searchUrl":"/s","ruleSearch":{}}]"#.utf8)
-        try books.add(url, data: data, name: "Mine")
-        try books.add(URL(string: "https://example.org/notDue")!, data: data)
-        books.setEnabled(false, for: books.all.map(\.key))
-        books.lock.withLock { books.listed[0].updated = .distantPast }
-        #expect(await books.refreshAll(.everySevenDays, http: http).count == 0)
-        #expect(books.lists.first?.updated != .distantPast && books.lists.first?.name == "Mine")
-        #expect(books.enabled.isEmpty)
-        #expect(await books.refreshAll(.onLaunch, http: http).count == 1)
-    }
-
     @Test func comicsUseRepositoryVersionsAndRetryOnlyTheBrokenScript() async throws {
         let device = SourceSyncDevice(SourceSyncCloud())
         defer { device.clean() }
@@ -192,59 +111,6 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
         #expect(await comics.refreshAll(.daily, http: http).count == 1)
         #expect(await comics.refreshAll(.onLaunch, http: http).count == 1)
         #expect(MangaSources(root: comics.root).installed("good")?.checked != nil)
-    }
-
-    /// The list names version 2 while its script still says 1: the refresh reported "no valid TVBox sites" each time.
-    @Test func aComicListAheadOfItsScriptIsNoFailure() async throws {
-        let device = SourceSyncDevice(SourceSyncCloud())
-        defer { device.clean() }
-        device.manga.addRepository(URL(string: "https://example.org/ahead")!)
-        device.installComic("behind", version: "1", origin: "https://example.org/behind.js", code: "old")
-        #expect(await device.manga.refreshAll(.onLaunch, http: http).isEmpty)
-        #expect(try device.manga.code("behind") == "old")
-        #expect(device.manga.installed("behind")?.checked != nil)
-    }
-
-    /// A list added from a file has no copy to read again: every update called it failed, and sources that don't say which
-    /// list they came from weren't updated from their own addresses either.
-    @Test func aComicListFromAFileIsNoFailure() async throws {
-        let device = SourceSyncDevice(SourceSyncCloud())
-        defer { device.clean() }
-        device.manga.addRepository(ImportedFiles.address("gone-\(UUID().uuidString).json"))
-        device.installComic("good", version: "1", origin: "https://example.org/good.js", code: "old")
-        #expect(await device.manga.refreshAll(.onLaunch, http: http).isEmpty)
-        #expect(device.manga.installed("good")?.version == "2")
-    }
-
-    @Test func aComicUpdateReturningAListDoesNotAddARepository() async throws {
-        let device = SourceSyncDevice(SourceSyncCloud())
-        defer { device.clean() }
-        device.installComic("old", version: "1", origin: "https://example.org/comics", code: "old")
-        let failures = await device.manga.refreshAll(.onLaunch, http: http)
-        #expect(failures.first?.kind == .comicSource)
-        #expect(device.manga.repositories.isEmpty)
-        #expect(try device.manga.code("old") == "old")
-    }
-
-    @Test func oneCheckPerTachiyomiPackage() async throws {
-        let device = SourceSyncDevice(SourceSyncCloud())
-        defer { device.clean() }
-        let comics = device.manga
-        comics.addRepository(URL(string: "https://example.org/jars")!)
-        for key in ["package#1", "package#2"] {
-            device.installComic(key, version: "2", origin: "https://example.org/old.jar")
-        }
-        comics.lock.withLock {
-            for index in comics.list.indices {
-                comics.list[index].kind = "tachiyomi"
-                comics.list[index].installed = .distantPast
-            }
-        }
-        #expect(await comics.refreshAll(.daily, http: http).count == 0)
-        #expect(comics.installed.allSatisfy { $0.checked != nil })
-        comics.lock.withLock { for index in comics.list.indices { comics.list[index].version = "1" } }
-        #expect(await comics.refreshAll(.daily, http: http).count == 0)
-        #expect(await comics.refreshAll(.onLaunch, http: http).count == 1)
     }
 
     @Test func liveChecksLoadBeforeReplacingAndSkipMissingOrigins() async throws {

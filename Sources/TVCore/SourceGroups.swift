@@ -97,7 +97,8 @@ public enum SourceGroups {
         }
         for entry in entries where entry.enabled {
             guard let origin = documents[entry.address]?.origin else { continue }
-            let own = (byOrigin[origin] ?? []).filter { !isPinned($0, fallback: origin) && eligible($0) }
+            // A pinned source stays in its subscription too, as a filed one does (#10613): pinning moved it out, which read as lost.
+            let own = (byOrigin[origin] ?? []).filter { eligible($0) }
             let arranged = SourceStrategy.arrange(own, where: { _ in true })
             if !arranged.isEmpty { groups.append(SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: arranged)) }
         }
@@ -127,6 +128,13 @@ public enum SourceGroups {
 
 /// A subscription's card on the Sources page: which group it opens, and when it gives way to the viewer's own groups.
 public enum SubscriptionFiling {
+    /// Source count label for a subscription card (#10868): keeps the plain total unless some sources are hidden.
+    public static func sourceCountText(visible: Int, total: Int) -> String {
+        let clamped = min(max(visible, 0), max(total, 0))
+        guard clamped < total else { return L10n.text("%lld sources", total) }
+        return L10n.text("%lld / %lld sources", clamped, total)
+    }
+
     /// The sources of enabled subscriptions that bring exactly one, keyed by their own subscription's address so two
     /// sources of the same name from different subscriptions stay apart.
     public static func singleSourceKeys(entries: [SubscriptionEntry], documents: [String: Subscription]) -> Set<String> {

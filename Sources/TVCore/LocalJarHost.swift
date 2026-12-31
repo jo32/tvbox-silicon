@@ -51,11 +51,13 @@ public actor LocalJarHost {
             throw TVError.unsupported(L10n.text("The local JAR runtime is not installed."))
         }
         let pluginData: Data?
-        if script { pluginData = nil }
+        let pluginMD5: String?
+        if script { pluginData = nil; pluginMD5 = nil }
         else {
-            pluginData = try await PluginDownloads.shared.data(at: jarURL, http: http) { stage, received, expected in
+            let plugin = try await PluginDownloads.shared.plugin(at: jarURL, http: http) { stage, received, expected in
                 progress?.report(stage, received: received, expected: expected)
             }
+            pluginData = plugin.data; pluginMD5 = plugin.md5
             try Task.checkCancellation()
             progress?.report(.verifying)
         }
@@ -68,7 +70,7 @@ public actor LocalJarHost {
         let identity = catPawOpen != nil ? Data((jarURL.absoluteString + "\n" + (scriptOrigin?.absoluteString ?? "")).utf8)
             : Data((jarURL.absoluteString + "\n" + site.key + "\n" + site.api + "\n" + ((scriptOrigin ?? configurationOrigin)?.absoluteString ?? "")).utf8) + configuration
         let profileKey = PluginChecksum.sha256(identity)
-        let key = profileKey + (pluginData.map { "-" + PluginChecksum.sha256($0) } ?? "")
+        let key = profileKey + (pluginMD5.map { "-" + $0 } ?? "")
         // Evict only idle sources. An in-flight request must not be killed by navigation elsewhere.
         for (other, entry) in sessions.sorted(by: { $0.value.lastUse < $1.value.lastUse }) where other != key && entry.active == 0 {
             if let process = try? await entry.task.value, process.hasRecentMediaActivity { continue }
@@ -117,7 +119,7 @@ public actor LocalJarHost {
                     var input: [String: Any] = ["script": jar.path, "jar": jar.path, "cache": job.path, "conversionCache": root.appendingPathComponent("Converted", isDirectory: true).path, "profile": root.appendingPathComponent("Profiles/" + profileKey).path, "api": script ? jarURL.absoluteString : site.api, "key": site.sourceKey, "ext": ext, "subscription": configurationOrigin?.absoluteString ?? "", "catPawOpen": catPawOpen != nil]
                     // JAR sources and CatPaw bundles keep taking the saved sign-ins from the file, as they always have.
                     // Python and JavaScript sources get only those their subscription may read (`DriveAccess`).
-                    let sharesAccounts = runtime == .jar || catPawOpen != nil
+                    let sharesAccounts = (runtime == .jar || catPawOpen != nil) && !LentSubscriptions.shared.contains(configurationOrigin)
                     if sharesAccounts { input["cloudAccounts"] = CloudDriveAccounts.pluginFileURL.path }
                     // The starting call's sign-ins, for a spider that reads them in init().
                     else { input["drives"] = DriveAccess.call?.values ?? [:] }

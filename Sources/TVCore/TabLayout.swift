@@ -19,8 +19,8 @@ import Observation
     @ObservationIgnored public var onChange: (@MainActor () -> Void)?
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let order = defaults.stringArray(forKey: "tabOrder.v1") ?? []
-        let hiddenKeys = defaults.stringArray(forKey: "hiddenTabs.v1") ?? []
+        let order = defaults.packedList(forKey: "tabOrder.v1") ?? []
+        let hiddenKeys = defaults.packedList(forKey: "hiddenTabs.v1") ?? []
         orderKeys = order
         self.hiddenKeys = hiddenKeys
         orderedScopes = Self.scopes(of: order)
@@ -116,18 +116,18 @@ import Observation
     public func adoptOrder(_ keys: [String]) {
         guard keys != orderKeys else { return }
         orderKeys = keys
-        defaults.set(keys, forKey: "tabOrder.v1")
+        defaults.set(packedList: keys, forKey: "tabOrder.v1")
     }
     public func adoptHidden(_ keys: [String]) {
         guard keys != hiddenKeys else { return }
         hiddenKeys = keys
-        defaults.set(keys, forKey: "hiddenTabs.v1")
+        defaults.set(packedList: keys, forKey: "hiddenTabs.v1")
     }
 
     private func save(order keys: [String]) {
         guard keys != orderKeys else { return }
         orderKeys = keys
-        defaults.set(keys, forKey: "tabOrder.v1")
+        defaults.set(packedList: keys, forKey: "tabOrder.v1")
         onChange?()
     }
     private func save(hidden keys: [String]) {
@@ -135,7 +135,33 @@ import Observation
         let next = keys.filter { seen.insert($0).inserted }
         guard next != hiddenKeys else { return }
         hiddenKeys = next
-        defaults.set(next, forKey: "hiddenTabs.v1")
+        defaults.set(packedList: next, forKey: "hiddenTabs.v1")
         onChange?()
+    }
+}
+
+/// How an iPad's adaptable tab view opens on launch (#10919): remember the last placement, or always open in the
+/// sidebar or top tab bar.
+public enum IPadSidebarPlacement: String, CaseIterable, Sendable {
+    case remember, sidebar, topBar
+
+    public static let key = "ipadSidebarPlacement"
+    public static let standard = IPadSidebarPlacement.remember
+
+    public var title: String {
+        switch self {
+        case .remember: L10n.text("Remember Last")
+        case .sidebar: L10n.text("Sidebar")
+        case .topBar: L10n.text("Top Tab Bar")
+        }
+    }
+
+    /// Whether launch should hide the sidebar and show the top tab bar given the last recorded state.
+    public func startsInTopBar(remembered: Bool) -> Bool {
+        switch self {
+        case .remember: remembered
+        case .sidebar: false
+        case .topBar: true
+        }
     }
 }

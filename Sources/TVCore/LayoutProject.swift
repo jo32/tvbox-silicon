@@ -1,0 +1,143 @@
+import Foundation
+
+/// A folder of scripts that arranges the app's pages: `project.json` says which file draws which page, and the files
+/// share what they import from each other (ScriptAssets/layouts/guide.md). A player layout of one file is a project too.
+public struct LayoutProject: Equatable, Sendable {
+    public enum Page: String, CaseIterable, Sendable {
+        case player, watchNow = "watch-now", explore
+        /// A title's page, and the page of a source's video, under its player.
+        case detail, watch
+        /// What can draw it: the detail page and the player hold the video, which no 3D scene can.
+        public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; case .player, .detail, .watch: [.views] } }
+    }
+    /// Views the app draws natively, or a 3D scene (three.js, drawn by ThreeRT).
+    public enum Draw: String, Sendable { case views, scene }
+    public struct Entry: Equatable, Sendable { public let file: String, draw: Draw }
+    public struct Problem: LocalizedError, Equatable {
+        public let message: String
+        public var errorDescription: String? { message }
+        init(_ message: String) { self.message = message }
+    }
+
+    public static let manifest = "project.json"
+    static let code: Set = ["js", "mjs", "json", "txt", "md"], pictures: Set = ["png", "jpg", "jpeg", "webp"]
+    static let mostFiles = 200, mostCode = 2 << 20, mostPictures = 10 << 20
+
+    public private(set) var files: [String: String]
+    public private(set) var assets: [String: Data]
+    public private(set) var info = PlayerLayoutScript.Info()
+    public private(set) var pages: [Page: Entry] = [:]
+
+    /// A player layout of one file.
+    public init(player text: String) {
+        files = ["player.js": text]; assets = [:]
+        pages = [.player: Entry(file: "player.js", draw: .views)]
+    }
+
+    public init(files: [String: String], assets: [String: Data] = [:]) throws {
+        for name in Array(files.keys) + Array(assets.keys) { try Self.check(name) }
+        guard files.count + assets.count <= Self.mostFiles else { throw Problem(L10n.text("A layout project can have at most %d files.", Self.mostFiles)) }
+        guard files.values.reduce(0, { $0 + $1.utf8.count }) <= Self.mostCode, assets.values.reduce(0, { $0 + $1.count }) <= Self.mostPictures else {
+            throw Problem(L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most."))
+        }
+        self.files = files; self.assets = assets
+        guard let text = files[Self.manifest] else { throw Problem(L10n.text("The layout project has no project.json.")) }
+        guard let object = (try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)))?.object else { throw Problem(L10n.text("project.json can't be read.")) }
+        func words(_ key: String) -> String { String((object[key]?.string ?? "").prefix(200)) }
+        info = .init(name: words("name"), author: words("author"), version: words("version"))
+        for (name, value) in object["pages"]?.object ?? [:] {
+            guard let page = Page(rawValue: name) else {
+                throw Problem(L10n.text("project.json: there is no page “%@”. The pages are %@.", name, Page.allCases.map(\.rawValue).joined(separator: ", ")))
+            }
+            // "explore.js", or { "file": "explore.js", "draw": "scene" }.
+            guard let file = value.string ?? value.object?["file"]?.string, files[file] != nil else {
+                throw Problem(L10n.text("project.json: the file of the page “%@” isn't there.", name))
+            }
+            let asked = value.object?["draw"]?.string
+            guard let draw = asked.map(Draw.init(rawValue:)) ?? .views, page.draws.contains(draw) else {
+                throw Problem(L10n.text("project.json: the page “%@” can't be drawn as “%@”.", name, asked ?? ""))
+            }
+            pages[page] = Entry(file: file, draw: draw)
+        }
+        guard !pages.isEmpty else { throw Problem(L10n.text("project.json names no pages.")) }
+    }
+
+    /// A zipped folder. The project can be in a folder of the archive, as GitHub packs one.
+    public init(zip data: Data) throws {
+        var found: [(name: String, data: Data)] = [], size = 0
+        ZipArchive.forEach(in: data, where: Self.wanted) { name, entry in
+            guard found.count <= Self.mostFiles, size <= Self.mostCode + Self.mostPictures else { return }
+            // What an archive says of its sizes isn't taken at its word.
+            var bytes = Data()
+            let whole = entry.read(piece: 64 << 10) { if size <= Self.mostCode + Self.mostPictures { bytes.append(contentsOf: $0); size += $0.count } }
+            if whole { found.append((name, bytes)) }
+        }
+        let top = found.map(\.name).filter { $0 == Self.manifest || $0.hasSuffix("/" + Self.manifest) }.min { $0.count < $1.count }
+        guard let top else { throw Problem(L10n.text("The layout project has no project.json.")) }
+        let folder = String(top.dropLast(Self.manifest.count))
+        var files: [String: String] = [:], assets: [String: Data] = [:]
+        for (name, bytes) in found where name.hasPrefix(folder) {
+            let path = String(name.dropFirst(folder.count))
+            if Self.pictures.contains(Self.kind(path)) { assets[path] = bytes }
+            else if let text = String(data: bytes, encoding: .utf8) { files[path] = text }
+        }
+        try self.init(files: files, assets: assets)
+    }
+
+    private static func kind(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
+    /// Not what a computer adds by itself.
+    private static func wanted(_ name: String) -> Bool {
+        !name.hasPrefix("__MACOSX/") && !name.split(separator: "/").contains { $0.hasPrefix(".") } && (code.contains(kind(name)) || pictures.contains(kind(name)))
+    }
+    /// A plain path inside the project.
+    static func check(_ path: String) throws {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard path.count <= 120, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }), path.unicodeScalars.allSatisfy({ $0.value >= 32 && $0 != "\\" && $0 != ":" }),
+              code.contains(kind(path)) || pictures.contains(kind(path)) else { throw Problem(L10n.text("“%@” can't be a file of a layout project.", path)) }
+    }
+
+    /// More than the player layout of one file.
+    public var isFolder: Bool { files[Self.manifest] != nil }
+
+    /// The app's own example, to start from.
+    public static var example: LayoutProject? { ScriptAssets.root.flatMap { try? LayoutProject(folder: $0.appending(path: "layouts/gallery", directoryHint: .isDirectory)) } }
+    /// How projects are written.
+    public static var guide: String { ScriptAssets.bundled("assets://layouts/guide.md") ?? "" }
+
+    // MARK: Changing
+
+    /// With this file written, or without it when `text` is nil. A project that no longer holds together throws.
+    public func with(_ path: String, _ text: String?) throws -> LayoutProject {
+        var files = files, assets = assets
+        if text == nil { assets[path] = nil }
+        files[path] = text
+        return try LayoutProject(files: files, assets: assets)
+    }
+
+    // MARK: Keeping
+
+    public init(folder: URL) throws {
+        let base = folder.standardizedFileURL.path(percentEncoded: false)
+        var files: [String: String] = [:], assets: [String: Data] = [:]
+        for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) ?? .init() {
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+            let path = String(url.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            guard Self.wanted(path) else { continue }
+            if Self.pictures.contains(Self.kind(path)) { assets[path] = try Data(contentsOf: url) } else { files[path] = try String(contentsOf: url, encoding: .utf8) }
+        }
+        try self.init(files: files, assets: assets)
+    }
+
+    /// Written beside the one there and then put in its place, so that a stop in the middle leaves the old one.
+    public func write(to folder: URL) throws {
+        let manager = FileManager.default
+        let fresh = folder.deletingLastPathComponent().appending(path: folder.lastPathComponent + ".new", directoryHint: .isDirectory)
+        try? manager.removeItem(at: fresh)
+        for (path, data) in files.mapValues({ Data($0.utf8) }).merging(assets, uniquingKeysWith: { first, _ in first }) {
+            let url = fresh.appending(path: path)
+            try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        }
+        if manager.fileExists(atPath: folder.path(percentEncoded: false)) { _ = try manager.replaceItemAt(folder, withItemAt: fresh) } else { try manager.moveItem(at: fresh, to: folder) }
+    }
+}
