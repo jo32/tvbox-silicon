@@ -100,7 +100,14 @@ public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
 public enum PodcastFeedError: LocalizedError, Equatable {
     /// The host answered with something other than a feed: a web page (often a refusal), or text that doesn't parse.
     case noEpisodeList
-    public var errorDescription: String? { L10n.text("This podcast's host didn't send its episode list.") }
+    case noPlayableEpisodes
+
+    public var errorDescription: String? {
+        switch self {
+        case .noEpisodeList: L10n.text("This podcast's host didn't send its episode list.")
+        case .noPlayableEpisodes: L10n.text("This feed has items but no playable audio or video.")
+        }
+    }
 }
 
 /// Turns a parsed feed (`FeedParser`) into a show and its episodes.
@@ -122,6 +129,8 @@ public enum PodcastFeed {
             throw PodcastFeedError.noEpisodeList
         }
         let episodes = Self.episodes(document, feed: feed)
+        // Only a feed with no items should replace saved episodes with an empty list (#10453).
+        if !document.items.isEmpty && episodes.isEmpty { throw PodcastFeedError.noPlayableEpisodes }
         return (Self.show(document, feed: feed, episodes: episodes), episodes)
     }
 
