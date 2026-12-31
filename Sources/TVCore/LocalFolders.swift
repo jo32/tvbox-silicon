@@ -59,14 +59,18 @@ public enum LocalFolders {
     }
     #endif
 
-    static func load() -> [LocalFolder] {
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
-        return (try? JSONDecoder().decode([LocalFolder].self, from: data)) ?? []
+    static func load() -> [LocalFolder] { load(from: fileURL) }
+
+    /// The folders saved in `file`, with their security bookmarks.
+    static func load(from file: URL) -> [LocalFolder] {
+        DamagedFile.list([LocalFolder].self, from: file) ?? []
     }
 
-    private static func save(_ folders: [LocalFolder]) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(folders).write(to: fileURL, options: .atomic)
+    private static func save(_ folders: [LocalFolder]) throws { try save(folders, to: fileURL) }
+
+    static func save(_ folders: [LocalFolder], to file: URL) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(folders).write(to: file, options: .atomic)
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
     }
 

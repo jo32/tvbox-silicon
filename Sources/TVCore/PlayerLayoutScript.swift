@@ -20,13 +20,14 @@ public struct PlayerLayoutContext: Encodable, Equatable, Sendable {
 }
 
 public enum PlayerLayoutError: LocalizedError, Equatable {
-    case script(String), slow, noBack, noEpisodes, unreadable, large
+    case script(String), slow, noBack, noEpisodes, lacks(String), unreadable, large
     public var errorDescription: String? {
         switch self {
         case .script(let message): L10n.text("The layout's script failed: %@", message)
         case .slow: L10n.text("The layout's script took too long.")
         case .noBack: L10n.text("The layout has no Back button.")
         case .noEpisodes: L10n.text("The page has no Episodes, so nothing could be played.")
+        case .lacks(let parts): L10n.text("The page needs one of these: %@.", parts)
         case .unreadable: L10n.text("The layout can't be read.")
         case .large: L10n.text("The layout is larger than 256 KB.")
         }
@@ -125,10 +126,16 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     private static let title: JSONValue = .object(["id": .string("title/1"), "name": .string("A Title"), "overview": .string("What it is about."), "kind": .string("movie"), "year": .number(2026),
         "rating": .number(7.5), "genres": .string("Drama"), "poster": .string("https://layout.local/cover/0"), "backdrop": .string("https://layout.local/cover/1"),
         "episode": .string("1"), "source": .string("A Source"), "progress": .number(0.4), "position": .number(600), "duration": .number(1500)])
-    /// Before anything has loaded, and after.
-    private static let pageSamples: [JSONValue] = [[], ["featured", "trending", "continue", "favorites"]].map { (lists: [String]) in
-        .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"),
-                 "title": lists.isEmpty ? .object(["id": .string("title/1"), "name": .string("A Title")]) : title])
+    /// Before anything has loaded, and after, with the music player's lyrics and its queue open too.
+    private static let pageSamples: [JSONValue] = [nil, "", "lyrics", "queue"].map { (panel: String?) in
+        let lists = panel == nil ? [] : ["featured", "trending", "continue", "favorites"], bare = JSONValue.object(["id": .string("title/1"), "name": .string("A Title")])
+        var full = title.object ?? [:]
+        full.merge(["author": .string("Someone"), "artist": .string("Someone"), "album": .string("An Album"), "count": .number(2), "status": .string("Ongoing"), "place": .string("Chapter 1"),
+                    "tags": .array([.string("Drama")]), "read": .bool(true), "current": .bool(true)]) { $1 }
+        let one = panel == nil ? bare : .object(full), items = JSONValue.array(panel == nil ? [] : [one, one])
+        return .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"),
+                        "title": one, "items": items, "song": one, "upNext": items, "panel": panel.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null,
+                        "playing": .bool(panel != nil), "busy": .bool(panel == nil), "sideways": .bool(panel == "queue"), "wide": .bool(panel == "lyrics"), "order": .string("inOrder"), "repeats": .bool(false), "podcast": .bool(false)])
     }
 
     /// Runs each function the layout gave its buttons and gestures, as a touch would. Nothing reaches a player. The first
@@ -231,10 +238,10 @@ public final class PlayerLayoutScript: @unchecked Sendable {
 
     private func read(_ value: JSONValue) throws(PlayerLayoutError) -> Answer {
         guard let object = value.object, let view = object["view"].flatMap({ PlayerLayoutNode($0) }) else { throw .unreadable }
-        // Whatever else a layout does, there is a way out of the player.
-        guard page != .player || view.parts.contains("Back") else { throw .noBack }
-        // The way to play what the page is about.
-        guard ![.detail, .watch].contains(page) || view.parts.contains("Episodes") else { throw .noEpisodes }
+        let needs = page.needs
+        if !needs.isEmpty, !needs.contains(where: view.parts.contains) {
+            switch page { case .player: throw .noBack; case .detail, .watch: throw .noEpisodes; default: throw .lacks(needs.joined(separator: ", ")) }
+        }
         let commands = (object["commands"]?.array ?? []).prefix(20).compactMap { item -> Command? in
             guard let name = item.object?["name"]?.string else { return nil }
             return Command(name: name, value: item.object?["value"]?.number, text: item.object?["text"]?.string)
@@ -251,6 +258,15 @@ public final class PlayerLayoutScript: @unchecked Sendable {
 public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public var name: String
+    /// The viewer's own name for it (#11145), shown instead of `name`: layouts uploaded from files often all
+    /// carry the same script name, so the list couldn't tell them apart. Nil or empty shows `name` as before.
+    /// Kept apart from `name`, which an update or a save rewrites from the script.
+    public var note: String?
+    /// What the list calls it.
+    public var displayName: String {
+        let note = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return note.isEmpty ? name : note
+    }
     public var author: String
     public var version: String
     /// Where it came from and is updated from. Nil: the viewer's own, written, pasted or opened as a file here.
@@ -265,6 +281,9 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public static let shared = PlayerLayoutLibrary()
     public typealias Item = SavedPlayerLayout
     nonisolated static let chosenKey = "player.layout"
+    /// The largest layout file taken in, by address or picked: a project is at most 2 MB of scripts and
+    /// 10 MB of pictures, so this leaves room for the archive around them.
+    public nonisolated static let largestFile = 14 << 20
 
     public private(set) var items: [Item]
     /// Nil is the app's own layout.
@@ -285,15 +304,18 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public init(folder: URL? = nil, defaults: UserDefaults = .standard, fetch: (@Sendable (URL) async throws -> Data)? = nil) {
         let folder = folder ?? URL.keptFiles.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
         self.folder = folder; self.defaults = defaults
-        self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: 14 << 20) }
-        items = (try? JSONDecoder().decode([Item].self, from: Data(contentsOf: folder.appending(path: "layouts.json")))) ?? []
+        self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: Self.largestFile) }
+        items = DamagedFile.list([Item].self, from: folder.appending(path: "layouts.json")) ?? []
         let saved = defaults.string(forKey: Self.chosenKey)
         chosen = items.contains { $0.id == saved } ? saved : nil
         project = chosen.flatMap { self.project(of: $0) }
+        // Chosen but unreadable (its file is gone or damaged): the standard layout shows, and says why,
+        // instead of a checkmark beside a layout that silently isn't in use.
+        if chosen != nil, project == nil { failure = PlayerLayoutError.unreadable.errorDescription }
         #if DEBUG
         // `-qaLayoutProject <folder>`: that project, whatever is chosen.
         if let path = UserDefaults.standard.string(forKey: "qaLayoutProject") {
-            do { project = try LayoutProject(folder: URL(filePath: path)) } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
+            do { project = try LayoutProject(folder: URL(filePath: path)); failure = nil } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
         }
         #endif
     }
@@ -312,13 +334,19 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         return project?.pages[.player] == nil ? nil : project
     }
 
+    /// The project in use, when it draws this page as views and its script hasn't failed.
+    public func drawing(_ page: LayoutProject.Page) -> LayoutProject? {
+        project?.pages[page]?.draw == .views && pageFailures[page] == nil ? project : nil
+    }
+
     /// The chosen player layout's script, when it is one file.
     public var script: String? { chosen.flatMap { text(of: $0) } }
 
     /// The chosen one is another now, or runs again.
     public func restart() {
         project = chosen.flatMap { self.project(of: $0) }
-        failure = nil; pageFailures = [:]
+        failure = chosen != nil && project == nil ? PlayerLayoutError.unreadable.errorDescription : nil
+        pageFailures = [:]
         revision += 1
     }
     /// A page's script gave up: the app's own page shows.
@@ -377,6 +405,15 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     }
     private nonisolated static func checkedKey(_ id: String) -> String { "player.layout.checked." + id }
 
+    /// Gives a layout the viewer's own name, or clears it with an empty one (#11145). Only the list changes:
+    /// the script, its address and which layout is in use stay as they are.
+    public func note(_ id: String, _ note: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        items[index].note = note.isEmpty ? nil : note
+        save()
+    }
+
     public func remove(_ id: String) {
         defaults.removeObject(forKey: Self.checkedKey(id))
         items.removeAll { $0.id == id }
@@ -410,7 +447,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         }
         try write(project, id)
         let name = [info.name, fallback ?? ""].first { !$0.isEmpty } ?? L10n.text("My Layout")
-        let item = Item(id: id, name: free(name, for: id), author: info.author, version: info.version, address: nil, pages: Self.pages(project))
+        let item = Item(id: id, name: free(name, for: id), note: old?.id == id ? old?.note : nil,
+                        author: info.author, version: info.version, address: nil, pages: Self.pages(project))
         if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
         save()
         if chosen == id { restart() }
@@ -439,6 +477,13 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         }
         return try LayoutProject(files: files, assets: assets)
     }
+    /// A file someone picked, refused by its size before it is read whole into memory.
+    public nonisolated static func project(fileAt url: URL) throws -> LayoutProject {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > largestFile {
+            throw LayoutProject.Problem(L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most."))
+        }
+        return try project(data: Data(contentsOf: url))
+    }
     /// A file someone picked or an address answered with: a zipped project or a player layout.
     public nonisolated static func project(data: Data) throws -> LayoutProject {
         if data.starts(with: [0x50, 0x4b, 0x03, 0x04]) { return try LayoutProject(zip: data) }
@@ -464,7 +509,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         let project = try Self.project(data: data)
         let info = try await PlayerLayoutScript.check(project)
         let name = info.name.isEmpty ? address.deletingPathExtension().lastPathComponent : info.name
-        let item = Item(id: id, name: name, author: info.author, version: info.version, address: address, pages: Self.pages(project))
+        let item = Item(id: id, name: name, note: items.first { $0.id == id }?.note,
+                        author: info.author, version: info.version, address: address, pages: Self.pages(project))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try write(project, id)
         if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }

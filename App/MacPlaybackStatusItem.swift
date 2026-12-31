@@ -294,8 +294,7 @@ private final class MenuBarWave: NSView {
     }
     func openPlayer() {
         if channel != nil { return PlayerWindowController.shared.bringForward() }
-        MusicMiniWindow.showMain()
-        if music.track != nil { music.presentsPlayer = true }
+        music.windows.showPlayer(store)
     }
 }
 

@@ -204,10 +204,21 @@ import TVCore
         let key = festival.id + "|" + playlists.map(\.id).joined(separator: ",")
         guard key != liveKey else { return }
         liveKey = key
+        // Six playlists at a time, and only the channels that match are kept from each as it arrives: a
+        // viewer can have dozens of playlists of thousands of channels, and fetching them all at once
+        // held every list whole in memory to find a handful.
         var lists: [String: [Channel]] = [:]
         await withTaskGroup(of: (String, [Channel]).self) { group in
-            for source in playlists { group.addTask { (source.id, (try? await HTTPClient().channels(source)) ?? []) } }
-            for await (id, list) in group { lists[id] = list }
+            var pending = playlists.makeIterator()
+            func next() {
+                guard !Task.isCancelled, let source = pending.next() else { return }
+                group.addTask { (source.id, (try? await HTTPClient().channels(source)) ?? []) }
+            }
+            for _ in 0..<6 { next() }
+            for await (id, list) in group {
+                lists[id] = list.filter { found in wanted.contains { $0.matches(found.name) } }
+                next()
+            }
         }
         // The page went away before the playlists came: look again next time rather than keep an empty answer.
         guard !Task.isCancelled else { if liveKey == key { liveKey = nil }; return }

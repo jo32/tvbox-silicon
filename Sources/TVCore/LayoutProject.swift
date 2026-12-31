@@ -7,8 +7,22 @@ public struct LayoutProject: Equatable, Sendable {
         case player, watchNow = "watch-now", explore
         /// A title's page, and the page of a source's video, under its player.
         case detail, watch
+        /// An album or playlist, an artist, a book, a comic, and the music player over the whole screen.
+        case album, artist, book, comic, musicPlayer = "music-player"
+        /// The parts it can't do without, any one of them: whatever else a script does, what the page is about can be played or read.
+        public var needs: [String] {
+            switch self {
+            case .player: ["Back"]
+            case .watchNow, .explore: []
+            case .detail, .watch: ["Episodes"]
+            case .album, .artist: ["Actions", "Songs"]
+            case .book: ["Actions", "Contents", "Chapters"]
+            case .comic: ["Actions", "Chapters"]
+            case .musicPlayer: ["Transport", "PlayPause"]
+            }
+        }
         /// What can draw it: the detail page and the player hold the video, which no 3D scene can.
-        public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; case .player, .detail, .watch: [.views] } }
+        public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; default: [.views] } }
     }
     /// Views the app draws natively, or a 3D scene (three.js, drawn by ThreeRT).
     public enum Draw: String, Sendable { case views, scene }
@@ -64,23 +78,28 @@ public struct LayoutProject: Equatable, Sendable {
 
     /// A zipped folder. The project can be in a folder of the archive, as GitHub packs one.
     public init(zip data: Data) throws {
-        var found: [(name: String, data: Data)] = [], size = 0
-        ZipArchive.forEach(in: data, where: Self.wanted) { name, entry in
-            guard found.count <= Self.mostFiles, size <= Self.mostCode + Self.mostPictures else { return }
+        // Find the project before reading files: unrelated entries must not use up its limits.
+        var found: String?
+        ZipArchive.forEach(in: data, where: { Self.wanted($0) && ($0 == Self.manifest || $0.hasSuffix("/" + Self.manifest)) }) { name, _ in
+            if found.map({ name.count < $0.count }) ?? true { found = name }
+        }
+        guard let manifest = found else { throw Problem(L10n.text("The layout project has no project.json.")) }
+        let folder = String(manifest.dropLast(Self.manifest.count))
+        var files: [String: String] = [:], assets: [String: Data] = [:]
+        var count = 0, size = 0, tooMany = false
+        ZipArchive.forEach(in: data, where: { $0.hasPrefix(folder) && Self.wanted($0) }) { name, entry in
+            guard !tooMany, size <= Self.mostCode + Self.mostPictures else { return }
+            guard count < Self.mostFiles else { tooMany = true; return }
             // What an archive says of its sizes isn't taken at its word.
             var bytes = Data()
             let whole = entry.read(piece: 64 << 10) { if size <= Self.mostCode + Self.mostPictures { bytes.append(contentsOf: $0); size += $0.count } }
-            if whole { found.append((name, bytes)) }
-        }
-        let top = found.map(\.name).filter { $0 == Self.manifest || $0.hasSuffix("/" + Self.manifest) }.min { $0.count < $1.count }
-        guard let top else { throw Problem(L10n.text("The layout project has no project.json.")) }
-        let folder = String(top.dropLast(Self.manifest.count))
-        var files: [String: String] = [:], assets: [String: Data] = [:]
-        for (name, bytes) in found where name.hasPrefix(folder) {
+            guard whole else { return }
+            count += 1
             let path = String(name.dropFirst(folder.count))
             if Self.pictures.contains(Self.kind(path)) { assets[path] = bytes }
             else if let text = String(data: bytes, encoding: .utf8) { files[path] = text }
         }
+        guard !tooMany else { throw Problem(L10n.text("A layout project can have at most %d files.", Self.mostFiles)) }
         try self.init(files: files, assets: assets)
     }
 

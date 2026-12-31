@@ -763,6 +763,10 @@ struct GlobalSearchView: View {
         @Bindable var model = model
         #if os(tvOS)
         searchResults
+            // Answers wait while the remote scrolls, as on iPhone and Mac: streaming results reorder
+            // the cards, and a page that moves under the focus makes it jump (2026-12-30 report).
+            .holdsSearchUpdates(model, as: "results")
+            .onDisappear { model.holdUpdates(false, for: "results") }
             // A field beside the sidebar button rather than the system keyboard across the top of the page, so the
             // results get the screen (#415). Selecting it opens the keyboard on a screen of its own.
             .modifier(BesideSidebarButton(title: AppSection.search.title) { searchField })
@@ -2676,9 +2680,9 @@ struct RecommendationsView: View {
         .onDisappear { browser.cancel() }
         .navigationDestination(item: $openedSource) { route in
             #if os(macOS)
-            route.build().musicBar()
+            route.build().musicBar().environment(\.swapRoute, nil)
             #else
-            route.build()
+            route.build().environment(\.swapRoute, nil)
             #endif
         }
     }
@@ -3079,18 +3083,6 @@ struct SourceStrip: View {
                 if skipsUnchangedChips { chip.equatable() } else { chip }
             }
             .id(item.id)
-        }
-    }
-}
-
-extension View {
-    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
-    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
-    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) {
-            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
-        } else {
-            self
         }
     }
 }
@@ -3579,3 +3571,15 @@ private struct SearchTabEdgeSwipe: UIViewRepresentable {
     }
 }
 #endif
+
+extension View {
+    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
+    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
+    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) {
+            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
+        } else {
+            self
+        }
+    }
+}

@@ -54,16 +54,17 @@ import TVCore
                 },
 
             AppTool("sources_list", .read, """
-                The video sources of the subscriptions that are on, in the viewer's order: source_id, name, kind of \
-                source, whether Global Search asks it (search), pinned, the viewer's group (source_groups) and note \
-                for it, and its health (healthy, unstable, failing or unknown). Hidden sources are left out unless \
-                include_hidden. Find a source by name, pinyin or initials. To look over many sources (to sort them \
-                into groups), use brief: only source_id, name and group, 120 to a page.
+                The video sources of the subscriptions that are on, in the viewer's order: source_id, name, subscription \
+                and subscription_id, kind of source, whether Global Search asks it (search), pinned, the viewer's group \
+                (source_groups) and note for it, and its health (healthy, unstable, failing or unknown). Hidden sources \
+                are left out unless include_hidden. Find a source by name, pinyin or initials. To look over many sources \
+                (to sort them into groups), use brief: source_id, name, group, and subscription when names repeat, 120 to a page.
                 """, Schema.object([
-                    "brief": Schema.boolean("Only source_id, name and group, more to a page."),
+                    "brief": Schema.boolean("Only source_id, name, group (and subscription when names repeat), more to a page."),
                     "query": Schema.string("Only sources whose name matches this text (also by pinyin or initials)."),
                     "health": Schema.string("Only sources with this health.", enum: ["healthy", "unstable", "failing", "unknown"]),
                     "group_id": Schema.string("Only sources in this group (from source_groups), or \"none\" for sources in no group."),
+                    "subscription_id": Schema.string("Only sources from this subscription (from subscriptions_list)."),
                     "include_hidden": Schema.boolean("Also list the sources the viewer hid (marked hidden)."),
                     "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
                 ])) { args in try sources(args, store) },
@@ -196,26 +197,36 @@ import TVCore
         let wantedGroup = try args.string("group_id")
         var group: SourceFolder?
         if let wantedGroup, wantedGroup.lowercased() != "none" { group = try SourceGroupTools.group(wantedGroup, store) }
+        let wantedSub = try args.string("subscription_id").map { try AgentLookup.subscriptionEntry($0, store: store) }
         // Hidden sources aren't in the ordered list; they follow it, in the subscription's order.
         var sites = store.orderedSites(config)
         if includeHidden {
             let listed = Set(sites.map(\.id))
             sites += config.sites.filter { !listed.contains($0.id) && store.hiddenSources.contains($0, origin: config.origin) }
         }
+        var nameCounts: [String: Int] = [:]
+        for site in sites { nameCounts[site.name, default: 0] += 1 }
         let items: [JSONValue] = sites.compactMap { site in
             let hidden = store.hiddenSources.contains(site, origin: config.origin)
             guard includeHidden || !hidden else { return nil }
             if let typed, !site.matches(typed) { return nil }
+            let subEntry = store.subscriptionEntry(of: site)
+            if let wantedSub, subEntry?.address != wantedSub.address { return nil }
+            let subName = subEntry.map(title)
+            let subID = subEntry.map(AgentLookup.subscriptionID)
             let filed = SourceGroupTools.group(of: site, origin: config.origin, store)
             if wantedGroup != nil, filed?.id != group?.id { return nil }
             let health = health(site, origin: config.origin)
             if let wanted, wanted != health { return nil }
             if brief {
+                let repeated = nameCounts[site.name, default: 0] > 1
                 return .obj(["source_id": .str(AgentLookup.sourceID(site, origin: config.origin)), "name": .str(site.name),
+                             "subscription": repeated ? .text(subName) : nil,
                              "group": .text(filed?.name), "hidden": hidden ? .bool(true) : nil])
             }
             return .obj([
                 "source_id": .str(AgentLookup.sourceID(site, origin: config.origin)), "name": .str(site.name),
+                "subscription": .text(subName), "subscription_id": .text(subID),
                 "kind": .str(kind(site)), "health": .str(health),
                 "search": site.searchable ? .bool(store.searchSources.includes(site, origin: config.origin)) : .str("can't search"),
                 "pinned": store.pinnedSources.contains(site, origin: config.origin) ? .bool(true) : nil,

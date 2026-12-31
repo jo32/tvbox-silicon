@@ -73,7 +73,7 @@ struct MangaShelfSelectView: View {
     @State private var store = MangaStore.shared
     @State private var picks = ReadingPicks()
     @State private var started = false
-    /// Caching the picked comics whole (#11446): the confirmation, the queueing, and what it came to.
+    /// Caching the picked comics whole (#11446): the question, the queueing, and what it came to.
     @State private var confirmsCache = false
     @State private var caching = false
     @State private var cacheNotice: String?
@@ -139,14 +139,11 @@ struct MangaShelfSelectView: View {
             if picks.editing {
                 ReadingSelectionBar(picks: picks, shown: shown.map(\.id), action: L10n.text("Remove %lld comics", picks.selected.count),
                                     question: L10n.text("Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.", picks.selected.count),
-                                    confirm: L10n.text("Remove from Bookshelf"),
-                                    cacheLabel: L10n.text("Cache"),
-                                    cache: { if !caching { confirmsCache = true } }) {
+                                    confirm: L10n.text("Remove from Bookshelf"), caching: caching, cache: { confirmsCache = true }) {
                     withAnimation(ContinuousMotion.rows) { store.removeFromShelf(picks.selected) }
                     picks.finish()
                 }
-                .confirmationDialog(L10n.text("Cache all chapters of %lld comics?", picks.selected.count),
-                                    isPresented: $confirmsCache, titleVisibility: .visible) {
+                .confirmationDialog(L10n.text("Cache all chapters of %lld comics?", picks.selected.count), isPresented: $confirmsCache, titleVisibility: .visible) {
                     Button(L10n.text("Cache")) {
                         let picked = entries.filter { picks.selected.contains($0.id) }
                         Task { await cacheWhole(picked) }
@@ -159,7 +156,7 @@ struct MangaShelfSelectView: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: picks.editing)
-        // On the page, not the selection bar: a clean run finishes picking, and the bar goes with it.
+        // On the page, not the bar: when all went well the bar is gone by then.
         .alert(L10n.text("Cache"), isPresented: Binding(get: { cacheNotice != nil }, set: { if !$0 { cacheNotice = nil } })) {
             Button(L10n.text("OK"), role: .cancel) {}
         } message: {

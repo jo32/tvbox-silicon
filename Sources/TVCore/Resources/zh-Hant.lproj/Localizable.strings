@@ -1408,6 +1408,7 @@
 "Top Rated Movies" = "高分電影";
 "Top Rated TV Shows" = "高分影集";
 "Coming Soon" = "即將上映";
+"Airing Later" = "更晚播出";
 "Chinese TV Shows" = "華語影集";
 "Korean TV Shows" = "韓語影集";
 "Variety Shows" = "綜藝";
@@ -2882,6 +2883,8 @@
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "匹配這部作品…";
+"Match This Title" = "比對影片";
+"Try another name, or paste a TMDB or Douban link." = "換個名稱試試，或貼上 TMDB、豆瓣連結。";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "已匹配到作品，但無法確認季或集數。請手動設定片頭片尾時間。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "這個影片沒有匹配到 TMDB 作品，所以無法查找。";
 "No intro or outro times found for this episode." = "沒有找到這一集的片頭片尾時間。";
@@ -5329,10 +5332,6 @@
 "Select Books" = "選擇圖書";
 "Select Comics" = "選擇漫畫";
 "Remove %lld comics" = "移除 %lld 部漫畫";
-"Cache all chapters of %lld comics?" = "快取 %lld 部漫畫的全部章節？";
-"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所選漫畫的每一章都會加入快取佇列；已經快取的章節會略過。";
-"%lld comics queued for caching." = "%lld 部漫畫已加入快取佇列。";
-"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫畫沒能加入快取佇列。請檢查它們的來源後重試。";
 "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要從書架移除 %lld 部漫畫？它們的收藏、閱讀歷史和書籤會一併移除；快取章節會保留。";
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
@@ -5678,8 +5677,12 @@
 "New Project" = "新增專案";
 "Add File" = "加入檔案";
 "Copy Project Guide" = "拷貝專案指南";
+"The page needs one of these: %@." = "頁面裡至少要有其中一個：%@。";
+"Album Page" = "專輯詳情頁";
+"Artist Page" = "藝人詳情頁";
+"Book Page" = "書籍詳情頁";
+"Music Player" = "音樂播放器";
 "Title Page" = "影片詳情頁";
-"Video Page" = "影片播放頁";
 "The page “%@” shows the standard layout. %@" = "頁面「%@」已改用標準版面。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone 和 iPad 上的播放器與各個頁面。版面只會改變它包含檔案的頁面。";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "版面無法使用網路、你的檔案或帳號。播放器版面不知道你在看什麼；頁面版面能看到該頁面顯示的內容。";
@@ -5792,3 +5795,14 @@
 "Use App Settings" = "使用 App 設定";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "關閉後可單獨設定這個來源的雲端硬碟順序，並透過 iCloud 同步到你的其他裝置。";
 "Select a drive to put it first." = "選擇一個雲端硬碟即可排到最前。";
+"Start Without Waiting" = "不等待播放清單";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "開啟「不等待播放清單」後，即使清單仍在載入，四秒後也會先播放該頻道，其他頻道在載入完成後出現。";
+"Title, or a TMDB or Douban link" = "片名，或 TMDB、豆瓣連結";
+"Nothing was found at that link." = "此連結找不到對應的影片。";
+"Reset Reader Settings" = "重設閱讀設定";
+"Reset all reader settings?" = "重設所有閱讀設定？";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "文字、顏色、背景和翻頁方式會恢復預設，書架和閱讀進度不受影響。";
+"Cache all chapters of %lld comics?" = "快取 %lld 部漫畫的全部章節？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所選漫畫的每一章都會加入快取佇列；已經快取的章節會略過。";
+"%lld comics queued for caching." = "%lld 部漫畫已加入快取佇列。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫畫沒能加入快取佇列。請檢查它們的來源後重試。";

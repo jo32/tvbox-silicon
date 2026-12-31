@@ -74,6 +74,10 @@ public enum ComicFiles {
     /// opening a whole library as one comic can't list without end, but high enough for a long series whose chapters
     /// are folders: at 80, every chapter past the 79th silently never existed.
     static let folderLimit = 1000, depthLimit = 4
+    /// The most one page may weigh, however it is read — an archive entry, a picture file of a folder, or a page
+    /// checked before an installed copy is replaced. Past it the page is refused (`pageTooLarge`) instead of being
+    /// held whole in memory: a crafted archive could otherwise name a page of hundreds of megabytes.
+    static let pageLimit: Int64 = 64 << 20
 
     // MARK: Comics
 
@@ -110,7 +114,7 @@ public enum ComicFiles {
     /// cache knows, so neither the kept copy's cached index, its open archive nor its memoised
     /// volumes and pages can pass a replacement that is damaged, passworded or picture-less.
     /// A comic whose pictures are all in an archive inside it is checked through that archive.
-    /// The page read is bounded (`verifyPageLimit`, `verifyPixelLimit`) and decoded as a small
+    /// The page read is bounded (`pageLimit`, `verifyPixelLimit`) and decoded as a small
     /// thumbnail, so a text file named `001.jpg` does not pass and a huge page is never held
     /// whole just to prove the archive opens; a page past the bound is skipped for the next.
     static func verifyReadable(_ file: URL, name: String) async throws {
@@ -139,24 +143,23 @@ public enum ComicFiles {
         var failure: Error = ComicArchiveError.noImages, tried = 0
         for path in ordered {
             // Past the bound a page is not read at all: the next one may prove the archive.
-            guard let size = sizes[path], size > 0, size <= verifyPageLimit else {
-                failure = (sizes[path] ?? 0) > verifyPageLimit ? ComicArchiveError.pageTooLarge : ComicArchiveError.damaged
+            guard let size = sizes[path], size > 0, size <= pageLimit else {
+                failure = (sizes[path] ?? 0) > pageLimit ? ComicArchiveError.pageTooLarge : ComicArchiveError.damaged
                 continue
             }
             guard tried < 8 else { break }
             tried += 1
             do {
                 let data = try await archive.data(path)
-                guard data.count <= verifyPageLimit, decodesThumbnail(data) else { throw ComicArchiveError.damaged }
+                guard data.count <= pageLimit, decodesThumbnail(data) else { throw ComicArchiveError.damaged }
                 return
             } catch { failure = error }
         }
         throw failure
     }
 
-    /// The most a page checked before replacing a kept copy may weigh, and the most pixels it
-    /// may hold: enough for any ordinary scan, far from holding a crafted archive whole.
-    private static let verifyPageLimit: Int64 = 32 << 20
+    /// The most pixels a page checked before replacing a kept copy may hold: enough for any
+    /// ordinary scan, far from decoding a crafted archive's page whole.
     private static let verifyPixelLimit: Double = 100_000_000
 
     /// Whether these bytes are a picture this device can decode, proved by decoding a
@@ -528,11 +531,18 @@ public enum ComicFiles {
         return covers + ordered + rest.filter { !covers.contains($0) }
     }
 
-    /// A page's bytes.
+    /// A page's bytes, never past `pageLimit`: each way of reading one checks before it reads, and this
+    /// last check catches a size that was only known once the bytes arrived.
     static func data(_ page: String) async throws -> Data {
         guard let page = decode(ComicPage.self, page) else { throw TVError.invalidURL }
-        if let entry = page.entry { return try await ComicArchives.shared.archive(page.location).data(entry) }
-        return try await whole(page.location)
+        let data: Data
+        if let entry = page.entry {
+            data = try await ComicArchives.shared.archive(page.location).data(entry)
+        } else {
+            data = try await whole(page.location)
+        }
+        guard Int64(data.count) <= pageLimit else { throw ComicArchiveError.pageTooLarge }
+        return data
     }
 
     /// Whether a page is read from this device, and so isn't worth keeping in the pictures cache.
@@ -570,20 +580,25 @@ public enum ComicFiles {
         return CachedBytes(size: try await link.length()) { try await link.read($0, $1) }
     }
 
-    /// A picture file of a drive's folder, whole.
+    /// A picture file of a drive's folder, whole, and never past `pageLimit`.
     private static func whole(_ location: ComicLocation) async throws -> Data {
         let url = location.fileURL
         let source = try await CloudFiles.source(url)
-        if source.url.isFileURL { return try Data(contentsOf: source.url) }
-        if case .alist(let server) = CloudFiles.drive(key: location.drive), server.isSMB {
-            let bytes = try await bytes(location)
+        if source.url.isFileURL {
+            let bytes = try LocalFileBytes(source.url)
+            guard bytes.size <= pageLimit else { throw ComicArchiveError.pageTooLarge }
             return try await bytes.read(exactly: Int(bytes.size), at: 0)
         }
-        do { return try await RangedLink(source) { try await CloudFiles.source(url) }.whole() } catch TVError.http(403) {
+        if case .alist(let server) = CloudFiles.drive(key: location.drive), server.isSMB {
+            let bytes = try await bytes(location)
+            guard bytes.size <= pageLimit else { throw ComicArchiveError.pageTooLarge }
+            return try await bytes.read(exactly: Int(bytes.size), at: 0)
+        }
+        do { return try await RangedLink(source) { try await CloudFiles.source(url) }.whole(limit: pageLimit) } catch TVError.http(403) {
             guard case .baidu = CloudFiles.drive(key: location.drive),
                   let shown = try? await BaiduFiles.shared.picture(location.id, name: location.name) else { throw TVError.http(403) }
             Diagnostics.shared.record(.info, "comics", "baidu refused the original; reading its preview")
-            return try await RangedLink(shown) { shown }.whole()
+            return try await RangedLink(shown) { shown }.whole(limit: pageLimit)
         }
     }
 

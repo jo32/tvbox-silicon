@@ -82,6 +82,8 @@ public struct LastLiveChannel: Codable, Equatable, Sendable {
     public static let key = "live.lastChannel"
     /// The switch (Settings › Playback), off unless chosen.
     public static let resumeKey = "live.playLastChannel"
+    /// Its second switch: the channel starts alone when its playlist takes long. Off unless chosen.
+    public static let quickKey = "live.playLastChannelQuickly"
 
     public static func load(from defaults: UserDefaults) -> LastLiveChannel? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(LastLiveChannel.self, from: $0) }

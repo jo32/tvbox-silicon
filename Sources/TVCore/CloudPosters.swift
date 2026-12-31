@@ -258,7 +258,7 @@ public actor CloudPosters {
     /// Compared without case, spaces, punctuation or the difference between traditional and simplified characters.
     static func normalized(_ text: String) -> String {
         var value = text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text
-        value = value.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? value
+        value = NovelScript.simplified.convert(value)
         return String(value.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
     }
 }

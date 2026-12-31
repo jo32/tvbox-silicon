@@ -393,6 +393,8 @@ struct MusicPlaylistView: View {
         .onPlayPauseCommand { store.music.toggle() }
         #endif
         .musicPickerBar(picker, tracks: shown)
+        .onAppear { MusicCurrentPage.show(playlist: id) }
+        .onDisappear { MusicCurrentPage.hide(playlist: id) }
         #if DEBUG
         // `-qaSelect <n>` picks the first n songs, for screenshots.
         .task {

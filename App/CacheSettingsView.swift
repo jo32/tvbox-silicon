@@ -581,7 +581,8 @@ struct StorageCleanupView: View {
         result[.models, default: 0] += await Task.detached(priority: .utility) { AIUpscaleModels.size() }.value
         #if !os(tvOS)
         result[.comics, default: 0] += ComicDownloadLibrary.shared.size
-        result[.books, default: 0] += NovelBooks.savedText().bytes
+        // Off the main actor: a full folder is thousands of chapter files, and this ran on it.
+        result[.books, default: 0] += await Task.detached(priority: .utility) { NovelBooks.savedText().bytes }.value
         result[.voices, default: 0] += await Task.detached(priority: .utility) { KokoroModel.size() + NovelSpeechCache.size() }.value
         #endif
         return result

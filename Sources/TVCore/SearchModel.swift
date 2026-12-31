@@ -20,8 +20,9 @@ import Observation
     public private(set) var paused: [Site] = []
     /// Keys of the sources this search asks: searchable, not hidden by the viewer, not paused.
     public private(set) var asking: Set<String> = []
-    /// Asks only the first sources, each for a set time (#4925: Discover's title page); nil asks every source for as long
-    /// as it takes, as the Search tab does. Read when a search starts: change it before calling `search`.
+    /// Asks only the first sources, each for a set time (#4925: Discover's title page); nil asks every source, each
+    /// with `SearchLimits.global`'s time, as the Search tab does. Read when a search starts: change it before
+    /// calling `search`.
     @ObservationIgnored public var limits: SearchLimits?
     /// The sources `limits` left out of this search, in the order they would have been asked. A retry or a resumed
     /// search doesn't ask them; `askLeftOut` does, when the viewer asks.
@@ -484,7 +485,7 @@ import Observation
         total = completed + sites.count
         asking.formUnion(sites.map(\.key))
         trace("resume", "sites=\(sites.count) retry=\(retryFailures)")
-        run(sites, config: config, prepared: prepare(sites, config: config))
+        run(sites, config: config, prepared: prepare(sites, config: config), deadline: retryFailures ? nil : .global)
     }
 
     /// The viewer asked for the sources a limited search left out (#4925): they are asked now, each with the same time
@@ -532,7 +533,10 @@ import Observation
         return PreparedRun(arranged: arrange(sites, config: config, failing: failing), failing: failing)
     }
 
-    private func run(_ sites: [Site], config: Subscription, prepared: PreparedRun) {
+    /// `deadline`: the per-source time for this run when `limits` is nil. A fresh search uses
+    /// `SearchLimits.global`; a retry of the failures uses none, so a source cut off for slowness gets its full
+    /// time when the viewer asks again. With `limits` set (Discover) its own time always applies.
+    private func run(_ sites: [Site], config: Subscription, prepared: PreparedRun, deadline: SearchLimits? = .global) {
         let token = generation
         let keyword = keyword
         stopped = false; busy = !sites.isEmpty
@@ -555,7 +559,7 @@ import Observation
             guard self.generation == token else { self.trace("run-abandoned", "before-asking"); return }
             self.waitingSources = ordered
             await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http,
-                                      limits: self.limits, prechecked: true, onStart: { site in
+                                      limits: self.limits ?? deadline, prechecked: true, onStart: { site in
                 await self.started(site, token: token)
             }) { result in
                 await self.receive(result, token: token)

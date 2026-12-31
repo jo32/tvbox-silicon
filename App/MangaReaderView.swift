@@ -116,7 +116,7 @@ import TVCore
     }
 
     /// Opens `chapter` alone, at `page` (negative counts from the end).
-    func open(_ chapter: Int, page: Int = 0) async {
+    func open(_ chapter: Int, page: Int = 0, part: MangaPiece.Part = .whole) async {
         failure = nil
         failedOpen = nil
         generation += 1
@@ -135,7 +135,7 @@ import TVCore
             guard mine == generation else { traceChapter("open-superseded", "chapter=\(chapter)"); return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
-            position = Position(chapter: chapter, page: start)
+            position = Position(chapter: chapter, page: start, part: page < 0 || !mode.singlePage ? .whole : part)
             targetFromEnd = page < 0
             target = position
             traceChapter("open-landed", "chapter=\(chapter) start=\(start)")
@@ -154,7 +154,7 @@ import TVCore
     /// Opens again the chapter that failed to open.
     func retryOpen() async {
         let at = failedOpen ?? (position.chapter, position.page)
-        await open(at.chapter, page: at.page)
+        await open(at.chapter, page: at.page, part: at.chapter == position.chapter && at.page == position.page ? position.part : .whole)
     }
 
     /// Back to the chapter on screen after a chapter failed to open.
@@ -653,6 +653,7 @@ struct MangaReaderView: View {
     @State private var slowOpen = false
     @State private var opened = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     #if os(macOS)
     @Environment(Store.self) private var store
     #elseif os(iOS)
@@ -695,7 +696,7 @@ struct MangaReaderView: View {
                 }
             } else if let failure = model.failure {
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
-                           retry: { Task { await model.open(model.position.chapter, page: model.position.page) } },
+                           retry: { Task { await model.open(model.position.chapter, page: model.position.page, part: model.position.part) } },
                            goBack: { close() }, backTitle: L10n.text("Close"))
                     .padding().environment(\.colorScheme, .dark)
             } else {
@@ -781,7 +782,7 @@ struct MangaReaderView: View {
             case .chapters: MangaChapterPicker(model: model) { index in self.sheet = nil; Task { await model.open(index) } }
             }
         }
-        .task { await model.open(start.chapter, page: start.page); opened = true }
+        .task { await model.open(start.chapter, page: start.page, part: model.position.part); opened = true }
         // The bars hide two seconds in, and again two seconds after Page Adjustments closes: while it is
         // open the timer does not run, so closing it restarts the count instead of leaving the bars up.
         .task(id: "\(opened)-\(hideTimer)") {
@@ -798,6 +799,9 @@ struct MangaReaderView: View {
             if !Task.isCancelled { slowOpen = model.opening }
         }
         .onDisappear { model.cancelPrefetch(); model.coloring.stop(); model.save(force: true) }
+        // Progress saves are throttled and a throttled save is dropped, not deferred: going to the
+        // background is the last chance to keep the pages just turned, as the novel reader does.
+        .onChange(of: scenePhase) { _, phase in if phase == .background, !model.loaded.isEmpty { model.save(force: true) } }
         #if DEBUG
         // `-qaMangaColorDevice 1`: AI Coloring on from the start.
         .task { if UserDefaults.standard.bool(forKey: "qaMangaColorDevice"), !model.coloring.on { model.coloring.toggle() } }
@@ -1094,7 +1098,7 @@ struct MangaVerticalReader: View {
             // UIKit zooms the whole column, so the spot between the fingers stays under them (see MangaZoomView).
             MangaPinchZoom(controller: zoomer) {
                 column(proxy.size, top: top)
-                    .onTapGesture(count: 2, coordinateSpace: .local) { zoomer.toggle(at: $0) }
+                    .onTapGesture(count: 2, coordinateSpace: .global) { zoomer.toggle(atWindow: $0) }
                     .onTapGesture(coordinateSpace: .global) { tapped($0, in: proxy) }
                     .environment(\.colorScheme, .dark)
             }
@@ -1141,7 +1145,7 @@ struct MangaVerticalReader: View {
     private func tapped(_ point: CGPoint, in proxy: GeometryProxy) {
         // Judged in global coordinates: .local on the scrolling column reports where in the content the tap
         // fell, so once the reader had scrolled a screen every tap landed in the bottom third and turned
-        // down a page wherever it fell (#4886). The double-tap above keeps .local; zoom wants content points.
+        // down a page wherever it fell (#4886).
         let down = (point.y - proxy.frame(in: .global).minY) / max(proxy.size.height, 1)
         if down < 1 / 3 { turns.turn(-1, model) }
         else if down > 2 / 3 { turns.turn(1, model) }
@@ -1726,10 +1730,12 @@ struct MangaPagedReader: View {
                 }
             }
             #endif
-            .onChange(of: model.target) { _, target in
+            // initial: the target a chapter opened at was set before this reader existed, so
+            // without it the target is never spent and a slider jump back to that page is a no-op.
+            .onChange(of: model.target, initial: true) { _, target in
                 guard let target else { return }
                 // Back from the next chapter, a split last page opens on its second half.
-                spot = Spot(chapter: target.chapter, piece: model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page))
+                spot = Spot(chapter: target.chapter, piece: model.targetFromEnd ? start(MangaPiece(target.page), screens, last: true) : MangaPiece(target.page, target.part))
                 model.targetFromEnd = false
                 model.target = nil
             }
@@ -1918,12 +1924,8 @@ private extension CGSize {
 /// Lets SwiftUI taps reach the vertical reader's zoom.
 @MainActor final class MangaZoomController {
     fileprivate weak var view: MangaZoomView?
-    /// Double tap: zooms in around `point` (in the column's own, unzoomed space), or back out.
-    func toggle(at point: CGPoint) {
-        guard let view else { return }
-        view.toggleZoom(at: view.content.convert(point, to: view))
-    }
-    /// The same for a point in the window: a row scrolled sideways reports its own points where they are in the content.
+    /// Double tap, for a point in the window: a column or row scrolled along reports its own points
+    /// where they are in the content, offset by how far it has scrolled (#4886).
     func toggle(atWindow point: CGPoint) {
         guard let view else { return }
         view.toggleZoom(at: view.convert(point, from: nil))
@@ -2258,7 +2260,14 @@ private struct MangaReaderChrome: View {
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
-                if !model.single { Section { MangaBookmarkToggle(model: model) } }
+                Section {
+                    let saved = store.isFavorite(model.comic)
+                    Button(L10n.text(saved ? "Remove from Favorites" : "Favorite"), menuIcon: saved ? "heart.slash" : "heart") { store.toggleFavorite(model.comic) }
+                        .accessibilityIdentifier("manga.reader.favorite")
+                    if !model.single { MangaBookmarkToggle(model: model) }
+                    MangaReaderCacheMenu(comic: model.comic, chapter: model.chapters.indices.contains(model.position.chapter) ? model.chapters[model.position.chapter] : nil,
+                                         chapters: model.chapters)
+                }
                 Button(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles") { adjustingUpscaling = true }
                 Menu { MangaColoringEnginePicker(coloring: model.coloring).pickerStyle(.inline) } label: { Label(L10n.text("AI Coloring"), menuIcon: "paintpalette") }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers

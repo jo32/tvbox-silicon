@@ -32,16 +32,26 @@ public enum L10n {
     public static func resolvedLanguage(_ language: String? = nil, preferences: [String]? = nil) -> String {
         if let language { return match([language]) }
         if let preferences { return match(preferences) }
-        lock.lock()
-        let known = current
-        lock.unlock()
-        // A page reads hundreds of keys: the preferences are read once, not once a key.
-        if let known { return known }
-        let resolved = match(languagePreferences())
-        lock.lock()
-        current = resolved
-        lock.unlock()
-        return resolved
+        // A page reads hundreds of keys: the preferences are read once, not once a key. The reading itself
+        // stays outside the lock — it asks the defaults and the bundle, and every word of every page waits
+        // on this lock in `bundle(for:)` — so a language change landing mid-read is caught by the
+        // generation instead: `languageChanged()` moves it on, and a result worked out for the language
+        // before is neither kept nor answered with, only read again.
+        while true {
+            lock.lock()
+            let known = current
+            let started = generation
+            lock.unlock()
+            if let known { return known }
+            let resolved = match(languagePreferences())
+            lock.lock()
+            if generation == started {
+                current = resolved
+                lock.unlock()
+                return resolved
+            }
+            lock.unlock()
+        }
     }
 
     /// Forgets the language worked out, so the next lookup reads the preferences again and answers for the language in
@@ -52,6 +62,7 @@ public enum L10n {
         _ = launchedLanguage
         lock.lock()
         current = nil
+        generation &+= 1
         lock.unlock()
     }
 
@@ -102,6 +113,9 @@ public enum L10n {
     nonisolated(unsafe) private static var bundles: [String: Bundle] = [:]
     /// The language worked out last; nil again once `languageChanged()` says to read the preferences.
     nonisolated(unsafe) private static var current: String?
+    /// Moved on by every `languageChanged()`, so a reading of the preferences that straddles one is
+    /// recognised as answering for the language before it and thrown away. Guarded by `lock`, as `current` is.
+    nonisolated(unsafe) private static var generation = 0
 }
 
 /// A source's own words — a title, its synopsis, remarks and tags — shown in the script the app is

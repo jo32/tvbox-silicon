@@ -349,6 +349,9 @@ import TVCore
             }
             // Window › Floating Lyrics (#5169), beside the Mini Player; also in Music Settings and the song's menu.
             CommandGroup(before: .windowList) {
+                Button(L10n.text("Mini Player")) { store.music.windows.showMini(store) }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                    .disabled(store.music.track == nil)
                 MusicFloatingLyricsMenuItems()
                 Divider()
             }
@@ -360,18 +363,6 @@ import TVCore
                     .keyboardShortcut("q")
             }
         }
-        #endif
-        #if os(macOS)
-        // The music mini player, floating over other apps at the bottom right; also in the Window menu.
-        Window(L10n.text("Mini Player"), id: MusicMacMiniPlayer.windowID) {
-            MusicMacMiniPlayer().environment(store).modifier(ThemeTint()).modifier(AppLocale())
-        }
-        .windowStyle(.plain)
-        .windowLevel(.floating)
-        .windowResizability(.contentSize)
-        .restorationBehavior(.disabled)
-        .defaultPosition(.bottomTrailing)
-        .keyboardShortcut("m", modifiers: [.command, .shift])
         #endif
     }
 }
@@ -751,7 +742,7 @@ struct MacPlaybackMenu: View {
         Button(L10n.text("Previous Song")) { MacPlaybackKeys.unlessEditing(#selector(NSResponder.moveToLeftEndOfLine(_:))) { music.previous() } }
             .keyboardShortcut(.leftArrow, modifiers: .command)
             .disabled(!playing)
-        Button(L10n.text("Go to Current Song")) { music.presentsPlayer = true }
+        Button(L10n.text("Go to Current Song")) { music.windows.showPlayer(store) }
             .keyboardShortcut("l", modifiers: .command)
             .disabled(!playing)
         Divider()

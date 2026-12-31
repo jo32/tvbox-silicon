@@ -247,7 +247,7 @@ public actor AList {
         let items = data["content"] as? [[String: Any]] ?? []
         return items.compactMap { item in
             guard let name = item["name"] as? String else { return nil }
-            let modified = (item["modified"] as? String).flatMap(Self.date)
+            let modified = (item["modified"] as? String).flatMap { ServerDate.iso8601($0) }
             return CloudFile(id: (path == "/" ? "" : path) + "/" + name, name: name, isFolder: item["is_dir"] as? Bool ?? false,
                              size: (item["size"] as? NSNumber)?.int64Value ?? 0, modified: modified)
         }
@@ -361,13 +361,5 @@ public actor AList {
             throw server.signInRefused
         }
         return token
-    }
-
-    private static func date(_ text: String) -> Date? {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: text) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: text)
     }
 }

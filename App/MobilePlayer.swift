@@ -1905,7 +1905,7 @@ struct MobilePlayerView: View {
                         PlayerIcon.image(videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .menuOrder(.fixed)
-                    .chromeButton()
+                    .chromeButton().buttonBorderShape(.circle)
                     .accessibilityLabel(L10n.text("Picture Size"))
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
@@ -1917,7 +1917,7 @@ struct MobilePlayerView: View {
                         PlayerIcon.image("aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .menuOrder(.fixed)
-                    .chromeButton()
+                    .chromeButton().buttonBorderShape(.circle)
                     .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
                     .accessibilityValue(pictureAspect.title)
                     .accessibilityIdentifier("player.pictureAspectButton")
@@ -2510,7 +2510,8 @@ struct MobilePlayerView: View {
             PlayerIcon.image(DanmakuPreference.symbol(shown: showsDanmaku))
         }
         .menuOrder(.fixed)
-        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).menuIndicator(.hidden)
+        // The round shape the menu collapses back into (#11236), as in the UIKit controls.
+        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).buttonBorderShape(.circle).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Danmaku"))
         .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
         .accessibilityIdentifier("player.danmaku")
@@ -2547,7 +2548,7 @@ struct MobilePlayerView: View {
             .frame(minWidth: 36).padding(.horizontal, 6).frame(height: 36)
             .contentShape(Capsule())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(.plain).buttonBorderShape(.capsule).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(Self.speedLabel(playing))
         .accessibilityIdentifier("player.speed")
@@ -3700,16 +3701,19 @@ struct PlayerStatusBadge: View {
             if battery.level != nil || network != nil {
                 HStack(spacing: 4) {
                     if let network, let symbol = network.symbol {
-                        PlayerIcon.image(symbol).font(.system(size: 10, weight: .semibold))
+                        PlayerIcon.image(symbol).font(.system(size: oneLine ? 13 : 10, weight: .semibold))
                             .accessibilityLabel(network.title)
                     }
                     if let level = battery.level {
-                        BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
+                        BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage,
+                                     percentageSize: oneLine ? 13 : 9.5)
                     }
                 }
             }
         }
-        .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+        // On one line with the speed readout the whole corner reads at one size (#11228): the time at 14 beside
+        // the speed at 11.5 and the battery number at 9.5 read as three readouts, not one.
+        .font(.system(size: oneLine ? 13 : 14, weight: .semibold)).monospacedDigit()
         .lineLimit(1).fixedSize()
         .padding(.leading, grouped ? 14 : 0).padding(.trailing, grouped ? 6 : 0).frame(height: grouped ? 44 : nil)
         .onAppear { battery.start(); if showsConnection { connection.start() } }
@@ -3729,6 +3733,8 @@ private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
     var showsPercentage = false
+    /// The number's size: beside the time on one line it matches it (#11228), under it it stays the gauge's own.
+    var percentageSize: CGFloat = 9.5
     var body: some View {
         let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
         // Without a number inside, the outline was wider than the status bar's battery next to it (#4089).
@@ -3739,7 +3745,7 @@ private struct BatteryGauge: View {
         HStack(spacing: 1.5) {
             if showsPercentage {
                 Text(verbatim: "\(BatteryPercentage.percent(level))")
-                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
+                    .font(.system(size: percentageSize, weight: percentageSize > 10 ? .semibold : .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
             }
             RoundedRectangle(cornerRadius: height / 3, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)
@@ -3774,7 +3780,7 @@ struct PlayerStatusCorner: View {
     var speed: PlaybackSession? = nil
     var body: some View {
         HStack(spacing: 8) {
-            if let speed { PlaybackSpeedReadout(session: speed) }
+            if let speed { PlaybackSpeedReadout(session: speed, joined: true) }
             PlayerStatusBadge(grouped: false, oneLine: speed != nil)
         }
             .opacity(speed == nil ? 1 : 0.65)

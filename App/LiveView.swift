@@ -23,6 +23,7 @@ struct LiveView: View {
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     /// Play Last Channel (#3985): Live TV opens on the channel watched last.
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
     @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// Play Last Channel ran when the tab first showed; coming back from a playlist or the player doesn't run it again.
@@ -55,15 +56,16 @@ struct LiveView: View {
                                 }
                                 #if os(tvOS)
                                 // No toolbar on Apple TV: the way to hide a platform or bring one back is where the list ends.
+                                // The app's own glass: the system's bordered button drew its words in its own accent colour (#11215).
                                 RouteLink { LiveSourcesEditor(presented: false) } label: {
                                     Label(L10n.text("Hide or Show Live TV"), systemImage: "eye.slash")
                                 }
-                                .buttonStyle(.bordered)
+                                .controlButton()
                                 if !store.checkablePlaylists.isEmpty {
                                     RouteLink { LiveSourceCheckView() } label: {
                                         Label(L10n.text("Check Live Sources"), systemImage: "checklist")
                                     }
-                                    .buttonStyle(.bordered)
+                                    .controlButton()
                                 }
                                 #endif
                             }
@@ -76,11 +78,10 @@ struct LiveView: View {
                         }
                     }.pageContainer()
                 }
-                .browseSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
+                .browseSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"), onSubmit: { remember(query); searchFocused = false })
                 #if !os(tvOS)
                 .searchFieldFocused($searchFocused)
                 #endif
-                .onSearchSubmit { remember(query); searchFocused = false }
                 // Merge Channels Across Playlists reads the playlists while the viewer picks one.
                 .task { store.refreshLiveLineIndex() }
                 #if os(macOS)
@@ -96,7 +97,7 @@ struct LiveView: View {
                 VStack(spacing: 40) {
                     EmptyResults(symbol: "eye.slash", title: L10n.text("All Live TV Is Hidden"),
                                  message: L10n.text("Show platforms and playlists again in Hide or Show Live TV."))
-                    RouteLink { LiveSourcesEditor(presented: false) } label: { Text(L10n.text("Hide or Show Live TV")) }.buttonStyle(.bordered)
+                    RouteLink { LiveSourcesEditor(presented: false) } label: { Text(L10n.text("Hide or Show Live TV")) }.controlButton()
                 }
                 #else
                 EmptyPage(symbol: "eye.slash", title: L10n.text("All Live TV Is Hidden"),
@@ -165,18 +166,38 @@ extension LiveView {
     /// Plays the channel watched last, from its playlist as it loads now, so Previous/Next Channel and the channel list
     /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, the
     /// playlist is gone or hidden, or the playlist no longer lists the channel. A playlist that can't be loaded right now
-    /// still gets its channel tried, alone.
+    /// still gets its channel tried, alone. With Start Without Waiting on, so does one still loading after four seconds,
+    /// and the player gets the rest of its channels when they arrive (#11004).
     private func resumeLastChannel() async {
         guard playsLastChannel, !resuming, store.playing == nil,
               let last = LastLiveChannel.load(from: Profiles.shared.currentDefaults),
               let source = store.liveSources.first(where: { $0.id == last.source }) else { return }
         resuming = true
         defer { resuming = false }
-        guard let playlist = try? await HTTPClient().playlist(source) else {
-            guard !Task.isCancelled, store.playing == nil else { return }
-            return store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
+        let loading = Task { try? await HTTPClient().playlist(source) }
+        var playlist: LivePlaylist?
+        var waited = true
+        if startsWithoutWaiting {
+            // A task group would wait for the slow list after all: it ends only when each of its tasks has.
+            let first = AsyncStream<(LivePlaylist?, Bool)> { answer in
+                Task { answer.yield((await loading.value, true)); answer.finish() }
+                Task { try? await Task.sleep(for: .seconds(4)); answer.yield((nil, false)); answer.finish() }
+            }
+            for await answer in first { (playlist, waited) = answer; break }
+        } else {
+            playlist = await loading.value
         }
-        guard let found = last.match(in: playlist.channels), !Task.isCancelled, store.playing == nil else { return }
+        guard !Task.isCancelled, store.playing == nil else { return loading.cancel() }
+        guard let playlist else {
+            store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
+            guard !waited else { return }
+            // Not this view's task: the player covers the page, and the list is for the player.
+            Task { [store] in
+                if let late = await loading.value { store.fillLineup(of: last.channel, from: late, source: source) }
+            }
+            return
+        }
+        guard let found = last.match(in: playlist.channels) else { return }
         store.watch(found, from: playlist, of: source)
     }
 }
@@ -833,7 +854,9 @@ private struct TVChannelGuide: View {
                                     .focused($focusedChannel, equals: channel.id)
                             }
                         }.padding(4)
-                    }.scrollClipDisabled().tvFocusSection()
+                    }
+                    // Rows run on to the screen's bottom edge, but never up over the count above them (#11218).
+                    .scrollClipDisabled().clipShape(BelowTopEdge()).tvFocusSection()
                 }
             }
         }
@@ -965,6 +988,11 @@ private struct TVGuideLogo: View {
             .background(TVStyle.raised, in: RoundedRectangle(cornerRadius: 8))
             .clipShape(RoundedRectangle(cornerRadius: 8))
     }
+}
+
+/// Clips at the top edge alone.
+private struct BelowTopEdge: Shape {
+    func path(in rect: CGRect) -> Path { Path(CGRect(x: rect.minX - 200, y: rect.minY, width: rect.width + 400, height: rect.height + 200)) }
 }
 
 private struct TVGuideRowStyle: ButtonStyle {

@@ -136,7 +136,9 @@ public enum LiveVariantSound {
     private static func read(_ url: URL, headers: [String: String]) async -> String? {
         var request = URLRequest(url: url, timeoutInterval: 4)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
+        // Bounded while reading, not only after: the size check below refused a large master only once
+        // it was already whole in memory.
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: .shared, maximumBytes: 2_000_000),
               ((response as? HTTPURLResponse)?.statusCode).map({ (200..<300).contains($0) }) ?? false,
               data.count < 2_000_000 else { return nil }
         let text = String(decoding: data, as: UTF8.self)

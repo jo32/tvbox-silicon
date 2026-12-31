@@ -231,6 +231,25 @@ public enum SourceSwitch {
         return index < other.count ? other[index] : nil
     }
 
+    /// Matches a saved history episode name (such as S02E03 or 第12集) against another source's episode list (#11428).
+    /// Nil when it can't tell which one it is, so nobody lands on the first episode of a series they were deep into.
+    public static func episode(named episodeName: String, in episodes: [Episode]) -> Episode? {
+        guard let first = episodes.first else { return nil }
+        if let number = TMDBMatch.episodeNumber(episodeName) {
+            let numbered = episodes.compactMap { episode in TMDBMatch.episodeNumber(episode.name).map { (episode, $0) } }
+            if let wanted = seasonEpisode(episodeName) {
+                let tagged = numbered.compactMap { pair in seasonEpisode(pair.0.name).map { (pair.0, $0) } }
+                if !tagged.isEmpty {
+                    return tagged.first { $0.1.season == wanted.season && $0.1.episode == wanted.episode }?.0
+                }
+            }
+            if let match = numbered.first(where: { $0.1 == number }) { return match.0 }
+            // A film on one source can be "第1集" on another.
+            return numbered.isEmpty && episodes.count == 1 && number == 1 ? first : nil
+        }
+        return episodes.first { $0.name == episodeName } ?? (episodes.count == 1 ? first : nil)
+    }
+
     /// The season and episode a name states as S02E03, when it states both.
     private static func seasonEpisode(_ name: String) -> (season: Int, episode: Int)? {
         guard let match = name.firstMatch(of: seasonEpisodeMark),

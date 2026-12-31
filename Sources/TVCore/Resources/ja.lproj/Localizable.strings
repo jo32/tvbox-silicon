@@ -1408,6 +1408,7 @@
 "Top Rated Movies" = "高評価の映画";
 "Top Rated TV Shows" = "高評価のテレビ番組";
 "Coming Soon" = "近日公開";
+"Airing Later" = "今後放送";
 "Chinese TV Shows" = "中国語のドラマ";
 "Korean TV Shows" = "韓国語のドラマ";
 "Variety Shows" = "バラエティ";
@@ -2882,6 +2883,8 @@
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "この作品を選ぶ…";
+"Match This Title" = "作品を照合";
+"Try another name, or paste a TMDB or Douban link." = "別の名前で試すか、TMDBまたは豆瓣のリンクを貼り付けてください。";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "作品は特定できましたが、シーズンまたはエピソード番号を確認できませんでした。オープニングとエンディングの時間を手動で設定してください。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "この動画は TMDB の作品と紐づいていないため、調べられません。";
 "No intro or outro times found for this episode." = "このエピソードのオープニングとエンディングの時間は見つかりませんでした。";
@@ -5331,10 +5334,6 @@
 "Select Books" = "本を選択";
 "Select Comics" = "漫画を選択";
 "Remove %lld comics" = "漫画 %lld 件を削除";
-"Cache all chapters of %lld comics?" = "%lld 件の漫画の全話をキャッシュしますか？";
-"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "選んだ漫画の全話がキャッシュ待ちに追加されます。すでにキャッシュ済みの話はスキップされます。";
-"%lld comics queued for caching." = "%lld 件の漫画をキャッシュ待ちに追加しました。";
-"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 件の漫画をキャッシュ待ちに追加できませんでした。ソースを確認して再試行してください。";
 "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "本棚から漫画 %lld 件を削除しますか？お気に入り、読書履歴、ブックマークも一緒に削除されます。キャッシュ済みの章は残ります。";
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
@@ -5680,8 +5679,12 @@
 "New Project" = "新規プロジェクト";
 "Add File" = "ファイルを追加";
 "Copy Project Guide" = "プロジェクトガイドをコピー";
+"The page needs one of these: %@." = "ページには次のどれかが必要です：%@。";
+"Album Page" = "アルバムページ";
+"Artist Page" = "アーティストページ";
+"Book Page" = "本のページ";
+"Music Player" = "ミュージックプレーヤー";
 "Title Page" = "作品ページ";
-"Video Page" = "動画ページ";
 "The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";
 "The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone と iPad のプレーヤーと各ページ。レイアウトは、ファイルがあるページだけを変えます。";
 "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "レイアウトはネットワーク、ファイル、アカウントを使えません。プレーヤーのレイアウトには視聴中の内容が伝わらず、ページのレイアウトにはそのページに表示される内容が見えます。";
@@ -5794,3 +5797,14 @@
 "Use App Settings" = "アプリの設定を使用";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "オフにすると、このソース専用のドライブ順を設定できます。iCloud同期でほかのデバイスにも反映されます。";
 "Select a drive to put it first." = "ドライブを選択すると先頭に移動します。";
+"Start Without Waiting" = "プレイリストを待たずに再生";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "「プレイリストを待たずに再生」をオンにすると、読み込み中でも4秒後にチャンネルの再生が始まります。ほかのチャンネルは読み込み後に表示されます。";
+"Title, or a TMDB or Douban link" = "タイトル、または TMDB・Douban のリンク";
+"Nothing was found at that link." = "このリンクの作品は見つかりませんでした。";
+"Reset Reader Settings" = "読書設定をリセット";
+"Reset all reader settings?" = "すべての読書設定をリセットしますか？";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "文字、色、背景、ページめくりが初期設定に戻ります。本と読書位置はそのままです。";
+"Cache all chapters of %lld comics?" = "%lld 件の漫画の全話をキャッシュしますか？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "選んだ漫画の全話がキャッシュ待ちに追加されます。すでにキャッシュ済みの話はスキップされます。";
+"%lld comics queued for caching." = "%lld 件の漫画をキャッシュ待ちに追加しました。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 件の漫画をキャッシュ待ちに追加できませんでした。ソースを確認して再試行してください。";

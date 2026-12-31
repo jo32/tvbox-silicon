@@ -102,6 +102,38 @@ private let base = PlayerLayoutScript.samples[0]
         #expect(third.view.parts.contains("Danmaku"))
         #expect(third.commands.isEmpty)
     }
+
+    @Test func aPageKeepsAskingNewQuestionsAndRetriesOnesThatNeverCame() async throws {
+        let project = try LayoutProject(files: [
+            "project.json": #"{"pages":{"explore":"explore.js"}}"#,
+            "explore.js": """
+                export default ({ page }) => {
+                    const found = page.load("explore.search", { query: "q" + page.q });
+                    return HStack(Text(found ? "yes" : "no"));
+                };
+                """,
+        ])
+        let script = try await PlayerLayoutScript.load(project, page: .explore)
+        func ask(_ q: Int) async throws -> PlayerLayoutScript.Answer { try await script.render(page: .object(["q": .number(Double(q))])) }
+        // More distinct questions over the page's life than it may hold at once: the oldest answers make room
+        // instead of the page failing (#11280 item 2).
+        for q in 0...100 {
+            let answer = try await ask(q)
+            #expect(answer.asks.count == 1, "q\(q)")
+            _ = try await script.answered(try #require(answer.asks.first), value: .object(["items": .array([])]))
+        }
+        // The newest answer is still there; the oldest was let go and is asked again.
+        #expect(try await ask(100).asks.isEmpty)
+        #expect(try await ask(0).asks.count == 1)
+        // An answer that never came is not asked again at once, and is asked again after the page has run on
+        // without it (#11280 item 4).
+        let lost = try await ask(200)
+        _ = try await script.answered(try #require(lost.asks.first), value: nil)
+        #expect(try await ask(200).asks.isEmpty)
+        var retried = 0
+        for _ in 0..<30 { retried += try await ask(200).asks.count }
+        #expect(retried == 1)
+    }
 }
 
 @Suite struct PlayerLayoutEngineTests {
@@ -253,6 +285,30 @@ private let base = PlayerLayoutScript.samples[0]
         #expect(again.items.map(\.id) == [mine.id, added.id, copy.id])
         try await again.update(mine.id)
         #expect(again.text(of: mine.id) == first)
+    }
+
+    @Test func aNoteNamesALayoutAndSurvivesItsUpdate() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults) { _ in Data(PlayerLayoutLibrary.template.utf8) }
+        // Two uploads of one script share its name; a note tells them apart (#11145).
+        let first = try await library.add("https://example.com/one.js")
+        let second = try await library.add("https://example.com/two.js")
+        #expect(first.name == second.name && first.displayName == first.name)
+        library.note(second.id, "  Mine for films  ")
+        #expect(library.items.first { $0.id == second.id }?.displayName == "Mine for films")
+        // Updating from its address rewrites the script's name, not the viewer's.
+        try await library.update(second.id)
+        #expect(library.items.first { $0.id == second.id }?.displayName == "Mine for films")
+        // Kept for the next launch, and clearing it brings the script's name back.
+        let again = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(again.items.first { $0.id == second.id }?.note == "Mine for films")
+        again.note(second.id, " ")
+        #expect(again.items.first { $0.id == second.id }?.displayName == second.name)
+        // A layout kept before notes existed still reads.
+        let old = Data(#"[{"id":"a","name":"Old","author":"","version":""}]"#.utf8)
+        #expect(try JSONDecoder().decode([SavedPlayerLayout].self, from: old).first?.displayName == "Old")
     }
 
     @Test func editsCountTogetherOrNotAtAll() throws {

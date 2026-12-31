@@ -49,6 +49,10 @@ import Testing
         let second = try await script.answered(ask, value: .object(["items": .array([.object(["id": .string("a"), "poster": .string("p")])])]))
         #expect(second.view.children[1].children.first?.options["address"] == .string("p"))
         #expect(try await script.call(0, of: second.run).commands == [.init(name: "open", value: nil, text: "a")])
+        // The music's own actions.
+        let music = try LayoutProject(files: ["project.json": #"{"pages":{"music-player":"m.js"}}"#, "m.js": "export default ({ page }) => HStack(PlayPause({ size: 20 }).glass(), Button('forward', () => { page.show('queue'); page.seek(5); }))"])
+        let player = try await PlayerLayoutScript.load(music, page: .musicPlayer), drawn = try await player.render(page: .object([:]))
+        #expect(try await player.call(0, of: drawn.run).commands == [.init(name: "show", value: nil, text: "queue"), .init(name: "seek", value: 5)])
         // An answer that is a mistake is the script's mistake too.
         await #expect(throws: PlayerLayoutError.self) { _ = try await script.answered(ask, value: nil, error: "No such list") }
         // The player's file isn't a page's.
@@ -61,7 +65,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
         // The app's own example works, every page of views as well.
         let example = try #require(LayoutProject.example)
-        #expect(example.pages.count == 4)
+        #expect(example.pages.count == LayoutProject.Page.allCases.count - 1)
         let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
         let item = try await library.keep(example)
         library.choose(item.id)
@@ -69,6 +73,8 @@ import Testing
         #expect(library.project == example && library.playing == nil && item.pages?.contains("explore") == true)
         // A page nothing can be played from is refused, and changes nothing.
         await #expect(throws: PlayerLayoutError.noEpisodes) { try await library.keep(example.with("pages/watch.js", "export default () => Heading()"), as: item.id) }
+        // The music player keeps its play button whatever is open in it.
+        await #expect(throws: PlayerLayoutError.lacks("Transport, PlayPause")) { try await library.keep(example.with("pages/music-player.js", "export default ({ page }) => page.panel ? Lyrics() : Transport()"), as: item.id) }
         try await library.keep(example.with("pages/watch.js", "export default () => Episodes()"), as: item.id)
         #expect(library.versions(of: item.id) == [example.files] && library.project?.files["pages/watch.js"] == "export default () => Episodes()")
         let again = PlayerLayoutLibrary(folder: folder, defaults: defaults)
@@ -76,6 +82,19 @@ import Testing
         again.remove(item.id)
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
         #expect(again.project == nil && left == ["layouts.json"])
+    }
+
+    @MainActor @Test func aDamagedLayoutListIsSetAside() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("[{\"id\":".utf8).write(to: folder.appending(path: "layouts.json"))
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(library.items.isEmpty)
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+        let copy = try #require(left.first { $0.hasPrefix("layouts.json.corrupt-") })
+        #expect(try Data(contentsOf: folder.appending(path: copy)) == Data("[{\"id\":".utf8))
     }
 
     @Test func isKeptInAFolder() throws {
@@ -103,6 +122,36 @@ import Testing
         zip.executableURL = URL(filePath: "/usr/bin/zip"); zip.arguments = ["-qr", "out.zip", "mine-main"]; zip.currentDirectoryURL = folder
         try zip.run(); zip.waitUntilExit()
         #expect(try LayoutProject(zip: Data(contentsOf: folder.appending(path: "out.zip"))) == project)
+    }
+
+    @Test func enforcesTheZippedProjectsFileLimitWithoutDroppingFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appending(path: "project"), withIntermediateDirectories: true)
+        let names = ["project/project.json", "project/player.js"]
+            + (2..<LayoutProject.mostFiles).map { "project/file\($0).js" }
+        let outside = "outside.js", overflow = "project/overflow.js"
+        for name in names + [outside, overflow] {
+            let text = name.hasSuffix("/project.json") ? #"{"pages":{"player":"player.js"}}"# : "// \(name)"
+            try Data(text.utf8).write(to: folder.appending(path: name))
+        }
+
+        func archive(_ name: String, _ entries: [String]) throws -> Data {
+            let zip = Process()
+            zip.executableURL = URL(filePath: "/usr/bin/zip"); zip.arguments = ["-q", name] + entries; zip.currentDirectoryURL = folder
+            try zip.run(); zip.waitUntilExit()
+            try #require(zip.terminationStatus == 0)
+            return try Data(contentsOf: folder.appending(path: name))
+        }
+
+        // Put an unrelated file before the last two project files so it can't consume a slot.
+        let entries = Array(names.dropLast(2)) + [outside] + Array(names.suffix(2))
+        let atLimit = try LayoutProject(zip: archive("fits.zip", entries))
+        #expect(atLimit.files.count == LayoutProject.mostFiles)
+        let tooMany = try archive("overflow.zip", entries + [overflow])
+        #expect(throws: LayoutProject.Problem(L10n.text("A layout project can have at most %d files.", LayoutProject.mostFiles))) {
+            try LayoutProject(zip: tooMany)
+        }
     }
     #endif
 }

@@ -65,6 +65,8 @@ struct WatchNowPhonePage: View {
                     }
                     .padding(.top, showHero ? 0 : 8)
                     .padding(.bottom, 28)
+                    // A row laid out at once may ask for more than the screen before its covers are in (#11332).
+                    .frame(width: proxy.size.width, alignment: .leading)
                     // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
                     .modifier(WatchNowPhoneTheme(state: hero, on: showHero && usesPosterTint))
                     // As Discover (#3412): the geometry reader only on iOS 17 and macOS 14. On later systems it changed on
@@ -402,6 +404,7 @@ private struct WatchNowPhoneHero: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     @StoredSetting(WatchNowHeroTitle.key) private var titleStyle = WatchNowHeroTitle.logo
+    @State private var changingSourceFor: PlaybackHistoryEntry?
     let entries: [PlaybackHistoryEntry]
     let state: WatchNowHeroState
     let width: CGFloat
@@ -459,6 +462,8 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = shown } }
             }))
             .scrollIndicators(.hidden)
+            // Its pages' width whatever the page around it takes: wider for a moment, it opened between two titles (#11332).
+            .frame(width: width)
             // No animation from the copy to its page: with one the pager would scroll back through every title (#9995).
             .modifier(WatchNowHeroScrollFeed(width: width, state: state, lead: loops ? 1 : 0) {
                 guard copy != nil else { return }
@@ -472,6 +477,15 @@ private struct WatchNowPhoneHero: View {
         }
         .frame(height: height)
         .accessibilityIdentifier("home.upNext")
+        .sheet(item: $changingSourceFor) { entry in
+            DetailSourcesSheet(name: entry.context.videoName, year: entry.context.year, site: entry.context.sourceKey) { match in
+                changingSourceFor = nil
+                store.switchHistorySource(entry, to: match)
+            } searchAll: {
+                changingSourceFor = nil
+                store.searchVideos(entry.context.videoName)
+            }
+        }
     }
 
     private func page(_ entry: PlaybackHistoryEntry) -> some View {
@@ -537,6 +551,9 @@ private struct WatchNowPhoneHero: View {
         .contextMenu {
             if let openDetails, let route = store.historyDetailsRoute(entry) {
                 Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails(route) }
+            }
+            if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSourceFor = entry }
             }
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.removeHistory([entry.id])
@@ -700,7 +717,8 @@ struct WatchNowPhoneSkeletonRow: View {
             }
         }
         .padding(.horizontal, DiscoverLayout.gutter)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Four covers are wider than a phone: with no least width the row stretched the page around it (#11303, #11417).
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.text("Loading…"))

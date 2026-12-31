@@ -163,6 +163,9 @@ struct MusicOrderSection: View {
     let footer: String?
     var open: ((MusicProviderID) -> Void)? = nil
     @State private var drops = 0
+    #if os(macOS)
+    @State private var dropTarget: String?
+    #endif
 
     var body: some View {
         let music = store.music
@@ -181,6 +184,13 @@ struct MusicOrderSection: View {
                     }
                     .deleteDisabled(true)
                     .moveDisabled(!reorders)
+                    #if os(macOS)
+                    .modifier(MusicOrderDrag(id: item.rawValue, enabled: reorders, target: $dropTarget) { dragged in
+                        guard let from = items.firstIndex(where: { $0.rawValue == dragged }), from != index else { return }
+                        withAnimation(.smooth(duration: 0.3)) { model.move([from], from < index ? index + 1 : index) }
+                        drops += 1
+                    })
+                    #endif
                     #if os(iOS)
                     // One-glance rows (~56 pt), as in Apple's own reorderable lists; the list's own insets are roomier.
                     .listRowInsets(EdgeInsets(top: 7, leading: 20, bottom: 7, trailing: 20))
@@ -207,6 +217,44 @@ struct MusicOrderSection: View {
         }
     }
 }
+
+#if os(macOS)
+/// A source dragged onto another takes its place. `onMove` works only in a `List`: in the Mac's settings pages, which
+/// are forms, the rows showed a handle and stayed put (#11198).
+private struct MusicOrderDrag: ViewModifier {
+    private struct Payload: Codable, Transferable {
+        let source: String
+        static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
+    }
+    let id: String
+    let enabled: Bool
+    @Binding var target: String?
+    let move: (String) -> Void
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .contentShape(Rectangle())
+                .draggable(Payload(source: id))
+                .dropDestination(for: Payload.self) { items, _ in
+                    target = nil
+                    guard let dragged = items.first?.source, dragged != id else { return false }
+                    move(dragged)
+                    return true
+                } isTargeted: { over in
+                    if over { target = id } else if target == id { target = nil }
+                }
+                .overlay {
+                    if target == id {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+                            .padding(.horizontal, -6).allowsHitTesting(false)
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// One source in `MusicOrderSection`.
 struct MusicOrderRow: View {

@@ -120,3 +120,30 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
     #expect(mac.playlist(list.id)?.added.keys.sorted() == [a.id, b.id])
     #expect(mac.playlist(list.id)?.tracks(in: .added) == [b, a, c])
 }
+
+/// Playlists that can't be decoded are set aside, not read as none and then saved (or synced) over: an empty
+/// save writes nothing until the listener makes a playlist again. Deleting the last playlist on a readable
+/// list still saves the empty list.
+@MainActor @Test func damagedPlaylistsAreSetAsideAndNotOverwrittenByAnEmptyList() throws {
+    let suite = "playlists-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let damaged = Data("[{\"id\":\"a\",\"name\":\"Mix\"}".utf8)
+    defaults.set(damaged, forKey: "musicPlaylists")
+    let playlists = MusicPlaylists(defaults: defaults, compresses: false)
+    var changes = 0
+    playlists.onChange = { changes += 1 }
+    #expect(playlists.playlists.isEmpty)
+    playlists.delete("missing")
+    playlists.restore([])
+    playlists.adopt([])
+    #expect(changes == 0 && defaults.data(forKey: "musicPlaylists") == damaged)
+    // Making a playlist is the listener's own new list: it saves and syncs.
+    let made = playlists.create(name: "Mix", fallback: "New Playlist")
+    #expect(changes == 1)
+    #expect(MusicPlaylists(defaults: defaults, compresses: false).playlists.map(\.id) == [made.id])
+    // Deleting it again is a readable list emptied on purpose: the empty list saves and syncs.
+    playlists.delete(made.id)
+    #expect(changes == 2)
+    #expect(try JSONDecoder().decode([MusicPlaylist].self, from: #require(defaults.data(forKey: "musicPlaylists"))).isEmpty)
+}

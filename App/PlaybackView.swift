@@ -737,8 +737,6 @@ import CoreAudio
     private(set) var audioChoice: CMPersistentTrackID?
     /// Those of the tracks that nothing here decodes (TrueHD in an MP4, `PlayableSound`): never the one kept playing.
     @ObservationIgnored private var ungroupedUnplayable: Set<CMPersistentTrackID> = []
-    /// The item has subtitle tracks of its own (shown in AVKit's Subtitles menu, not with the subtitle files).
-    var hasOwnSubtitles: Bool { mediaTracks.legible?.options.isEmpty == false }
     /// A live stream: played at the live edge, without scrubbing.
     private(set) var isLive = false
     /// The ready item has a positive, finite duration for the seek controls.
@@ -1050,7 +1048,22 @@ import CoreAudio
         if session.category != choice.avCategory || session.mode != choice.avMode {
             try? choice.apply()
         }
-        try? session.setActive(true)
+        do { try session.setActive(true) }
+        catch {
+            // After a long pause the system can refuse the activation — '!act', or '!pla' when another app
+            // holds the session — and the player then goes on without sound (#11405), quitting and reopening
+            // the video being the only way back. Deactivating, putting the category back and trying once more
+            // recovers the session; the swallowed failure used to leave no trace, and the start line below
+            // still reported a start that never happened.
+            Diagnostics.shared.failure("player", "audio reactivation", error)
+            do {
+                try? session.setActive(false, options: [])
+                try choice.apply()
+                try session.setActive(true)
+            } catch {
+                Diagnostics.shared.failure("player", "audio reactivation retry", error)
+            }
+        }
         // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
         // the system actually applied, for logs the viewer sends from Settings.
         Diagnostics.shared.record(.info, "player",
@@ -4792,13 +4805,15 @@ extension PlaybackSession {
         var canRetryDirectHLS = false
         /// A replay endpoint named as HLS whose actual response is a continuous transport stream.
         var replayTransportStream = false
+        /// A queued episode repackaged before it plays, as AVPlayer would show no picture (`repackagedUpcoming`).
+        var repackagedPicture = false
     }
 
     private func adoptHLSAdapter(_ prepared: Prepared, channel: Channel, generation active: UUID) {
         if let proxy, proxy !== prepared.adapter { Task { await proxy.stop() } }
         proxy = prepared.adapter; proxyOrigin = prepared.adapterOrigin
         canRetryDirectHLS = prepared.canRetryDirectHLS
-        if prepared.replayTransportStream { repackagedForPicture = true }
+        if prepared.replayTransportStream || prepared.repackagedPicture { repackagedForPicture = true }
         if let proxy { renewLive(proxy, channel: channel, generation: active) }
     }
 
@@ -5190,11 +5205,14 @@ extension PlaybackSession {
         let activeGeneration = generation
         upcomingTask = Task { [weak self] in
             guard let next = await upcomingEpisode(), let self, self.generation == activeGeneration, !Task.isCancelled else { return }
-            let prepared: Prepared
+            var prepared: Prepared
             do { prepared = try await self.prepare(next) }
             catch {
                 Diagnostics.shared.record(.warning, "player", "upcoming not prepared \(Self.describe(error))")
                 return
+            }
+            if self.generation == activeGeneration, !Task.isCancelled, let remuxed = await self.repackagedUpcoming(next, url: prepared.url) {
+                prepared.url = remuxed; prepared.repackagedPicture = true
             }
             guard self.generation == activeGeneration, !Task.isCancelled, !self.looping, self.playsOn(),
                   !prepared.matroska, !prepared.pluginProxy, self.player.currentItem === item else {
@@ -5298,6 +5316,29 @@ extension PlaybackSession {
         }
         guard upcoming != nil else { return }
         player.actionAtItemEnd = SleepTimer.shared.endsWithItem || sleepFadeRevision != nil ? .pause : .advance
+    }
+
+    /// The next episode repackaged before it is queued, when AVPlayer would play only its sound (HEVC in MPEG-TS): queued as
+    /// it was, each episode began with seconds of sound over a black screen until its frames were missed (#11415). Nil for
+    /// any other stream, and for one that can't be repackaged, which is queued as it is.
+    private func repackagedUpcoming(_ next: Channel, url: URL) async -> URL? {
+        let upstream = LiveRepair.upstream(url) ?? url
+        // The TV an episode is sent to fetches it itself, and can't reach what is repackaged on this device.
+        guard !player.isExternalPlaybackActive,
+              !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
+              upstream.absoluteString.lowercased().contains("m3u8") else { return nil }
+        if !repackagedForPicture, !RepackagedServers.contains(next.url) {
+            guard await HLSPicture.hevcInTransportStream(upstream, headers: next.headers) else { return nil }
+        }
+        Remux.screenCaptured = Self.screenCaptured
+        do {
+            let remuxed = try await HLSRemux.open(upstream, headers: next.headers)
+            Diagnostics.shared.record(.info, "player", "upcoming repackaged host=\(upstream.host() ?? "-")")
+            return remuxed
+        } catch {
+            if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "upcoming not repackaged \(Self.describe(error))") }
+            return nil
+        }
     }
 
     /// Plays the queued next episode now (the Next Episode button); false when none is queued yet.

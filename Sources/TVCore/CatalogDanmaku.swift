@@ -427,6 +427,14 @@ public enum CatalogDanmakuMatcher {
             return episodeNumber(String(title[range]).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "期", with: "集"))
         }
         if !matches.isEmpty { return Set(numbers).count == 1 ? numbers.first : nil }
+        // A catalog that names its episodes by platform and number alone ("【qq&qiyi】 01:美人首（一）…", #11265):
+        // the number after the tag is the episode, as a hand pick of that row shows. A colon followed by a digit
+        // is a time of day, not an episode, so it never reads as one.
+        let tagged = #"^\s*[【\[][^】\]]+[】\]]\s*0*([0-9]{1,4})\s*[:：](?![0-9])"#
+        if let expression = try? NSRegularExpression(pattern: tagged),
+           let match = expression.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
+           let range = Range(match.range(at: 1), in: title),
+           let number = Int(title[range]), number > 0 { return number }
         return episodeNumber(title)
     }
 

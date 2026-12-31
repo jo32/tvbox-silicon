@@ -46,3 +46,40 @@ private func schedule(_ id: Int, season: Int, dates: [String?]) -> AirSchedule {
     let empty = try #require(UserDefaults(suiteName: "follow-updates-" + UUID().uuidString))
     #expect(FollowUpdates.loadBaseline(from: empty) == [:])
 }
+
+@Test func followPlanCapsRequestsNotAlertsBehindASummary() throws {
+    // Ten series a day for a week: each day is one summary request, so all seventy alerts are planned and every
+    // summary counts its whole day. Cutting the alerts at forty first left the later days unannounced.
+    let days = ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"]
+    var shows: [FollowedShow] = [], schedules: [Int: AirSchedule] = [:]
+    for (offset, day) in days.enumerated() {
+        for index in 0..<10 {
+            let id = offset * 10 + index + 1
+            shows.append(FollowedShow(id: id, name: "S\(id)"))
+            schedules[id] = schedule(id, season: 1, dates: [day])
+        }
+    }
+    let now = try #require(AirSchedule.date("2026-11-16", timeZone: TimeZone(identifier: "UTC")!))
+    let plan = FollowUpdates.plan(shows: shows, schedules: schedules, baseline: [:], now: now,
+                                  timeZone: TimeZone(identifier: "UTC")!)
+    #expect(plan.count == 70)
+    #expect(Set(plan.map(\.day)) == Set(days))
+}
+
+@Test func followPlanStillStopsAtTheRequestLimit() throws {
+    // Five series a day are five requests, so eight days fill the forty and the ninth waits for the next plan.
+    let days = (17...25).map { "2026-11-\($0)" }
+    var shows: [FollowedShow] = [], schedules: [Int: AirSchedule] = [:]
+    for (offset, day) in days.enumerated() {
+        for index in 0..<5 {
+            let id = offset * 5 + index + 1
+            shows.append(FollowedShow(id: id, name: "S\(id)"))
+            schedules[id] = schedule(id, season: 1, dates: [day])
+        }
+    }
+    let now = try #require(AirSchedule.date("2026-11-16", timeZone: TimeZone(identifier: "UTC")!))
+    let plan = FollowUpdates.plan(shows: shows, schedules: schedules, baseline: [:], now: now,
+                                  timeZone: TimeZone(identifier: "UTC")!)
+    #expect(plan.count == 40)
+    #expect(plan.map(\.day).max() == "2026-11-24")
+}

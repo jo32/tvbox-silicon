@@ -11,6 +11,7 @@ import AppKit
 private struct TVBrowseSearch: ViewModifier {
     @Binding var text: String
     let prompt: String
+    let submit: () -> Void
     private enum Target { case content, search }
     @FocusState private var focus: Target?
     @State private var editing = false
@@ -45,27 +46,35 @@ private struct TVBrowseSearch: ViewModifier {
         .fullScreenCover(isPresented: $editing, onDismiss: { focus = .search }) {
             NavigationStack {
                 Button(L10n.text("Done"), action: apply)
+                    .controlButton()
                     .accessibilityIdentifier("browse.search.done")
                     .searchable(text: $draft, prompt: Text(prompt))
                     .onSearchSubmit(apply)
+                    // Submitted once, by `apply`: not by the page's own `onSearchSubmit` as well.
+                    .submitScope()
             }
+            // The cover has no ground of its own: the keyboard lay over the page's titles and covers (#11261).
+            .background { Backdrop() }
         }
     }
 
     private func apply() {
         text = draft
         editing = false
+        submit()
     }
 }
 #endif
 
 extension View {
-    /// Dedicated search destinations still open directly into catalogSearchable.
-    @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false) -> some View {
+    /// Dedicated search destinations still open directly into catalogSearchable. `onSubmit` runs for the keyboard's Search
+    /// and, on Apple TV, for Done, which only filled in the words and searched nothing (#11261).
+    @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false,
+                                       onSubmit submit: @escaping () -> Void = {}) -> some View {
         #if os(tvOS)
-        modifier(TVBrowseSearch(text: text, prompt: prompt))
+        modifier(TVBrowseSearch(text: text, prompt: prompt, submit: submit))
         #else
-        catalogSearchable(text: text, prompt: prompt, endsWhenIdle: endsWhenIdle)
+        catalogSearchable(text: text, prompt: prompt, endsWhenIdle: endsWhenIdle).onSearchSubmit(submit)
         #endif
     }
 

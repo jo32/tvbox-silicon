@@ -135,7 +135,7 @@ enum FollowNotifications {
     }
 
     /// A handful of series get a word each; a flood becomes one summary instead of a stack of banners.
-    private static let ownAlerts = 5
+    private static let ownAlerts = FollowUpdates.ownAlertLimit
 
     /// One request per state of a series: a later check that finds the same episodes replaces, not repeats.
     private static func identifier(_ update: FollowUpdate) -> String { "follow-\(update.showID)-\(update.season)-\(update.airedCount)" }

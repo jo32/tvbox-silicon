@@ -40,3 +40,26 @@ import XCTest
         XCTAssertEqual(sorted.map(\.address), [onNewest.address, onOlder.address])
     }
 }
+
+@MainActor final class SourceFolderDeferredCopyTests: XCTestCase {
+    /// A group counted right after launch, before a switched-off subscription's saved copy has been
+    /// read in the background, counts that subscription's sources once the copy lands.
+    func testGroupCountIncludesDisabledSubscriptionAfterItsCopyLands() throws {
+        let suite = "folder-deferred." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = Store(defaults: defaults)
+        let origin = try XCTUnwrap(URL(string: "https://off.example/a.json"))
+        let copy = try Subscription.parse(
+            Data(#"{"sites":[{"key":"a","name":"a","type":1,"api":"https://api.example/a"}]}"#.utf8),
+            origin: origin)
+        store.subscriptions = [SubscriptionEntry(address: origin.absoluteString, enabled: false)]
+        let folder = try XCTUnwrap(store.sourceFolders.create(named: "Mine", with: copy.sites, origin: origin))
+        XCTAssertEqual(store.sourceFolderKeys(folder).count, 0)
+        store.landDeferredCopies([origin.absoluteString: copy])
+        XCTAssertEqual(store.sourceFolderKeys(folder).count, 1)
+        // Landing the same copy again changes nothing.
+        store.landDeferredCopies([origin.absoluteString: copy])
+        XCTAssertEqual(store.sourceFolderKeys(folder).count, 1)
+    }
+}

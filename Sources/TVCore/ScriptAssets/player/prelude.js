@@ -78,7 +78,7 @@
     /// or `glass(false)` for none. A part that comes with glass of its own keeps that one, or has yours in its place.
     glass(value = true) {
       if (value === null) value = true;
-      const own = this.k === "part" && PLATED.has(this.o.name);
+      const own = !onPage && this.k === "part" && PLATED.has(this.o.name);
       if (value === false) { this.o.plain = true; return this; }
       if (value === true) { if (own) { this.o.plain = false; return this; } return this.with("glass"); }
       if (own) this.o.plain = true;
@@ -153,7 +153,9 @@
   });
   /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
   views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });
-  for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related"])
+  for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related",
+    "Artwork", "Songs", "Albums", "About", "Book", "Contents", "Chapters", "Bookmarks", "Source",
+    "Scrubber", "Transport", "Options", "Lyrics", "LyricLine", "Queue", "Menu", "Previous", "Shuffle", "Repeat"])
     views[name] = options => new View("part", { ...(options || {}), name });
   for (const [name, make] of Object.entries(views)) Object.defineProperty(globalThis, name, { value: make });
 
@@ -177,21 +179,42 @@
   for (const name of ["progress", "buffered", "time", "duration", "remaining"]) live[name] = new Live(name);
 
   // What a page asked the app for, by question. `undefined` until the answer is there, which runs the script again.
+  // The last 100 answers are kept, the least recently asked let go first, so a page that keeps asking new
+  // questions (a search for each word typed) doesn't run out of room and fall back to the app's own page.
   const answers = new Map();
   let asks = [];
   const load = (name, options = {}) => {
     const key = JSON.stringify([String(name), options]);
-    if (!answers.has(key)) { if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at most"); answers.set(key, {}); asks.push({ key, name: String(name), options }); }
-    const found = answers.get(key);
+    let found = answers.get(key);
+    // An answer that never came (no network, say) is asked again once the page has run a while without it,
+    // not on the very next run, which would ask and fail in a circle while the network is still away.
+    if (found && found.failed !== undefined && run_ - found.failed >= 20) { answers.delete(key); found = undefined; }
+    if (!found) {
+      if (answers.size >= 100) {
+        // Not one this run or the last one used: a page that needs them all would ask in a circle.
+        for (const [old, kept] of answers) if (kept.used < run_ - 1) { answers.delete(old); break; }
+        if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at once");
+      }
+      answers.set(key, {}); asks.push({ key, name: String(name), options });
+      return undefined;
+    }
+    found.used = run_; answers.delete(key); answers.set(key, found);
     if (found.error) throw new Error(found.error);
     return found.value;
   };
   const open = item => { commands.push({ name: "open", text: String(typeof item === "string" ? item : item?.id ?? "") }); };
 
+  // What a page can do besides `open`: the music, and what the music player shows in the cover's place.
+  const does = { open, load, seek: seconds => run("seek", number(seconds, "seek()")),
+    show: panel => { commands.push({ name: "show", text: panel ? String(panel) : "" }); } };
+  for (const name of ["playPause", "next", "previous", "shuffle", "repeat", "close"]) does[name] = () => run(name);
+
   let last = {}, onPage = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
-    const view = onPage ? main({ page: Object.freeze({ ...last, load, open }), state }) : main({ player: Object.freeze({ ...last, ...live, ...actions }), state });
+    const view = onPage
+      ? main({ page: Object.freeze({ ...last, ...does }), state })
+      : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state });
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);
     kept.delete(run_ - 5);
@@ -209,7 +232,7 @@
     // Only a touch asks the player for something: asked while drawing, each answer would ask again.
     render(player) { last = player; onPage = false; const view = render(); commands = []; return answer(view); },
     page(data) { last = data; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
-    answered(key, value, error) { answers.set(key, { value, error }); const view = render(); commands = []; return answer(view); },
+    answered(key, value, error) { answers.set(key, value === undefined && !error ? { failed: run_, used: run_ } : { value, error, used: run_ }); const view = render(); commands = []; return answer(view); },
     call(index, value, run) {
       const action = kept.get(run)?.[index];
       if (action) action(value);

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A saved list this build can't decode — truncated by a crash, or written by a newer build — set aside under a
 /// `.corrupt-` name instead of being read as an empty list and then overwritten by one. The bytes stay where the
@@ -15,15 +16,35 @@ public enum DamagedFile {
     }
 
     /// `data` written beside where its list lives, as `<name>.corrupt-<seconds>`: for bytes that were never a file
-    /// of their own (a defaults value, rows of a database). Nil when the write fails.
+    /// of their own (a defaults value, rows of a database). The same bytes already set aside are kept once, so
+    /// a list that stays damaged does not leave another copy at every launch. Nil when the write fails.
     @discardableResult
     public static func preserve(_ data: Data, as name: String, in folder: URL) -> URL? {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for existing in names where existing.hasPrefix(name + ".corrupt-") {
+            let kept = folder.appending(path: existing)
+            if (try? Data(contentsOf: kept)) == data { return kept }
+        }
         let target = freeName(beside: folder.appending(path: name), stem: name)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: target, options: .atomic)
             return target
         } catch { return nil }
+    }
+
+    /// The same, for a list that lived only in user defaults and has no folder of its own: kept with the app's
+    /// other saved files (Caches on Apple TV, which has no persistent Application Support).
+    @discardableResult
+    public static func preserve(_ data: Data, as name: String) -> URL? { preserve(data, as: name, in: folder) }
+
+    static var folder: URL {
+        #if os(tvOS)
+        let root = URL.cachesDirectory
+        #else
+        let root = URL.applicationSupportDirectory
+        #endif
+        return root.appending(path: "com.tvbox.yingxia/DamagedLists", directoryHint: .isDirectory)
     }
 
     /// Whether a `.corrupt-` copy of `file` (or of a list named `stem`) sits beside it: the list was damaged once
@@ -33,6 +54,29 @@ public enum DamagedFile {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)) ?? []
         return names.contains { $0.hasPrefix(prefix) }
     }
+
+    /// A saved list read from `file`: nil when there is none, and also when this build can't decode it. Then its
+    /// bytes are kept beside it first (`keep`), so the next save can't be what loses them.
+    public static func list<Value: Decodable>(_ type: Value.Type, from file: URL, kind: String? = nil) -> Value? {
+        guard let data = try? Data(contentsOf: file), !data.isEmpty else { return nil }
+        if let saved = try? JSONDecoder().decode(type, from: data) { return saved }
+        keep(data, of: file, kind: kind)
+        return nil
+    }
+
+    /// Copies a damaged list's bytes beside it. The list itself stays until something is saved over it, so a newer
+    /// build that can read it still finds it. `kind` is its iCloud kind, if it has one (`damaged`).
+    public static func keep(_ data: Data, of file: URL, kind: String? = nil) {
+        preserve(data, as: file.lastPathComponent, in: file.deletingLastPathComponent())
+        Diagnostics.shared.record(.warning, "storage", "\(file.lastPathComponent) can't be decoded; a copy is kept")
+        if let kind { damaged(kind) }
+    }
+
+    private static let damagedKinds = OSAllocatedUnfairLock<Set<String>>(initialState: [])
+    /// What is missing from this kind of synced data is damage, not something the viewer removed: the next iCloud
+    /// merge brings it back from the cloud instead of removing it on every other device (`CloudSync.flush`).
+    public static func damaged(_ kind: String) { damagedKinds.withLock { _ = $0.insert(kind) } }
+    static func takeDamaged(_ kind: String) -> Bool { damagedKinds.withLock { $0.remove(kind) != nil } }
 
     private static func freeName(beside file: URL, stem: String) -> URL {
         let folder = file.deletingLastPathComponent()

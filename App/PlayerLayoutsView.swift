@@ -12,6 +12,8 @@ struct PlayerLayoutsView: View {
     @State private var editing: PlayerLayoutDraft?
     @State private var project: LayoutProjectDraft?
     @State private var updating: String?
+    @State private var noting: PlayerLayoutLibrary.Item?
+    @State private var noteDraft = ""
     @State private var failure: String?
     @State private var copied: String?
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
@@ -26,13 +28,15 @@ struct PlayerLayoutsView: View {
                         Button { edit(nil) } label: { Label(L10n.text("Edit a Copy"), menuIcon: "square.and.pencil") }
                     }
                 ForEach(library.items) { item in
-                    row(item.id, name: item.name, detail: Self.detail(item))
+                    row(item.id, name: item.displayName, detail: Self.detail(item))
                         .swipeActions {
-                            Button(L10n.text("Remove"), role: .destructive) { library.remove(item.id) }
+                            // Red without the role: on iOS 17 the role takes the row out itself, and taking it out again quit the app (#11377).
+                            Button(L10n.text("Remove")) { library.remove(item.id) }.tint(.red)
                             if item.address != nil { Button(L10n.text("Update")) { update(item) }.tint(.blue) }
                             else { Button(L10n.text("Edit")) { edit(item) }.tint(.blue) }
                         }
                         .contextMenu {
+                            Button { noteDraft = item.note ?? ""; noting = item } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                             Button { edit(item) } label: { Label(L10n.text(item.address == nil ? "Edit" : "Edit a Copy"), menuIcon: "square.and.pencil") }
                             if let address = item.address {
                                 Button { update(item) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
@@ -85,13 +89,18 @@ struct PlayerLayoutsView: View {
             }
         }
         .formStyle(.grouped)
+        .alert(L10n.text("Rename"), isPresented: Binding(get: { noting != nil }, set: { if !$0 { noting = nil } })) {
+            TextField(L10n.text("Name"), text: $noteDraft, prompt: Text(noting?.name ?? ""))
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Save")) { if let noting { library.note(noting.id, noteDraft) } }
+        }
         .navigationTitle(L10n.text("Layouts"))
         .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types) { result in
             failure = nil
             Task {
                 do {
                     guard let url = try result.get().first else { return }
-                    let item = try await library.keep(PlayerLayoutLibrary.project(data: Data(contentsOf: url)), named: url.deletingPathExtension().lastPathComponent)
+                    let item = try await library.keep(PlayerLayoutLibrary.project(fileAt: url), named: url.deletingPathExtension().lastPathComponent)
                     library.choose(item.id)
                 } catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
             }
@@ -114,11 +123,20 @@ struct PlayerLayoutsView: View {
 
     /// The viewer's own layout, or a copy of one that isn't.
     private func edit(_ item: PlayerLayoutLibrary.Item?) {
+        failure = nil
+        // A layout whose file can't be read says so, instead of opening an empty editor whose Save would
+        // write over what is still there (or doing nothing at all, for a project).
         if let item, item.pages != nil {
-            project = library.project(of: item.id).map { LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: $0) }
+            guard let existing = library.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            project = LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: existing)
             return
         }
-        editing = PlayerLayoutDraft(id: item?.address == nil ? item?.id : nil, text: item.map { library.text(of: $0.id) ?? "" } ?? PlayerLayoutLibrary.template)
+        if let item {
+            guard let text = library.text(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            editing = PlayerLayoutDraft(id: item.address == nil ? item.id : nil, text: text)
+            return
+        }
+        editing = PlayerLayoutDraft(id: nil, text: PlayerLayoutLibrary.template)
     }
 
     static func name(_ page: LayoutProject.Page) -> String {
@@ -128,11 +146,18 @@ struct PlayerLayoutsView: View {
         case .explore: L10n.text("Discover")
         case .detail: L10n.text("Title Page")
         case .watch: L10n.text("Video Page")
+        case .album: L10n.text("Album Page")
+        case .artist: L10n.text("Artist Page")
+        case .book: L10n.text("Book Page")
+        case .comic: L10n.text("Comic Page")
+        case .musicPlayer: L10n.text("Music Player")
         }
     }
     /// Who made it, and what a project draws.
     private static func detail(_ item: PlayerLayoutLibrary.Item) -> String? {
-        let words = [item.author.isEmpty ? item.address?.host() : item.author, item.pages.map { $0.compactMap(LayoutProject.Page.init(rawValue:)).map(name).joined(separator: ", ") }].compactMap { $0 }
+        // Under the viewer's own name, the script's name stays to be seen (#11145).
+        let words = [item.displayName == item.name ? nil : item.name,
+                     item.author.isEmpty ? item.address?.host() : item.author, item.pages.map { $0.compactMap(LayoutProject.Page.init(rawValue:)).map(name).joined(separator: ", ") }].compactMap { $0 }
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
@@ -180,6 +205,7 @@ struct PlayerLayoutDraft: Identifiable {
     let text: String
     static let types: [UTType] = [.javaScript, .plainText, .text, .data]
     static func text(of url: URL) throws -> String {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > PlayerLayoutScript.largest { throw PlayerLayoutError.large }
         let data = try Data(contentsOf: url)
         guard data.count <= PlayerLayoutScript.largest else { throw PlayerLayoutError.large }
         guard let text = String(data: data, encoding: .utf8) else { throw PlayerLayoutError.unreadable }
@@ -274,7 +300,7 @@ private struct LayoutProjectEditor: View {
                                 .ignoresSafeArea(.container, edges: .bottom)
                                 .navigationTitle(file).navigationBarTitleDisplayMode(.inline)
                         } label: { Text(file).font(.callout.monospaced()) }
-                        .swipeActions { if file != LayoutProject.manifest { Button(L10n.text("Remove"), role: .destructive) { files[file] = nil } } }
+                        .swipeActions { if file != LayoutProject.manifest { Button(L10n.text("Remove")) { files[file] = nil }.tint(.red) } }
                     }
                     ForEach(draft.project.assets.keys.sorted(), id: \.self) { Text($0).font(.callout.monospaced()).foregroundStyle(.secondary) }
                 } footer: {

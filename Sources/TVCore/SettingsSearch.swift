@@ -202,8 +202,13 @@ public enum SettingsSearchEngine {
         return (full, initials, syllables)
     }
     /// Transliterating takes milliseconds a title, too slow to redo for every title on every keystroke; the titles
-    /// are the same each time.
-    nonisolated(unsafe) private static let transliterations = NSCache<NSString, NSString>()
+    /// are the same each time. The limit is far more titles than Settings has; past it a title is simply
+    /// transliterated again.
+    nonisolated(unsafe) private static let transliterations: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 1000
+        return cache
+    }()
 
     private static func subsequenceScore(token: String, in text: String) -> Double {
         let queryChars = Array(token)

@@ -469,7 +469,7 @@ struct SourcesLibraryView: View {
         #if !os(tvOS)
         .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
         #endif
-        .navigationDestination(item: $pushed) { $0.build() }
+        .navigationDestination(item: $pushed) { $0.build().environment(\.swapRoute, nil) }
         .onAppear(perform: reload)
         .onChange(of: store.section) { _, section in if section == .sites { reload() } }
         #if DEBUG

@@ -243,14 +243,20 @@ public final class FeedLibrary: @unchecked Sendable {
     /// `root` is the RSS section's folder; tests pass their own.
     init(root: URL = FeedLibrary.defaultRoot) {
         self.root = root
-        listed = (try? JSONDecoder().decode([FeedSubscription].self,
-                                             from: Data(contentsOf: root.appendingPathComponent("feeds.json")))) ?? []
-        starred = (try? JSONDecoder().decode([Starred].self, from: Data(contentsOf: root.appendingPathComponent("starred.json")))) ?? []
+        listed = Self.savedList(root.appendingPathComponent("feeds.json"))
+        starred = Self.savedList(root.appendingPathComponent("starred.json"))
         // A list saved before it kept unread counts: count them once, off the main thread, a feed at a time.
         let uncounted = listed.filter { $0.unread == nil }.map(\.address)
         if !uncounted.isEmpty {
             Task.detached(priority: .utility) { [weak self] in self?.count(uncounted) }
         }
+    }
+
+    /// A saved list (`feeds.json`, `starred.json`): a file this build can't decode is set aside under a
+    /// `.corrupt-` name before the empty list it reads as is saved back over it, as the download lists do
+    /// (`DamagedFile`). No file, or an empty one, is an empty list.
+    private static func savedList<Item: Decodable>(_ file: URL) -> [Item] {
+        DamagedFile.list([Item].self, from: file) ?? []
     }
 
     private func count(_ feeds: [URL]) {
@@ -536,6 +542,24 @@ public final class FeedLibrary: @unchecked Sendable {
         }
         changed(articles: true)
         return removed.count
+    }
+
+    /// Moves a feed one place among the feeds in its own folder (#11200), keeping the order the
+    /// picker lists. Feeds in other folders keep their places, so a move never regroups anything.
+    /// False for a feed that isn't subscribed, or already first or last in its folder.
+    @discardableResult
+    public func move(_ address: URL, by step: Int) -> Bool {
+        let moved: Bool = lock.withLock {
+            guard let index = listed.firstIndex(where: { $0.address == address }) else { return false }
+            let folder = listed[index].folder
+            let peers = listed.indices.filter { listed[$0].folder == folder }
+            guard let place = peers.firstIndex(of: index), peers.indices.contains(place + step) else { return false }
+            listed.swapAt(index, peers[place + step])
+            saveLocked()
+            return true
+        }
+        if moved { changed(articles: false) }
+        return moved
     }
 
     /// Turns a feed on or off. An off feed is not refreshed and its saved articles leave All Feeds

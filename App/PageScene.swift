@@ -44,7 +44,9 @@ struct PageScene: UIViewRepresentable {
             film.pictures = { url in
                 guard url.host() == "layout.local" else { return nil }
                 let path = String(url.path(percentEncoded: false).dropFirst())
-                if let data = assets[path] { return (data, path.hasSuffix(".png") ? "image/png" : path.hasSuffix(".webp") ? "image/webp" : "image/jpeg") }
+                // The project's own pictures, by the kind LayoutProject admitted them under, whatever case the
+                // file name spells it in ("shelf.PNG" is a PNG, not a JPEG).
+                if let data = assets[path] { let kind = path.lowercased(); return (data, kind.hasSuffix(".png") ? "image/png" : kind.hasSuffix(".webp") ? "image/webp" : "image/jpeg") }
                 // Only what the app put in the data: a script can't send anything anywhere by asking for a picture.
                 guard let picture = named.find(url) else { return nil }
                 do {

@@ -104,6 +104,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var subscriptionErrors: [String: String] = [:]
     /// The last good copy of each subscription, by address.
     private(set) var documents: [String: Subscription] = [:]
+    /// Bumps when a switched-off subscription's saved copy lands in `documents` after launch, so lists
+    /// worked out from those copies (a source group's count) are not kept from before the copy arrived.
+    private(set) var documentsRevision = 0
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
@@ -137,6 +140,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// first frame merges or shows them, so they decode in the background and land in `documents` when ready.
     /// Switching one on waits for this, so its saved copy is used instead of fetching it again.
     @ObservationIgnored private var deferredCopies: Task<Void, Never>?
+    /// The legacy download-progress backfill (`scheduleDownloadProgressBackfill`), once per profile.
+    @ObservationIgnored private var downloadBackfill: Task<Void, Never>?
+    @ObservationIgnored private var downloadBackfillDoneFor: String?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
@@ -185,6 +191,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         liveGuide = guide
         liveLineupSource = source?.id
         playing = channel
+        refreshLiveLineIndex()
+    }
+    /// The rest of the playlist for a channel that started before it had loaded, if it still plays and is listed.
+    func fillLineup(of channel: Channel, from playlist: LivePlaylist, source: LiveSource) {
+        guard playing?.id == channel.id, liveLineupSource == source.id, liveShelf == nil, liveLineup?.channels.count == 1 else { return }
+        let lineup = LiveLineup(title: source.name, channels: playlist.channels)
+        guard lineup.position(of: channel) != nil else { return }
+        let guide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: self)
+        liveBase = LiveBase(lineup: lineup, guide: guide, source: source)
+        liveLineup = lineup
+        liveGuide = guide
         refreshLiveLineIndex()
     }
     /// The viewer's own lists of channels, which the player's channel list always offers beside the playlists (#10109).
@@ -335,7 +352,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
     /// When a source's lines have all failed, the same episode is looked for on the other sources and
     /// played from the first that answers (#10757), instead of stopping at the failure screen for the
-    /// viewer to change source by hand. Off until turned on in the player's menu: it searches every source.
+    /// viewer to change source by hand. Off until turned on (the player's menu; Settings › Playback on
+    /// Apple TV, whose player has no such menu): it searches every source.
     var autoSwitchSource: Bool {
         didSet { if persistsChanges { defaults.set(autoSwitchSource, forKey: "autoSwitchSourceOnFailure") } }
     }
@@ -797,7 +815,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// A source rename changes the merged subscription revision but keeps the import date and source count (#8100).
     private func currentSiteListStamp() -> String {
         let entries = subscriptions.map { "\($0.address)=\($0.enabled)=\($0.name)" }.joined(separator: "\n")
-        return "\(subscriptionRevision)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
+        return "\(subscriptionRevision)|\(documentsRevision)|\(entries)|\(pinnedSources.revision)|\(hiddenSources.revision)|\(sourceOrder.revision)|\(sourceFolders.revision)"
     }
     private var persistsChanges: Bool { !Self.isolated(baseDefaults) }
     /// Favorites and playlists of an isolated QA run on the Mac, kept apart: there the main defaults are the person's own
@@ -953,6 +971,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // item checked against the disk), so both wait a turn: the downloads resume just after launch instead
         // of holding it up. A page that shows them first still reads the index as it opens, as before.
         Task {
+            // The video downloads' index too: touching `DownloadLibrary.shared` above only sets its resolver and
+            // removal handler now; the index itself reads here, just after launch, with the other two libraries.
+            DownloadLibrary.shared.wake()
             MusicDownloadLibrary.shared.wake()
             #if !os(tvOS)
             // Their failures worded as the comic pages word them.
@@ -1109,12 +1130,22 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         deferredCopies = Task { [weak self] in
             let copies = await Task.detached(priority: .utility) { Self.savedCopies(files, settingAside: settingAside) }.value
             guard let self, !Task.isCancelled, profile.id == owner, profileGeneration == generation else { return }
-            for (address, copy) in copies
-            where documents[address] == nil && subscriptions.contains(where: { $0.address == address }) {
-                documents[address] = copy
-                DeveloperServer.shared.follow(copy)
-            }
+            landDeferredCopies(copies)
         }
+    }
+
+    /// Puts background-read copies in `documents`, only where the entry is still listed without a copy,
+    /// so one fetched, removed or replaced meanwhile is never overwritten by the older read. Landing
+    /// bumps `documentsRevision`: a source group counted before the copy arrived must count it after.
+    func landDeferredCopies(_ copies: [String: Subscription]) {
+        var landed = false
+        for (address, copy) in copies
+        where documents[address] == nil && subscriptions.contains(where: { $0.address == address }) {
+            documents[address] = copy
+            DeveloperServer.shared.follow(copy)
+            landed = true
+        }
+        if landed { documentsRevision &+= 1 }
     }
 
     /// An entry's saved copy, reading its file now when the background read has not landed yet: removing
@@ -1347,7 +1378,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// The finished download of a source's episode, when it was saved: the music player plays it from there.
     private func savedDownload(for context: PlaybackHistoryContext) -> DownloadItem? {
-        DownloadLibrary.shared.items.first {
+        DownloadLibrary.shared.loadIfNeeded()
+        return DownloadLibrary.shared.items.first {
             $0.status == .completed && $0.source.videoID == context.videoID && $0.source.episodeID == context.episodeID
                 && $0.source.flag == context.episodeFlag && $0.historyContext(in: subscription)?.id == context.id
         }
@@ -2260,10 +2292,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Whether a switched-off one is kept as a live list shows in its saved copy, still decoding just after launch.
         if entries.contains(where: { !$0.enabled }) { await deferredCopies?.value }
         let http = http
+        // Twelve subscriptions at a time: a refresh can name dozens, and fetching them all at once held
+        // every subscription document in flight (and decoding) together. Results still arrive one by
+        // one, in the order they finish, and `arrived` still hears each one.
+        // A live list already kept stays one, even when all its entries are marked as radio.
+        let asked = entries.map { (entry: $0, radio: documents[$0.address] == nil) }
         let results = await withTaskGroup(of: (SubscriptionEntry, Result<SubscriptionImport, any Error>).self) { group in
-            for entry in entries {
-                // A live list already kept stays one, even when all its entries are marked as radio.
-                let radio = documents[entry.address] == nil
+            var pending = asked.makeIterator()
+            func next() {
+                guard !Task.isCancelled, let (entry, radio) = pending.next() else { return }
                 group.addTask {
                     do {
                         let url = try WebAddress.resolve(entry.address)
@@ -2273,8 +2310,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     catch { return (entry, .failure(error)) }
                 }
             }
+            for _ in 0..<12 { next() }
             var all: [(SubscriptionEntry, Result<SubscriptionImport, any Error>)] = []
-            for await result in group { all.append(result); arrived?(all.count) }
+            for await result in group { all.append(result); arrived?(all.count); next() }
             return all
         }
         var failures: [SourceRefresh.Failure] = []
@@ -2954,14 +2992,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         EncryptedDNS.shared.update(subscription?.dohProviders ?? [])
         refreshOtherProfileExtras()
         if let subscription {
-            // Older downloads only had the last episode in Continue Watching. Keep that position before the
-            // viewer moves on to another episode and the show-level entry is replaced.
-            for item in DownloadLibrary.shared.items where item.status == .completed && item.watchProgress?[profile.id] == nil {
-                if let progress = cachedProgress(item) {
-                    DownloadLibrary.shared.recordPlayback(id: item.id, profile: profile.id, position: progress.position,
-                                                          duration: progress.duration, now: progress.updatedAt)
-                }
-            }
+            scheduleDownloadProgressBackfill()
             Self.registerPlugins(subscription)
             hiddenSources.restoreBuiltIns(subscription.sites, origin: subscription.origin)
             hiddenSources.restoreAutoHidden(subscription.sites, origin: subscription.origin, health: .shared)
@@ -2973,6 +3004,27 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // Opens the source watched last before the viewer goes back to it (#3796).
             if let entry = playbackHistory.entries.first, let client = historyClient(entry) { PluginWarmUp.start(client) }
             #endif
+        }
+    }
+    /// Older downloads only had the last episode in Continue Watching: keep that position before the viewer moves
+    /// on to another episode and the show-level entry is replaced. It walks every finished download, so it runs
+    /// just after the merge that first needs it — once per profile — not inside every `rebuildSubscription`,
+    /// including the one on the launch path, where it also forced the download index to load synchronously.
+    private func scheduleDownloadProgressBackfill() {
+        guard downloadBackfill == nil, downloadBackfillDoneFor != profile.id else { return }
+        let owner = profile.id
+        downloadBackfill = Task { [weak self] in
+            guard let self else { return }
+            downloadBackfill = nil
+            guard profile.id == owner else { scheduleDownloadProgressBackfill(); return }
+            DownloadLibrary.shared.wake()
+            for item in DownloadLibrary.shared.items where item.status == .completed && item.watchProgress?[owner] == nil {
+                if let progress = cachedProgress(item) {
+                    DownloadLibrary.shared.recordPlayback(id: item.id, profile: owner, position: progress.position,
+                                                          duration: progress.duration, now: progress.updatedAt)
+                }
+            }
+            downloadBackfillDoneFor = owner
         }
     }
     /// A source renamed here or on another device shows under its new name at once.
@@ -3168,14 +3220,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     // Resolve all folders once per merge or membership change, even when all subscriptions are off.
-    @ObservationIgnored private var folderCache: (subscription: Int, folders: Int, keys: [String: Set<String>])?
+    @ObservationIgnored private var folderCache: (subscription: Int, folders: Int, documents: Int, keys: [String: Set<String>])?
 
     func sourceFolderKeys(_ id: String) -> Set<String> {
-        if let cache = folderCache, cache.subscription == subscriptionRevision, cache.folders == sourceFolders.revision {
+        if let cache = folderCache, cache.subscription == subscriptionRevision, cache.folders == sourceFolders.revision,
+           cache.documents == documentsRevision {
             return cache.keys[id] ?? []
         }
         let keys = SourceFolders.memberKeys(in: sourceFolders.folders, merged: subscription, entries: subscriptions, documents: documents)
-        folderCache = (subscriptionRevision, sourceFolders.revision, keys)
+        folderCache = (subscriptionRevision, sourceFolders.revision, documentsRevision, keys)
         return keys[id] ?? []
     }
 
@@ -3716,9 +3769,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func switchSource(to candidate: SourceTitleMatch.Candidate, from channel: Channel, position: Double?) {
         // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
         let wasDead = PlaybackSession.current?.error != nil || position == nil
-        #if !os(tvOS)
         cancelAutoSourceSwitch()
-        #endif
         sourceSwitchTask?.cancel()
         sourceSwitchTask = Task { [weak self] in
             await self?.attemptSourceSwitch(to: candidate, from: channel, position: position, wasDead: wasDead)
@@ -3779,20 +3830,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
     }
 
-    #if !os(tvOS)
     @ObservationIgnored private var autoSourceTask: Task<Void, Never>?
     @ObservationIgnored private var autoSourceSearch: PlayerSources?
-    #endif
 
     /// Every safe line of the source playing has failed: look for the same episode on the other sources and
     /// play it from the first that answers (#10757), at most `PlaybackSourceFallback.limit` of them. Returns
     /// what the waiting screen names, or nil when automatic switching is off, spent, or not for this channel —
-    /// the failure screen then shows as before, with Change Source by hand. Change Source itself is not on
-    /// Apple TV (`PlayerSources`), so neither is this.
+    /// the failure screen then shows as before. Apple TV has no Change Source sheet, but the search behind
+    /// it (`PlayerSources`) runs there too, so this does as well (#6967).
     private func autoSwitchSourceAfterFailure(from channel: Channel, session: PlaybackSession) -> String? {
-        #if os(tvOS)
-        return nil
-        #else
         guard autoSwitchSource, autoSourceTask == nil, playing == channel, subscription != nil,
               catalog(for: channel) != nil, let context = channel.historyContext,
               !context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -3806,10 +3852,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             await self?.runAutoSourceSwitch(from: channel, scope: scope, position: position, session: session)
         }
         return L10n.text("another source")
-        #endif
     }
 
-    #if !os(tvOS)
     /// Searches the other sources for the title, as Change Source's sheet does, and tries their copies best
     /// first. A copy that resolves but then won't play fails in the player again, which comes back here for
     /// the next source within the same budget; a copy that won't even resolve is passed over at once.
@@ -3857,7 +3901,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoSourceTask?.cancel(); autoSourceTask = nil
         autoSourceSearch?.stop(); autoSourceSearch = nil
     }
-    #endif
 
     /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
     /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
@@ -3872,14 +3915,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     func cancelSourceSwitch() {
         sourceSwitchTask?.cancel(); sourceSwitchTask = nil; switchingSource = nil
-        #if !os(tvOS)
         cancelAutoSourceSwitch()
-        #endif
     }
 
-    #if os(tvOS)
-    private func cancelAutoSourceSwitch() {}
-    #endif
 
     func cancelEpisodeSelection() {
         episodeRequest = UUID()
@@ -3893,6 +3931,40 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         resumeTask?.cancel()
         resumingHistoryID = entry.id
         resumeTask = Task { await resumeHistory(entry) }
+    }
+
+    /// Switches a Continue Watching or History entry directly to another source, matching its saved episode and position (#11428).
+    func switchHistorySource(_ entry: PlaybackHistoryEntry, to candidate: SourceTitleMatch.Candidate) {
+        resumeTask?.cancel()
+        resumingHistoryID = entry.id
+        resumeTask = Task { await runHistorySourceSwitch(entry, to: candidate) }
+    }
+
+    private func runHistorySourceSwitch(_ entry: PlaybackHistoryEntry, to candidate: SourceTitleMatch.Candidate) async {
+        resumingHistoryID = entry.id
+        defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
+        guard let config = subscription else { return }
+        let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+        do {
+            let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
+            guard let episode = SourceSwitch.episode(named: entry.context.episodeName, in: video.episodes) else {
+                throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
+            }
+            let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
+            guard !Task.isCancelled else { return }
+            let sameEpisode = TMDBMatch.episodeNumber(entry.context.episodeName) != nil || video.episodes.count <= 1
+            let resumeAt = (!entry.completed && entry.position > 0 && sameEpisode) ? entry.position : nil
+            Diagnostics.shared.record(.info, "catalog", "switched history source \(entry.context.sourceKey) -> \(client.reportContext)")
+            playing = catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resumeAt)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            Diagnostics.shared.failure("catalog", "switch history source \(client.reportContext)", error)
+            self.error = error is AgentToolError
+                ? L10n.text("That source didn't answer in time. Try another one.")
+                : ErrorPresentation.reason(for: error)
+        }
     }
 
     func cancelResume() {

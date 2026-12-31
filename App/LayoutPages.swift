@@ -83,25 +83,62 @@ private struct LayoutPageScreen: View {
     private func fill() { if page == .watchNow { data.watchNow() } }
 }
 
-/// The blocks of a title's or a video's page in the order and look the project's script gives them, else `standard`.
+/// The blocks of a page about one thing (a title, a video, an album, a book…) in the order and look the project's script
+/// gives them, else `standard`.
 struct LayoutDetail<Standard: View>: View {
-    let page: LayoutProject.Page
-    let title: PageData.Title
-    /// The page's own blocks by name; nil for one there is nothing for.
-    let part: (String) -> AnyView?
-    @ViewBuilder let standard: () -> Standard
+    /// The page's own blocks by name, and the size a script asks for; nil for one there is nothing for.
+    typealias Part = (String, CGFloat?) -> AnyView?
+    private struct Content: Equatable { let title: PageData.Title, items: [PageData.Row], wide: Bool }
+    private let page: LayoutProject.Page
+    private let content: () -> Content
+    private let open: (Int) -> Void
+    private let part: Part
+    private let standard: () -> Standard
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    @State private var data = PageData(.detail)
+    @State private var data: PageData
     @State private var runner = LayoutRunner()
     private var library: PlayerLayoutLibrary { .shared }
 
+    /// `items`: its songs or chapters, which `open` plays or reads from.
+    init(page: LayoutProject.Page, title: @autoclosure @escaping () -> PageData.Title, items: @autoclosure @escaping () -> [PageData.Row] = [], wide: Bool = false,
+         open: @escaping (Int) -> Void = { _ in }, part: @escaping Part, @ViewBuilder standard: @escaping () -> Standard) {
+        self.page = page; self.open = open; self.part = part; self.standard = standard
+        content = { Content(title: title(), items: items(), wide: wide) }
+        _data = State(initialValue: PageData(page))
+    }
+
     var body: some View {
-        if let project = library.project, project.pages[page] != nil, library.pageFailures[page] == nil {
+        if let project = library.drawing(page) {
             LayoutBlocks(page: page, project: project, data: data, runner: runner, part: part).id(library.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}) }
-                .onChange(of: title, initial: true) { data.show(title) }
+                .onChange(of: content(), initial: true) { _, now in data.show(now.title, items: now.items, wide: now.wide, open: open) }
         } else { standard() }
+    }
+}
+
+/// The music player as the project's script lays it out over the whole screen. The script says what stands
+/// where; the time, the lyrics and the covers move by themselves in the player's own parts.
+struct LayoutMusicPlayer<Ground: View>: View {
+    let project: LayoutProject
+    let now: PageData.Playing
+    let part: (String, CGFloat?) -> AnyView?
+    let show: (String?) -> Void
+    /// Room for the way out, over the script's views but not its background.
+    let top: CGFloat
+    /// Behind it, unless the script has a background of its own.
+    @ViewBuilder let ground: () -> Ground
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @State private var data = PageData(.musicPlayer)
+    @State private var runner = LayoutRunner()
+
+    var body: some View {
+        LayoutBlocks(page: .musicPlayer, project: project, data: data, runner: runner, fills: true, ownsPage: true, part: part).id(PlayerLayoutLibrary.shared.revision)
+            .padding(.top, top).padding(.bottom, 6)
+            .background { ZStack { ground(); LayoutBlocks.background(runner, data, project) }.ignoresSafeArea() }
+            .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.showPanel = show }
+            .onChange(of: now, initial: true) { _, now in data.play(now) }
     }
 }
 
@@ -112,24 +149,26 @@ private struct LayoutBlocks: View {
     let project: LayoutProject
     let data: PageData
     let runner: LayoutRunner
+    /// Takes the whole screen and doesn't scroll.
+    var fills = false
     /// The outermost view's background is behind the whole page, which draws it (`background`).
     var ownsPage = false
-    var part: (String) -> AnyView? = { _ in nil }
+    var part: (String, CGFloat?) -> AnyView? = { _, _ in nil }
     @Environment(\.colorScheme) private var scheme
 
     static func background(_ runner: LayoutRunner, _ data: PageData, _ project: LayoutProject) -> some View {
         let views = runner.answer?.view.modifiers.filter { $0.name == "background" }.compactMap(\.view) ?? []
         // The last one given lies furthest back.
-        return ForEach(views.reversed(), id: \.id) { LayoutNodeView(node: $0, level: $0.modifiers.count, draw: .init(part: { _ in nil }, call: runner.call, named: data.named, project: project)) }
+        return ForEach(views.reversed(), id: \.id) { LayoutNodeView(node: $0, level: $0.modifiers.count, draw: .init(part: { _, _ in nil }, call: runner.call, named: data.named, project: project)) }
     }
 
     var body: some View {
         Group {
             if let view = runner.answer?.view {
-                LayoutNodeView(node: view, level: view.modifiers.count, root: true, ownsPage: ownsPage, draw: .init(part: part, call: runner.call, named: data.named, project: project))
+                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills, ownsPage: ownsPage, draw: .init(part: part, call: runner.call, named: data.named, project: project))
             } else { Color.clear.frame(height: 1) }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
         .onAppear { runner.dark = scheme == .dark; runner.start(project, page, data) }
         .onChange(of: scheme) { runner.dark = scheme == .dark; runner.update() }
         .onChange(of: data.value) { runner.update() }
@@ -180,7 +219,7 @@ private struct LayoutBlocks: View {
                 guard let self else { return }
                 self.work = nil
                 if answer.view != self.answer?.view { withAnimation(.smooth(duration: 0.25)) { self.answer = answer } } else { self.answer = answer }
-                for command in answer.commands where command.name == "open" { data.open(command.text ?? "") }
+                for command in answer.commands { data.run(command) }
                 for ask in answer.asks { self.find(ask, data) }
                 self.advance()
             } catch { self?.fail(error) }
@@ -188,9 +227,11 @@ private struct LayoutBlocks: View {
     }
     private func find(_ ask: PlayerLayoutScript.Ask, _ data: PageData) {
         asking[ask.key] = Task { [weak self] in
-            // No network is no mistake of the script: it goes on without that answer.
+            // No network is no mistake of the script: it goes on without that answer. The question is still
+            // answered, with nothing, so the script asks it again later (prelude.js) instead of waiting on an
+            // answer that will never come, and the asking task is let go below.
             var value: JSONValue?, mistake: String?
-            do { value = try await data.answer(ask.name, ask.options) } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { return }
+            do { value = try await data.answer(ask.name, ask.options) } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { }
             guard let self, !Task.isCancelled else { return }
             self.asking[ask.key] = nil
             self.waiting.append { try await $0.answered(ask, value: value, error: mistake) }
@@ -203,7 +244,7 @@ private struct LayoutBlocks: View {
 /// A view of a script's answer, with the first `level` of its modifiers around it.
 private struct LayoutNodeView: View {
     struct Draw {
-        let part: (String) -> AnyView?, call: (Int) -> Void, named: PageData.Covers, project: LayoutProject
+        let part: (String, CGFloat?) -> AnyView?, call: (Int) -> Void, named: PageData.Covers, project: LayoutProject
     }
     let node: PlayerLayoutNode
     let level: Int
@@ -272,7 +313,7 @@ private struct LayoutNodeView: View {
         case .cover: cover(options)
         case .button:
             Button { tapped(options["action"] ?? .null) } label: { children }.buttonStyle(.plain).accessibilityLabel(options["label"]?.string ?? "")
-        case .part: if let name = node.part, let view = draw.part(name) { view }
+        case .part: if let name = node.part, let view = draw.part(name, length(options["size"]).map { min(2000, max(10, $0)) }) { view }
         case .shade: EmptyView()
         }
     }

@@ -576,11 +576,17 @@ struct LiveSearchResults: View {
         .task {
             // Playlists load once; searching them is a filter.
             guard playlists.isEmpty else { return }
+            // Six playlists at a time; each still lands in `playlists` as it arrives, so its channels
+            // become searchable without waiting for the rest. Fetching every playlist at once put
+            // dozens of whole lists in flight (and in memory) together.
             await withTaskGroup(of: (String, [Channel]).self) { group in
-                for source in playlistSources {
+                var pending = playlistSources.makeIterator()
+                func next() {
+                    guard !Task.isCancelled, let source = pending.next() else { return }
                     group.addTask { (source.id, (try? await HTTPClient().channels(source)) ?? []) }
                 }
-                for await (id, list) in group { playlists[id] = list }
+                for _ in 0..<6 { next() }
+                for await (id, list) in group { playlists[id] = list; next() }
             }
             loadingPlaylists = false
         }
