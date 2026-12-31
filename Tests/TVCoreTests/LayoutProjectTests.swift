@@ -91,6 +91,16 @@ import Testing
         let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
         #expect(left.count == 1 && left[0].hasPrefix("layouts.json.corrupt-"))
         #expect(try Data(contentsOf: folder.appending(path: left[0])) == Data("[{\"id\":".utf8))
+
+    @Test func aPickedFileIsRefusedBySizeBeforeItIsRead() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let big = folder.appending(path: "big.zip"), small = folder.appending(path: "small.js")
+        try Data(repeating: 0, count: PlayerLayoutLibrary.largestFile + 1).write(to: big)
+        try Data("export default () => Back()".utf8).write(to: small)
+        #expect(throws: LayoutProject.Problem.self) { try PlayerLayoutLibrary.project(fileAt: big) }
+        #expect(try PlayerLayoutLibrary.project(fileAt: small).pages[.player]?.file == "player.js")
     }
 
     @Test func isKeptInAFolder() throws {

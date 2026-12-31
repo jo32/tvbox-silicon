@@ -265,6 +265,9 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public static let shared = PlayerLayoutLibrary()
     public typealias Item = SavedPlayerLayout
     nonisolated static let chosenKey = "player.layout"
+    /// The largest layout file taken in, by address or picked: a project is at most 2 MB of scripts and
+    /// 10 MB of pictures, so this leaves room for the archive around them.
+    public nonisolated static let largestFile = 14 << 20
 
     public private(set) var items: [Item]
     /// Nil is the app's own layout.
@@ -288,7 +291,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public init(folder: URL? = nil, defaults: UserDefaults = .standard, fetch: (@Sendable (URL) async throws -> Data)? = nil) {
         let folder = folder ?? URL.keptFiles.appending(path: "PlayerLayouts", directoryHint: .isDirectory)
         self.folder = folder; self.defaults = defaults
-        self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: 14 << 20) }
+        self.fetch = fetch ?? { try await SubtitleFile.download($0, headers: [:], session: .shared, limit: Self.largestFile) }
         let list = folder.appending(path: "layouts.json")
         if let data = try? Data(contentsOf: list), let decoded = try? JSONDecoder().decode([Item].self, from: data) {
             items = decoded
@@ -453,6 +456,13 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
             return LayoutProject(player: text)
         }
         return try LayoutProject(files: files, assets: assets)
+    }
+    /// A file someone picked, refused by its size before it is read whole into memory.
+    public nonisolated static func project(fileAt url: URL) throws -> LayoutProject {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > largestFile {
+            throw LayoutProject.Problem(L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most."))
+        }
+        return try project(data: Data(contentsOf: url))
     }
     /// A file someone picked or an address answered with: a zipped project or a player layout.
     public nonisolated static func project(data: Data) throws -> LayoutProject {

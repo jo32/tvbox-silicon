@@ -92,7 +92,7 @@ struct PlayerLayoutsView: View {
             Task {
                 do {
                     guard let url = try result.get().first else { return }
-                    let item = try await library.keep(PlayerLayoutLibrary.project(data: Data(contentsOf: url)), named: url.deletingPathExtension().lastPathComponent)
+                    let item = try await library.keep(PlayerLayoutLibrary.project(fileAt: url), named: url.deletingPathExtension().lastPathComponent)
                     library.choose(item.id)
                 } catch { failure = L10n.text("The layout wasn't added. %@", error.localizedDescription) }
             }
@@ -181,6 +181,7 @@ struct PlayerLayoutDraft: Identifiable {
     let text: String
     static let types: [UTType] = [.javaScript, .plainText, .text, .data]
     static func text(of url: URL) throws -> String {
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > PlayerLayoutScript.largest { throw PlayerLayoutError.large }
         let data = try Data(contentsOf: url)
         guard data.count <= PlayerLayoutScript.largest else { throw PlayerLayoutError.large }
         guard let text = String(data: data, encoding: .utf8) else { throw PlayerLayoutError.unreadable }
