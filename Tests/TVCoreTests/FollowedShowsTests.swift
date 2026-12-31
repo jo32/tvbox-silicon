@@ -66,6 +66,26 @@ private func details(_ id: Int, seasons: [(Int, Int)], season: Int?, dates: [Str
     #expect(list.shows.map(\.id) == [5, 1] && changes == 4)
 }
 
+@MainActor @Test func unfollowingKeepsTheFavoriteSeriesAndMovieWithTheSameID() throws {
+    let defaults = try #require(UserDefaults(suiteName: "followed-" + UUID().uuidString))
+    let following = FollowedShows(defaults: defaults), favorites = FollowedTitles(defaults: defaults)
+    let film = item(42, nil), series = show(42)
+    following.follow(series)
+    favorites.toggle(film)
+    favorites.toggle(series)
+    following.unfollow(series.id)
+    let reopened = FollowedTitles(defaults: defaults)
+    #expect(reopened.contains(film) && reopened.contains(series))
+    #expect(FollowedShows(defaults: defaults).shows.isEmpty)
+    #expect(Array(reopened.syncValues.keys) == ["movie:42"] && Array(reopened.series.syncValues.keys) == ["tv:42"])
+    // An older device emptied its movie list.
+    reopened.adopt([])
+    #expect(!reopened.contains(film) && reopened.contains(series))
+    reopened.favorite(film)
+    reopened.toggle(series)
+    #expect(reopened.contains(film) && !reopened.contains(series))
+}
+
 private func item(_ id: Int, _ date: String?, _ type: TMDBMatch.MediaType = .movie) -> TMDBCatalog.Item { TMDBCatalog.Item(id: id, mediaType: type, name: "T\(id)", originalName: "", year: nil, overview: "", poster: nil, backdrop: nil, rating: nil, genreIDs: [], date: date) }
     @Test func batchReserveTakesOnlyTheUnreservedOnce() {
         // Film 1 and series 2 are already reserved; series 1 is a different work from film 1, and a work listed

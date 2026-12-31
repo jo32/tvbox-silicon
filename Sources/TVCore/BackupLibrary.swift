@@ -84,6 +84,7 @@ import Foundation
         backup.history = history.entries
         backup.followedShows = followedShows.shows
         backup.followedTitles = followedTitles.titles
+        backup.favoriteShows = followedTitles.series.shows
         backup.pinnedSources = pinned.savedKeys
         backup.hiddenSources = hidden.savedKeys
         backup.hiddenHistorySources = hiddenHistory.savedKeys
@@ -113,6 +114,10 @@ import Foundation
         if parts.contains(.followed) {
             followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
             followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
+            if let saved = backup.favoriteShows {
+                let series = followedTitles.series
+                series.restore(BackupMerge.apply(mode, local: series.shows, backup: saved, key: \.key))
+            }
         }
         if parts.contains(.history) {
             // Continue Watching keeps the newer place of a title watched on both devices.

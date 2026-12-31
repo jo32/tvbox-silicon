@@ -118,7 +118,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var playlistPrompt: MusicPlaylistPrompt?
     /// The series followed from Discover (追剧, #1186).
     private(set) var followedShows: FollowedShows
-    /// The movies favorited from Discover (#2782).
+    /// The movies and series favorited from Discover (#2782, #8574).
     private(set) var followedTitles: FollowedTitles
     var importing = false
     /// Progress of Check Before Importing while probing sources and live playlists (#9594).
@@ -2457,6 +2457,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("favorites", current: { favorites.syncValues }, apply: { favorites.adopt($0) })
         sync.register("followedShows", current: { followed.syncValues }, apply: { followed.adopt($0) })
         sync.register("followedTitles", current: { titles.syncValues }, apply: { titles.adopt($0) })
+        sync.register("favoriteShows", current: { titles.series.syncValues }, apply: { titles.series.adopt($0) })
         sync.register("history", delay: .seconds(30), modifiedAt: { $0.updatedAt },
                       current: { Dictionary(history.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { history.adopt($0.map(\.value)) })
@@ -2524,6 +2525,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites.onChange = { sync.changed("favorites") }
         followed.onChange = { sync.changed("followedShows") }
         titles.onChange = { sync.changed("followedTitles") }
+        titles.series.onChange = { sync.changed("favoriteShows") }
         history.onChange = { sync.changed("history") }
         pinned.onChange = { sync.changed("pinnedSources") }
         watchNow.onChange = { sync.changed("watchNowLayout") }
@@ -2736,7 +2738,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// Edit Layout's on/off switches: Douban's shelf, Autoplay Trailers (#6905), Auto Search Sources (#6742) and
-    /// Show Favorite Movies in Favorites (#6854). Each is taken only as on or off.
+    /// Show Starred Titles in Favorites (#6854, #8574). Each is taken only as on or off.
     static let discoverLayoutSwitches: Set<String> = [
         "discover.doubanShown", "discover.autoplayTrailers", "discover.autoSearchSources", "favorites.discoverMovies",
         "discover.doubanMoviesShown", "discover.doubanSeriesShown", "discover.doubanVarietyShown",
