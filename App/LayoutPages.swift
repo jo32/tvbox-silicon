@@ -123,12 +123,16 @@ struct LayoutBoard: View {
         let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         lift(at: 0)
         if let window, let view = window.snapshotView(afterScreenUpdates: false) {
-            window.addSubview(view); veil = view
+            view.isUserInteractionEnabled = false; window.addSubview(view); veil = view
             // A page that never gets ready is seen as it is.
             Task { [weak view] in try? await Task.sleep(for: .seconds(1.5)); if let view, view === veil { lift() } }
         }
         var still = Transaction(); still.disablesAnimations = true
         withTransaction(still, open)
+    }
+    /// Opens `page` when what a tap on the shelf waits for takes longer than a moment: an empty room looks stuck. Whether it did.
+    @MainActor static func late(_ page: @escaping @MainActor () -> Void) -> Task<Bool, Never> {
+        Task { do { try await Task.sleep(for: .seconds(0.7)) } catch { return false }; page(); return true }
     }
     @MainActor private static func lift(at seconds: Double = 0.25) {
         guard let view = veil else { return }

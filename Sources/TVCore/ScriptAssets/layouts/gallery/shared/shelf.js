@@ -89,7 +89,7 @@ export default (page) => {
     t.cover.material.uniforms.clear.value = k;
     if (t.at > 0.48 && !t.opened) { t.opened = true; page.open(t.goes); }
     if (t.on && t.back < 0 && t.at > 1.3 && !t.said) { t.said = page.text(words(page).wait, { size: 15, weight: 650, color: tones(page).soft, width: 240, align: "center" }); put(page.scene, t.said, page.width / 2 - 120, page.safe.top + Math.min(400, page.height * 0.42) + 14, 61); t.said.renderOrder = 95; }
-    if (t.back < 0 && t.at > (t.on && !t.item.audio ? 20 : 2)) back();
+    if (t.back < 0 && t.at > (t.on && !t.item.audio ? 4 : 2)) back();
     return true;
   }
   data();

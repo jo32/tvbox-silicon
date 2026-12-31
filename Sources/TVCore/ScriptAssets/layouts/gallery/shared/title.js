@@ -32,11 +32,12 @@ export default (page) => {
   let mine = null, key = "", came = page.saved.came || page.data.held ? 1 : 0, turn = page.saved.came || page.data.held ? REST : REST + 4.2, speed = 0, held = null, opening = -1, open = 0, asked = false, hue = null, wide = false;
   let items = [], asking = false, whole = page.saved.whole === true;
   // Asked for before its chapters are there, the book stays ajar, its leaves moving, and opens once they are. Another tap shuts it.
-  let waiting = 0, left = false;
+  let waiting = 0, left = false, led = false;
   const known = () => Math.max(page.data.title?.count ?? 0, items.length);
   const read = () => {
     if (opening >= 0) return;
     page.haptic();
+    if (page.data.title?.failed) return page.run("retry");
     if (known()) opening = open; else { waiting = waiting ? 0 : 0.001; data(); }
     page.wake();
   };
@@ -72,10 +73,12 @@ export default (page) => {
     }
     if (items.length <= first.length || items[0]?.name !== first[0]?.name) items = [...first]; else first.forEach((one, i) => { items[i] = one; });
     const width = Math.min(page.width - look.side * 2, 640), left = (page.width - width) / 2, tone = hue ? `#${hue.main.getHexString()}` : look.accent, style = `${dark}|${page.width}|${page.height}|${page.safe.top}|${tone}`, count = Math.max(title.count ?? 0, items.length);
-    if (waiting && count) { waiting = 0; opening = open; }
+    // `busy`: the app opens the reader by itself, the book only stands ajar until then.
+    if (title.busy && !count && !waiting) { waiting = 0.001; led = true; }
+    if (waiting && (count || title.failed || (led && !title.busy))) { waiting = 0; if (count && !led) opening = open; led = false; }
     const blocks = [
       { key: `hero|${style}`, make: (body) => hero(body) },
-      { key: `name|${style}|${title.name}|${title.author}|${title.place}|${title.status}|${title.rating}|${title.source}|${title.saved}|${count > 0}|${waiting > 0}`, make: (body) => heading(body, title, { width, left, tone, comic, ready: count > 0 }) },
+      { key: `name|${style}|${title.name}|${title.author}|${title.place}|${title.status}|${title.rating}|${title.source}|${title.saved}|${title.failed}|${count > 0}|${waiting > 0}`, make: (body) => heading(body, title, { width, left, tone, comic, ready: count > 0 }) },
     ];
     if (title.overview) blocks.push({ key: `about|${style}|${whole}|${title.overview.length}|${title.tags}`, make: (body) => about(body, title, width, left) });
     if (count) {
@@ -89,7 +92,7 @@ export default (page) => {
       else blocks.push({ key: `toc|${style}|${from}|${place}|${items.slice(from, from + shown).map(({ name }) => name)}`, make: (body) => contents(body, items.slice(from, from + shown), from, count, width, left, tone) });
       blocks.push({ key: "gap", make: (body) => fixed(page, body, 26, () => {}) });
     }
-    else blocks.push({ key: `soon|${style}`, make: (body) => soon(body, width, left) });
+    else if (!title.failed) blocks.push({ key: `soon|${style}`, make: (body) => soon(body, width, left) });
     if (related.length) blocks.push({ key: `related|${style}|${related.map(({ id }) => id)}`, make: (body) => row(page, body, { key: "related", title: say.related, items: related, ...mini(page) }) });
     list.set(blocks, 30);
     more(count);
@@ -111,18 +114,20 @@ export default (page) => {
     return { height, free() { discard(page, group); }, update(place, near, y) { from = place; group.position.y = -y; touch.position.set(page.width / 2, -height / 2, 0); touch.scale.set(page.width, height, 1); return false; } };
   }
   function heading(body, title, { width, left, tone, comic, ready }) {
-    const c = paint(), say = words(page), align = page.width < 700 ? "left" : "center", name = page.text(title.name, { size: 30, weight: 800, color: c.ink, width, lines: 3, align }), facts = [title.status, title.source].filter(Boolean).join("  ·  ");
+    const c = paint(), say = words(page), align = page.width < 700 ? "left" : "center", name = page.text(title.name, { size: 30, weight: 800, color: c.ink, width, lines: 3, align }), facts = title.failed ? "" : [title.status, title.source].filter(Boolean).join("  ·  ");
     let y = 0; const parts = [[name, 0]]; y += name.userData.height + 5;
     if (title.author) { const by = page.text(title.author, { size: 15.5, weight: 550, color: c.soft, width, lines: 1, align }); parts.push([by, y]); y += by.userData.height + 2; }
     if (facts) { const by = page.text(facts, { size: 13.5, weight: 500, color: c.soft, width, align }); parts.push([by, y]); y += by.userData.height + 2; }
+    // Why it can't be read, and the way to try once more, where the eye is.
+    if (title.failed) { const why = page.text(title.failed, { size: 14.5, weight: 550, color: c.ink, width, lines: 6, align }); parts.push([why, y + 4]); y += why.userData.height + 6; }
     y += 14;
     const buttons = y; y += 54 + 22;
     return fixed(page, body, y, (group, pressed) => {
       for (const [shape, at] of parts) put(group, shape, left, at);
       const signs = comic ? [[title.saved ? "liked" : "heart", say.saved, () => page.run("favorite"), title.saved], ["save", say.select, () => page.run("select")]] : [[title.saved ? "added" : "add", say.shelf, () => page.run("favorite"), title.saved], ["list", say.contents, () => page.run("contents")], ["swap", say.source, () => page.run("source")]];
       const room = Math.min(width, 460), x = (page.width - room) / 2, long = room - signs.length * 62, color = page.dark ? lift(tone) : tone;
-      const go = pill(page, waiting ? say.wait : title.place ? say.go : say.read, read, { sign: title.kind === "audiobook" ? "play" : "book", sub: title.place, width: long, height: 54, color, size: 17 });
-      if (!ready && !waiting) go.traverse((one) => { if (one.material?.uniforms?.clear) one.material.uniforms.clear.value *= 0.5; });
+      const go = title.failed ? pill(page, say.again, read, { sign: "refresh", width: long, height: 54, color, size: 17 }) : pill(page, waiting ? say.wait : title.place ? say.go : say.read, read, { sign: title.kind === "audiobook" ? "play" : "book", sub: title.place, width: long, height: 54, color, size: 17 });
+      if (!ready && !waiting && !title.failed) go.traverse((one) => { if (one.material?.uniforms?.clear) one.material.uniforms.clear.value *= 0.5; });
       pressed.push(set(group, go, x, buttons));
       signs.forEach(([sign, label, action, on], i) => pressed.push(set(group, disc(page, sign, label, action, { size: 54, color: page.dark ? "#ffffff24" : "#ffffffb0", ink: on ? "#ff4d63" : c.ink }), x + long + 8 + i * 62, buttons)));
     });
