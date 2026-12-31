@@ -5793,3 +5793,10 @@
 "Use App Settings" = "使用 App 设置";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "关闭后可单独设置这个源的网盘顺序，并通过 iCloud 同步到你的其他设备。";
 "Select a drive to put it first." = "选择一个网盘即可排到最前。";
+"Match by Link or ID" = "用链接或 ID 关联";
+"TMDB or Douban link or ID" = "TMDB 或豆瓣链接或 ID";
+"A bare ID is" = "纯数字 ID 是";
+"Paste a TMDB or Douban link, or an ID. A Douban title is looked up on TMDB for you to confirm." = "粘贴 TMDB 或豆瓣链接，或输入 ID。豆瓣条目会在 TMDB 上查找，由你确认。";
+"Could not find that title. Check the link or ID." = "找不到该条目，请检查链接或 ID。";
+"This title isn't matched to TMDB yet." = "尚未匹配到 TMDB。";
+"TMDB — %@ on Douban" = "TMDB —— 豆瓣「%@」";
