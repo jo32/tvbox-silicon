@@ -5329,6 +5329,10 @@
 "Select Books" = "選擇圖書";
 "Select Comics" = "選擇漫畫";
 "Remove %lld comics" = "移除 %lld 部漫畫";
+"Cache all chapters of %lld comics?" = "快取 %lld 部漫畫的全部章節？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所選漫畫的每一章都會加入快取佇列；已經快取的章節會略過。";
+"%lld comics queued for caching." = "%lld 部漫畫已加入快取佇列。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫畫沒能加入快取佇列。請檢查它們的來源後重試。";
 "Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "要從書架移除 %lld 部漫畫？它們的收藏、閱讀歷史和書籤會一併移除；快取章節會保留。";
 "Imported Books" = "匯入的圖書";
 "Books you add stand on this shelf." = "加入的圖書會放在這個書架上。";
