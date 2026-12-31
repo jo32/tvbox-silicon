@@ -264,3 +264,28 @@ import Testing
     phone.sync.receive(reason: NSUbiquitousKeyValueStoreQuotaViolationChange, keys: nil)
     #expect(phone.sync.status.full && phone.sync.room(for: "files") == nil)
 }
+
+/// A flush that finds the cloud's bytes unchanged takes nothing from them, but a local change made since still
+/// goes up on that same flush, and the other device still receives it.
+@Test @MainActor func anUnchangedCloudCopyStillLetsLocalChangesUp() {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud), tv = Device(cloud)
+    phone.names["a"] = "Alpha"
+    phone.sync.flush()
+    // Nothing changed anywhere: the cloud value is not rewritten.
+    let settled = cloud.values["sync.names"]
+    phone.sync.flush()
+    #expect(cloud.values["sync.names"] == settled)
+    // Changed here, with the cloud copy untouched since the last flush: still noted and pushed.
+    phone.names["b"] = "Beta"
+    phone.sync.flush()
+    #expect(cloud.values["sync.names"] != settled)
+    tv.sync.flush()
+    #expect(tv.names == ["a": "Alpha", "b": "Beta"])
+    // A removal likewise, and it does not come back on the next unchanged flush.
+    phone.names["a"] = nil
+    phone.sync.flush()
+    phone.sync.flush()
+    tv.sync.flush()
+    #expect(tv.names == ["b": "Beta"])
+}
