@@ -1,6 +1,7 @@
-// Tests how a layout project's files are joined for ThreeRT (website/src/pages/link.ts): node Scripts/test-page-link.mjs
+// Tests how a layout project's files are joined for ThreeRT (website/src/pages/link.ts) and how its pages scroll (scroll.ts): node Scripts/test-page-link.mjs
 import assert from "node:assert/strict";
 import { allow, budget, link, resolve, translate } from "../website/src/pages/link.ts";
+import { Scroll } from "../website/src/pages/scroll.ts";
 
 const THREE = { Mesh: class Mesh {} }, own = { three: THREE };
 const run = (files, entry = "main.js") => { allow(true); return link(files, entry, own, console); };
@@ -58,4 +59,22 @@ assert.equal(run({ "main.js": `export default (function () { return this; })();`
 assert.equal(resolve("./b.js", "pages/a.js"), "pages/b.js"); assert.equal(resolve("../b.js", "pages/a.js"), "b.js");
 // A mistake is on the line it was written on.
 assert.equal(translate("x.js", `import {\n a,\n b\n} from "three";\nboom();`).body.split("\n")[4], "boom();");
-console.log("page link: all right");
+
+// A flick of `speed` points a second, let go at `at`: how far past the ends the page then goes, and where it comes to rest.
+function flick(speed, at, more = {}) {
+  const page = Object.assign(new Scroll({ still: () => false, height: () => 900, wake() {} }), { max: 3000, at }, more);
+  page.hold(1000);
+  for (let i = 1; i <= 8; i++) page.drag((-speed * 8) / 1000, 1000 + i * 8);
+  page.let();
+  let past = 0, steps = 0;
+  while (page.run(1 / 120)) { past = Math.max(past, -page.at, page.at - page.max); assert.ok(++steps < 1200, "never rests"); }
+  return { past, at: page.at };
+}
+for (const speed of [2500, 5000, 9000]) {
+  // The end shows a short bounce, never an empty page.
+  for (const [way, at, end] of [[1, 2200, 3000], [-1, 800, 0]]) { const { past, at: rest } = flick(speed * way, at); assert.ok(past > 5 && past < 130, `${speed}: ${past}`); assert.equal(Math.round(rest), end); }
+  // Nor does a row leave the screen.
+  const row = flick(speed, 2200, { step: 142, far: 12 }); assert.ok(row.past < 130, `row ${speed}: ${row.past}`); assert.equal(Math.round(row.at), 3000);
+}
+{ const { at } = flick(2000, 0); assert.ok(at > 700 && at < 1300, `${at}`); }
+console.log("page link and scroll: all right");

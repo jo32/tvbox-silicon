@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.71",
+          "buildVersion": "110",
+          "date": "2026-12-31",
+          "localizedDescription": "• 自己设计页面\n• 一起看更好用\n• 更快、更小\n• 网盘顺序由你定\n• 找片更方便\n• 音乐与漫画\n• 更多改进\n\n• Design Your Own Pages\n• Better Watch Together\n• Faster and Smaller\n• Your Order for Cloud Drives\n• Easier to Find Things\n• Music and Comics\n• More Improvements",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.71/Yingxia-1.8.71-ios.ipa",
+          "size": 210099193,
+          "sha256": "dec0436690e7bf6013029664f34f6c8e3aa15235db5311d1c99583afb5c84871",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.70",
           "buildVersion": "109",
           "date": "2026-12-30",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.67/Yingxia-1.8.67-ios.ipa",
           "size": 274356564,
           "sha256": "37197c808076cf7d50aaab0d2fb9931847533b7b9f6c56842f26c6c1025a56a3",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.66",
-          "buildVersion": "105",
-          "date": "2026-12-26",
-          "localizedDescription": "• 看视频\n• 小说和漫画\n• 音乐、播客和电台\n• 源、服务器与直播\n• 用户与隐私\n• 修复\n\n• Watching\n• Novels and Comics\n• Music, Podcasts and Radio\n• Sources, Servers and Live TV\n• Profiles and Privacy\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.66/Yingxia-1.8.66-ios.ipa",
-          "size": 272398401,
-          "sha256": "2735276d1323676e405a8839c6a0024e2445970b6c2aefe95c590814f6b7ba0c",
           "minOSVersion": "17.0"
         }
       ],
