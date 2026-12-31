@@ -110,6 +110,28 @@ private func deviceCode(expiresIn: Int = 600, interval: Int = 5) -> TraktDeviceC
     #expect(answer.status == 201 && server.paths == ["/scrobble/stop", "/oauth/token", "/scrobble/stop"])
 }
 
+/// #10775: Trakt's own totals were all 0 for an account with a history.
+@Test func zeroTotalsAreCountedFromTheHistory() async throws {
+    let server = FakeTrakt { _ in (200, Data()) }
+    let (account, _) = makeAccount(server, tokens: TraktTokens(accessToken: "a", refreshToken: "r", expiresAt: start.addingTimeInterval(9_000_000), username: "u"))
+    func row(_ id: Int, _ season: Int?, _ number: Int) -> [String: Any] {
+        var row: [String: Any] = ["id": id, "watched_at": "2026-12-27T06:18:00.000Z", "type": season == nil ? "movie" : "episode"]
+        row[season == nil ? "movie" : "show"] = ["title": "T", "ids": ["tmdb": 5]] as [String: Any]
+        if let season { row["episode"] = ["season": season, "number": number] }
+        return row
+    }
+    server.answer { request in
+        let url = request.url!
+        if url.path.hasSuffix("/settings") { return (200, json(["user": ["username": "u"]])) }
+        if url.path.hasSuffix("/stats") { return (200, json(["movies": ["watched": 0], "shows": ["watched": 0], "episodes": ["watched": 0]])) }
+        // Shorter pages than asked for, and the first episode watched twice.
+        let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value
+        return (200, json(page == "1" ? [row(1, 3, 3), row(2, 3, 2)] : page == "2" ? [row(3, 3, 3), row(4, nil, 0)] : []))
+    }
+    let overview = try await account.overview()
+    #expect(overview.movies == 1 && overview.shows == 1 && overview.episodes == 2)
+}
+
 @Test func aRefusedRefreshSignsOut() async {
     let server = FakeTrakt { request in request.url!.path == "/oauth/token" ? (401, Data()) : (201, Data()) }
     let (account, store) = makeAccount(server, tokens: TraktTokens(accessToken: "old", refreshToken: "r1", expiresAt: start))

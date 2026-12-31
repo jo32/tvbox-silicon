@@ -13,13 +13,16 @@ extension QQMusicCatalog: MusicCollectionSource {
         if let chart = Self.chartID(collection) { return try await chartTracks(chart) }
         switch collection.kind {
         case .album:
-            var tracks: [MusicTrack] = []
-            while tracks.count < MusicCollections.trackLimit {
+            // `begin` counts the album's own entries, also those that aren't songs the app can read.
+            var tracks: [MusicTrack] = [], begin = 0
+            while begin < MusicCollections.albumLimit {
+                try Task.checkCancellation()
                 let json = try await call(module: "music.musichallAlbum.AlbumSongList", method: "GetAlbumSongList",
-                                          param: ["albumMid": collection.collectionID, "begin": tracks.count, "num": 100, "order": 2])
-                let (page, total) = Self.parseAlbum(json)
+                                          param: ["albumMid": collection.collectionID, "begin": begin, "num": 500, "order": 2])
+                let (page, listed, total) = Self.parseAlbum(json)
                 tracks += page
-                if page.isEmpty || tracks.count >= total { break }
+                begin += listed
+                if listed == 0 || begin >= total { break }
             }
             return tracks
         case .playlist:
@@ -86,10 +89,10 @@ extension QQMusicCatalog: MusicCollectionSource {
         }
     }
 
-    static func parseAlbum(_ json: JSONValue) -> ([MusicTrack], Int) {
-        let data = json[path: "req", "data"]
-        let songs = (data?["songList"]?.array ?? []).compactMap { $0["songInfo"].flatMap(track) }
-        return (songs, data?["totalNum"]?.int ?? songs.count)
+    /// The songs of one page, how many entries it lists, and how many the album has.
+    static func parseAlbum(_ json: JSONValue) -> (songs: [MusicTrack], listed: Int, total: Int) {
+        let data = json[path: "req", "data"], entries = data?["songList"]?.array ?? []
+        return (entries.compactMap { $0["songInfo"].flatMap(track) }, entries.count, data?["totalNum"]?.int ?? entries.count)
     }
 
     static func parsePlaylist(_ json: JSONValue) -> [MusicTrack] {

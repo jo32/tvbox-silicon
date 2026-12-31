@@ -147,6 +147,8 @@ the safe area changed, `resize(width, height)`. One unit is one point at z = 0, 
 | `image(address)` | a promise of a texture, for a cover or `./pictures/shelf.webp`; 300 at a time. Ask for it when it comes near the screen; `drop(address)` lets go of it |
 | `text(words, { size, weight, color, width, lines, align })` | a flat shape with the words; `userData.width` and `.height` |
 | `scroll`, `slide` | up and down, and sideways: set `max` (and `step` to stop at, `far` for how many steps a throw may take), read `at`, `held`, `speed`; `to(at, jump, seconds)` moves there. Or `stops`: `[0, 800, { at: 2400, seconds: 5 }]`, places a swipe goes to one by one |
+| `rail(key, hit)` | a row of its own that scrolls sideways, like `slide`; `hit(x, y)` says whether that place on the screen is on it. The same key gives the same row, where it was left; 100 at most |
+| `pressed` | what a finger is on, one of `onTap`, until it moves or leaves |
 | `stage(scene, camera, finish)`, `show(stage, light)` | a scene of your own under `page.scene`, below |
 | `canvas(width, height)`, `texture(canvas)` | something to draw on in 2D, and that as a texture |
 | `room(blur)` | soft light all around, for glass and metal: `scene.environment = page.room(0.03)` |
@@ -172,9 +174,15 @@ One stage is drawn at a time, `light` (0 to 1) fades it, and there can be 8; `ha
 left out. Shaders can be GLSL (`ShaderMaterial`) or TSL. These addons are there: `environments/RoomEnvironment.js`,
 `geometries/RoundedBoxGeometry.js`, `tsl/display/BloomNode.js` and `utils/BufferGeometryUtils.js`.
 
-The Gallery's Explore is a whole film made this way: `pages/explore.js` says which scene comes when, and `film/` has the
-scenes (opening, cinema, ring of posters, discs, books), each filled with a list of Explore. To make another film, change
-`KINDS` and the scenes' files.
+### The example
+
+Gallery, which New Project starts from, has Explore and Watch Now as pages that scroll, with rows that go sideways:
+
+- `shared/look.js`: margins, corners and the colours of light and dark. Start here.
+- `shared/cards.js`: the kinds of cards (`poster`, `ranked`, `wide`, `story`, `watching`). Another kind is another function.
+- `shared/column.js`: `column` puts blocks under each other and makes only those near the screen; `row` is a heading with cards.
+- `shared/draw.js`: the rounded shape everything is drawn with, covers, text at a place, fading in.
+- `pages/explore.js`: the featured titles on top, and `ROWS`, how the rows look in turn. `pages/watch-now.js`: what comes in which order.
 
 A script may take 3 million loop steps a frame and 40 million while it starts. There are no timers, DOM, loaders of
 other files, `eval` or `Function`. `console.log` is seen in Debug builds.

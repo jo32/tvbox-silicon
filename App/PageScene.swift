@@ -127,6 +127,19 @@ struct PageScene: UIViewRepresentable {
                 return element
             }
         }
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            let turn: (Double, Double)
+            switch direction {
+            case .up: turn = (0, -1)
+            case .down, .next: turn = (0, 1)
+            case .previous: turn = (0, -1)
+            case .left: turn = (1, 0)
+            case .right: turn = (-1, 0)
+            @unknown default: return false
+            }
+            send(["turn": .array([.number(turn.0), .number(turn.1)])])
+            return true
+        }
         private final class SceneButton: UIAccessibilityElement {
             var action: (() -> Void)?
             override func accessibilityActivate() -> Bool { action?(); return true }
@@ -136,12 +149,12 @@ struct PageScene: UIViewRepresentable {
 
         private func send(_ name: String, _ touches: Set<UITouch>) {
             guard let place = touches.first?.location(in: self) else { return }
-            send([name: .array([.number(place.x), .number(place.y)])])
+            send([name: .array([.number(place.x), .number(place.y)]), "time": .number((touches.first?.timestamp ?? 0) * 1000)])
         }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { send("down", touches) }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send("move", touches) }
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { send(["up": .bool(true)]) }
-        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(["cancel": .bool(true)]) }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { send(["up": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(["cancel": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
     }
 }
 
