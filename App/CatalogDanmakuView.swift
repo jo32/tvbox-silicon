@@ -676,6 +676,7 @@ struct CatalogDanmakuSettingsView: View {
                         if busy { ProgressView(L10n.text("Loading…")) }
                         if let error { Text(error).foregroundStyle(.red).font(.callout) }
                         if let anime = selectedAnime {
+                            let playing = self.playing
                             Button(L10n.text("Back to search results")) { cancelWork(); selectedAnime = nil; episodes = []; error = nil }
                             Text(anime.title).font(.headline)
                             Text(animeDetails(anime)).font(.caption).foregroundStyle(.secondary)
@@ -795,8 +796,9 @@ struct CatalogDanmakuSettingsView: View {
     private var playing: CatalogDanmakuEpisode? {
         guard let anime = selectedAnime else { return nil }
         if let context = model.context, let episode = DanmakuMapping.playing(anime, episodes: episodes, for: context) { return episode }
-        guard let name = channelName.components(separatedBy: " · ").dropFirst().last,
-              let number = CatalogDanmakuMatcher.explicitEpisodeNumber(name) ?? CatalogDanmakuMatcher.episodeNumber(name) else { return nil }
+        let name = model.context.map { DanmakuQuery($0).episodeName ?? $0.episodeName }
+            ?? channelName.components(separatedBy: " · ").dropFirst().last
+        guard let name, let number = CatalogDanmakuMatcher.requestedEpisodeNumber(name) else { return nil }
         return episodes.first { ($0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title)) == number }
     }
     private func shift(by seconds: Double) { model.offset = min(300, max(-300, model.offset + seconds)) }

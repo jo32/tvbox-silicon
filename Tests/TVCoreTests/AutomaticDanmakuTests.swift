@@ -84,6 +84,21 @@ private actor DanmakuTestTransport {
     #expect(cache.summary().lookups == 1)
 }
 
+@Test func aDirectPageKeepsItsCommentsWhenTheEpisodeNameLooksLikeAResolution() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let transport = DanmakuTestTransport("dmku")
+    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: DanmakuHTTP { try await transport.send($0) },
+        dmkuServer: URL(string: "https://dmku.test")!)
+    var context = automaticContext(episode: "1080")
+    context.officialPage = URL(string: "https://v.youku.com/v_show/id_abc.html")
+    let result = try await resolver.resolve(context)
+    #expect(result.page == context.officialPage)
+    #expect(result.comments.count == 2)
+    #expect(await transport.count(host: "pbaccess.video.qq.com") == 0)
+    #expect(resolver.cachedResult(automaticContext(episode: "第1080集"))?.comments.count == 2)
+}
+
 @Test func dandanplayIsAskedOnlyWhenTheOtherProvidersFindNothing() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
