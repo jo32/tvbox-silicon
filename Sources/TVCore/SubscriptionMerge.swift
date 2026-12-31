@@ -203,6 +203,22 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
             : host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         return parts.last.map { place + " · " + $0 } ?? place
     }
+
+    /// An imported file keeps its name in its address too (#8607). Read only the file the app fetches,
+    /// so a name the viewer gave it, a query or a playlist's request headers can't supply the extension.
+    public var fileFormat: String? {
+        guard let url = URL(string: address), url.isFileURL || url.host()?.isEmpty == false else { return nil }
+        let file = Subscription.headerSuffix(url).url
+        guard !file.hasDirectoryPath else { return nil }
+        switch file.pathExtension.lowercased() {
+        case "py", "yxpy": return "PY"
+        case "js", "mjs", "yxjs": return "JS"
+        case "json": return "JSON"
+        case "m3u", "m3u8": return "M3U"
+        default: return nil
+        }
+    }
+
     /// A refresh can redirect the same address to a new origin (#8399). Return the origin whose saved
     /// state should follow this copy, unless another subscription still uses it.
     public func replaceCopy(with value: Subscription, in documents: inout [String: Subscription], previousOrigin: URL? = nil) -> URL? {

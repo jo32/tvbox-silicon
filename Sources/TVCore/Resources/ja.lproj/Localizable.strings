@@ -3378,6 +3378,7 @@
 "Lyrics Text Size" = "歌詞の文字サイズ";
 
 // Sources library (Sources tab)
+"%@ file" = "%@ ファイル";
 "%lld connected" = "%lld 件接続済み";
 "%lld drives connected" = "%lld 件のドライブに接続済み";
 "%lld live" = "ライブ %lld 件";

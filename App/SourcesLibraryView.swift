@@ -267,6 +267,7 @@ struct SourcesLibraryView: View {
     @State private var subscriptionDropTarget: String?
     @State private var folderDropTarget: String?
     #if !os(tvOS)
+    @ScaledMetric(relativeTo: .subheadline) private var coverTextScale: CGFloat = 1
     /// A switch's size, measured once on the page: the room each subscription card keeps for its own.
     @State private var switchSize = SubscriptionSwitchSizeKey.defaultValue
     #endif
@@ -817,14 +818,14 @@ struct SourcesLibraryView: View {
             let shown = away.isEmpty ? subscriptions
                 : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
             let shelf = shelfSubscriptions(unhidden(shown, groups: groups))
-            let size = OverviewMetrics.cover(roomy: overviewRoomy)
+            let size = OverviewMetrics.cover(roomy: overviewRoomy, textScale: coverTextScale)
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 if !shelf.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
                             ForEach(shelf, id: \.address) { entry in
-                                shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                                shelfCard(entry, size: size, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                             }
                         }
                         // Room for a pressed card's shadow and scale.
@@ -871,9 +872,9 @@ struct SourcesLibraryView: View {
     }
 
     /// A subscription's cover: it opens as its card does, and its menu is the card's (Turn On or Off among it).
-    private func shelfCard(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+    private func shelfCard(_ entry: SubscriptionEntry, size: CGSize, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
         RouteLink { Self.destination(entry, card: opening) } label: {
-            SubscriptionCover(entry: entry, sites: opening?.sites ?? [])
+            SubscriptionCover(entry: entry, sites: opening?.sites ?? [], size: size)
         }
         .buttonStyle(OverviewPressStyle())
         // Built when the menu opens, as the card's (#7701).
@@ -1081,13 +1082,14 @@ struct SourcesLibraryView: View {
     }
 
     /// Cards that lay out alike, for the grid's guess at the height of the ones it hasn't built: whether the counts show,
-    /// whether a problem takes the status line (with the time under it), and whether the list is loaded at all.
+    /// whether a problem takes the status line (with the time under it), whether the list is loaded and whether
+    /// a file badge sits under the symbol.
     private func subscriptionsKind(_ item: SubscriptionsItem) -> Int {
         guard case .subscription(let entry) = item else { return 0 }
         let copy = store.documents[entry.address]
         let counts = copy.map { !$0.sites.isEmpty || !$0.lives.isEmpty } ?? false
         let problem = store.subscriptionErrors[entry.address] != nil || !entry.enabled
-        return 1 + (counts ? 1 : 0) + (problem ? 2 : 0) + (copy == nil ? 4 : 0)
+        return 1 + (counts ? 1 : 0) + (problem ? 2 : 0) + (copy == nil ? 4 : 0) + (entry.fileFormat != nil ? 8 : 0)
     }
 
     @ViewBuilder
@@ -2638,7 +2640,9 @@ enum OverviewMetrics {
     static let tileRadius: CGFloat = 20
     static let shelfSpacing: CGFloat = 12
     static let tileSpacing: CGFloat = 12
-    static func cover(roomy: Bool) -> CGSize { roomy ? CGSize(width: 212, height: 140) : CGSize(width: 168, height: 112) }
+    static func cover(roomy: Bool, textScale: CGFloat) -> CGSize {
+        CGSize(width: roomy ? 212 : 168, height: (roomy ? 140 : 112) * max(1, textScale))
+    }
     /// Two across on a phone, three on an iPad held upright, four in a wide window.
     static func tileMin(roomy: Bool) -> CGFloat { roomy ? 206 : 150 }
     static func tileHeight(roomy: Bool) -> CGFloat { roomy ? 128 : 116 }
@@ -2829,11 +2833,10 @@ private struct HeaderCanvas: View {
 /// is greyed, dimmed and tagged Off.
 private struct SubscriptionCover: View {
     @Environment(Store.self) private var store
-    @Environment(\.overviewRoomy) private var roomy
     let entry: SubscriptionEntry
     let sites: [Site]
+    let size: CGSize
     var body: some View {
-        let size = OverviewMetrics.cover(roomy: roomy)
         let shape = RoundedRectangle(cornerRadius: OverviewMetrics.coverRadius, style: .continuous)
         let copy = store.documents[entry.address]
         let (dot, status, problem) = SubscriptionStatus.of(entry, copy: copy, failing: sites.filter(store.isFailing).count, store: store)
@@ -2849,27 +2852,34 @@ private struct SubscriptionCover: View {
                 .accessibilityHidden(true)
             LinearGradient(colors: [.clear, .black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if !entry.enabled {
+                        Text(L10n.text("Off"))
+                            .font(LibraryFont.caption.weight(.bold))
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                            .padding(.horizontal, 8).frame(minHeight: 20)
+                            .background(.black.opacity(0.32), in: Capsule())
+                    }
+                    if let format = entry.fileFormat {
+                        SubscriptionFileBadge(format: format, fill: .black.opacity(0.32))
+                    }
+                }
+                .padding([.horizontal, .top], 10)
+                Spacer(minLength: 0)
                 Text(entry.title)
                     .font(LibraryFont.subheadline.weight(.semibold))
                     .lineLimit(2).multilineTextAlignment(.leading)
                     .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                    .padding(.horizontal, 12)
                 HStack(spacing: 5) {
                     Circle().fill(dot).frame(width: 6, height: 6)
                     Text(detail).lineLimit(1)
                 }
                 .font(LibraryFont.caption.weight(.medium))
                 .foregroundStyle(.white.opacity(0.84))
+                .padding([.horizontal, .bottom], 12)
             }
             .foregroundStyle(.white)
-            .padding(12)
-            if !entry.enabled {
-                Text(L10n.text("Off"))
-                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 8).frame(height: 20)
-                    .background(.black.opacity(0.32), in: Capsule())
-                    .padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
@@ -3326,6 +3336,19 @@ private struct FocusInk {
 
 // MARK: Cards
 
+private struct SubscriptionFileBadge: View {
+    let format: String
+    let fill: Color
+    var body: some View {
+        Text(format)
+            .font(LibraryFont.caption.weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(fill, in: Capsule())
+            .accessibilityLabel(L10n.text("%@ file", format))
+    }
+}
+
 /// A subscription as one row: a symbol for its kind, its name, what it is and its file, how many sources and live
 /// playlists it brings, and a dot that says it's fine (refreshed when), off, failed or has sources that stopped answering.
 private struct SubscriptionCard: View {
@@ -3363,8 +3386,16 @@ private struct SubscriptionCard: View {
             #if !os(tvOS)
             if let selection { SelectionMark(selected: selection) }
             #endif
-            GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
-                      tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: LibraryMetrics.icon, bold: true)
+            // Keep the file type under the symbol, in its width, so it takes no room from the name.
+            VStack(spacing: 2) {
+                GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
+                          tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: LibraryMetrics.icon, bold: true)
+                if let format = entry.fileFormat {
+                    SubscriptionFileBadge(format: format, fill: ink.primary.opacity(0.16))
+                        .foregroundStyle(ink.primary)
+                }
+            }
+            .frame(width: LibraryMetrics.icon)
             StatusPlacement {
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {

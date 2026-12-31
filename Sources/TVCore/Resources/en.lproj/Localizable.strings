@@ -3384,6 +3384,7 @@
 "Lyrics Text Size" = "Lyrics Text Size";
 
 // Sources library (Sources tab)
+"%@ file" = "%@ file";
 "%lld connected" = "%lld connected";
 "%lld drives connected" = "%lld drives connected";
 "%lld live" = "%lld live";
