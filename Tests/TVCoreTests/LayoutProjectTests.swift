@@ -78,6 +78,21 @@ import Testing
         #expect(again.project == nil && left == ["layouts.json"])
     }
 
+    @MainActor @Test func aDamagedLayoutListIsSetAside() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("[{\"id\":".utf8).write(to: folder.appending(path: "layouts.json"))
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(library.items.isEmpty)
+        // The damaged bytes are kept beside where the list lived, and an empty save doesn't replace them.
+        library.remove("nothing")
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+        #expect(left.count == 1 && left[0].hasPrefix("layouts.json.corrupt-"))
+        #expect(try Data(contentsOf: folder.appending(path: left[0])) == Data("[{\"id\":".utf8))
+    }
+
     @Test func isKeptInAFolder() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), home = folder.appending(path: "one")
         defer { try? FileManager.default.removeItem(at: folder) }
