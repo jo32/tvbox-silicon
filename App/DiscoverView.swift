@@ -557,6 +557,7 @@ struct DiscoverView: View {
                 .refreshable {
                     PosterRetry.shared.ask()
                     if visible(.upcoming) { Task { await model.loadUpcoming(force: true) } }
+                    if visible(.following) { Task { await model.loadFollowing(store.followedShows.shows.map(\.id)) } }
                     let feeds = activeDoubanFeeds
                     if !feeds.isEmpty {
                         async let douban: Void = model.loadDouban(feeds, refresh: true)
@@ -680,6 +681,7 @@ struct DiscoverView: View {
                 await model.load(freshFor: DiscoverModel.foregroundFreshFor)
                 await model.loadDouban(activeDoubanFeeds, freshFor: DiscoverModel.foregroundFreshFor)
                 if visible(.upcoming) { await model.loadUpcoming(freshFor: DiscoverModel.foregroundFreshFor) }
+                if visible(.following) { await model.loadFollowing(store.followedShows.shows.map(\.id)) }
             }
         }
         .task(id: visible(.upcoming)) { if visible(.upcoming) { await model.loadUpcoming() } }
@@ -748,6 +750,7 @@ struct DiscoverView: View {
         refreshingCovers = true
         PosterRetry.shared.ask()
         if visible(.upcoming) { Task { await model.loadUpcoming(force: true) } }
+        if visible(.following) { Task { await model.loadFollowing(store.followedShows.shows.map(\.id)) } }
         Task {
             let feeds = activeDoubanFeeds
             if !feeds.isEmpty {
