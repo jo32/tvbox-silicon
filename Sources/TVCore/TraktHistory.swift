@@ -77,6 +77,7 @@ public extension Notification.Name {
 
 extension TraktAccount {
     public static let historyPage = 50
+    static let countedPages = 40
 
     /// The picture and the totals. A part Trakt doesn't answer is left out; throws only when signed out.
     public func overview() async throws -> TraktOverview {
@@ -106,7 +107,37 @@ extension TraktAccount {
         } else {
             Diagnostics.shared.record(.warning, "trakt", "stats \(shape) status=\(answer.map { String($0.status) } ?? "none")")
         }
+        // Trakt answers zeros for some accounts that have a history (#10775, under either path): then the history is counted.
+        if [overview.movies, overview.shows, overview.episodes].allSatisfy({ ($0 ?? 0) == 0 }), let counted = try await countedHistory() {
+            overview.movies = counted.movies; overview.shows = counted.shows; overview.episodes = counted.episodes
+        }
         return overview
+    }
+
+    /// The totals counted from the whole history, each movie, series and episode once. Nil when it is empty, longer than
+    /// `countedPages`, or a page of it doesn't come: a part of it would be a wrong total.
+    private func countedHistory() async throws -> (movies: Int, shows: Int, episodes: Int)? {
+        var viewings: Set<Int> = [], movies: Set<String> = [], shows: Set<String> = [], episodes: Set<String> = []
+        for page in 1...Self.countedPages {
+            try Task.checkCancellation()
+            guard let answer = try? await send("sync/history", query: [
+                URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "limit", value: "250"),
+            ], method: "GET", json: nil), answer.status == 200,
+                  let rows = try? JSONSerialization.jsonObject(with: answer.data) as? [[String: Any]] else { return nil }
+            // Trakt may send fewer rows than asked for, so only a page with nothing new is the end.
+            let fresh = rows.compactMap(TraktWatch.init).filter { viewings.insert($0.id).inserted }
+            if fresh.isEmpty {
+                guard !viewings.isEmpty else { return nil }
+                Diagnostics.shared.record(.info, "trakt", "stats counted from history viewings=\(viewings.count) movies=\(movies.count) shows=\(shows.count) episodes=\(episodes.count)")
+                return (movies.count, shows.count, episodes.count)
+            }
+            for watch in fresh {
+                if watch.isMovie { movies.insert(watch.work); continue }
+                shows.insert(watch.work)
+                episodes.insert("\(watch.work):\(watch.season ?? -1):\(watch.number ?? -1)")
+            }
+        }
+        return nil
     }
 
     /// A page of the watch history, the newest first. `isLast`: nothing older follows.

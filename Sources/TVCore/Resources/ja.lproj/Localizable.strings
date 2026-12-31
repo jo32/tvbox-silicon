@@ -74,6 +74,8 @@
 "Tap the heart next to a live channel to save it on this device." = "ライブチャンネルの横にあるハートを押すと、このデバイスに保存できます。";
 "Films" = "作品";
 "Saved Episodes" = "エピソード";
+"Source Unavailable" = "配信元を利用できません";
+"These favorites' source is off or gone. Tap one to search the current sources by title." = "これらのお気に入りの配信元はオフか削除されています。タップすると現在の配信元からタイトルで検索します。";
 "Save a live channel, a video, an episode, a song, or a cloud file with the heart." = "ライブ、作品の詳細、エピソード、再生履歴、曲、クラウドのファイルでハートを押せます。";
 "Unable to save favorites: %@" = "お気に入りを保存できません：%@";
 "Tap the heart on a show's page or next to a live channel to save it on this device." = "作品の詳細ページやライブチャンネルの横にあるハートを押すと、このデバイスに保存できます。";
@@ -89,6 +91,7 @@
 "Unable to Load Channels" = "チャンネルを読み込めません";
 "Retry" = "再試行";
 "No Matching Channels" = "一致するチャンネルがありません";
+"No Matching Options" = "一致する選択肢がありません";
 "Search channels" = "チャンネルを検索";
 "Refresh" = "更新";
 "Built-in Runtime · Experimental" = "内蔵実行環境 · 試験段階";
@@ -603,6 +606,7 @@
 "Finishing…" = "仕上げ中…";
 "Paused" = "一時停止中";
 "Caching failed" = "キャッシュに失敗しました";
+"Caching failed: %@" = "キャッシュに失敗しました：%@";
 "1 episode" = "1 エピソード";
 "%lld episodes" = "%lld エピソード";
 "Play %@" = "%@ を再生";
@@ -890,7 +894,9 @@
 "Check your network connection and try again." = "ネットワーク接続を確認して、もう一度お試しください。";
 "No Matching Songs" = "一致する曲はありません";
 "Try the song's full name, or add the artist." = "曲名を正確に入力するか、アーティスト名を加えてください。";
-"%@ didn't answer, so these results are from the other catalog." = "%@ が応答しなかったため、もう一方のカタログの結果を表示しています。";
+"%@ turned the search away, so these results are from the other catalogs." = "%@ が検索を受け付けなかったため、他のカタログの結果を表示しています。";
+"%@ took too long to answer, so these results are from the other catalogs." = "%@ の応答が遅いため、他のカタログの結果を表示しています。";
+"Couldn't reach %@, so these results are from the other catalogs." = "%@ に接続できないため、他のカタログの結果を表示しています。";
 "Finding the best channel…" = "最適なチャンネルを探しています…";
 "Quality to be confirmed" = "音質は未確認";
 "Lossy quality" = "非可逆圧縮の音質";
@@ -1225,6 +1231,8 @@
 "Forward %@ seconds" = "%@ 秒進む";
 "Picture Size" = "画面サイズ";
 "Picture Aspect Ratio" = "画面の縦横比";
+"Aspect Ratio by Orientation" = "向きごとに画面比率を記憶";
+"Remember a picture aspect ratio for landscape videos and another for portrait videos." = "横向きの動画と縦向きの動画で画面比率を別々に記憶します。";
 "Original Aspect Ratio" = "元の縦横比";
 "Fit" = "全体を表示";
 "Fill" = "画面いっぱい";
@@ -2811,6 +2819,7 @@
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
 "Always Show Video Tags" = "ビデオタグを常に表示";
+"Always Show Title Artwork" = "タイトルアートワークを常に表示";
 "Battery Percentage" = "バッテリー残量（%）";
 "Always Show" = "常に表示";
 "Transparent Background" = "背景を透明にする";
@@ -3150,6 +3159,7 @@
 "Incognito Is On" = "シークレットモードがオンです";
 "Turn Off Incognito" = "シークレットモードをオフにする";
 "Nothing you watch, read or search is saved to history." = "視聴・読書・検索は履歴に残りません。";
+"Nothing you watch, listen to, read or search is saved to history." = "視聴・再生・読書・検索は履歴に残りません。";
 "Incognito: not saved to history" = "シークレットモード：履歴に残りません";
 // App Lock and Profile Lock (#2978, #3000).
 "Immediately" = "すぐに";
@@ -3565,7 +3575,7 @@
 "Enter the code shown on the screen." = "画面に表示されているコードを入力してください。";
 "Code" = "コード";
 "That code isn't right." = "コードが正しくありません。";
-"Paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "配信設定またはライブ再生リストのアドレスを貼り付けてください。画面で確認するまで何も追加されません。";
+"Choose a local file or paste a subscription or live playlist address. Nothing is added until you confirm it on the screen." = "ローカルファイルを選ぶか、配信設定またはライブ再生リストのアドレスを貼り付けてください。画面で確認するまで何も追加されません。";
 "Subscription or live playlist URL" = "配信設定またはライブ再生リストの URL";
 "Program guide (EPG) URL (optional)" = "番組表（EPG）の URL（省略可）";
 "Enter a subscription URL." = "配信設定 URL を入力してください。";
@@ -3886,6 +3896,9 @@
 "Black Gold and Pink are for Pro members." = "ブラックゴールドとピンクは Pro メンバー専用です。";
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "コントロールのスタイル";
+"Menu Bar Playback Style" = "メニューバーの再生スタイル";
+"Minimal (Menu Bar)" = "シンプル";
+"Waveform" = "波形";
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
 "New Player Controls (Beta)" = "新しいプレーヤーコントロール（ベータ版）";
 "If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "再生中にアプが終了する場合は、オフにすると以前のコントロールに戻ります。フィードバックもお送りください。";
@@ -4318,8 +4331,6 @@
 "%lld feeds could not be refreshed; their saved articles stay." = "%lld 件のフィードを更新できませんでした。保存された記事を使い続けます。";
 "“%@” could not be refreshed; its saved articles stay." = "「%@」を更新できませんでした。保存された記事を使い続けます。";
 "Music Sources" = "ミュージックのソース";
-"Tap the plus beside another source to show its lists under the chosen one's, up to %lld." = "ほかのソースの横にある＋をタップすると、選んだソースの下にそのリストも表示します（最大 %lld 件）。";
-"Also Show on the Music Page" = "ミュージックページにも表示";
 "%lld servers" = "%lld 台のサーバ";
 "LX Music sources, music extensions and music servers are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバは、ほかのソースと一緒に「配信ソース」ページにあります。";
 "LX Music sources, music extensions, music servers and local music are on the Sources page, with your other sources." = "LX Music カスタムソース、音楽拡張機能、ミュージックサーバ、ローカルミュージックは、ほかのソースと一緒に「配信ソース」ページにあります。";
@@ -4966,6 +4977,9 @@
 "Use Source Cover" = "ソースの表紙を使う";
 "Show Chapter Title" = "章のタイトルを表示";
 "Show Page Count" = "ページ数を表示";
+"Header/Footer Font Size" = "ヘッダー/フッターの文字サイズ";
+"Header/Footer Color" = "ヘッダー/フッターの色";
+"Header/Footer Margins" = "ヘッダー/フッターの余白";
 "Look Up" = "辞書で調べる";
 "Press and Hold" = "長押し";
 "Press and Hold to Read Aloud" = "長押しで読み上げ";
@@ -5154,6 +5168,7 @@
 "Every comic source is hidden. Show them again under Comic Sources › Check Comic Sources." = "すべてのコミックソースが非表示です。「コミックソース › コミックソースをチェック」で再表示できます。";
 "Couldn't cache %lld chapters" = "%lld 章をキャッシュできませんでした";
 "Video, Music and Searches" = "ビデオ、音楽、検索";
+"Video and Searches" = "ビデオと検索";
 "Not saved to history: %@" = "履歴に保存しない項目：%@";
 "New Chapters" = "新しい話";
 "New Chapter Alerts" = "新しい話の通知";
@@ -5268,6 +5283,7 @@
 "Someone opened the link to your Year in Review." = "年間まとめのリンクが開かれました。";
 "+%lld points" = "+%lld ポイント";
 "Recent Channels" = "最近のチャンネル";
+"Hiding Recent Channels only takes the row off the Live TV page. The channels are kept, and turning it back on shows them again." = "ここで非表示にすると、ライブ TV ページに「最近のチャンネル」が表示されなくなるだけです。チャンネルは残り、再度オンにするとまた表示されます。";
 "Edit Search Words…" = "検索ワードを編集…";
 "Edit Search Words" = "検索ワードを編集";
 "Read-Aloud Voices" = "読み上げの音声";
@@ -5313,6 +5329,9 @@
 "Featured Books" = "注目の本";
 "Search Bookshelf" = "本棚を検索";
 "Select Books" = "本を選択";
+"Select Comics" = "漫画を選択";
+"Remove %lld comics" = "漫画 %lld 件を削除";
+"Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay." = "本棚から漫画 %lld 件を削除しますか？お気に入り、読書履歴、ブックマークも一緒に削除されます。キャッシュ済みの章は残ります。";
 "Imported Books" = "読み込んだ本";
 "Books you add stand on this shelf." = "追加した本がこの本棚に並びます。";
 "No books in “%@”." = "「%@」に本はありません。";
@@ -5366,6 +5385,9 @@
 "We'll remind you the day it opens" = "公開日にお知らせします";
 "Remind Me" = "通知する";
 "Turn Off Reminder" = "通知をオフにする";
+"Batch Reminders" = "まとめて通知";
+"Remind Me (%lld)" = "通知する（%lld）";
+"%lld reminders set" = "%lld件の通知を設定しました";
 "In theaters today" = "本日公開";
 /* Settings › Local Cache › AI Models */
 "AI Models" = "AIモデル";
@@ -5513,3 +5535,258 @@
 "Scan on the same trusted network. Enable sites and save on your phone, then choose Done to refresh. The code expires in 10 minutes." = "同じ信頼できるネットワークでスマートフォンからスキャンしてください。サイトを有効にして保存し、テレビで「完了」を選ぶと更新されます。コードは10分間有効です。";
 "Show in One Row" = "1行で表示";
 "Show as Cards" = "カードで表示";
+"Watch Together" = "一緒に見る";
+"A Watch Together room plays at one speed for everyone" = "一緒に見るルームでは全員が同じ速度で再生します";
+"Together" = "一緒に";
+"Chat" = "チャット";
+"%lld people" = "%lld人";
+"Only Host Controls Playback" = "ホストだけが再生を操作";
+"Line Up My Copy…" = "自分の映像を合わせる…";
+"If your copy starts earlier or later than the others', move it until the scenes match." = "自分の映像の始まりがほかの人とずれているときは、場面が合うまで動かしてください。";
+"Haha!" = "ははは！";
+"Did you see that?" = "今の見た？";
+"Pause for a moment, please" = "ちょっと止めて";
+"I'm back" = "戻ったよ";
+"This is so good" = "すごくいい";
+"No playable lines here. Try your own source or ask the host to switch sources." = "再生できる回線がありません。自分のソースを使うか、ホストにソースの変更を頼んでください。";
+"Sign In to Watch Together" = "サインインして一緒に見る";
+"Friends see your name and picture in the room." = "ルームでは、あなたの名前とアイコンが友だちに表示されます。";
+"Join Another Room" = "別のルームに参加";
+"Join Another Room…" = "別のルームに参加…";
+"Room Code" = "ルームコード";
+"The eight letters and numbers from the invitation." = "招待にある8文字の英数字です。";
+"Leave this room?" = "このルームを退出しますか？";
+"Leave Room" = "ルームを退出";
+"Keep Room Open" = "ルームを開いたままにする";
+"Reconnecting…" = "再接続中…";
+"Finding it in your sources…" = "あなたのソースで検索中…";
+"Not in your live playlists" = "あなたのライブリストにないチャンネルです";
+"Not found in your sources" = "あなたのソースに見つかりません";
+"Link Copied" = "リンクをコピーしました";
+"SharePlay On" = "SharePlay中";
+"Join In" = "途中から見る";
+"Play for Everyone" = "みんなで再生";
+"Starts when %@ presses Play" = "%@さんが再生すると始まります";
+"%@ is still getting ready" = "%@さんは準備中です";
+"%lld people are still getting ready" = "%lld人が準備中です";
+"This Room Has Closed" = "ルームは終了しました";
+"Ask for a new link, or open a room of your own from any title." = "新しいリンクをもらうか、作品のページから自分のルームを開いてください。";
+"This Room Is Full" = "ルームは満員です";
+"Ten people are in it already." = "すでに10人が参加しています。";
+"You Were Removed" = "退出させられました";
+"The host asked you to leave this room." = "ホストがあなたをこのルームから退出させました。";
+"Too Many Tries" = "試行回数が多すぎます";
+"Wait a minute, then try again." = "1分ほど待ってからやり直してください。";
+"Couldn't Reach the Room" = "ルームに接続できません";
+"Check your connection, then try again." = "接続を確認して、もう一度お試しください。";
+"Scan to join" = "スキャンして参加";
+"Host" = "ホスト";
+"Getting Ready" = "準備中";
+"Looking for a Source" = "ソースを探しています";
+"Watching" = "視聴中";
+"Show Messages" = "メッセージを表示";
+"Hide Messages" = "メッセージを非表示";
+"Make Host" = "ホストにする";
+"Remove from Room" = "ルームから退出させる";
+"Invite" = "招待";
+"Love" = "ハート";
+"Laugh" = "笑い";
+"Wow" = "わあ";
+"Cry" = "泣き";
+"Clap" = "拍手";
+"Fire" = "最高";
+"Say hi while everyone gets ready." = "みんなの準備中に、ひとこと挨拶しましょう。";
+"Say something…" = "メッセージを書く…";
+"%@ joined" = "%@さんが参加しました";
+"%@ left the room" = "%@さんが退出しました";
+"You're the host now" = "あなたがホストになりました";
+"%@ is the host now" = "%@さんがホストになりました";
+"%@ moved to %@" = "%@さんが%@に移動しました";
+"%@ pressed Play" = "%@さんが再生しました";
+"%@ paused" = "%@さんが一時停止しました";
+"%@ chose %@" = "%@さんが%@を選びました";
+"Only the host controls playback now" = "再生を操作できるのはホストだけになりました";
+"Everyone can control playback now" = "全員が再生を操作できるようになりました";
+"The host controls playback" = "再生はホストが操作します";
+"Season %lld, Episode %lld" = "シーズン%lld 第%lld話";
+"Episode %lld" = "第%lld話";
+"This room is full. Ten people can watch together." = "ルームは満員です。一緒に見られるのは10人までです。";
+"The host removed you from this room." = "ホストがあなたをこのルームから退出させました。";
+"This room has closed. Ask for a new link, or start a room of your own." = "ルームは終了しました。新しいリンクをもらうか、自分のルームを開いてください。";
+"Couldn't reach the room. Check your connection and try again." = "ルームに接続できません。接続を確認して、もう一度お試しください。";
+"Find a Channel" = "チャンネルを探す";
+
+/* Watch Now recently read comics and novels (#10787) */
+"Recently Read Comics" = "最近読んだ漫画";
+"Recently Read Novels" = "最近読んだ小説";
+
+/* Launch Page opens where the viewer left off (#10550) */
+"Last Opened Page" = "前回開いたページ";
+
+/* Keep audiobooks off the Novels bookshelf (#10740) */
+"Hide Audiobooks on Bookshelf" = "本棚でオーディオブックを非表示";
+
+/* Open the playlist being played (#9627) */
+"Go to Playlist" = "プレイリストを表示";
+
+/* Saved and downloaded badge packs (#6240) */
+"Saved Badge Packs" = "保存したバッジパック";
+"Save this pack to switch back to it later." = "このパックを保存すると、あとでいつでも切り替えられます。";
+"Save Badge Pack" = "バッジパックを保存";
+"Remove from Saved Packs" = "保存したパックから削除";
+"Download Badge Pack" = "バッジパックをダウンロード";
+"Delete Downloaded Badges" = "ダウンロードしたバッジを削除";
+"%1$@ of %2$@ badge pictures downloaded" = "バッジ画像 %2$@ 枚中 %1$@ 枚をダウンロード済み";
+
+/* Import AngelLive favorites (#7421) */
+"This isn't an AngelLive favorites backup." = "AngelLive のお気に入りバックアップではありません。";
+"Import AngelLive Favorites" = "AngelLive のお気に入りを読み込む";
+"Adds the rooms in a favorites backup exported from AngelLive. Install the plugins for their platforms first." = "AngelLive から書き出したお気に入りバックアップの配信ルームを追加します。先に対応するプラットフォームのプラグインをインストールしてください。";
+"Added: %1$lld. Already in Favorites: %2$lld." = "追加：%1$lld 件。すでにお気に入りにあるもの：%2$lld 件。";
+"No plugin installed for %1$lld rooms (%2$@). Install it and import again." = "%1$lld 件のルームに対応するプラグインがありません（%2$@）。インストールしてからもう一度読み込んでください。";
+"Skipped: %lld." = "スキップ：%lld 件。";
+
+/* Several subscriptions picked from files at once (#10799) */
+"Imported %lld subscriptions." = "%lld件のサブスクリプションを読み込みました。";
+"Your source can't be shared here. Friends need the title in their own sources." = "あなたのソースはここでは共有できません。友だちは自分のソースで見つける必要があります。";
+"%@ stopped sharing their source" = "%@さんがソースの共有を停止しました";
+"Opening %@'s source…" = "%@さんのソースを開いています…";
+"%@'s Source" = "%@さんのソース";
+"Couldn't open %@'s source" = "%@さんのソースを開けませんでした";
+"Use %@'s Source" = "%@さんのソースを使う";
+"Only in this room. Nothing is added to your subscriptions." = "このルームだけで使います。あなたの購読には追加されません。";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hide This Source" = "このソースを隠す";
+
+/* Hiding the comic source being browsed (#10896) */
+"Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "「%@」を隠しました。再び表示するには「コミックソース › コミックソースをチェック」を開いてください。";
+"Layouts" = "レイアウト";
+"A layout project can have at most %d files." = "レイアウトプロジェクトのファイルは最大 %d 個です。";
+"The layout project is too large: 2 MB of scripts and 10 MB of pictures at most." = "レイアウトプロジェクトが大きすぎます。スクリプトは 2 MB、画像は 10 MB までです。";
+"The layout project has no project.json." = "レイアウトプロジェクトに project.json がありません。";
+"project.json can't be read." = "project.json を読み取れません。";
+"project.json: there is no page “%@”. The pages are %@." = "project.json: ページ「%@」はありません。使えるページ: %@";
+"project.json: the file of the page “%@” isn't there." = "project.json: ページ「%@」のファイルがありません。";
+"project.json: the page “%@” can't be drawn as “%@”." = "project.json: ページ「%@」は「%@」では描画できません。";
+"project.json names no pages." = "project.json にページが指定されていません。";
+"“%@” can't be a file of a layout project." = "「%@」はレイアウトプロジェクトのファイルにできません。";
+"The page has no Episodes, so nothing could be played." = "ページに Episodes がないため、何も再生できません。";
+"Use Standard Layout" = "標準のレイアウトを使用";
+"New Project" = "新規プロジェクト";
+"Add File" = "ファイルを追加";
+"Copy Project Guide" = "プロジェクトガイドをコピー";
+"Title Page" = "作品ページ";
+"Video Page" = "動画ページ";
+"The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";
+"The player and the app's pages on iPhone and iPad. A layout changes only the pages it has files for." = "iPhone と iPad のプレーヤーと各ページ。レイアウトは、ファイルがあるページだけを変えます。";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "レイアウトはネットワーク、ファイル、アカウントを使えません。プレーヤーのレイアウトには視聴中の内容が伝わらず、ページのレイアウトにはそのページに表示される内容が見えます。";
+"The template is the standard player as a script. New Project starts from an example with Watch Now and Discover in 3D. The guides explain both; or tell the assistant what you want and it writes the layout." = "テンプレートは標準プレーヤーをスクリプトにしたものです。新規プロジェクトは、「今すぐ観る」と「見つける」が 3D の例から始まります。書き方はそれぞれのガイドにあります。アシスタントに希望を伝えて書いてもらうこともできます。";
+"The layout's script failed: %@" = "レイアウトのスクリプトでエラーが起きました：%@";
+"The layout's script took too long." = "レイアウトのスクリプトに時間がかかりすぎました。";
+"The layout has no Back button." = "このレイアウトには戻るボタンがありません。";
+"The layout can't be read." = "レイアウトを読み込めません。";
+"This address is a web page, not a layout. Enter the address of the layout's file." = "このアドレスはWebページで、レイアウトではありません。レイアウトのファイルのアドレスを入力してください。";
+"The player shows the standard layout. %@" = "プレーヤーは標準のレイアウトを表示しています。%@";
+"Layouts need New Player Controls, in Settings › Playback." = "レイアウトを使うには、「設定 › 再生」で新しいプレーヤーコントロールをオンにしてください。";
+"Layout Address" = "レイアウトのアドレス";
+"Add a Layout" = "レイアウトを追加";
+"Copy Template" = "テンプレートをコピー";
+"Make Your Own" = "自分で作る";
+"The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
+"Button" = "ボタン";
+"The layout is larger than 256 KB." = "レイアウトが256 KBを超えています。";
+"My Layout" = "マイレイアウト";
+"New Layout" = "新しいレイアウト";
+"Edit a Copy" = "コピーを編集";
+"Paste or Write" = "貼り付けまたは作成";
+"Copy Guide" = "ガイドをコピー";
+"Changing the layout…" = "レイアウトを変更中…";
+"Changed the layout" = "レイアウトを変更しました";
+"Testing the layout…" = "レイアウトをテスト中…";
+"Tested the layout" = "レイアウトをテストしました";
+"Undoing the change…" = "変更を取り消し中…";
+"Undid the change" = "変更を取り消しました";
+"Looking at the layouts…" = "レイアウトを確認中…";
+"Looked at the layouts" = "レイアウトを確認しました";
+"Undo changes to the layout “%@”?" = "レイアウト「%@」の変更を取り消しますか？";
+"Use the layout “%@”?" = "レイアウト「%@」を使いますか？";
+"Add a layout from %@?" = "%@ からレイアウトを追加しますか？";
+"Delete the layout “%@”?" = "レイアウト「%@」を削除しますか？";
+"Make a new layout?" = "新しいレイアウトを作りますか？";
+"Change the layout “%@”?" = "レイアウト「%@」を変更しますか？";
+
+/* Preferred Cloud Line priority order strings (#11039) */
+"Other Drives" = "その他のドライブ";
+"Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos." = "優先順にドライブを選択します。上位のドライブの回線が先頭に表示され、新しい動画で優先されます。";
+/* Buffer Ahead storage limit (#11014) */
+"Buffer Storage Limit" = "先読みバッファの容量上限";
+"Default (%@)" = "デフォルト（%@）";
+"Player Clock" = "プレーヤーの時計";
+"With Controls" = "コントロールと一緒に";
+"Audio Only" = "音声のみ";
+/* Recently watched sources first (#10932) */
+"Recently Watched First" = "最近視聴したソースを先頭に";
+"In each group, the sources you watched last come first, going by Playback History." = "各グループ内で、再生履歴をもとに最近視聴したソースを先頭に表示します。";
+/* Source rows on Discover (#10953) */
+"Show on Discover" = "「見つける」に表示";
+"Remove from Discover" = "「見つける」から外す";
+"Rows from Your Sources" = "自分のソースの行";
+/* Search within one subscription (#10843) */
+"Videos from this subscription only" = "この配信設定内だけで動画を探す";
+"Only Video Sources" = "動画ソースのみ";
+"Only Music Sources" = "音楽ソースのみ";
+/* Hide Off-Air Rooms strings (#11085) */
+"Hide Off-Air Rooms" = "未配信のルームを隠す";
+"All favorite live rooms are off air." = "お気に入りのライブ配信はすべて未配信です。";
+"Discover Carousel on Apple TV Home Screen" = "Apple TVのホーム画面でおすすめをスライド表示";
+/* Apple TV remote episode switching (#10846) */
+"Up and Down Switch Episodes" = "上下ボタンでエピソードを切り替え";
+"While a video plays with the controls hidden, press up on the remote for the previous episode and down for the next." = "コントロールが非表示の再生中に、リモコンの上ボタンで前のエピソード、下ボタンで次のエピソードを再生します。";
+"This seat is open in another window." = "この席は別のウインドウで使用中です。";
+"Move “%@” Up" = "「%@」を上へ移動";
+"Arrange Playlists" = "プレイリストを並べ替え";
+"Arrange Stations" = "放送局を並べ替え";
+"Arrange Favorites" = "お気に入りを並べ替え";
+"Drag stations to reorder them. New favorites go at the end." = "放送局をドラッグして並べ替えます。新しいお気に入りは最後に入ります。";
+
+/* Watch Together lending person by person, one row of music sources, Hide Store (#10885, #10968) */
+"Hide Store" = "ストアを隠す";
+"Takes the store entry out of Settings." = "設定からストアの項目をなくします。";
+"Switch source automatically when playback fails" = "再生できないときに自動でソースを切り替える";
+"another source" = "別のソース";
+"No other source could play this episode." = "ほかのソースでもこのエピソードを再生できませんでした。";
+"Follow Host Subtitles" = "字幕をホストに合わせる";
+"Follow Host Audio" = "音声をホストに合わせる";
+"Show Its Lists" = "リストを表示";
+"Open Source Page" = "ソースのページを開く";
+"Remove from This Row" = "この列から外す";
+"Tap the plus beside another source to keep it in the row on the Music page, up to %lld." = "ほかのソースの横にある＋をタップすると、ミュージックページの列に並びます（最大 %lld 件）。";
+"Keep on the Music Page" = "ミュージックページに置く";
+"Lend My Source…" = "自分のソースを貸す…";
+"Stop Lending My Source" = "ソースを貸すのをやめる";
+"Lend your source to %@?" = "%@ さんにソースを貸しますか？";
+"Lend" = "貸す";
+"If this source uses an account, that account can be banned: it will be used from several IP addresses at once. They also get the subscription's address, with any key in it. Lend it only to people you trust. It ends when you stop it or leave the room." = "このソースがアカウントを使っている場合、複数の IP アドレスから同時に使われるため、アカウントが停止されることがあります。相手にはサブスクリプションのアドレスも、含まれるキーごと送られます。信頼できる人にだけ貸してください。あなたがやめるか、ルームを出ると終わります。";
+"%@ can use your source while you're here." = "あなたがルームにいる間、%@ さんはあなたのソースを使えます。";
+"Your source changed, so it isn't lent any more." = "ソースが変わったため、貸し出しを終了しました。";
+"%@ doesn't have this title. Choose their picture to lend your source." = "%@ さんはこの作品を持っていません。相手の写真を選ぶとソースを貸せます。";
+
+/* #10649 */
+"Soft White" = "ソフトホワイト";
+"Light Gray" = "ライトグレー";
+"Override ASS Style" = "ASS字幕のスタイルを上書き";
+/* #10868 */
+"%lld / %lld sources" = "%lld / %lld 件のソース";
+/* #10531 */
+"Landscape Covers (Fill)" = "横長（全面表示）";
+/* #10919 */
+"Remember Last" = "前回の状態を記憶";
+"Top Tab Bar" = "上部タブバー";
+"iPad Navigation Style" = "iPad ナビゲーションスタイル";
+/* Menu bar player (#11141), a source's own cloud drive order (#7563) */
+"Shows what is playing in the menu bar. Click it for the timeline and controls, or right-click to play or pause." = "再生中のタイトルをメニューバーに表示します。クリックするとタイムラインと操作ボタンが開き、右クリックで再生または一時停止します。";
+"Cloud Drive Lines" = "クラウドドライブの回線";
+"Use App Settings" = "アプリの設定を使用";
+"Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "オフにすると、このソース専用のドライブ順を設定できます。iCloud同期でほかのデバイスにも反映されます。";
+"Select a drive to put it first." = "ドライブを選択すると先頭に移動します。";

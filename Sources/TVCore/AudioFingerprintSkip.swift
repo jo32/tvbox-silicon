@@ -370,6 +370,12 @@ public final class FingerprintSkipStore: @unchecked Sendable {
         }
     }
 
+/// Forget every title's fingerprints: Clear Local Cache removes them with the other caches,
+    /// and they are learned again from the next episodes watched.
+    public func clear() {
+        lock.withLock { try? FileManager.default.removeItem(at: directory) }
+    }
+
     private func prune() {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard var files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }

@@ -495,7 +495,7 @@ public struct LXMusicProvider: MusicStreamAlternatives {
         let healthKey = Self.healthKey(source, platform), started = Date()
         do {
             let url = try await runtime.musicURL(source, library: library, key: key, quality: tier, musicInfo: info,
-                                                 idleOnly: idleOnly) { try await health.admit("lx") }
+                                                 idleOnly: idleOnly) { try await health.admit(MusicProviderID.lxSource(source.id).rawValue) }
             await health.record(healthKey, error: nil)
             return ResolvedMusicStream(url: url, claimedQuality: tier, upstream: Self.upstream(source))
         } catch let busy as LXLookupBusy {

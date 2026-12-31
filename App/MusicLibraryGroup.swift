@@ -164,6 +164,11 @@ struct MusicLibraryItem: Identifiable {
         #endif
         return items
     }
+
+    /// The same places in the listener's own order (#10917).
+    @MainActor static func current(_ store: Store, order: String) -> [MusicLibraryItem] {
+        MusicLibraryOrder.arrange(current(store), saved: order) { $0.kind.identifier }
+    }
 }
 
 #if os(tvOS)

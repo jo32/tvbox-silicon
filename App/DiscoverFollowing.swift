@@ -171,6 +171,34 @@ extension DiscoverFollowing {
         #endif
     }
 
+    /// Reserves several coming works at once (#10832), the batch form of the card's bell: add-only, so a work already
+    /// reserved is left exactly as it is and never toggled off, and the notification permission is asked for once for
+    /// the whole batch instead of once per work. Films keep their opening day the way `toggleFavorite` notes it.
+    @MainActor static func reserve(_ items: [TMDBCatalog.Item], in store: Store) {
+        let fresh = TMDBUpcoming.unreserved(items, followedShows: Set(store.followedShows.shows.map(\.id)),
+                                            followedTitles: Set(store.followedTitles.titles.map(\.id)))
+        guard !fresh.isEmpty else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            for item in fresh {
+                if item.mediaType == .movie { store.followedTitles.favorite(item) } else { store.followedShows.follow(item) }
+            }
+        }
+        #if os(tvOS)
+        DiscoverToast.shared.show(.reserved(fresh.count))
+        #else
+        let films = fresh.filter { $0.mediaType == .movie }
+        if !films.isEmpty { FollowNotifications.noteFilmDates(films, replacing: false, store: store) }
+        FollowNotifications.requestAuthorizationIfNeeded()
+        DiscoverToast.shared.show(.reserved(fresh.count))
+        if !films.isEmpty {
+            Task {
+                await FollowNotifications.refreshFilmDates(store: store)
+                await FollowNotifications.planAhead(store: store)
+            }
+        }
+        #endif
+    }
+
     @MainActor static func unfavorite(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedTitles.unfavorite(id) }
     }
@@ -202,19 +230,22 @@ extension DiscoverFollowing {
         case followed, unfollowed
         /// A movie still to come, favorited; `reminds` where the app can say so on the day.
         case film(reminds: Bool)
+        /// Several coming works reserved in one batch (#10832).
+        case reserved(Int)
 
         var title: String {
             switch self {
             case .followed: L10n.text("Following Show")
             case .unfollowed: L10n.text("Unfollowed Show")
             case .film: L10n.text("Added to Favorites")
+            case .reserved(let count): L10n.text("%lld reminders set", count)
             }
         }
         var hint: String? {
             switch self {
             case .followed: L10n.text("New episodes show up in Following Calendar")
             case .film(reminds: true): L10n.text("We'll remind you the day it opens")
-            case .unfollowed, .film: nil
+            case .unfollowed, .film, .reserved: nil
             }
         }
     }
@@ -398,9 +429,12 @@ struct DiscoverAirCalendarCard: View {
         }
         .padding(18)
         .fixedSize(horizontal: false, vertical: true)
-        .background { Self.shape.fill(Color(white: 0.08).opacity(0.72)).background(.regularMaterial, in: Self.shape) }
+        // The shadow is the panel's alone: over the whole card it was drawn again for every frame of a month sliding (#10804).
+        .background {
+            Self.shape.fill(Color(white: 0.08).opacity(0.72)).background(.regularMaterial, in: Self.shape)
+                .shadow(color: .black.opacity(0.4), radius: 34, y: 14)
+        }
         .overlay { Self.shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.4), radius: 34, y: 14)
     }
 
     private var header: some View {
@@ -474,8 +508,14 @@ struct DiscoverAirCalendarCard: View {
 
     private func page(_ step: Int) {
         guard months.indices.contains(month + step) else { return }
+        guard forward != (step > 0) else { return withAnimation(.smooth(duration: 0.3)) { month += step } }
+        // The month on screen leaves by the transition it was last drawn with: turned round in the same update, it left
+        // to the side the new one came from (#10804).
         forward = step > 0
-        withAnimation(.smooth(duration: 0.3)) { month += step }
+        Task { @MainActor in
+            guard months.indices.contains(month + step) else { return }
+            withAnimation(.smooth(duration: 0.3)) { month += step }
+        }
     }
 
     private var bar: some View {
@@ -628,14 +668,21 @@ struct DiscoverAirMonth: View {
         #endif
         VStack(spacing: 10) {
             if showsTitle { Text(Self.title(month)).font(.system(size: Self.titleSize, weight: .semibold)).frame(maxWidth: .infinity) }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
-                ForEach(0..<7, id: \.self) { index in
-                    Text(weekdays[index]).font(.system(size: Self.small + 1.5, weight: .medium)).foregroundStyle(.white.opacity(0.42))
-                        .padding(.bottom, 4)
+            // Not a lazy grid, which made its days while the month was already sliding in (#10804).
+            VStack(spacing: 2) {
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { index in
+                        Text(weekdays[index]).font(.system(size: Self.small + 1.5, weight: .medium)).foregroundStyle(.white.opacity(0.42))
+                            .padding(.bottom, 4).frame(maxWidth: .infinity)
+                    }
                 }
-                ForEach(0..<slots, id: \.self) { slot in
-                    let day = slot - leading + 1
-                    if day >= 1 && day <= count { cell(day) } else { Color.clear.frame(height: Self.cell) }
+                ForEach(0..<(slots + 6) / 7, id: \.self) { week in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { weekday in
+                            let day = week * 7 + weekday - leading + 1
+                            if day >= 1 && day <= count { cell(day) } else { Color.clear.frame(maxWidth: .infinity).frame(height: Self.cell) }
+                        }
+                    }
                 }
             }
         }
