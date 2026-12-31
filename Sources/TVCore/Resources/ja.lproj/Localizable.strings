@@ -5795,3 +5795,6 @@
 "Use App Settings" = "アプリの設定を使用";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "オフにすると、このソース専用のドライブ順を設定できます。iCloud同期でほかのデバイスにも反映されます。";
 "Select a drive to put it first." = "ドライブを選択すると先頭に移動します。";
+
+/* #11350 */
+"Compact Tiles" = "コンパクトタイル";
