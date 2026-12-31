@@ -430,7 +430,10 @@ private final class OverlayPainter: @unchecked Sendable {
         var danmaku: DanmakuLook?
     }
 
-    let engine = DanmakuEngine()
+    /// The window is a fraction of the screen, and its picture is scaled down to it: text at the player's size, with the player's
+    /// thin edge, was hard to read there (#10415).
+    let engine = DanmakuEngine(outline: 10)
+    private static let danmakuScale = 1.25
     /// The layer's renderer, which takes frames from any thread.
     private let renderer: AVSampleBufferVideoRenderer
     private let queue = DispatchQueue(label: "com.tvbox.yingxia.pip-overlays", qos: .userInitiated)
@@ -447,11 +450,21 @@ private final class OverlayPainter: @unchecked Sendable {
     // On `queue` only.
     private var timer: DispatchSourceTimer?
     private var last: CVPixelBuffer?
+    /// `last` at the window's size, without anything drawn on it: what the comments move over between the video's frames.
+    private var clean: (source: CVPixelBuffer, picture: CVPixelBuffer)?
+    /// Comments were on the last frame drawn.
+    private var moving = false
+    /// The host time the last tick prepared, and the item time of the last frame drawn.
+    private var prepared = 0.0
+    private var drawn = CMTime.invalid
+    /// The comments' own frame rate. Drawn only on the video's frames, 24 or 25 a second, they stuttered (#10274, #10349).
+    private static let step = 1.0 / 60
     private var pool: CVPixelBufferPool?
     private var poolSize = CGSize.zero
     private var format: CMVideoFormatDescription?
     private var text: (key: String, origin: CGPoint, outline: CTFrame, fill: CTFrame)?
     private lazy var context = CIContext(options: [.cacheIntermediates: false])
+    private let dolbyVision = DolbyVisionFrames()
     private let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
     init(renderer: AVSampleBufferVideoRenderer) {
@@ -483,7 +496,7 @@ private final class OverlayPainter: @unchecked Sendable {
         queue.async { [self] in
             guard timer == nil else { return }
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now(), repeating: .milliseconds(33), leeway: .milliseconds(5))
+            timer.schedule(deadline: .now(), repeating: Self.step, leeway: .milliseconds(2))
             timer.setEventHandler { [weak self] in self?.tick() }
             timer.resume()
             self.timer = timer
@@ -523,7 +536,7 @@ private final class OverlayPainter: @unchecked Sendable {
         lock.withLock { drew = false }
         queue.async { [self] in
             timer?.cancel(); timer = nil
-            last = nil; pool = nil; poolSize = .zero; format = nil; text = nil
+            last = nil; clean = nil; moving = false; prepared = 0; drawn = .invalid; pool = nil; poolSize = .zero; format = nil; text = nil
             renderer.flush(removingDisplayedImage: true, completionHandler: nil)
             lock.withLock { drew = false }
         }
@@ -534,19 +547,32 @@ private final class OverlayPainter: @unchecked Sendable {
             defer { self.flushes = false }
             return (self.output, self.timed, self.flushes)
         }
-        if flushes { renderer.flush() }
+        if flushes { renderer.flush(); drawn = .invalid }
         guard let output else { return }
-        // A frame a little ahead of now, so it is in the layer before its time comes.
-        let time = output.itemTime(forHostTime: CACurrentMediaTime() + 0.03)
+        // A little ahead of now, so a frame is in the layer before its time comes. The times are even steps whatever the
+        // timer's own unevenness, so the comments move evenly; a late tick makes up for one it missed.
+        let ahead = CACurrentMediaTime() + 0.03
+        if ahead - prepared > Self.step * 3 { prepared = ahead - Self.step }
+        while prepared + Self.step <= ahead {
+            prepared += Self.step
+            prepare(output, at: output.itemTime(forHostTime: prepared), timed: timed)
+        }
+    }
+
+    private func prepare(_ output: AVPlayerItemVideoOutput, at time: CMTime, timed: Bool) {
         var shown = CMTime.invalid
         if output.hasNewPixelBuffer(forItemTime: time),
            let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: &shown) {
             last = buffer
             lock.withLock { changed = false }
-            draw(buffer, at: shown.isValid ? shown : time, immediately: !timed)
+            // With comments the frame before this one can be later than the video frame's own time.
+            draw(buffer, at: shown.isValid && !(drawn.isValid && shown <= drawn) ? shown : time, immediately: !timed)
         } else if let last, lock.withLock({ defer { changed = false }; return changed }) {
             // Paused, or between frames: new lines show on the frame already there.
             draw(last, at: time, immediately: true)
+        } else if let last, moving, time.isValid, !drawn.isValid || time > drawn {
+            // Between the video's frames the comments move on. Paused or stalled, the time stands still and nothing is drawn.
+            draw(last, at: time, immediately: !timed)
         }
     }
 
@@ -554,11 +580,37 @@ private final class OverlayPainter: @unchecked Sendable {
         let width = CVPixelBufferGetWidth(source), height = CVPixelBufferGetHeight(source)
         let size = PictureInPictureFrame.size(width: width, height: height)
         guard size.width > 0, let target = buffer(size) else { return }
-        let image = CIImage(cvPixelBuffer: source)
-            .transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(width), y: size.height / CGFloat(height)))
-        context.render(image, to: target, bounds: CGRect(origin: .zero, size: size), colorSpace: space)
+        func scale(into picture: CVPixelBuffer) {
+            let image = (dolbyVision.image(source) ?? CIImage(cvPixelBuffer: source))
+                .transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(width), y: size.height / CGFloat(height)))
+            context.render(image, to: picture, bounds: CGRect(origin: .zero, size: size), colorSpace: space)
+        }
+        if moving {
+            // Scaled once for each video frame, then only copied for the comments' frames.
+            if clean?.source !== source || clean.map({ CVPixelBufferGetWidth($0.picture) != Int(size.width) || CVPixelBufferGetHeight($0.picture) != Int(size.height) }) ?? true {
+                guard let picture = buffer(size) else { return }
+                scale(into: picture)
+                clean = (source, picture)
+            }
+            if let picture = clean?.picture { copy(picture, to: target) }
+        } else {
+            clean = nil
+            scale(into: target)
+        }
+        drawn = time
         paint(target, size: size, time: time.seconds)
         enqueue(target, at: time, immediately: immediately)
+    }
+
+    /// Copies one picture of the pool to another.
+    private func copy(_ picture: CVPixelBuffer, to target: CVPixelBuffer) {
+        CVPixelBufferLockBaseAddress(picture, .readOnly); CVPixelBufferLockBaseAddress(target, [])
+        defer { CVPixelBufferUnlockBaseAddress(target, []); CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
+        guard let from = CVPixelBufferGetBaseAddress(picture), let to = CVPixelBufferGetBaseAddress(target) else { return }
+        let row = CVPixelBufferGetBytesPerRow(picture), targetRow = CVPixelBufferGetBytesPerRow(target)
+        for y in 0..<min(CVPixelBufferGetHeight(picture), CVPixelBufferGetHeight(target)) {
+            memcpy(to + y * targetRow, from + y * row, min(row, targetRow))
+        }
     }
 
     private func buffer(_ size: CGSize) -> CVPixelBuffer? {
@@ -583,6 +635,7 @@ private final class OverlayPainter: @unchecked Sendable {
     /// The comments, then the subtitles over them, as the player stacks them.
     private func paint(_ target: CVPixelBuffer, size: CGSize, time: Double) {
         let (overlays, rate) = lock.withLock { (self.overlays, self.rate) }
+        moving = false
         guard overlays.danmaku != nil || overlays.styled?.image != nil || !overlays.lines.isEmpty else { return }
         CVPixelBufferLockBaseAddress(target, [])
         defer { CVPixelBufferUnlockBaseAddress(target, []) }
@@ -593,10 +646,16 @@ private final class OverlayPainter: @unchecked Sendable {
         // Core Graphics counts up from the bottom; the comments and the subtitle picture are placed from the top.
         func flipped(_ rect: CGRect) -> CGRect { CGRect(x: rect.minX, y: size.height - rect.maxY, width: rect.width, height: rect.height) }
         if let look = overlays.danmaku, time.isFinite {
-            let sprites = engine.frame(time: time, size: size, scale: 1, area: look.area, textScale: look.textScale, spacing: look.spacing,
+            let sprites = engine.frame(time: time, size: size, scale: 1, area: look.area, textScale: look.textScale * Self.danmakuScale, spacing: look.spacing,
                                        speed: look.speed, scroll: look.scroll, top: look.top, bottom: look.bottom, rate: rate)
+            moving = !sprites.isEmpty
             context.setAlpha(look.opacity)
-            for sprite in sprites { context.draw(sprite.image, in: flipped(sprite.frame)) }
+            for sprite in sprites {
+                // On whole rows of pixels, or each line of text is smeared over two. Sideways it stays exact, for even movement.
+                var frame = sprite.frame
+                frame.origin.y = frame.origin.y.rounded()
+                context.draw(sprite.image, in: flipped(frame))
+            }
             context.setAlpha(1)
         }
         if let styled = overlays.styled, let image = styled.image {

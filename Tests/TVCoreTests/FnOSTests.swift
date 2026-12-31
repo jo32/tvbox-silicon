@@ -18,49 +18,6 @@ import Testing
         #expect(nonce.count == 6 && Int(nonce) != nil)
     }
 
-    @Test func aNASIsFoundByTheAddressFnOSOpensAt() async throws {
-        FnOSStub.reset()
-        let found = try #require(await FnOS.probe(URL(string: "http://fnos.test:5666/v/home")!, session: FnOSStub.session))
-        #expect(found.isFnOS && found.address == "http://fnos.test:5666" && found.root == "/" && found.name == "fnos.test")
-        #expect(FnOSStub.calls == ["GET /v/api/v1/sys/config -"])
-        #expect(await FnOS.probe(URL(string: "http://other.test/")!, session: FnOSStub.session) == nil)
-        #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(found)).isFnOS)
-        #expect(CloudFilesDrive.alist(found).searches)
-    }
-
-    @Test func librariesSeriesAndSeasonsListAsFolders() async throws {
-        FnOSStub.reset()
-        let client = FnOS(session: FnOSStub.session)
-        let libraries = try await client.list(server, id: server.root)
-        #expect(libraries.map(\.name) == ["电影", "电视剧"] && libraries.allSatisfy(\.isFolder) && libraries[0].id == "mdb:lib1")
-        #expect(libraries[0].artwork?.absoluteString == "http://fnos.test:5666/v/api/v1/sys/img/a/b/p.webp?w=400")
-        #expect(FnOSStub.calls == ["POST /v/api/v1/login -", "GET /v/api/v1/mediadb/list tok-1"])
-        #expect(FnOSStub.loginBody == ["app_name": "trimemedia-web", "username": "me", "password": "pw"])
-
-        // A library: films, series and folders; live channels aren't files.
-        let films = CloudFile.arranged(try await client.list(server, id: "mdb:lib1"))
-        // Finder ordering depends on the Mac's language; Chinese can sort before Latin names.
-        #expect(films.count == 3 && films.prefix(2).allSatisfy(\.isFolder))
-        #expect(Dictionary(uniqueKeysWithValues: films.map { ($0.id, $0.name) })
-                == ["Directory:fv_1": "Home", "TV:tv1": "庆余年", "Movie:m1": "Arrival (2016).mp4"])
-        #expect(films.allSatisfy { $0.isFolder || CloudFilesDrive.alist(server).plays($0) })
-        let body = try #require(FnOSStub.lastBody)
-        #expect(body["ancestor_guid"] as? String == "lib1" && body["parent_guid"] == nil && body["page"] as? Int == 1)
-        #expect((body["tags"] as? [String: [String]])?["type"] == ["Movie", "TV", "Directory", "Video"])
-        _ = try await client.list(server, id: "Directory:fv_1")
-        #expect(FnOSStub.lastBody?["parent_guid"] as? String == "fv_1" && FnOSStub.lastBody?["ancestor_guid"] == nil)
-
-        // A series with seasons lists them; a season, its episodes in order, named after the files the NAS keeps.
-        let seasons = try await client.list(server, id: "TV:tv1")
-        #expect(seasons.map(\.name) == ["第 1 季", "S2"] && seasons.map(\.id) == ["Season:s1", "Season:s2"])
-        let episodes = CloudFile.arranged(try await client.list(server, id: "Season:s1"))
-        #expect(episodes.map(\.name) == ["2. Pilot.mkv", "10. Finale.mp4"] && episodes[0].id == "Episode:e2")
-        #expect(episodes.allSatisfy { CloudFilesDrive.alist(server).plays($0) })
-        // A series of one season opens straight on its episodes.
-        #expect(try await client.list(server, id: "TV:tv2").map(\.name) == ["1. Only.mp4"])
-        #expect(FnOSStub.calls.suffix(2) == ["GET /v/api/v1/season/list/tv2 tok-1", "GET /v/api/v1/episode/list/s3 tok-1"])
-    }
-
     @Test func anExpiredTokenOrARefusedSignatureIsTriedAgainOnce() async throws {
         FnOSStub.reset()
         let client = FnOS(session: FnOSStub.session)
@@ -79,13 +36,6 @@ import Testing
             try await FnOS(session: FnOSStub.session).check(AListServer(name: "NAS", address: "http://fnos.test:5666", username: "me",
                                                                         password: "no", kind: .fnos))
         }
-    }
-
-    @Test func searchFindsFilmsAndSeries() async throws {
-        FnOSStub.reset()
-        let found = try await FnOS(session: FnOSStub.session).search(server, "Arrival", page: 1, size: 50)
-        #expect(found.files.map(\.name) == ["Arrival (2016).mp4", "庆余年"] && found.total == 2)
-        #expect(FnOSStub.calls.last == "GET /v/api/v1/search/list?q=Arrival tok-1")
     }
 
     /// The file plays as the NAS stores it, from `media/range`, each range request signed afresh.

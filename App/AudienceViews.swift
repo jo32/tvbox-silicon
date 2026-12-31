@@ -646,7 +646,9 @@ struct AudienceTopFocus: ViewModifier {
 }
 #endif
 
-/// The title's art, blurred and darkened, behind the whole Audience page.
+/// The title's art, blurred and darkened, behind the whole Audience page. The darkening is strongest at the very
+/// top, where the navigation bar's white title and back button sit: at the old 0.25 a light avatar washed them
+/// out (#10461), so the top band now starts at 0.6 and eases back to the page's usual falloff.
 struct AudienceBackdrop: View {
     let url: URL?
     var body: some View {
@@ -658,7 +660,11 @@ struct AudienceBackdrop: View {
                 .scaleEffect(1.3)
                 .blur(radius: 60, opaque: true)
                 .opacity(0.85)
-            LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.55), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .black.opacity(0.6), location: 0),
+                                   .init(color: .black.opacity(0.35), location: 0.18),
+                                   .init(color: .black.opacity(0.55), location: 0.55),
+                                   .init(color: .black.opacity(0.85), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

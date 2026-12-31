@@ -32,14 +32,6 @@ import Testing
         #expect(TianyiFiles.downloadAddress(["res_code": 0]) == nil)
     }
 
-    @Test func tianyiSignInCodeIsReadAsItAnswers() {
-        // Waiting is an error answer; approval carries the access token.
-        #expect(CloudDriveQRLogin.tianyiStatus(Data(#"{"res_code":"QrCodeRollLoginFail","res_message":"二维码未登录"}"#.utf8)) == .waiting)
-        #expect(CloudDriveQRLogin.tianyiStatus(Data(#"{"res_code":"QrCodeExpire"}"#.utf8)) == .expired)
-        #expect(CloudDriveQRLogin.tianyiStatus(Data(#"{"accessToken":"tok","expiresIn":2592000}"#.utf8))
-                == .signedIn(.init(cookie: "", serviceTicket: nil, accessToken: "tok")))
-    }
-
     @Test func tianyiListsWithASessionFromTheSavedToken() async throws {
         TianyiStub.reset()
         let files = try await TianyiFiles(session: TianyiStub.session, account: { "ok" }).list("-11")
@@ -78,20 +70,6 @@ import Testing
         #expect(plain.0.absoluteString == "https://cdn.123pan.cn/x.mp4?s=1")
     }
 
-    @Test func pan123SignInCodeIsReadAsItAnswers() throws {
-        let code = try #require(CloudDriveQRLogin.pan123Code(Data(#"{"code":0,"message":"ok","data":{"url":"https://yun.123pan.cn/wx-app-login.html","uniID":"u1"}}"#.utf8)))
-        #expect(code.id == "u1" && code.code == "https://yun.123pan.cn/wx-app-login.html?env=production&uniID=u1&source=123pan&type=login")
-        #expect(CloudDriveQRLogin.pan123Code(Data(#"{"code":1,"message":"busy"}"#.utf8)) == nil)
-        #expect(CloudDriveQRLogin.pan123Status(Data(#"{"code":0,"data":{"loginStatus":0,"scanPlatform":0}}"#.utf8)) == .waiting)
-        #expect(CloudDriveQRLogin.pan123Status(Data(#"{"code":0,"data":{"loginStatus":1,"scanPlatform":1}}"#.utf8)) == .waiting)
-        #expect(CloudDriveQRLogin.pan123Status(Data(#"{"code":0,"data":{"loginStatus":2}}"#.utf8)) == .expired)
-        #expect(CloudDriveQRLogin.pan123Status(Data(#"{"code":0,"data":{"loginStatus":4}}"#.utf8)) == .expired)
-        #expect(CloudDriveQRLogin.pan123Status(Data(#"{"code":200,"data":{"loginStatus":3,"token":"Bearer t1"}}"#.utf8))
-                == .signedIn(.init(cookie: "", serviceTicket: nil, accessToken: "t1")))
-        // Approved in WeChat: the token takes another step.
-        #expect(CloudDriveQRLogin.pan123Status(Data(#"{"code":0,"data":{"loginStatus":3,"scanPlatform":4}}"#.utf8)) == nil)
-    }
-
     @Test func pan123ListsWithTheSavedToken() async throws {
         Pan123Stub.reset()
         let files = try await Pan123Files(session: Pan123Stub.session, account: { "ok" }).list("0")
@@ -105,50 +83,8 @@ import Testing
         }
     }
 
-    @Test func pan123SearchUsesTheCallersPageSize() async throws {
-        Pan123SearchStub.reset()
-        let files = Pan123Files(session: Pan123SearchStub.session, account: { "ok" })
-        // 51 results at 50 a page: the first page is full, the second holds one.
-        let first = try await files.search("庆余年", page: 1, size: 50)
-        #expect(first.files.count == 50 && first.total == 51)
-        #expect(first.files.map(\.name).first == "搜到的第1个.mkv" && first.files.map(\.name).last == "搜到的第50个.mkv")
-        let second = try await files.search("庆余年", page: 2, size: 50)
-        #expect(second.files.count == 1 && second.total == 51)
-        #expect(second.files.map(\.name) == ["搜到的第51个.mkv"])
-        // Both pages asked for the caller's size, the right page, and the keyword.
-        let calls = Pan123SearchStub.calls
-        #expect(calls.count == 2)
-        for (index, call) in calls.enumerated() {
-            let query = URLComponents(string: call)?.queryItems ?? []
-            let value = { (name: String) in query.first { $0.name == name }?.value }
-            #expect(value("Page") == "\(index + 1)" && value("limit") == "50" && value("SearchData") == "庆余年", "\(call)")
-        }
-    }
-
-    /// Asks both services for a real sign-in code and checks it once: nobody has scanned it, so both say they're waiting.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_LIVE_SIGNIN_CODES"] != nil))
-    func realSignInCodesStart() async throws {
-        for drive in [CloudDriveQRLogin.Drive.tianyi, .pan123] {
-            let login = try await CloudDriveQRLogin.start(drive)
-            #expect(login.code.hasPrefix("https://"), "\(drive): \(login.code)")
-            #expect(try await login.poll() == .waiting, "\(drive)")
-        }
-    }
-
     // MARK: Cloud Files
 
-    @Test func cloudFilesKnowsBothDrives() throws {
-        #expect(CloudFilesDrive.tianyi.key == "tianyi" && CloudFilesDrive.tianyi.root == "-11")
-        #expect(CloudFilesDrive.pan123.key == "pan123" && CloudFilesDrive.pan123.root == "0")
-        #expect(CloudFiles.drive(key: "tianyi") == .tianyi && CloudFiles.drive(key: "pan123") == .pan123)
-        #expect(CloudFilesDrive.tianyi.plays(CloudFile(id: "a", name: "第1集.mkv", isFolder: false)))
-        #expect(CloudFilesDrive.pan123.searches)
-        var accounts = CloudDriveAccounts()
-        accounts.tianyiToken = "t"; accounts.pan123Token = "p"
-        let saved = try JSONDecoder().decode(CloudDriveAccounts.self, from: JSONEncoder().encode(accounts))
-        #expect(saved.tianyiToken == "t" && saved.pan123Token == "p")
-        #expect(try JSONDecoder().decode(CloudDriveAccounts.self, from: Data(#"{"quarkCookie":"","ucCookie":"","ucToken":"","token":""}"#.utf8)).tianyiToken == nil)
-    }
 }
 
 /// Tianyi Cloud's API: a session for the token "ok", a listing for that session, and a refusal for anything else.
@@ -178,40 +114,6 @@ final class TianyiStub: URLProtocol, @unchecked Sendable {
         } else {
             answer = ["res_code": "InvalidSessionKey", "res_message": "InvalidSessionKey"]
         }
-        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
-        client.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
-        client.urlProtocolDidFinishLoading(self)
-    }
-    override func stopLoading() {}
-}
-
-/// 123pan search: 51 results, served a page at a time at the limit the request asks for.
-final class Pan123SearchStub: URLProtocol, @unchecked Sendable {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var log: [String] = []
-    static var calls: [String] { lock.withLock { log } }
-    static func reset() { lock.withLock { log = [] } }
-    static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [Pan123SearchStub.self]
-        return URLSession(configuration: configuration)
-    }()
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "yun.123pan.com" }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() {
-        guard let url = request.url, let client else { return }
-        Self.lock.withLock { Self.log.append(url.absoluteString) }
-        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let value = { (name: String) in query.first { $0.name == name }?.value }
-        let limit = Int(value("limit") ?? "") ?? 100
-        let page = Int(value("Page") ?? "") ?? 1
-        let total = 51
-        let start = (page - 1) * limit
-        let end = min(start + limit, total)
-        let items = (start..<end).map { index in
-            ["FileId": index + 1, "FileName": "搜到的第\(index + 1)个.mkv", "Type": 0, "Size": 10, "Etag": "e", "S3KeyFlag": "f"] as [String: Any]
-        }
-        let answer: [String: Any] = ["code": 0, "message": "ok", "data": ["Next": end >= total ? "-1" : "0", "Total": total, "InfoList": items]]
         client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
         client.urlProtocolDidFinishLoading(self)

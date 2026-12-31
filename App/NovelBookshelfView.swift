@@ -14,15 +14,17 @@ struct NovelBookshelfView: View {
     @StoredSetting(NovelShelfKeys.style) private var style = MangaShelfStyle.covers
     @StoredSetting(NovelShelfKeys.category) private var category = NovelBookshelf.Category.all
     @StoredSetting(NovelShelfKeys.sort) private var sort = NovelLibrary.ShelfSort.recent
+    @StoredSetting(NovelBookshelf.hidesAudiobooksKey) private var hidesAudiobooks = false
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
 
     var body: some View {
         // A category that is no longer offered (the last imported book went) shows everything again.
-        let category = NovelBookshelf.offered(store.shelf).contains(category) ? category : .all
-        let shelf = NovelBookshelf.entries(store.shelf, category: category, sort: sort)
+        let kept = NovelBookshelf.kept(store.shelf, hidingAudiobooks: hidesAudiobooks)
+        let category = NovelBookshelf.offered(kept).contains(category) ? category : .all
+        let shelf = NovelBookshelf.entries(kept, category: category, sort: sort)
         let entries = Dictionary(shelf.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }) { volume in
+        BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }, refresh: { await store.refreshShelf() }) { volume in
             guard let entry = entries[volume.id] else { return }
             guard let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil else { return }
             #if os(macOS)
@@ -52,8 +54,17 @@ struct NovelBookshelfView: View {
 
 extension NovelLibrary.ShelfBook {
     var volume: ShelfVolume {
-        ShelfVolume(id: id, title: book.name, detail: book.author, cover: .book(displayBook), newChapters: newChapters, read: count?.read, total: count?.total,
-                    fraction: fraction, started: started, isAudio: book.isAudio)
+        // What Cover Flow says under the middle cover: the chapter being read (or the latest before starting), how far
+        // it is read and what it is about.
+        let chapter: String
+        if started {
+            chapter = chapterTitle.isEmpty ? L10n.text("Chapter %lld", chapterIndex + 1) : chapterTitle
+        } else {
+            chapter = book.lastChapter.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let blurb = book.intro.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+        return ShelfVolume(id: id, title: book.name, detail: book.author, cover: .book(displayBook), newChapters: newChapters, read: count?.read, total: count?.total,
+                           fraction: fraction, started: started, isAudio: book.isAudio, chapter: chapter, blurb: blurb, percent: percent)
     }
 }
 
@@ -104,9 +115,10 @@ extension NovelLibrary.ShelfSort {
 struct NovelShelfCategoryPicker: View {
     @State private var store = NovelStore.shared
     @StoredSetting(NovelShelfKeys.category) private var category = NovelBookshelf.Category.all
+    @StoredSetting(NovelBookshelf.hidesAudiobooksKey) private var hidesAudiobooks = false
     var body: some View {
         Picker(L10n.text("Category"), selection: $category) {
-            ForEach(NovelBookshelf.offered(store.shelf)) { Label($0.title, menuIcon: $0.symbol).tag($0) }
+            ForEach(NovelBookshelf.offered(NovelBookshelf.kept(store.shelf, hidingAudiobooks: hidesAudiobooks))) { Label($0.title, menuIcon: $0.symbol).tag($0) }
         }
         .pickerStyle(.inline)
     }

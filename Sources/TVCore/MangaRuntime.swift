@@ -292,6 +292,16 @@ public actor MangaRuntime {
         return try ComicPythonHost.result(envelope)
     }
 
+    /// Forgets only a source's kept explore answers, for a pull to refresh on the Manga page:
+    /// the shelves and first grid are asked again, while its session, sign-in, chapter lists and
+    /// details stay as they were. A Python spider's kept home is its explore page, so it goes
+    /// too; the grid cache is invalidated with it, which is what makes the page reload.
+    public func forgetExplore(_ key: String) async {
+        exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
+        pythonHomes[key] = nil
+        if self === Self.shared { await MangaGridKept.shared.invalidate(key) }
+    }
+
     /// Drops a running source, e.g. after it was updated or removed.
     public func reset(_ key: String) async {
         tachiyomiInfos.removeValue(forKey: key)
@@ -786,6 +796,35 @@ extension MangaRuntime {
         guard !isTachiyomi(key), !isKomga(key), !isFile(key) else { throw TVError.unsupported(L10n.text("This comic source does not offer that.")) }
         let valid = try await call(key, "account.loginWithCookies.validate", [cookies]) as? Bool ?? false
         guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
+        sourceData.set(key, "account", "ok")
+        await forgetKept(key)
+    }
+
+    /// Signed in on the source's own website (#10508): the cookies the page set for its
+    /// site go in the jar its requests read. A source declaring `loginWithCookies` fields
+    /// is asked to validate them first, as pasted cookies are; a refusal keeps nothing
+    /// and marks nothing, so the reader is not shown signed in on cookies it rejected.
+    /// A Cloudflare ticket passed on the page only works with the page's `userAgent`, so it goes to the relay with it
+    /// rather than in the jar, where the source's own User-Agent would spoil it. Venera's `onLoginSuccess` then runs.
+    public func signInOnWebsite(_ key: String, cookies all: [HTTPCookie], cookieFields: [String], userAgent: String? = nil) async throws {
+        guard !isTachiyomi(key), !isKomga(key), !isFile(key) else { throw TVError.unsupported(L10n.text("This comic source does not offer that.")) }
+        let tickets = all.filter { $0.name == "cf_clearance" }, cookies = all.filter { $0.name != "cf_clearance" }
+        guard !cookies.isEmpty else { throw TVError.unsupported(L10n.text("Not signed in yet.")) }
+        if let userAgent {
+            for ticket in tickets {
+                let domain = ticket.domain.hasPrefix(".") ? String(ticket.domain.dropFirst()) : ticket.domain
+                await CloudflareRelay.shared.remember(CloudflareClearance(domain: domain, cookies: [ticket.name: ticket.value], userAgent: userAgent,
+                                                                          expires: ticket.expiresDate ?? Date().addingTimeInterval(1800)))
+            }
+        }
+        if !cookieFields.isEmpty {
+            let values = cookieFields.map { field in cookies.first { $0.name == field }?.value ?? "" }
+            let valid = try await call(key, "account.loginWithCookies.validate", [values]) as? Bool ?? false
+            guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
+        }
+        MangaCookieJar.shared.add(cookies)
+        // Optional in Venera: a source with nothing to do after signing in has none, and the cookies are enough.
+        _ = try? await call(key, "account.loginWithWebview.onLoginSuccess", [])
         sourceData.set(key, "account", "ok")
         await forgetKept(key)
     }

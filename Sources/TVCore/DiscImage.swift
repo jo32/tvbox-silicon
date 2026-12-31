@@ -46,11 +46,38 @@ public enum DiscImage {
             Diagnostics.shared.record(.warning, "remux", "disc image unreadable \(error)")
             throw Failure.unreadable
         }
-        var found = try await bluray(volume)
-        if found == nil { found = try await dvd(volume) }
-        guard let title = found else { throw Failure.noVideo }
+        guard let title = try await mainTitle(volume) else {
+            let root = ((try? await volume.list(volume.root)) ?? []).prefix(12).map { $0.directory ? $0.name + "/" : $0.name }
+            Diagnostics.shared.record(.warning, "remux", "disc image without a title root=\(root)")
+            throw Failure.noVideo
+        }
         Diagnostics.shared.record(.info, "remux", "disc image \(title.summary) parts=\(title.parts.count) size=\(title.length) ms=\(Int(Date().timeIntervalSince(began) * 1000))")
         return title
+    }
+
+    /// The title of the disc at the image's top, else of the first disc in its folders: an image made of a film's two
+    /// discs keeps each in a folder of its own ("DISC1/BDMV", #10456). Folders are looked at level by level, by name.
+    static func mainTitle(_ volume: UDFVolume) async throws -> DiscTitle? {
+        if let title = try await bluray(volume, in: volume.root) { return title }
+        if let title = try await dvd(volume, in: volume.root) { return title }
+        let ownFolders: Set<String> = ["BDMV", "CERTIFICATE", "AACS", "VIDEO_TS", "AUDIO_TS"]
+        var level = [volume.root], looked = 0
+        for _ in 0..<3 {
+            var next: [UDFVolume.Address] = []
+            for folder in level {
+                let entries = ((try? await volume.list(folder)) ?? []).filter { $0.directory && !ownFolders.contains($0.name.uppercased()) }
+                for entry in entries.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
+                    try Task.checkCancellation()
+                    looked += 1
+                    guard looked <= 64 else { return nil }
+                    if let title = try await bluray(volume, in: entry.icb) { return title }
+                    if let title = try await dvd(volume, in: entry.icb) { return title }
+                    next.append(entry.icb)
+                }
+            }
+            level = next
+        }
+        return nil
     }
 
     // MARK: - Blu-ray
@@ -126,8 +153,8 @@ public enum DiscImage {
     /// passed over while another doesn't: a menu's background loops one clip, and a disc that hides its title among
     /// decoys repeats clips in them, and either can run longer than the film (one film's disc played a
     /// three-hour playlist of 183 clips, its menu, #883). Among playlists as long, the one with fewer clips.
-    static func bluray(_ volume: UDFVolume) async throws -> DiscTitle? {
-        guard let bdmv = try await volume.child(of: volume.root, named: "BDMV", directory: true),
+    static func bluray(_ volume: UDFVolume, in top: UDFVolume.Address) async throws -> DiscTitle? {
+        guard let bdmv = try await volume.child(of: top, named: "BDMV", directory: true),
               let playlists = try await volume.child(of: bdmv.icb, named: "PLAYLIST", directory: true),
               let streams = try await volume.child(of: bdmv.icb, named: "STREAM", directory: true) else { return nil }
         var clips: [String: UDFVolume.Entry] = [:]
@@ -171,8 +198,8 @@ public enum DiscImage {
     // MARK: - DVD
 
     /// The largest title set of `VIDEO_TS`, its VOB files (`VTS_nn_1.VOB` on; `_0` is the menu) one after the other.
-    static func dvd(_ volume: UDFVolume) async throws -> DiscTitle? {
-        guard let folder = try await volume.child(of: volume.root, named: "VIDEO_TS", directory: true) else { return nil }
+    static func dvd(_ volume: UDFVolume, in top: UDFVolume.Address) async throws -> DiscTitle? {
+        guard let folder = try await volume.child(of: top, named: "VIDEO_TS", directory: true) else { return nil }
         var sets: [Int: [(part: Int, node: UDFVolume.Node)]] = [:]
         for entry in try await volume.list(folder.icb) where !entry.directory {
             let name = entry.name.uppercased()

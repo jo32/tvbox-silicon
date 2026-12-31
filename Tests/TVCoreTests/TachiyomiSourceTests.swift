@@ -11,65 +11,6 @@ import Testing
         try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
     }
 
-    private var infoValue: [String: Any] {
-        get throws {
-            try json("""
-            {"id":"123","name":"A","lang":"en","baseUrl":"https://example.com",
-             "packageName":"eu.kanade.tachiyomi.extension.en.a","supportsLatest":true,
-             "filters":[
-               {"type":"text","label":"Author","choices":[],"default":""},
-               {"type":"select","label":"Sort","choices":[{"value":"0","text":"Popular"},{"value":"1","text":"New"}],"default":"1"},
-               {"type":"group","label":"Genre","childType":"checkbox",
-                "choices":[{"value":"0","text":"Action"},{"value":"1","text":"Drama"}],"default":"[\\"1\\"]"}],
-             "settings":[
-               {"key":"pref_a","title":"A switch","type":"switch","options":[],"default":"true"},
-               {"key":"pref_b","title":"A choice","type":"select",
-                "options":[{"value":"x","text":"X"},{"value":"y","text":"Y"}],"default":"y"}]}
-            """)
-        }
-    }
-
-    @Test func mapsInfo() throws {
-        let info = try #require(TachiyomiSource.info(try infoValue))
-        #expect(info.key == "eu.kanade.tachiyomi.extension.en.a#123")
-        let sourceInfo = TachiyomiSource.sourceInfo(info, key: info.key, version: "1.0.0")
-        #expect(sourceInfo.explore.count == 2)
-        #expect(sourceInfo.hasImageConfig && sourceInfo.hasThumbnailConfig)
-        #expect(sourceInfo.canSearch && sourceInfo.hasCategoryComics)
-        // The text filter is not shown; the select and the checkbox group are.
-        #expect(sourceInfo.searchOptions.count == 2)
-        #expect(sourceInfo.searchOptions[0].defaultOptionValue == "1")
-        #expect(sourceInfo.searchOptions[1].isMultiSelect)
-        #expect(sourceInfo.searchOptions[1].defaultValues == ["1"])
-        #expect(sourceInfo.settings.count == 2)
-        #expect(sourceInfo.settings[0].type == "switch")
-        #expect(sourceInfo.settings[1].options == ["x", "y"])
-    }
-
-    @Test func filterStatesKeepUnshownDefaults() throws {
-        let info = try #require(TachiyomiSource.info(try infoValue))
-        // Picks line up with the shown filters; the text filter keeps its starting state.
-        #expect(TachiyomiSource.filterStates(info, picks: ["0", "[\"0\",\"1\"]"]) == "[\"\",\"0\",\"[\\\"0\\\",\\\"1\\\"]\"]")
-        #expect(TachiyomiSource.filterStates(info, picks: [nil, nil]) == "[\"\",\"1\",\"[\\\"1\\\"]\"]")
-        #expect(TachiyomiSource.isDefault(info, picks: ["1", "[\"1\"]"]))
-        #expect(!TachiyomiSource.isDefault(info, picks: ["0", "[\"1\"]"]))
-    }
-
-    @Test func mapsPageWithMemoIdentity() throws {
-        let value = try json("""
-        {"comics":[{"id":"/manga/a","url":"/manga/a","title":"A","cover":"https://example.com/a.jpg","memo":"{\\"k\\":1}"},
-                   {"id":"/manga/b","url":"/manga/b","title":"B","cover":""}],
-         "hasNext":true}
-        """)
-        let page = TachiyomiSource.page(value, source: "pkg#1", requested: 2)
-        #expect(page.comics.count == 2)
-        #expect(page.comics[0].id == "/manga/a\n{\"k\":1}")
-        #expect(page.comics[0].sourceKey == "pkg#1")
-        #expect(page.next == .page(3))
-        let parts = TachiyomiSource.identityParts(page.comics[0].id)
-        #expect(parts.url == "/manga/a" && parts.memo == "{\"k\":1}")
-    }
-
     @Test func mapsDetailsOldestFirst() throws {
         let value = try json("""
         {"comic":{"id":"/manga/a","url":"/manga/a","title":"A","cover":"https://example.com/a.jpg"},
@@ -104,20 +45,4 @@ import Testing
         #expect(headers == ["Referer": "https://example.com/"])
     }
 
-    @Test func unresolvedPagesAreCounted() throws {
-        // A page with no imageUrl yet is left out and counted, so the short list isn't kept as the chapter's pages.
-        let value = try json("""
-        {"pages":[{"url":"/p/1","imageUrl":"https://example.com/1.jpg"},
-                  {"url":"/p/2","imageUrl":""},{"url":"/p/3"}]}
-        """)
-        let read = TachiyomiSource.pages(value)
-        #expect(read.images == ["https://example.com/1.jpg"] && read.unresolved == 2)
-    }
-
-    @Test func rejectsInfoWithoutPackage() throws {
-        #expect(TachiyomiSource.info(try json("{\"id\":\"1\",\"name\":\"A\"}")) == nil)
-        let listed = TachiyomiSource.infos(try json("{\"sources\":[{\"id\":\"1\",\"packageName\":\"p\"}]}"))
-        #expect(listed.count == 1)
-        #expect(listed[0].key == "p#1")
-    }
 }

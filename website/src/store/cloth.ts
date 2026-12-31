@@ -90,14 +90,18 @@ export class Cloth {
     this.show();
     return fastest / STEP;
   }
-  private show() { for (let i = 0; i < COLS * ROWS; i++) this.points[i].set(this.at[i * 3], this.at[i * 3 + 1], this.at[i * 3 + 2], 0); }
+  /// Between the last two steps, by the time left over: screens don't keep step with the cloth, and it would judder.
+  private show() {
+    const { at, was } = this, t = this.left / STEP, on = (o: number) => was[o] + (at[o] - was[o]) * t;
+    for (let i = 0; i < COLS * ROWS; i++) this.points[i].set(on(i * 3), on(i * 3 + 1), on(i * 3 + 2), 0);
+  }
 
   /// The point nearest to a place in the shirt's own terms.
   static index(x: number, y: number) {
     const c = Math.min(COLS - 2, Math.max(1, Math.round((x - LEFT) / CELL))), r = Math.min(ROWS - 2, Math.max(1, Math.round((TOP - y) / CELL)));
     return r * COLS + c;
   }
-  point(i: number, to: Vector3) { return to.set(this.at[i * 3], this.at[i * 3 + 1], this.at[i * 3 + 2]); }
+  point(i: number, to: Vector3) { const p = this.points[i]; return to.set(p.x, p.y, p.z); }
   /// Where a place of the sheet is now, and which way the cloth faces there: the same spline the GPU has.
   find(x: number, y: number, place: Vector3, facing: Vector3) {
     const u = (x - LEFT) / CELL, v = (TOP - y) / CELL, c = Math.min(COLS - 3, Math.max(1, Math.floor(u))), r = Math.min(ROWS - 3, Math.max(1, Math.floor(v)));

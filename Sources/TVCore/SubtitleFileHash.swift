@@ -94,15 +94,17 @@ public struct SubtitleFileHash: Sendable, Equatable {
 
     /// `count` bytes at `from` and the file's whole size, from a 206 answer. A server that answers with the whole file
     /// (200) is left at once.
-    static func range(_ url: URL, headers: [String: String], from: Int64, count: Int, session: URLSession) async -> (Data, Int64)? {
+    static func range(_ url: URL, headers: [String: String], from: Int64, count: Int, session: URLSession,
+                      refused: ((HTTPURLResponse?) -> Void)? = nil) async -> (Data, Int64)? {
         var request = URLRequest(url: url, timeoutInterval: 6)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=\(from)-\(from + Int64(count) - 1)", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await session.httpBytes(for: request) else { return nil }
+        guard let (bytes, response) = try? await session.httpBytes(for: request, delegate: MediaServerRedirect.shared) else { refused?(nil); return nil }
         guard let http = response as? HTTPURLResponse, http.statusCode == 206,
               let range = http.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+)$/),
               Int64(range.1) == from, let total = Int64(range.3) else {
             bytes.task.cancel()
+            refused?(response as? HTTPURLResponse)
             return nil
         }
         var data = Data()

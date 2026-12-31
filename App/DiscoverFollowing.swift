@@ -14,6 +14,10 @@ enum DiscoverFollowing {
         return "\(value.formatted(Date.FormatStyle(locale: Locale(identifier: L10n.resolvedLanguage())).weekday(.abbreviated))) \(day)"
     }
 
+    static func format(_ date: String, _ style: Date.FormatStyle) -> String {
+        AirSchedule.date(date).map { $0.formatted(style.locale(Locale(identifier: L10n.resolvedLanguage()))) } ?? date
+    }
+
     /// "11-16": a day without its year, as Rex shows it.
     static func monthDay(_ date: String) -> String { String(date.dropFirst(5)) }
 
@@ -145,12 +149,54 @@ extension DiscoverFollowing {
         withAnimation(.snappy(duration: 0.2)) { store.followedShows.toggle(item) }
         // Following a series is the moment to ask about new-episode alerts (#1186): the intent is plainest here.
         if following { FollowNotifications.requestAuthorizationIfNeeded() }
-        DiscoverToast.shared.show(following: following)
+        DiscoverToast.shared.show(following ? .followed : .unfollowed)
     }
 
     /// Favorites or unfavorites a movie: the title page's button on the phone and on the TV (#2782).
+    /// One still to come is remembered with its day, and announced then (#9110).
     @MainActor static func toggleFavorite(_ item: TMDBCatalog.Item, in store: Store) {
         withAnimation(.snappy(duration: 0.2)) { store.followedTitles.toggle(item) }
+        guard store.followedTitles.contains(item.id), TMDBUpcoming.isComing(item, today: today) else { return }
+        #if os(tvOS)
+        DiscoverToast.shared.show(.film(reminds: false))
+        #else
+        FollowNotifications.noteFilmDates([item], replacing: false, store: store)
+        FollowNotifications.requestAuthorizationIfNeeded()
+        DiscoverToast.shared.show(.film(reminds: FollowNotifications.alertsEnabled && !FollowNotifications.refused))
+        Task {
+            // The day in the viewer's own country, when Coming Soon has it.
+            await FollowNotifications.refreshFilmDates(store: store)
+            await FollowNotifications.planAhead(store: store)
+        }
+        #endif
+    }
+
+    /// Reserves several coming works at once (#10832), the batch form of the card's bell: add-only, so a work already
+    /// reserved is left exactly as it is and never toggled off, and the notification permission is asked for once for
+    /// the whole batch instead of once per work. Films keep their opening day the way `toggleFavorite` notes it.
+    @MainActor static func reserve(_ items: [TMDBCatalog.Item], in store: Store) {
+        let fresh = TMDBUpcoming.unreserved(items, followedShows: Set(store.followedShows.shows.map(\.id)),
+                                            followedTitles: Set(store.followedTitles.titles.map(\.id)))
+        guard !fresh.isEmpty else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            for item in fresh {
+                if item.mediaType == .movie { store.followedTitles.favorite(item) } else { store.followedShows.follow(item) }
+            }
+        }
+        #if os(tvOS)
+        DiscoverToast.shared.show(.reserved(fresh.count))
+        #else
+        let films = fresh.filter { $0.mediaType == .movie }
+        if !films.isEmpty { FollowNotifications.noteFilmDates(films, replacing: false, store: store) }
+        FollowNotifications.requestAuthorizationIfNeeded()
+        DiscoverToast.shared.show(.reserved(fresh.count))
+        if !films.isEmpty {
+            Task {
+                await FollowNotifications.refreshFilmDates(store: store)
+                await FollowNotifications.planAhead(store: store)
+            }
+        }
+        #endif
     }
 
     @MainActor static func unfavorite(_ id: Int, in store: Store) {
@@ -160,7 +206,7 @@ extension DiscoverFollowing {
     @MainActor static func unfollow(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id) }
         FollowingReferenceTimes.shared.set(nil, for: id, in: store)
-        DiscoverToast.shared.show(following: false)
+        DiscoverToast.shared.show(.unfollowed)
     }
 
     /// Opens or closes the air calendar card without the cover's slide: the card fades and springs by itself.
@@ -180,18 +226,40 @@ extension DiscoverFollowing {
 @MainActor @Observable final class DiscoverToast {
     static let shared = DiscoverToast()
 
+    enum Kind: Equatable {
+        case followed, unfollowed
+        /// A movie still to come, favorited; `reminds` where the app can say so on the day.
+        case film(reminds: Bool)
+        /// Several coming works reserved in one batch (#10832).
+        case reserved(Int)
+
+        var title: String {
+            switch self {
+            case .followed: L10n.text("Following Show")
+            case .unfollowed: L10n.text("Unfollowed Show")
+            case .film: L10n.text("Added to Favorites")
+            case .reserved(let count): L10n.text("%lld reminders set", count)
+            }
+        }
+        var hint: String? {
+            switch self {
+            case .followed: L10n.text("New episodes show up in Following Calendar")
+            case .film(reminds: true): L10n.text("We'll remind you the day it opens")
+            case .unfollowed, .film, .reserved: nil
+            }
+        }
+    }
+
     struct Note: Equatable {
         let id = UUID()
-        let following: Bool
+        let kind: Kind
     }
 
     private(set) var note: Note?
 
-    func show(following: Bool) {
-        note = Note(following: following)
-        var text = L10n.text(following ? "Following Show" : "Unfollowed Show")
-        if following { text += ". " + L10n.text("New episodes show up in Following Calendar") }
-        AccessibilityNotification.Announcement(text).post()
+    func show(_ kind: Kind) {
+        note = Note(kind: kind)
+        AccessibilityNotification.Announcement([kind.title, kind.hint].compactMap { $0 }.joined(separator: ". ")).post()
     }
 
     func clear(_ value: Note) { if note == value { note = nil } }
@@ -214,7 +282,7 @@ struct DiscoverToastHost: ViewModifier {
         content.overlay(alignment: .bottom) {
             ZStack {
                 if active, let note = toast.note {
-                    DiscoverToastLabel(following: note.following)
+                    DiscoverToastLabel(kind: note.kind)
                         .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.85, anchor: .bottom)),
                                                 removal: .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom))))
                         .task(id: note.id) {
@@ -232,7 +300,8 @@ struct DiscoverToastHost: ViewModifier {
 }
 
 private struct DiscoverToastLabel: View {
-    let following: Bool
+    let kind: DiscoverToast.Kind
+    private var following: Bool { kind != .unfollowed }
 
     #if os(tvOS)
     private static let icon: CGFloat = 40, title: CGFloat = 28, hint: CGFloat = 24, height: CGFloat = 76, spacing: CGFloat = 14
@@ -246,9 +315,9 @@ private struct DiscoverToastLabel: View {
                 .font(.system(size: Self.icon * 0.5, weight: .heavy))
                 .frame(width: Self.icon, height: Self.icon)
                 .background(Circle().fill(following ? Color.green : Color.white.opacity(0.3)))
-            Text(L10n.text(following ? "Following Show" : "Unfollowed Show")).font(.system(size: Self.title, weight: .semibold))
-            if following {
-                Text(L10n.text("New episodes show up in Following Calendar")).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
+            Text(kind.title).font(.system(size: Self.title, weight: .semibold))
+            if let hint = kind.hint {
+                Text(hint).font(.system(size: Self.hint)).foregroundStyle(.white.opacity(0.65))
             }
         }
         .lineLimit(1).minimumScaleFactor(0.8)
@@ -360,9 +429,12 @@ struct DiscoverAirCalendarCard: View {
         }
         .padding(18)
         .fixedSize(horizontal: false, vertical: true)
-        .background { Self.shape.fill(Color(white: 0.08).opacity(0.72)).background(.regularMaterial, in: Self.shape) }
+        // The shadow is the panel's alone: over the whole card it was drawn again for every frame of a month sliding (#10804).
+        .background {
+            Self.shape.fill(Color(white: 0.08).opacity(0.72)).background(.regularMaterial, in: Self.shape)
+                .shadow(color: .black.opacity(0.4), radius: 34, y: 14)
+        }
         .overlay { Self.shape.strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.4), radius: 34, y: 14)
     }
 
     private var header: some View {
@@ -436,8 +508,14 @@ struct DiscoverAirCalendarCard: View {
 
     private func page(_ step: Int) {
         guard months.indices.contains(month + step) else { return }
+        guard forward != (step > 0) else { return withAnimation(.smooth(duration: 0.3)) { month += step } }
+        // The month on screen leaves by the transition it was last drawn with: turned round in the same update, it left
+        // to the side the new one came from (#10804).
         forward = step > 0
-        withAnimation(.smooth(duration: 0.3)) { month += step }
+        Task { @MainActor in
+            guard months.indices.contains(month + step) else { return }
+            withAnimation(.smooth(duration: 0.3)) { month += step }
+        }
     }
 
     private var bar: some View {
@@ -554,19 +632,24 @@ struct DiscoverAirMonth: View {
         return date.formatted(Date.FormatStyle(locale: calendar.locale ?? .current).year().month(.wide))
     }
 
-    /// "yyyy-MM" from the first air date's month to the last's (this month when nothing is dated), at most a year.
+    /// "yyyy-MM" from the first air date's month to the last's (this month when nothing is dated), at most a year:
+    /// a season that has run for years keeps the year around its next episode, the month the card opens on,
+    /// not its first year (#10544).
     static func months(_ schedule: AirSchedule, today: String) -> [String] {
         let dated = schedule.days.map(\.date)
         let first = String((dated.first ?? today).prefix(7)), last = String((dated.last ?? today).prefix(7))
         var result: [String] = []
         var value = first
-        while value <= last, result.count < 12 {
+        while value <= last {
             result.append(value)
             let parts = value.split(separator: "-").compactMap { Int($0) }
             guard parts.count == 2 else { break }
             value = parts[1] == 12 ? String(format: "%04d-01", parts[0] + 1) : String(format: "%04d-%02d", parts[0], parts[1] + 1)
         }
-        return result.isEmpty ? [String(today.prefix(7))] : result
+        guard result.count > 12 else { return result.isEmpty ? [String(today.prefix(7))] : result }
+        let focus = String((schedule.next(today: today)?.date ?? schedule.days.last?.date ?? today).prefix(7))
+        let start = min(max((result.firstIndex(of: focus) ?? result.count - 1) - 5, 0), result.count - 12)
+        return Array(result[start..<(start + 12)])
     }
 
     var body: some View {
@@ -585,14 +668,21 @@ struct DiscoverAirMonth: View {
         #endif
         VStack(spacing: 10) {
             if showsTitle { Text(Self.title(month)).font(.system(size: Self.titleSize, weight: .semibold)).frame(maxWidth: .infinity) }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
-                ForEach(0..<7, id: \.self) { index in
-                    Text(weekdays[index]).font(.system(size: Self.small + 1.5, weight: .medium)).foregroundStyle(.white.opacity(0.42))
-                        .padding(.bottom, 4)
+            // Not a lazy grid, which made its days while the month was already sliding in (#10804).
+            VStack(spacing: 2) {
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { index in
+                        Text(weekdays[index]).font(.system(size: Self.small + 1.5, weight: .medium)).foregroundStyle(.white.opacity(0.42))
+                            .padding(.bottom, 4).frame(maxWidth: .infinity)
+                    }
                 }
-                ForEach(0..<slots, id: \.self) { slot in
-                    let day = slot - leading + 1
-                    if day >= 1 && day <= count { cell(day) } else { Color.clear.frame(height: Self.cell) }
+                ForEach(0..<(slots + 6) / 7, id: \.self) { week in
+                    HStack(spacing: 0) {
+                        ForEach(0..<7, id: \.self) { weekday in
+                            let day = week * 7 + weekday - leading + 1
+                            if day >= 1 && day <= count { cell(day) } else { Color.clear.frame(maxWidth: .infinity).frame(height: Self.cell) }
+                        }
+                    }
                 }
             }
         }
@@ -1076,10 +1166,6 @@ extension DiscoverFollowing {
         let days = Int((to.timeIntervalSince(from) / 86_400).rounded())
         return days == 1 ? L10n.text("Tomorrow") : L10n.text("In %@ days", String(days))
     }
-
-    static func format(_ date: String, _ style: Date.FormatStyle) -> String {
-        AirSchedule.date(date).map { $0.formatted(style.locale(Locale(identifier: L10n.resolvedLanguage()))) } ?? date
-    }
 }
 
 /// The Following Calendar's page (#1186): last week to four weeks on, a week at a time under a header that stays at
@@ -1088,7 +1174,7 @@ struct DiscoverFollowingView: View {
     @Environment(Store.self) private var store
     @State private var schedules: [Int: AirSchedule]
     @State private var loading = false
-    /// Opened at this week, last week's episodes just above it.
+    /// Opened at today (or the next day with episodes), earlier days just above it.
     @State private var placed = false
     /// New-episode alerts for the followed series (#1186): on unless the viewer turns them off here.
     @AppStorage(FollowNotifications.alertsEnabledKey) private var followAlerts = true
@@ -1102,8 +1188,7 @@ struct DiscoverFollowingView: View {
         let agenda = AirSchedule.agenda(shows, schedules: schedules, today: today, from: weeks.first?.start, days: weeks.count * 7)
         let listed = Set(agenda.flatMap { $0.entries.map(\.show.id) })
         let quiet = shows.filter { !listed.contains($0.id) }.map { AirSchedule.Upcoming(show: $0, schedule: schedules[$0.id], day: nil) }
-        let thisWeek = weeks.first { $0.offset == 0 }
-        let pastShown = agenda.contains { $0.date < (thisWeek?.start ?? today) }
+        let pastShown = agenda.contains { $0.date < today }
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -1148,9 +1233,15 @@ struct DiscoverFollowingView: View {
             .padding(.bottom, 40)
         }
         .onChange(of: pastShown, initial: true) {
-            guard pastShown, !placed, let target = weeks.first(where: { week in week.offset >= 0 && agenda.contains { $0.date >= week.start && $0.date <= week.end } }) else { return }
+            guard pastShown, !placed, let target = agenda.first(where: { $0.date >= today }) else { return }
             placed = true
-            Task { @MainActor in proxy.scrollTo(target.start, anchor: .top) }
+            // Its week first: the days of a week the lazy column hasn't built yet can't be scrolled to. Then the day, a
+            // little down, clear of the week's heading pinned at the top.
+            Task { @MainActor in
+                if let week = weeks.first(where: { $0.start <= target.date && target.date <= $0.end }) { proxy.scrollTo(week.start, anchor: .top) }
+                try? await Task.sleep(for: .milliseconds(50))
+                proxy.scrollTo("day-\(target.date)", anchor: UnitPoint(x: 0.5, y: 0.09))
+            }
         }
         }
         .navigationTitle(L10n.text("Following Calendar"))
@@ -1226,6 +1317,7 @@ struct DiscoverFollowingView: View {
             }
         }
         .opacity(day.date < today ? 0.7 : 1)
+        .id("day-\(day.date)")
     }
 }
 
