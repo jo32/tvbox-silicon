@@ -53,7 +53,7 @@ public enum ComicArchiveError: LocalizedError, Equatable, Sendable {
         case .noRanges: L10n.text("The server can't send part of a file, so this archive can't be read from it.")
         case .unreachable: L10n.text("The file couldn't be reached. Check the connection and try again.")
         case .tooLarge: L10n.text("The archive's table of contents is too large.")
-        case .pageTooLarge: L10n.text("The file is larger than %lld MB.", 32)
+        case .pageTooLarge: L10n.text("The file is larger than %lld MB.", 64)
         case .solidRar4: L10n.text("This is a solid RAR 4 archive, whose compressed pages can't be read here. Repack it as RAR 5, ZIP or CBZ.")
         }
     }

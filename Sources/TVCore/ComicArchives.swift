@@ -80,9 +80,11 @@ final class OpenComicArchive: Sendable {
         return entry
     }
 
-    /// A page's bytes.
+    /// A page's bytes. One past the page limit is refused from its directory size alone, before any
+    /// of it is read, unpacked or held in memory, whichever format the archive is.
     func data(_ path: String) async throws -> Data {
         let entry = try entry(path)
+        guard entry.size <= ComicFiles.pageLimit else { throw ComicArchiveError.pageTooLarge }
         switch index.format {
         case .zip: return try await ComicZip.data(entry, in: bytes)
         case .rar4 where entry.isStored, .rar5 where entry.isStored:
