@@ -3787,10 +3787,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "空欄の場合はAMLL公式サービスを使用します。ミラーには曲IDを表す %s を含むHTTPSアドレスを指定してください。%p は ncm-lyrics または qq-lyrics に置換されます。ミラーでは曲IDのみで検索します。";
 "Enter an HTTPS address containing %s, or leave it empty." = "%s を含むHTTPSアドレスを入力するか、空欄にしてください。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "有効にすると、楽曲 ID が歌詞提供元に送信されます。公式サービスでは照合のために曲名も送信されることがあります。";
-"Import TTML…" = "TTMLを読み込む…";
-"Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
+"Import Lyrics…" = "歌詞を読み込む…";
+"Choose a local LRC or TTML file" = "ローカルのLRCまたはTTMLファイルを選択";
 "Unable to Import Lyrics" = "歌詞を読み込めません";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "同じ曲の再生中に、タイムスタンプ付きのLRCファイルか、UTF-8のTTMLファイルを選んでください。ファイルサイズは1 MB以下にしてください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
 "Lyrics Source" = "歌詞の提供元";

@@ -73,6 +73,16 @@ private func ttml(_ content: String) -> String {
     #expect(lyrics.lines[0].words == nil)
 }
 
+@Test func importedLRCReadsTheFirstStampInLocalFileEncodings() throws {
+    let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+    for encoding in [String.Encoding.utf16, gb] {
+        let data = try #require("[00:00.00]晴天".data(using: encoding))
+        let lyrics = try #require(MusicLyrics.parseImportedLRC(data))
+        #expect(lyrics.index(at: 0) == 0)
+        #expect(lyrics.plainText == "晴天")
+    }
+}
+
 @Test func activeLyricsRetainLegacyLRCIntervalsAndSimultaneousTimestamps() throws {
     let lyrics = try #require(MusicLyrics.parse("[00:01.00]First voice\n[00:01.00]Second voice\n[00:04.00]Next line", platform: .qq))
     #expect(lyrics.activeIndices(at: 0).isEmpty)

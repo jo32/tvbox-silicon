@@ -408,6 +408,27 @@ final class MusicLyricsRenderingTests: XCTestCase {
         XCTAssertFalse(session.lyricsLoading)
         assertImportedLyrics()
         XCTAssertEqual(MusicLyricsPreferences().importedLyrics(for: track.id)?.sourceName, "Listener.ttml")
+
+        // Plain text is readable as catalog lyrics, but must not replace a timed file the listener picked.
+        let untimed = await session.importLyrics("[ti:Song]\n[00:75]No valid time\nPlain text", name: "Broken.lrc", for: track.id)
+        XCTAssertFalse(untimed)
+        try await waitForImportedLyrics()
+        assertImportedLyrics()
+
+        let lrc = Data("\u{FEFF}[offset:250]\r\n[00:01.50][00:05.00]Again".utf8)
+        let previousID = UUID().uuidString
+        defer { MusicLyricsPreferences().setImportedLyrics(nil, for: previousID) }
+        let stale = await session.importLyrics(lrc, name: "Previous.lrc", for: previousID)
+        XCTAssertFalse(stale)
+        XCTAssertNil(MusicLyricsPreferences().importedLyrics(for: previousID))
+        XCTAssertEqual(MusicLyricsPreferences().importedLyrics(for: track.id)?.sourceName, "Listener.ttml")
+
+        let replaced = await session.importLyrics(lrc, name: "Listener.LRC", for: track.id)
+        XCTAssertTrue(replaced)
+        XCTAssertEqual(session.lyrics?.lines.map(\.time), [1.25, 4.75])
+        let saved = try XCTUnwrap(MusicLyricsPreferences().importedLyrics(for: track.id))
+        XCTAssertEqual(saved.sourceName, "Listener.LRC")
+        XCTAssertEqual(saved.lines.map(\.text), ["Again", "Again"])
     }
 
     private func writeSilentAudio(to url: URL) throws {

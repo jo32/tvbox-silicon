@@ -109,6 +109,19 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
             return text.isEmpty || isPlaceholderOnly(text) ? nil
                 : MusicLyrics(lines: text.map { MusicLyricLine(time: 0, text: $0) }, synced: false, platform: platform)
         }
+        return timedLyrics(timed, offset: offset, translation: translation, platform: platform)
+    }
+
+    /// A picked LRC file must have timed lines. Plain text must never replace a song's saved lyrics (#7157).
+    public static func parseImportedLRC(_ data: Data) -> MusicLyrics? {
+        guard data.count <= 1_048_576, let text = MusicPlaylistFile.decodeText(data) else { return nil }
+        let (timed, _, offset) = lines(of: text, importing: true)
+        guard !timed.isEmpty else { return nil }
+        return timedLyrics(timed, offset: offset, translation: nil, platform: .ext)
+    }
+
+    private static func timedLyrics(_ timed: [(time: Double, text: String)], offset: Double, translation: String?,
+                                    platform: MusicPlatform) -> MusicLyrics? {
         // The raw stamps ride along: translation matching compares them as written, and a line stamped before
         // the offset clamps to 0, so its raw stamp can't be recovered from the result time afterwards.
         typealias Entry = (raw: Double, order: Int, line: MusicLyricLine)
@@ -194,8 +207,9 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         }
     }
 
-    private static func lines(of lrc: String) -> (timed: [(time: Double, text: String)], plain: [String], offset: Double) {
+    private static func lines(of lrc: String, importing: Bool = false) -> (timed: [(time: Double, text: String)], plain: [String], offset: Double) {
         var timed: [(time: Double, text: String)] = [], plain: [String] = [], offset = 0.0
+        var remaining = MusicImportedLyricsStore.fileLimit
         for raw in lrc.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
             let range = NSRange(line.startIndex..., in: line)
@@ -209,7 +223,8 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
             for match in stamp.matches(in: line, range: range) {
                 guard let whole = Range(match.range, in: line), whole.lowerBound == end,
                       let minutes = Range(match.range(at: 1), in: line).flatMap({ Double(line[$0]) }),
-                      let seconds = Range(match.range(at: 2), in: line).flatMap({ Double(line[$0]) }) else { break }
+                      let seconds = Range(match.range(at: 2), in: line).flatMap({ Double(line[$0]) }),
+                      !importing || seconds < 60 else { break }
                 var fraction = 0.0
                 if let digits = Range(match.range(at: 3), in: line).map({ String(line[$0]) }), let value = Double(digits) {
                     fraction = value / pow(10, Double(digits.count))
@@ -220,6 +235,11 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
             let text = String(line[end...]).trimmingCharacters(in: .whitespaces)
             // NetEase's credits come as JSON lines in the sheet; a song with nothing else showed them as its lyrics (#8804).
             if text.hasPrefix(#"{"t":"#), text.contains(#""c":["#) { continue }
+            // Each stamp repeats the line in the saved file. A short LRC can expand far past the file limit.
+            if importing {
+                remaining -= times.count * text.utf8.count
+                if remaining < 0 { return ([], [], 0) }
+            }
             if times.isEmpty { plain.append(text) } else { timed += times.map { (time: $0, text: text) } }
         }
         return (timed, plain, offset)
