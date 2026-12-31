@@ -227,12 +227,11 @@ export function prune(room: Room, now: number): Out[] {
   return [people(room), ...takeBack(room)];
 }
 
-/// The host left: whoever has been here longest is host. An empty room keeps its host, who may come back.
+/// The host left: whoever has been here longest is host. If nobody is here, the first to come in takes over.
 function passOn(room: Room): void {
   if (!room.needsHost && room.people.some((person) => person.id === room.host)) return;
   const next = present(room)[0];
-  // Alone and only dropped (sending the link from another app): the host may come back.
-  if (!next) { if (room.people.length) room.needsHost = true; return; }
+  if (!next) { room.needsHost = true; return; }
   if (room.host !== next.id) { delete room.tracks; if (room.grants) room.grants = []; }
   room.host = next.id;
   delete room.needsHost;
