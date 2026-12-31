@@ -117,8 +117,12 @@ import Observation
     /// False once an answer of this search couldn't be written: then it can't answer a repeated search.
     @ObservationIgnored private var persisted = true
     private var subscriptionID: String?
+    /// A background refresh replaces the subscription but leaves this search on screen (#4488).
+    @ObservationIgnored private var rankingSubscription: Subscription?
     /// Each source's position in `SourceStrategy` order, or the viewer's own; matches are listed in this order.
     private var rank: [String: Int] = [:] { didSet { revision &+= 1 } }
+    /// The saved order these matches follow. Moving a source changes the cards without changing their count.
+    public private(set) var orderRevision = 0
     /// Changes with `results`, `batches` and `rank`, so what is worked out from them is worked out once per change.
     /// Read by the search page to key its source-chip cache (`SearchSourceItemsCache`); not observed, as the page
     /// already redraws from `results`/`batches` themselves.
@@ -349,6 +353,7 @@ import Observation
         selectedSource = nil; scrollID = nil; stopped = false
         clearPages()
         store?.discard(owner: owner); storeRun = nil; subscriptionID = nil
+        rankingSubscription = nil
         excluded = { _ in false }
         scope = nil
         trace("reset")
@@ -430,7 +435,8 @@ import Observation
             arranged = arrange(sites, config: config, failing: failing)
         }
         asking = Set(sites.map(\.key))
-        rank = Dictionary(arrange(eligible, config: config, failing: failing).enumerated().map { ($1.id, $0) }) { first, _ in first }
+        rankingSubscription = config
+        rankSources(eligible, config: config, failing: failing)
         total = sites.count
         // The same words within ten minutes (#4226): the answers come from disk, through the same memory window.
         if let store, let hit = store.reusable(owner: owner, keyword: value, identity: identity),
@@ -455,6 +461,21 @@ import Observation
         trace("search-run", "sites=\(sites.count) paused=\(paused.count) leftOut=\(leftOut.count)")
         beginRun(value, identity: identity)
         run(sites, config: config, prepared: PreparedRun(arranged: arranged, failing: failing))
+    }
+
+    private func rankSources(_ sites: [Site], config: Subscription, failing: Set<String>) {
+        rank = Dictionary(arrange(sites, config: config, failing: failing).enumerated().map { ($1.id, $0) }) { first, _ in first }
+        orderRevision = order?.revision ?? 0
+    }
+
+    /// Keep the sources of this search, including those still to answer. Only their first pages move;
+    /// later pages stay in the order they came in (#4569).
+    @discardableResult public func refreshSourceOrder(config: Subscription) -> Bool {
+        guard let order, order.revision != orderRevision, !keyword.isEmpty,
+              let rankingSubscription, rankingSubscription.origin == config.origin else { return false }
+        let sites = rankingSubscription.sites.filter { rank[$0.id] != nil }
+        rankSources(sites, config: rankingSubscription, failing: Self.failingIDs(rankingSubscription))
+        return true
     }
 
     public func resume(config: Subscription, retryFailures: Bool = false) {
