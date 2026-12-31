@@ -308,10 +308,13 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         let saved = defaults.string(forKey: Self.chosenKey)
         chosen = items.contains { $0.id == saved } ? saved : nil
         project = chosen.flatMap { self.project(of: $0) }
+        // Chosen but unreadable (its file is gone or damaged): the standard layout shows, and says why,
+        // instead of a checkmark beside a layout that silently isn't in use.
+        if chosen != nil, project == nil { failure = PlayerLayoutError.unreadable.errorDescription }
         #if DEBUG
         // `-qaLayoutProject <folder>`: that project, whatever is chosen.
         if let path = UserDefaults.standard.string(forKey: "qaLayoutProject") {
-            do { project = try LayoutProject(folder: URL(filePath: path)) } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
+            do { project = try LayoutProject(folder: URL(filePath: path)); failure = nil } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
         }
         #endif
     }
@@ -336,7 +339,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     /// The chosen one is another now, or runs again.
     public func restart() {
         project = chosen.flatMap { self.project(of: $0) }
-        failure = nil; pageFailures = [:]
+        failure = chosen != nil && project == nil ? PlayerLayoutError.unreadable.errorDescription : nil
+        pageFailures = [:]
         revision += 1
     }
     /// A page's script gave up: the app's own page shows.

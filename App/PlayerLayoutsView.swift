@@ -115,11 +115,19 @@ struct PlayerLayoutsView: View {
 
     /// The viewer's own layout, or a copy of one that isn't.
     private func edit(_ item: PlayerLayoutLibrary.Item?) {
+        // A layout whose file can't be read says so, instead of opening an empty editor whose Save would
+        // write over what is still there (or doing nothing at all, for a project).
         if let item, item.pages != nil {
-            project = library.project(of: item.id).map { LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: $0) }
+            guard let existing = library.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            project = LayoutProjectDraft(id: item.address == nil ? item.id : nil, project: existing)
             return
         }
-        editing = PlayerLayoutDraft(id: item?.address == nil ? item?.id : nil, text: item.map { library.text(of: $0.id) ?? "" } ?? PlayerLayoutLibrary.template)
+        if let item {
+            guard let text = library.text(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            editing = PlayerLayoutDraft(id: item.address == nil ? item.id : nil, text: text)
+            return
+        }
+        editing = PlayerLayoutDraft(id: nil, text: PlayerLayoutLibrary.template)
     }
 
     static func name(_ page: LayoutProject.Page) -> String {
