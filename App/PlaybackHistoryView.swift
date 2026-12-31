@@ -918,9 +918,9 @@ private struct HistoryDetailsDestination: ViewModifier {
             .environment(\.openHistoryDetails) { if let openRoute { openRoute($0) } else { route = $0 } }
             .navigationDestination(item: $route) { route in
                 #if os(macOS)
-                route.build().musicBar()
+                route.build().musicBar().environment(\.swapRoute, nil)
                 #else
-                route.build()
+                route.build().environment(\.swapRoute, nil)
                 #endif
             }
     }

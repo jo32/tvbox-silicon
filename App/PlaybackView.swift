@@ -5323,7 +5323,9 @@ extension PlaybackSession {
     /// any other stream, and for one that can't be repackaged, which is queued as it is.
     private func repackagedUpcoming(_ next: Channel, url: URL) async -> URL? {
         let upstream = LiveRepair.upstream(url) ?? url
-        guard !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
+        // The TV an episode is sent to fetches it itself, and can't reach what is repackaged on this device.
+        guard !player.isExternalPlaybackActive,
+              !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
               upstream.absoluteString.lowercased().contains("m3u8") else { return nil }
         if !repackagedForPicture, !RepackagedServers.contains(next.url) {
             guard await HLSPicture.hevcInTransportStream(upstream, headers: next.headers) else { return nil }

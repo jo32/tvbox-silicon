@@ -764,11 +764,21 @@ struct SitesView: View {
         }
     }
 
+    /// Names the subscription on a card when two or more sources in the list share the same name (#11475).
+    private func duplicateSubscriptionLabel(for site: Site, in group: SourceGroup, sites: [Site]) -> String? {
+        if case .subscription = group.kind { return nil }
+        guard sites.filter({ $0.name == site.name }).count > 1,
+              let entry = store.subscriptionEntry(of: site, in: group) else { return nil }
+        let trimmed = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? (URL(string: entry.address)?.host ?? entry.address) : trimmed
+    }
+
     /// A source's button: picks it when picking, otherwise opens it, with its menu.
     @ViewBuilder
     private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false, compact: Bool = false) -> some View {
+        let subLabel = duplicateSubscriptionLabel(for: site, in: group, sites: sites)
         if let pick {
-            Button { pick(site); dismiss() } label: { SiteCard(site: site, namesEngine: group.kind != .builtIn, chosen: site.key == picked, inList: inList, compact: compact) }.tileButton()
+            Button { pick(site); dismiss() } label: { SiteCard(site: site, namesEngine: group.kind != .builtIn, chosen: site.key == picked, inList: inList, compact: compact, subscriptionLabel: subLabel) }.tileButton()
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
@@ -777,12 +787,12 @@ struct SitesView: View {
             let selected = chosen.contains(site.key)
             Button {
                 if selected { chosenSourcesOrNil?.remove(site.key) } else { chosenSourcesOrNil?.insert(site.key) }
-            } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, selection: selected) }
+            } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, selection: selected, subscriptionLabel: subLabel) }
                 .tileButton()
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
                 .accessibilityIdentifier("source.select." + site.key)
         } else {
-            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
+            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact, subscriptionLabel: subLabel) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
                     // One set of moves per menu, for the order this group shows: the Pinned group is in pin order,
@@ -1759,6 +1769,8 @@ struct SiteCard: View {
     /// Whether the card is chosen while the page is selecting (#6827); nil when it isn't. Selecting, a source left out of
     /// search says so, since that is what the page's actions change.
     var selection: Bool? = nil
+    /// The subscription's name when another source in the same list shares this source's name (#11475).
+    var subscriptionLabel: String? = nil
     #if os(tvOS)
     private var focused: Bool { isFocused }
     private let icon: CGFloat = 88, padding: CGFloat = 20, radius: CGFloat = 28
@@ -1774,7 +1786,7 @@ struct SiteCard: View {
         let pinned = marksPinned && (store.subscription.map { store.pinnedSources.contains(site, origin: $0.origin) } ?? false)
         let runs = site.isBuiltIn || site.canBrowse(jarURL: store.subscription?.spiderURL)
         // The viewer's note on it, else the subscription's name for a source they renamed (#7202), before its taglines.
-        let own = [site.note ?? site.ownName].compactMap { $0 }
+        let own = [site.note ?? site.ownName, subscriptionLabel].compactMap { $0 }
         let detail = runs ? (own + label.parts.dropFirst() + [engine].compactMap { $0 }).joined(separator: " · ") : site.compatibility
         HStack(spacing: padding) {
             #if !os(tvOS)
@@ -7279,7 +7291,7 @@ extension VideoDetailView {
             }
             // At the episode playing or watched last, as the row on the page (#1173): a long series opened at episode 1.
             // Another page opens at its top.
-            .modifier(OpensAtEpisode(currentEpisodeID))
+            .modifier(OpensAtEpisode(currentEpisodeID, among: shown.lazy.map(\.id)))
             .id("\(page ?? -1)|\(sheetListOnly)")
             .navigationTitle(L10n.text("Episodes"))
             #if os(iOS)
@@ -7679,7 +7691,11 @@ struct OpensAtEpisode: ViewModifier {
     /// sideways as the viewer dragged up and down a long drama (#2561). Once placed, plain tracking only
     /// observes which item is in view and stops re-aligning it.
     @State private var settled = false
-    init(_ episode: Episode.ID?) { self.episode = episode }
+    /// `shown`: the episodes in the list. Another group of a long series doesn't hold the one playing, and the list, sent to
+    /// an episode it doesn't have, could stand empty (#11153): it opens at its top.
+    init(_ episode: Episode.ID?, among shown: some Sequence<Episode.ID>) {
+        self.episode = episode.flatMap { shown.contains($0) ? $0 : nil }
+    }
     func body(content: Content) -> some View {
         content
             .scrollPosition(id: $position, anchor: settled ? nil : .center)
@@ -8207,10 +8223,11 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// player's controls stood a bar's height too high. Moving the insets there and back has it look again. Not
         /// during the layout pass this is called from, nor while the phone turns (#10184).
         private func giveStrip(to page: UIViewController?) {
-            DispatchQueue.main.async { [weak self, weak page] in
+            // Held until it is done: the player's page is gone by then when it hands the bar back.
+            DispatchQueue.main.async { [self, weak page] in
                 guard let page else { return }
                 if let turn = page.transitionCoordinator {
-                    turn.animate(alongsideTransition: nil) { _ in self?.giveStrip(to: page) }
+                    turn.animate(alongsideTransition: nil) { _ in self.giveStrip(to: page) }
                     return
                 }
                 let insets = page.additionalSafeAreaInsets
@@ -8234,7 +8251,12 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// Other pages get their bar back.
         func handBack() {
             leaving = true
-            if let bar, bar.isHidden { bar.isHidden = false }
+            if let bar, bar.isHidden {
+                bar.isHidden = false
+                // The page under the full-screen player kept the room it had without the bar: the music bar came back
+                // behind the tab bar and stayed there (#11369).
+                if usesPresentingTabBar { giveStrip(to: (bar.delegate as? UITabBarController)?.selectedViewController) }
+            }
             bar = nil
         }
     }

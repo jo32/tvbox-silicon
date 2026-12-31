@@ -185,6 +185,8 @@ struct MusicNowPlayingScreen: View {
         // The whole page is the tap area, blank ground included, not only the lines and buttons.
         .contentShape(.rect)
         .simultaneousGesture(TapGesture().onEnded { wakeLyrics() })
+        // Opened, or come back to, with the lyrics already up: the wait only began with a first touch (#11177).
+        .onAppear { wakeLyrics() }
         .onChange(of: panel) { _, _ in wakeLyrics() }
         .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
         .onChange(of: showsTiming) { _, _ in wakeLyrics() }
