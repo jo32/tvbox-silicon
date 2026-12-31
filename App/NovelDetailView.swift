@@ -14,7 +14,8 @@ struct NovelReading: Identifiable {
 /// A book's page: cover, author, intro, the latest chapter, Read / Continue, the table of contents and the source it is
 /// read from, which can be switched to another that has the same book.
 struct NovelDetailView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The shelf mark is springing, just after a tap shelved the book.
+    @State private var celebrating = false
     @State private var book: NovelBook
     @State private var alternatives: [NovelBook]
     @State private var store = NovelStore.shared
@@ -455,12 +456,16 @@ struct NovelDetailView: View {
                 RouteLink { NovelTOCView(book: original, chapters: chapters) } label: { groupIcon("list.bullet") }
                     .buttonStyle(.plain).disabled(chapters.isEmpty)
                     .help(L10n.text("Contents")).accessibilityLabel(L10n.text("Contents"))
-                Button { withAnimation(.smooth) { toggleShelf() } } label: {
+                Button {
+                    if !shelved { celebrating = true }
+                    withAnimation(.smooth) { toggleShelf() }
+                } label: {
                     groupIcon(shelved ? "books.vertical.fill" : "plus")
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                         .contentTransition(.symbolEffect(.replace))
-                        // The shelf mark springs when the book is shelved or unshelved (#4629).
-                        .symbolEffect(.bounce, value: shelved && !reduceMotion)
+                        // The shelf mark springs and throws out colored dots when the book is shelved (#4629), as a
+                        // comic's heart does on its page. Nothing moves with Reduce Motion on.
+                        .modifier(HeartCelebration(running: $celebrating, subject: current.id, on: shelved, heartSize: 18))
                 }
                 .buttonStyle(.plain)
                 .help(shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"))
