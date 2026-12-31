@@ -190,12 +190,14 @@ private struct DanmakuLayers: UIViewRepresentable {
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
     @AppStorage(DanmakuStyle.scriptKey) private var script = DanmakuStyle.standardScript
+    @AppStorage(DanmakuFancy.key) private var fancy = false
+    @AppStorage(DanmakuFancy.ratioKey) private var fancyRatio = DanmakuFancy.standardRatio
 
     func makeUIView(context: Context) -> DanmakuLayerView { DanmakuLayerView(player: player) }
 
     func updateUIView(_ view: DanmakuLayerView, context: Context) {
         let style = DanmakuLayerView.Style(area: area, textScale: DanmakuStyle.textScale(fontSize), spacing: spacing, speed: speed,
-                                           scroll: scroll, top: top, bottom: bottom)
+                                           scroll: scroll, top: top, bottom: bottom, fancy: fancy, fancyRatio: fancyRatio)
         let filter = DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density, script: script)
         view.update(player: player, comments: comments, revision: revision, filter: filter, style: style, opacity: opacity,
                     jumps: jumps, running: running)
@@ -208,6 +210,7 @@ private struct DanmakuLayers: UIViewRepresentable {
 final class DanmakuLayerView: UIView {
     struct Style: Equatable {
         var area: DanmakuArea, textScale: Double, spacing: Double, speed: Double, scroll: Bool, top: Bool, bottom: Bool
+        var fancy: Bool, fancyRatio: Double
     }
     private struct Load: Equatable { let revision: String, count: Int, filter: DanmakuFilter }
     private var player: AVPlayer
@@ -291,7 +294,7 @@ final class DanmakuLayerView: UIView {
         let scale = traitCollection.displayScale
         let sprites = engine.frame(time: time, size: bounds.size, scale: scale, area: style.area, textScale: style.textScale,
                                    spacing: style.spacing, speed: style.speed, scroll: style.scroll, top: style.top, bottom: style.bottom,
-                                   rate: Double(player.rate))
+                                   rate: Double(player.rate), fancy: style.fancy, fancyRatio: style.fancyRatio)
         var current = Set<Int>()
         CATransaction.begin(); CATransaction.setDisableActions(true)
         for sprite in sprites {
@@ -360,6 +363,8 @@ struct DanmakuCanvas: View {
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
     @AppStorage(DanmakuStyle.scriptKey) private var script = DanmakuStyle.standardScript
+    @AppStorage(DanmakuFancy.key) private var fancy = false
+    @AppStorage(DanmakuFancy.ratioKey) private var fancyRatio = DanmakuFancy.standardRatio
     @State private var engine = DanmakuEngine()
     @Environment(\.displayScale) private var scale
     #if os(tvOS) || os(iOS)
@@ -416,7 +421,7 @@ struct DanmakuCanvas: View {
             #endif
             guard time.isFinite else { return }
             for sprite in engine.frame(time: time, size: size, scale: scale, area: area, textScale: DanmakuStyle.textScale(fontSize),
-                                       spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom, rate: rate()) {
+                                       spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom, rate: rate(), fancy: fancy, fancyRatio: fancyRatio) {
                 context.draw(Image(decorative: sprite.image, scale: scale), in: sprite.frame)
             }
         }
@@ -491,6 +496,8 @@ private struct DanmakuMotionPickers: View {
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
     @AppStorage(DanmakuStyle.scriptKey) private var script = DanmakuStyle.standardScript
+    @AppStorage(DanmakuFancy.key) private var fancy = false
+    @AppStorage(DanmakuFancy.ratioKey) private var fancyRatio = DanmakuFancy.standardRatio
 
     var body: some View {
         Picker(selection: Binding(get: { DanmakuStyle.clampedSpeed(speed) }, set: { speed = $0 })) {
@@ -519,6 +526,14 @@ private struct DanmakuMotionPickers: View {
         Toggle(L10n.text("Top Comments"), isOn: $top).settingsSwitch().accessibilityIdentifier("danmaku.top")
         Toggle(L10n.text("Bottom Comments"), isOn: $bottom).settingsSwitch().accessibilityIdentifier("danmaku.bottom")
         Toggle(L10n.text("Colored Comments"), isOn: $colors).settingsSwitch().accessibilityIdentifier("danmaku.colors")
+        Toggle(L10n.text("Fancy Comments"), isOn: $fancy).settingsSwitch().accessibilityIdentifier("danmaku.fancy")
+        if fancy {
+            Picker(selection: Binding(get: { DanmakuFancy.clampedRatio(fancyRatio) }, set: { fancyRatio = $0 })) {
+                ForEach(DanmakuFancy.ratios, id: \.self) { Text(DanmakuStyle.percent($0)).tag($0) }
+            } label: { Label(L10n.text("Fancy Share"), menuIcon: "sparkles") }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("danmaku.fancyRatio")
+        }
     }
 }
 #endif
@@ -545,6 +560,7 @@ final class DanmakuEngine: @unchecked Sendable {
     private var spacing = DanmakuStyle.standardSpacing
     private var speed = DanmakuStyle.standardSpeed
     private var scroll = true, top = true, bottom = true
+    private var fancy = false, fancyRatio = DanmakuFancy.standardRatio
     private var fontSize: CGFloat = 24
     private let outline: CGFloat
     init(outline: CGFloat = 6) { self.outline = outline }
@@ -605,7 +621,7 @@ final class DanmakuEngine: @unchecked Sendable {
     func frame(time: Double, size: CGSize, scale: CGFloat, area: DanmakuArea = .standard, textScale: Double = 1,
                spacing: Double = DanmakuStyle.standardSpacing,
                speed: Double = DanmakuStyle.standardSpeed, scroll: Bool = true, top: Bool = true, bottom: Bool = true,
-               rate: Double = 1) -> [Sprite] {
+               rate: Double = 1, fancy: Bool = false, fancyRatio: Double = DanmakuFancy.standardRatio) -> [Sprite] {
         lock.withLock {
             guard time.isFinite, !comments.isEmpty, size.width > 0, size.height > 0 else { return [] }
             let speed = DanmakuStyle.clampedSpeed(speed), spacing = DanmakuStyle.lineSpacing(spacing)
@@ -614,9 +630,10 @@ final class DanmakuEngine: @unchecked Sendable {
             // player's clock can step back a few milliseconds after a stall or a rate change, and seeks reset it anyway.
             let restarted = layout == nil || area != self.area || textScale != self.textScale || spacing != self.spacing
                 || speed != self.speed || scroll != self.scroll || top != self.top || bottom != self.bottom
+                || fancy != self.fancy || DanmakuFancy.clampedRatio(fancyRatio) != self.fancyRatio
                 || time < lastTime - 0.3 || time > lastTime + 2
             if restarted || size != self.size {
-                configure(size: size, area: area, textScale: textScale, spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom)
+                configure(size: size, area: area, textScale: textScale, spacing: spacing, speed: speed, scroll: scroll, top: top, bottom: bottom, fancy: fancy, fancyRatio: fancyRatio)
                 if restarted {
                     active = []
                     next = comments.partitioningIndex { $0.time >= time }
@@ -657,10 +674,14 @@ final class DanmakuEngine: @unchecked Sendable {
                 guard budget > 0 else { break }
                 budget -= 1; next += 1
                 let font = fontSize * comment.scale
-                let width = DanmakuText.width(comment.text, size: font)
+                // A decorated comment reserves its whole drawn width (a meteor's tail included), so the
+                // lane behind it can't rear-end the decoration. The viewer's own comment stays plain:
+                // its frame already marks it.
+                let kind = fancy && comment.viewer?.mine != true ? DanmakuFancy.kind(for: comment.text, ratio: fancyRatio) : nil
+                let width = kind.map { DanmakuFancy.width(comment.text, size: font, kind: $0) } ?? DanmakuText.width(comment.text, size: font)
                 // Placed at `time`, not the comment's own time, so a comment that waited a frame doesn't start off-screen.
                 guard let placement = layout.place(comment, width: width, at: time),
-                      let image = image(comment, size: font, scale: scale) else { self.layout = layout; continue }
+                      let image = image(comment, size: font, scale: scale, kind: kind) else { self.layout = layout; continue }
                 self.layout = layout
                 serial += 1
                 active.append(Active(id: serial, placement: placement, image: image, size: CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)))
@@ -702,20 +723,23 @@ final class DanmakuEngine: @unchecked Sendable {
         return CGRect(x: 0, y: top, width: size.width, height: min(height, CGFloat(rows) * lane))
     }
 
-    private func image(_ comment: Danmaku, size: CGFloat, scale: CGFloat) -> CGImage? {
+    private func image(_ comment: Danmaku, size: CGFloat, scale: CGFloat, kind: DanmakuFancyKind?) -> CGImage? {
         let mine = comment.viewer?.mine == true
-        let key = "\(comment.color):\(size):\(scale):\(mine):\(comment.text)"
+        let key = "\(comment.color):\(size):\(scale):\(mine):\(kind?.rawValue ?? ""):\(comment.text)"
         if let image = images[key] { return image }
-        guard let image = DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline, framed: mine) else { return nil }
+        let rendered = kind.map { DanmakuFancy.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline, kind: $0) }
+            ?? DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline, framed: mine)
+        guard let image = rendered else { return nil }
         if images.count >= 400 { images.removeAll(keepingCapacity: true) }
         images[key] = image
         return image
     }
 
     private func configure(size: CGSize, area: DanmakuArea, textScale: Double, spacing: Double,
-                           speed: Double, scroll: Bool, top: Bool, bottom: Bool) {
+                           speed: Double, scroll: Bool, top: Bool, bottom: Bool, fancy: Bool, fancyRatio: Double) {
         self.size = size; self.area = area; self.textScale = textScale; self.spacing = spacing
         self.speed = speed; self.scroll = scroll; self.top = top; self.bottom = bottom
+        self.fancy = fancy; self.fancyRatio = DanmakuFancy.clampedRatio(fancyRatio)
         fontSize = Self.fontSize(in: size, textScale: textScale)
         layout = DanmakuLayout(width: size.width, height: size.height * 0.96, laneHeight: fontSize * spacing, scrollArea: area.share,
                                lines: area.lines, scrollDuration: 9 * DanmakuStyle.scrollDurationMultiplier(speed))
