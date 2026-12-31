@@ -163,21 +163,25 @@ extension LiveView {
     }
 
     /// Plays the channel watched last, from its playlist as it loads now, so Previous/Next Channel and the channel list
-    /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, the
-    /// playlist is gone or hidden, or the playlist no longer lists the channel. A playlist that can't be loaded right now
-    /// still gets its channel tried, alone.
+    /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, or the
+    /// playlist is gone or hidden. A playlist that can't be loaded right now, takes too long, or no longer lists
+    /// the channel still gets its kept channel tried, alone.
     private func resumeLastChannel() async {
         guard playsLastChannel, !resuming, store.playing == nil,
               let last = LastLiveChannel.load(from: Profiles.shared.currentDefaults),
               let source = store.liveSources.first(where: { $0.id == last.source }) else { return }
         resuming = true
         defer { resuming = false }
-        guard let playlist = try? await HTTPClient().playlist(source) else {
-            guard !Task.isCancelled, store.playing == nil else { return }
-            return store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
+        // Bounded, as a Recent Channels tap is: a playlist that takes too long must not open the player over
+        // whatever the viewer has gone on to browse in the meantime (#11004). Past the limit, or when the
+        // playlist no longer lists the channel, the kept channel itself is tried, as Recent Channels does.
+        let playlist = await RecentLiveRow.playlist(source, within: .seconds(4))
+        guard !Task.isCancelled, store.playing == nil else { return }
+        if let playlist, let found = last.match(in: playlist.channels) {
+            store.watch(found, from: playlist, of: source)
+        } else {
+            store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
         }
-        guard let found = last.match(in: playlist.channels), !Task.isCancelled, store.playing == nil else { return }
-        store.watch(found, from: playlist, of: source)
     }
 }
 
@@ -263,7 +267,7 @@ struct RecentLiveRow: View {
         }
     }
 
-    private static func playlist(_ source: LiveSource, within limit: Duration) async -> LivePlaylist? {
+    static func playlist(_ source: LiveSource, within limit: Duration) async -> LivePlaylist? {
         await withTaskGroup(of: LivePlaylist?.self) { group in
             group.addTask { try? await HTTPClient().playlist(source) }
             group.addTask { try? await Task.sleep(for: limit); return nil }
