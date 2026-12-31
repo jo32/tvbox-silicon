@@ -12,6 +12,8 @@ struct PlayerLayoutsView: View {
     @State private var editing: PlayerLayoutDraft?
     @State private var project: LayoutProjectDraft?
     @State private var updating: String?
+    @State private var noting: PlayerLayoutLibrary.Item?
+    @State private var noteDraft = ""
     @State private var failure: String?
     @State private var copied: String?
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
@@ -26,7 +28,7 @@ struct PlayerLayoutsView: View {
                         Button { edit(nil) } label: { Label(L10n.text("Edit a Copy"), menuIcon: "square.and.pencil") }
                     }
                 ForEach(library.items) { item in
-                    row(item.id, name: item.name, detail: Self.detail(item))
+                    row(item.id, name: item.displayName, detail: Self.detail(item))
                         .swipeActions {
                             // Red without the role: on iOS 17 the role takes the row out itself, and taking it out again quit the app (#11377).
                             Button(L10n.text("Remove")) { library.remove(item.id) }.tint(.red)
@@ -34,6 +36,7 @@ struct PlayerLayoutsView: View {
                             else { Button(L10n.text("Edit")) { edit(item) }.tint(.blue) }
                         }
                         .contextMenu {
+                            Button { noteDraft = item.note ?? ""; noting = item } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
                             Button { edit(item) } label: { Label(L10n.text(item.address == nil ? "Edit" : "Edit a Copy"), menuIcon: "square.and.pencil") }
                             if let address = item.address {
                                 Button { update(item) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
@@ -86,6 +89,11 @@ struct PlayerLayoutsView: View {
             }
         }
         .formStyle(.grouped)
+        .alert(L10n.text("Rename"), isPresented: Binding(get: { noting != nil }, set: { if !$0 { noting = nil } })) {
+            TextField(L10n.text("Name"), text: $noteDraft, prompt: Text(noting?.name ?? ""))
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Save")) { if let noting { library.note(noting.id, noteDraft) } }
+        }
         .navigationTitle(L10n.text("Layouts"))
         .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types) { result in
             failure = nil
@@ -147,7 +155,9 @@ struct PlayerLayoutsView: View {
     }
     /// Who made it, and what a project draws.
     private static func detail(_ item: PlayerLayoutLibrary.Item) -> String? {
-        let words = [item.author.isEmpty ? item.address?.host() : item.author, item.pages.map { $0.compactMap(LayoutProject.Page.init(rawValue:)).map(name).joined(separator: ", ") }].compactMap { $0 }
+        // Under the viewer's own name, the script's name stays to be seen (#11145).
+        let words = [item.displayName == item.name ? nil : item.name,
+                     item.author.isEmpty ? item.address?.host() : item.author, item.pages.map { $0.compactMap(LayoutProject.Page.init(rawValue:)).map(name).joined(separator: ", ") }].compactMap { $0 }
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
