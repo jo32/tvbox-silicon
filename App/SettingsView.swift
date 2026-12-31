@@ -2235,6 +2235,10 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.assistant")
                 .settingsAnchor(.assistant)
+                // The downloaded models with the Assistant, not buried in Local Cache (#11006).
+                FormLink(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) { AIModelsView() }
+                .accessibilityIdentifier("settings.aiModels")
+                .settingsAnchor(.aiModels)
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                 .settingsAnchor(.localCache)
                 if store.extrasUnlocked {
@@ -2324,7 +2328,11 @@ struct FormSettingsView: View {
             Text(L10n.text("Help & Feedback"))
         }
         Section {
-            // Local Cache is the storage card at the top.
+            // Local Cache is the storage card at the top; the downloaded models sit here with the
+            // other advanced tools, not inside it (#11006).
+            FormLink(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) { AIModelsView() }
+                .accessibilityIdentifier("settings.aiModels")
+                .settingsAnchor(.aiModels)
             FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                 .settingsAnchor(.playURL)
             if store.extrasUnlocked {
@@ -2677,7 +2685,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
         // Rows of pages the Mac's search can't open: their page's row instead.
         case .followAlerts: return Self.watchNow.anchor
         case .subtitleTranslation: return Self.assistant.anchor
-        case .aiModels, .enhanceSongs: return Self.localCache.anchor
+        case .enhanceSongs: return Self.localCache.anchor
         #endif
         case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
@@ -2714,7 +2722,7 @@ private extension SettingsSearchTarget {
         case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar, .hideStore: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
-        case .aiModels, .enhanceSongs: return .localCache
+        case .enhanceSongs: return .localCache
         case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
@@ -6131,6 +6139,8 @@ struct TVSettingsView: View {
             }
             TVSettingsSection(title: L10n.text("Advanced"),
                               footer: L10n.text("Sends errors to the developer a few times a day so they can be fixed: the error text with web addresses cut to the server name, the app and system versions, and a random ID. Never your accounts, passwords or viewing history.")) {
+                TVSettingsLink(title: L10n.text("AI Models")) { AIModelsView() }
+                    .accessibilityIdentifier("settings.aiModels")
                 TVSettingsLink(title: L10n.text("Local Cache")) { CacheSettingsView() }
                 if store.extrasUnlocked { TVSettingsLink(title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() } }
                 TVSettingsLink(title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
