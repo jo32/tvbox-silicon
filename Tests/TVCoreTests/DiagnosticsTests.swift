@@ -42,15 +42,18 @@ import Testing
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let logger = Diagnostics(directory: root, capacity: 2)
-    logger.record(.error, "test", "https://user:pass@example.com/path?token=sensitive\nAuthorization: Bearer abc\nCookie: session=xyz")
+    logger.record(.error, "test", "https://user:pass@example.com/path?token=sensitive\nAuthorization: Bearer abc\nCookie: session=xyz\nplugin printed Bearer abcdef123456\nBDUSS=baidu-secret; STOKEN=stoken-secret\nSESSDATA=bili-secret\n__pus=quark-secret\nsecret_key=key-secret\npasswd=pw-secret\nsession=job-1 host=example.com")
     logger.record(.info, "test", "second")
     for _ in 0..<100 { logger.record(.debug, "noise", "discard") }
     let snapshot = await logger.snapshot()
     #expect(snapshot.dropped == 100)
     let data = try Data(contentsOf: await logger.export())
     let output = try data.split(separator: 10).map { try JSONDecoder().decode(LogEntry.self, from: Data($0)).message }.joined(separator: "\n")
-    for secret in ["user:pass", "sensitive", "Bearer abc", "session=xyz"] { #expect(!output.contains(secret)) }
+    for secret in ["user:pass", "sensitive", "Bearer abc", "session=xyz", "abcdef123456", "baidu-secret", "stoken-secret",
+                   "bili-secret", "quark-secret", "key-secret", "pw-secret"] { #expect(!output.contains(secret)) }
     #expect(output.contains("example.com/path"))
+    // A plugin context line's job id is not a credential, and the line after it stays readable.
+    #expect(output.contains("session=job-1 host=example.com"))
 }
 
 @Test func diagnosticFileFailureDoesNotLoseViewerOrThrowToProducer() async throws {
