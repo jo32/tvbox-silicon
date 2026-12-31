@@ -202,3 +202,31 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     #expect(library.articles(in: address).map(\.read) == [true, false])
     #expect(library.subscriptions.count == 1)
 }
+
+/// A subscription or starred list this build can't decode is set aside whole, so the next save
+/// (adding a feed, starring an article) doesn't overwrite the only copy of it.
+@Test func damagedFeedListsAreSetAsideNotOverwritten() throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("FeedLibraryTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let damagedFeeds = Data("[{\"address\":".utf8), damagedStarred = Data("[{\"feed\":".utf8)
+    try damagedFeeds.write(to: root.appendingPathComponent("feeds.json"))
+    try damagedStarred.write(to: root.appendingPathComponent("starred.json"))
+
+    let library = FeedLibrary(root: root)
+    #expect(library.isEmpty && library.starredIDs.isEmpty)
+    let kept = try FileManager.default.contentsOfDirectory(atPath: root.path)
+    let feedsCopy = try #require(kept.first { $0.hasPrefix("feeds.json.corrupt-") })
+    let starredCopy = try #require(kept.first { $0.hasPrefix("starred.json.corrupt-") })
+    #expect(try Data(contentsOf: root.appendingPathComponent(feedsCopy)) == damagedFeeds)
+    #expect(try Data(contentsOf: root.appendingPathComponent(starredCopy)) == damagedStarred)
+
+    // Saving again writes fresh lists beside the copies, never over them.
+    let address = URL(string: "https://feeds.example.com/thepaper")!
+    library.add(address, document: FeedDocument(title: "Example Daily", items: [item("1", "One", day: 1)]))
+    library.setStarred(true, FeedArticle(feed: address, item: item("1", "One", day: 1)))
+    #expect(FeedLibrary(root: root).subscriptions.count == 1)
+    #expect(try Data(contentsOf: root.appendingPathComponent(feedsCopy)) == damagedFeeds)
+    #expect(try Data(contentsOf: root.appendingPathComponent(starredCopy)) == damagedStarred)
+}
