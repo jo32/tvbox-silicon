@@ -34,7 +34,8 @@ def wired():
 def proxy_for(scheme, host):  # honors https_proxy / http_proxy / no_proxy environment variables
     if not host or urllib.request.proxy_bypass(host): return None
     raw = urllib.request.getproxies().get(scheme) or urllib.request.getproxies().get("all")
-    return urllib.parse.urlsplit(raw if "://" in raw else "http://" + raw) if raw else None
+    link = urllib.parse.urlsplit(raw if "://" in raw else "http://" + raw) if raw else None
+    return link if link and link.scheme in ("http", "https") else None  # not a SOCKS one: straight on, as without a proxy
 def far(url):  # through Cloudflare or Yingxia's server, which passes messages on to the app
     link = urllib.parse.urlsplit(url); secure = link.scheme == "https"; port = link.port or (443 if secure else 80)
     proxy = proxy_for(link.scheme, link.hostname)

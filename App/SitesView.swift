@@ -7291,7 +7291,7 @@ extension VideoDetailView {
             }
             // At the episode playing or watched last, as the row on the page (#1173): a long series opened at episode 1.
             // Another page opens at its top.
-            .modifier(OpensAtEpisode(currentEpisodeID))
+            .modifier(OpensAtEpisode(currentEpisodeID, among: shown.lazy.map(\.id)))
             .id("\(page ?? -1)|\(sheetListOnly)")
             .navigationTitle(L10n.text("Episodes"))
             #if os(iOS)
@@ -7691,7 +7691,11 @@ struct OpensAtEpisode: ViewModifier {
     /// sideways as the viewer dragged up and down a long drama (#2561). Once placed, plain tracking only
     /// observes which item is in view and stops re-aligning it.
     @State private var settled = false
-    init(_ episode: Episode.ID?) { self.episode = episode }
+    /// `shown`: the episodes in the list. Another group of a long series doesn't hold the one playing, and the list, sent to
+    /// an episode it doesn't have, could stand empty (#11153): it opens at its top.
+    init(_ episode: Episode.ID?, among shown: some Sequence<Episode.ID>) {
+        self.episode = episode.flatMap { shown.contains($0) ? $0 : nil }
+    }
     func body(content: Content) -> some View {
         content
             .scrollPosition(id: $position, anchor: settled ? nil : .center)
@@ -8219,10 +8223,11 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// player's controls stood a bar's height too high. Moving the insets there and back has it look again. Not
         /// during the layout pass this is called from, nor while the phone turns (#10184).
         private func giveStrip(to page: UIViewController?) {
-            DispatchQueue.main.async { [weak self, weak page] in
+            // Held until it is done: the player's page is gone by then when it hands the bar back.
+            DispatchQueue.main.async { [self, weak page] in
                 guard let page else { return }
                 if let turn = page.transitionCoordinator {
-                    turn.animate(alongsideTransition: nil) { _ in self?.giveStrip(to: page) }
+                    turn.animate(alongsideTransition: nil) { _ in self.giveStrip(to: page) }
                     return
                 }
                 let insets = page.additionalSafeAreaInsets
@@ -8246,7 +8251,12 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         /// Other pages get their bar back.
         func handBack() {
             leaving = true
-            if let bar, bar.isHidden { bar.isHidden = false }
+            if let bar, bar.isHidden {
+                bar.isHidden = false
+                // The page under the full-screen player kept the room it had without the bar: the music bar came back
+                // behind the tab bar and stayed there (#11369).
+                if usesPresentingTabBar { giveStrip(to: (bar.delegate as? UITabBarController)?.selectedViewController) }
+            }
             bar = nil
         }
     }

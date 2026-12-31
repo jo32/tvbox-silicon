@@ -245,7 +245,7 @@ struct PlayerEpisodesSheet: View {
             }
             .padding(16)
         }
-        .modifier(OpensAtEpisode(current?.id))
+        .modifier(OpensAtEpisode(current?.id, among: shownPage.map { items[pages[$0]] }.map { $0.map(\.id) } ?? items.map(\.id)))
         .id("cached|\(flag)|\(shownPage ?? -1)|\(listOnly)")
     }
 
@@ -321,7 +321,7 @@ struct PlayerEpisodesSheet: View {
             }
             .padding(16)
         }
-        .modifier(OpensAtEpisode(current))
+        .modifier(OpensAtEpisode(current, among: shownPage.map { items[pages[$0]] }.map { $0.map(\.id) } ?? items.map(\.id)))
         .id("folder|\(shownPage ?? -1)|\(listOnly)")
     }
 
@@ -411,7 +411,7 @@ struct PlayerEpisodesSheet: View {
         // At the episode playing, as the page's All sheet opens (#1173): `scrollTo` from onAppear came before the lazy
         // grid was laid out and left a long series at episode 1 (#1380). A new layout under it (TMDB had nothing to
         // show) or another line opens at it again.
-        .modifier(OpensAtEpisode(current?.id))
+        .modifier(OpensAtEpisode(current?.id, among: shownPage.map { items[pages[$0]] }.map { $0.map(\.id) } ?? items.map(\.id)))
         .id("\(flag)|\(tiles)|\(shownPage ?? -1)|\(listOnly)")
     }
 

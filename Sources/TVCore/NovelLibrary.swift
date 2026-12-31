@@ -900,12 +900,18 @@ public actor NovelBooks {
         try await fetchChapters(book, fresh: true)
     }
 
+    /// Whether a source's answer has all but lost a long book. Some hand a stand-in to an app that asks a second time: one
+    /// entry in place of 7,464, which then took the place of the saved list (#11391). The saved list stays instead.
+    static func lostChapters(_ count: Int, saved: Int) -> Bool { saved >= 50 && count * 20 < saved }
+
     private func fetchChapters(_ book: NovelBook, fresh: Bool) async throws -> [NovelChapter] {
         let file = Self.folder(book).appendingPathComponent("toc.json")
         let source = try await Self.source(book.sourceKey)
         var chapters = try await NovelRuntime.shared.chapters(source, book: book, fresh: fresh)
         for index in chapters.indices { chapters[index].index = index }
-        guard !chapters.isEmpty else { throw TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
+        guard !chapters.isEmpty, !Self.lostChapters(chapters.count, saved: savedChapters(book)?.count ?? 0) else {
+            throw TVError.unsupported(L10n.text("The source listed no chapters for this book."))
+        }
         try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(chapters) { try? data.write(to: file, options: .atomic) }
         return chapters

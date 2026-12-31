@@ -67,7 +67,7 @@ import Testing
         read.watched(entry("New", "第1集", at: day(2, 5)))
         read.save(); await read.written()
         let reread = YearLogStore(folder: folder, calendar: calendar)
-        #expect(reread.log(2026).items["v:New"]?.title == "New")
+        #expect(reread.log(2026).items.values.map(\.title) == ["New"])
         #expect(DamagedFile.exists(beside: target), "the damaged bytes stay recoverable")
         try? FileManager.default.removeItem(at: folder)
     }
