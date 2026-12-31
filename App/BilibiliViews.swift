@@ -1008,26 +1008,27 @@ struct BilibiliRelatedRow: View {
         VStack(alignment: .leading, spacing: 10) {
             if !videos.isEmpty {
                 Text(L10n.text("Related Videos")).font(.headline)
-                #if os(macOS)
-                // A mouse wheel can't scroll sideways: without the rail's arrows and dragging, the videos past the
-                // window's edge could only be reached by widening the window (#881).
-                DiscoverRail(arrowCenter: 12 + BilibiliMetrics.tile * 9 / 32) { tiles }
-                #else
+                #if os(tvOS)
                 ScrollView(.horizontal) { tiles }
-                .scrollIndicators(.never)
-                .scrollClipDisabled()
-                #if os(iOS)
-                // Edge to edge, as the episodes above: the covers start at the page's margin and run off the screen.
-                .contentMargins(.horizontal, 16, for: .scrollContent)
-                .padding(.horizontal, -16)
-                #endif
-                .tvFocusSection()
+                    .scrollIndicators(.never)
+                    .scrollClipDisabled()
+                    .tvFocusSection()
+                #else
+                // Show related videos in a multi-column vertical grid so viewers can scan down the page (#11410).
+                LazyVGrid(columns: BilibiliVideoTile.columns, spacing: railSpacing) {
+                    ForEach(videos) { video in
+                        RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video, width: nil) }
+                            .cardButton()
+                    }
+                }
+                .padding(.vertical, 4)
                 #endif
             }
         }
         .task(id: bvid) { videos = (try? await BilibiliAPI.related(bvid: bvid)) ?? [] }
     }
 
+    #if os(tvOS)
     private var tiles: some View {
         LazyHStack(alignment: .top, spacing: railSpacing) {
             ForEach(videos) { video in
@@ -1037,6 +1038,7 @@ struct BilibiliRelatedRow: View {
         }
         .padding(.vertical, 12)
     }
+    #endif
 
     private var railSpacing: CGFloat {
         #if os(iOS)
