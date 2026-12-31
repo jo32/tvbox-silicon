@@ -637,6 +637,8 @@ struct DownloadShow: Identifiable {
     let videoID: String
     let sourceName: String
     let items: [DownloadItem]
+    /// Episodes saved, the same episode from different lines once (#10864).
+    var episodeCount: Int { DownloadItem.episodeCount(in: items) }
     let size: Int64
     /// When its last episode finished.
     let latest: Date
@@ -1103,7 +1105,7 @@ private struct DownloadShowCard: View {
                     else if let url = details?.poster { PosterImage(url: url) }
                     else { PosterImage(url: show.poster, headers: show.posterHeaders) }
                 }
-                .overlay(alignment: .topTrailing) { if show.items.count > 1 { badge } }
+                .overlay(alignment: .topTrailing) { if show.episodeCount > 1 { badge } }
                 #if !os(tvOS)
                 .overlay(alignment: .bottomTrailing) { if let watched { watched.progress.badge.padding(poster ? 6 : 8) } }
                 .overlay(alignment: .topLeading) { if let selected { DownloadPickMark(selected: selected).padding(poster ? 6 : 8) } }
@@ -1141,7 +1143,7 @@ private struct DownloadShowCard: View {
     }
 
     private var badge: some View {
-        Text(L10n.text("%lld episodes", show.items.count))
+        Text(L10n.text("%lld episodes", show.episodeCount))
             .font(.caption.weight(.semibold)).monospacedDigit()
             .padding(.horizontal, poster ? 6 : 10).padding(.vertical, poster ? 3 : 5)
             #if os(tvOS)
@@ -1274,7 +1276,7 @@ struct DownloadShowPage: View {
 
     /// "玩偶 · 4 集 · 1.2 GB": the source, how many episodes are saved and the space they take.
     private func summary(_ show: DownloadShow) -> String {
-        let count = show.items.count == 1 ? L10n.text("1 episode") : L10n.text("%lld episodes", show.items.count)
+        let count = show.episodeCount == 1 ? L10n.text("1 episode") : L10n.text("%lld episodes", show.episodeCount)
         return [SourceLabel(show.sourceName).text, count, DownloadFormat.size(show.size)].joined(separator: " · ")
     }
 
@@ -1329,7 +1331,7 @@ struct DownloadShowPage: View {
         return VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             HStack(alignment: .center, spacing: 10) {
                 SectionHeader(title: L10n.text("Episodes"))
-                Text("\(show.items.count)").font(.headline).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(show.episodeCount)").font(.headline).monospacedDigit().foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 if details != nil { TMDBBadge() }
                 ReverseOrderButton(reversed: $reversed)
@@ -2156,7 +2158,7 @@ extension View {
 
     static func begin() {
         guard task == nil, submitted.map({ Date().timeIntervalSince($0) > 10 }) ?? true,
-              UIApplication.shared.applicationState == .active, let name = current() else { return }
+              UIApplication.shared.applicationState == .active, requested, let name = current() else { return }
         let identifier = "\(Bundle.main.bundleIdentifier ?? "com.tvbox.yingxia").downloads.\(UUID().uuidString)"
         // Each request has its own identifier, registered just before it is submitted (allowed for this kind of task).
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
@@ -2228,6 +2230,15 @@ extension View {
         follower?.cancel(); follower = nil
         task?.setTaskCompleted(success: success)
         task = nil
+    }
+
+    /// Something a person asked for is running or waiting, not only a comic's next chapter cached while reading.
+    private static var requested: Bool {
+        let comics = ComicDownloadLibrary.shared
+        return DownloadLibrary.shared.items.contains { $0.status == .queued || $0.isActive }
+            || MusicDownloadLibrary.shared.items.contains { $0.status == .queued || $0.isActive }
+            || comics.items.contains { ($0.status == .queued || $0.isActive) && !comics.automatic.contains($0.id) }
+            || !NovelStore.shared.cachingWork.isEmpty
     }
 
     /// The download running now (else the next one waiting), as the progress names it.

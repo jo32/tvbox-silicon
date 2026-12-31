@@ -11,10 +11,13 @@ struct MusicDownloadsView: View {
     @State private var confirmsDeduplicate = false
     /// Several saved songs at once (#2022): deleted, added to a playlist, queued or liked together.
     @State private var picker = MusicSongPicker(.downloads)
+    /// Finding one song among many cached (#10257), and the order they stand in (#10256).
+    @State private var query = ""
+    @StoredSetting("music.downloads.sort") private var sort = MusicDownloadSort.recentlySaved
     private var library: MusicDownloadLibrary { .shared }
 
-    /// Most recently saved first.
-    private var saved: [MusicDownload] { library.completed.sorted { ($0.finished ?? $0.created) > ($1.finished ?? $1.created) } }
+    /// The saved songs in the chosen order, narrowed by the search field.
+    private var saved: [MusicDownload] { sort.applied(to: library.completed, query: query) }
     private var duplicateCount: Int { library.duplicateIDs.count }
 
     var body: some View {
@@ -43,6 +46,9 @@ struct MusicDownloadsView: View {
                 Text(L10n.text("Keeps the largest file for each song and removes extra copies."))
             }
             .musicPickerBar(picker, tracks: tracks)
+            #if !os(tvOS)
+            .searchable(text: $query, prompt: Text(L10n.text("Search Cached Songs")))
+            #endif
             #if DEBUG
             // `-qaPlayDownloaded 1` plays the newest saved song as soon as there is one.
             .task(id: tracks.first?.id) {
@@ -97,6 +103,10 @@ struct MusicDownloadsView: View {
                 }
                 shelf(L10n.text("Playlists"), library.collections.filter { $0.collection.kind == .playlist })
                 shelf(L10n.text("Albums"), library.collections.filter { $0.collection.kind == .album })
+                if saved.isEmpty, !library.completed.isEmpty {
+                    EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Cached Songs Match"),
+                                 message: L10n.text("No cached song's title, artist or album matches the search."))
+                }
                 if !saved.isEmpty {
                     if !pending.isEmpty || !library.collections.isEmpty {
                         SectionHeader(title: L10n.text(library.collections.isEmpty ? "Cached" : "Songs")).padding(.top, 24).padding(.bottom, 8)
@@ -181,6 +191,17 @@ struct MusicDownloadsView: View {
                             .help(L10n.text("Delete Cached Items"))
                     }
                     if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton().help(L10n.text("Select")) }
+                    Menu {
+                        Picker(L10n.text("Sort By"), selection: $sort) {
+                            Text(L10n.text("Recently Saved")).tag(MusicDownloadSort.recentlySaved)
+                            Text(L10n.text("Title")).tag(MusicDownloadSort.title)
+                            Text(L10n.text("Artist")).tag(MusicDownloadSort.artist)
+                        }
+                    } label: {
+                        Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly)
+                    }
+                    .menuStyle(.button).controlButton().help(L10n.text("Sort By"))
+                    .accessibilityIdentifier("music.downloads.sort")
                 }
             }
             .tvFocusSection()
@@ -377,6 +398,7 @@ private struct MusicPendingRow: View {
             .glassRow()
             .confirmationDialog(item.track.title, isPresented: $choosing, titleVisibility: .visible) {
                 if item.status == .failed { Button(L10n.text("Retry")) { MusicDownloadLibrary.shared.retry(item.id) } }
+                if item.status == .paused { Button(L10n.text("Resume")) { MusicDownloadLibrary.shared.retry(item.id) } }
                 Button(L10n.text("Cancel Caching"), role: .destructive) { MusicDownloadLibrary.shared.remove([item.id]) }
             }
         #else
@@ -401,6 +423,11 @@ private struct MusicPendingRow: View {
                     Image(systemName: "arrow.clockwise").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(.rect)
                 }
                 .buttonStyle(.borderless).help(L10n.text("Retry")).accessibilityLabel(L10n.text("Retry"))
+            } else if item.status == .paused {
+                Button { MusicDownloadLibrary.shared.retry(item.id) } label: {
+                    Image(systemName: "play.fill").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(.rect)
+                }
+                .buttonStyle(.borderless).help(L10n.text("Resume")).accessibilityLabel(L10n.text("Resume"))
             } else {
                 DownloadState(status: item.status, fraction: item.fraction)
             }
@@ -474,7 +501,8 @@ struct MusicDownloadsLink: View {
     }
 }
 
-/// Download, or Remove Download once every song is saved or on its way, for songs' menus.
+/// Download, or Remove Download once every song is saved or on its way, for songs' menus. One failed
+/// song also shows why it stopped, with Retry (#11042, #11047).
 struct MusicDownloadMenuItems: View {
     let tracks: [MusicTrack]
 
@@ -486,6 +514,28 @@ struct MusicDownloadMenuItems: View {
             // Cloud Files streams from its drive (#7896).
             EmptyView()
         } else if !tracks.isEmpty, saved.count == tracks.count {
+            // A failed song's row shows only the exclamation mark (#11042, #11047), and this menu
+            // offered nothing but Cancel Caching: say why it stopped and offer Retry here, as the
+            // Cached Songs page's pending row already does, so neither needs that page first.
+            if tracks.count == 1, let failed = saved.first, failed.status == .failed {
+                Button {} label: {
+                    Label(failed.failureReason.map { L10n.text("Caching failed: %@", $0) } ?? L10n.text("Caching failed"),
+                          menuIcon: "info.circle")
+                }
+                .disabled(true)
+                .accessibilityIdentifier("music.downloadFailure")
+                Button { library.retry(failed.id) } label: { Label(L10n.text("Retry"), menuIcon: "arrow.clockwise") }
+                    .accessibilityIdentifier("music.downloadRetry")
+            }
+            let paused = saved.filter { $0.status == .paused }
+            if !paused.isEmpty {
+                Button {
+                    for item in paused { library.retry(item.id) }
+                } label: {
+                    Label(L10n.text("Resume"), menuIcon: "play.fill")
+                }
+                .accessibilityIdentifier("music.downloadResume")
+            }
             Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
                 Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
@@ -508,7 +558,7 @@ struct MusicDownloadButton: View {
         let items = tracks.compactMap { library.item(for: $0) }
         // Songs saved one by one before still leave the button on until the album or playlist is kept too.
         let kept = collection.map { library.collection(id: $0.id) != nil } ?? true
-        let queued = kept && !tracks.isEmpty && items.count == tracks.count && !items.contains { $0.status == .failed }
+        let queued = kept && !tracks.isEmpty && items.count == tracks.count && !items.contains { $0.status == .failed || $0.status == .paused }
         let done = queued && items.allSatisfy { $0.status == .completed }
         let label = L10n.text(done ? "Cached" : queued ? "Caching" : "Cache")
         Button { library.download(tracks, from: collection) } label: {

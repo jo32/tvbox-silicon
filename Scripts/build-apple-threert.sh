@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds ThreeRT (https://github.com/meshy-dev/ThreeRT, MIT: three.js on Metal without a browser) for the iPhone and iPad
-# app, with the 3D scenes of the yearly recap and the store (native.ts in website/src/recap and store) in it -> build/ThreeRTFilm/<slice>/ThreeRT.framework,
+# app, with the 3D scenes of the yearly recap, the store and the pages of layout projects (native.ts in website/src/recap, store and pages) in it -> build/ThreeRTFilm/<slice>/ThreeRT.framework,
 # which Scripts/embed-threert.sh adds to the app. See Docs/threert.md.
 #
 #   Scripts/build-apple-threert.sh          everything (the first time about 5 minutes)
-#   Scripts/build-apple-threert.sh --film   only the scenes, after a change in website/src/recap or store (seconds)
+#   Scripts/build-apple-threert.sh --film   only the scenes, after a change in website/src/recap, store or pages (seconds)
 #
 # Needs Node 24. Rust is installed inside the work folder, not in the home folder. THREERT_WORK: another work folder,
 # to share one between worktrees.
@@ -45,6 +45,10 @@ fi
 # The scenes, with the recap's own source and ThreeRT's shader translator.
 node "$REPO/Scripts/build-threert-film.mjs" "$SRC" "$WORK/js/film.js"
 node "$REPO/Scripts/build-threert-film.mjs" "$SRC" "$WORK/js/store.js" store
+# Pages drawn by layout projects read their scripts with acorn (website/src/pages), the version website/package.json names.
+ACORN=$(node -p "require('$REPO/website/package.json').devDependencies.acorn")
+[ -f "$WORK/acorn-$ACORN/node_modules/acorn/package.json" ] || npm install --prefix "$WORK/acorn-$ACORN" --no-save --ignore-scripts --no-audit --no-fund "acorn@$ACORN"
+THREERT_ACORN=$WORK/acorn-$ACORN/node_modules/acorn node "$REPO/Scripts/build-threert-film.mjs" "$SRC" "$WORK/js/pages.js" pages
 
 for SLICE in ios-arm64:aarch64-apple-ios:iphoneos: ios-arm64-simulator:aarch64-apple-ios-sim:iphonesimulator:-simulator; do
   IFS=: read -r NAME TARGET SDK SUFFIX <<< "$SLICE"
@@ -70,6 +74,7 @@ for SLICE in ios-arm64:aarch64-apple-ios:iphoneos: ios-arm64-simulator:aarch64-a
     cp "$SRC/LICENSE" "$FRAMEWORK/LICENSE"
     rsync -a --delete "$WORK/js/assets/licenses/" "$FRAMEWORK/licenses/"
   fi
-  cp "$WORK/js/assets/runtime.js" "$WORK/js/assets/three.js" "$WORK/js/film.js" "$WORK/js/store.js" "$FRAMEWORK/"
+  cp "$WORK/js/assets/runtime.js" "$WORK/js/assets/three.js" "$WORK/js/film.js" "$WORK/js/store.js" "$WORK/js/pages.js" "$FRAMEWORK/"
+  mkdir -p "$FRAMEWORK/licenses/acorn"; cp "$WORK/acorn-$ACORN/node_modules/acorn/LICENSE" "$FRAMEWORK/licenses/acorn/"
 done
 du -sh "$OUT"/*/ThreeRT.framework

@@ -9,8 +9,10 @@ import UniformTypeIdentifiers
 /// Apple TV's Top Shelf (#3686): the open profile's Continue Watching and favorite videos, written into the App Group
 /// container for the Top Shelf extension (TopShelf/), which shows them while Yingxia is in the Home Screen's top row.
 /// The Top Shelf only shows while the app is in the background, so the rows are written as it leaves; and after a
-/// title closes, a favorite changes or the subscription loads, so the posters are saved by then.
+/// title closes, the history or a favorite changes or the subscription loads, so the posters are saved by then and
+/// a cleared history is already gone from the rows before the app leaves (#10455).
 @MainActor enum TopShelfPublisher {
+    static let carouselKey = "topShelf.discoverCarousel"
     /// Posters per row.
     static let rowLimit = 12
     private static let storage = TopShelfStorage.appGroup()
@@ -55,6 +57,18 @@ import UniformTypeIdentifiers
 
     private static func rows(_ store: Store, storage: TopShelfStorage) async -> TopShelfSnapshot {
         let profile = store.profile.id
+        if UserDefaults.standard.bool(forKey: carouselKey), !store.hiddenSections.contains(.discover) {
+            var slides: [TopShelfItem] = []
+            var seen = Set<String>()
+            for item in DiscoverPreload.featured where seen.insert(item.key).inserted {
+                guard !Task.isCancelled, slides.count < 6 else { break }
+                guard let backdrop = item.backdrop,
+                      let image = await save(backdrop, headers: [:], in: storage, wide: true) else { continue }
+                slides.append(TopShelfItem(id: item.key, title: item.displayName, subtitle: item.displayOverview,
+                                           image: image, link: .discover(id: item.key, profile: profile)))
+            }
+            if !slides.isEmpty { return TopShelfSnapshot(profile: profile, sections: [], carousel: slides) }
+        }
         var watching: [TopShelfItem] = []
         for entry in store.visibleHistory.prefix(rowLimit) {
             let context = entry.context
@@ -64,7 +78,11 @@ import UniformTypeIdentifiers
                 let name = MediaName(context.videoName, isFile: false)
                 if name.isTitle { poster = await CloudPosters.shared.work(for: name)?.poster }
             }
-            let image = await save(poster, headers: context.posterHeaders ?? [:], in: storage)
+            var image = await save(poster, headers: context.posterHeaders ?? [:], in: storage)
+            // None, or one that wouldn't load: the library's cover, as the title's card in the app shows (#11263).
+            if image == nil, !Task.isCancelled, let known = await WatchNowHeroState.knownDetails(context) {
+                image = await save(known.poster ?? known.heroPoster ?? known.backdrop, headers: [:], in: storage)
+            }
             // Select and Play both resume it, as its card in the app does.
             watching.append(TopShelfItem(id: entry.id, title: context.videoName, subtitle: context.episodeName,
                                          progress: entry.completed ? nil : entry.progress, image: image,
@@ -85,12 +103,12 @@ import UniformTypeIdentifiers
 
     /// The poster's file in the container, saved from the app's poster cache the first time; nil without one. The Top
     /// Shelf draws a poster about 400 points wide, and the cache's 720 pixels cover a 4K TV's 2x.
-    private static func save(_ url: URL?, headers: [String: String], in storage: TopShelfStorage) async -> String? {
+    private static func save(_ url: URL?, headers: [String: String], in storage: TopShelfStorage, wide: Bool = false) async -> String? {
         guard let url else { return nil }
-        let key = url.absoluteString + headers.sorted { $0.key < $1.key }.map { "\n\($0.key):\($0.value)" }.joined()
+        let key = (wide ? "wide:" : "") + url.absoluteString + headers.sorted { $0.key < $1.key }.map { "\n\($0.key):\($0.value)" }.joined()
         let name = SHA256.hash(data: Data(key.utf8)).prefix(20).map { String(format: "%02x", $0) }.joined()
         if storage.hasImage(name) { return name }
-        guard let image = await PosterPalette.image(url, headers: headers), let data = jpeg(image) else { return nil }
+        guard let image = await PosterPalette.image(url, headers: headers, pixels: wide ? 1920 : 720), let data = jpeg(image) else { return nil }
         do { try storage.saveImage(data, name: name) } catch { return nil }
         return name
     }
@@ -129,6 +147,13 @@ import UniformTypeIdentifiers
         }
         guard !Task.isCancelled, link.profile == nil || link.profile == store.profile.id else { return }
         switch link {
+        case .discover(let id, _):
+            guard !store.hiddenSections.contains(.discover) else { return }
+            let item = await DiscoverPreload.featuredItem(id)
+            guard !Task.isCancelled, link.profile == store.profile.id else { return }
+            // No longer featured: Discover itself.
+            guard let item else { store.section = .discover; return }
+            try? await AgentNavigator.push(Route { AnyView(DiscoverDetailView(item: item)) }, in: .discover, store: store)
         case .watch:
             guard let entry = link.watchEntry(in: store.visibleHistory) else { return }
             store.resume(entry)
@@ -147,11 +172,18 @@ extension View {
 
 private struct TopShelfHost: ViewModifier {
     let store: Store
+    @StoredSetting(TopShelfPublisher.carouselKey) private var carousel = false
     @Environment(\.scenePhase) private var scenePhase
     func body(content: Content) -> some View {
         content
+            .onChange(of: carousel) { TopShelfPublisher.publish(store, delay: .zero) }
+            .onChange(of: carousel && !store.hiddenSections.contains(.discover) ? DiscoverPreload.featured : []) { TopShelfPublisher.publish(store) }
             .onChange(of: scenePhase) { _, phase in if phase == .background { TopShelfPublisher.publish(store, delay: .zero) } }
             .onChange(of: store.playing == nil) { _, closed in if closed { TopShelfPublisher.publish(store) } }
+            // A history line removed or cleared while the app is open (#10455): written now, not left to the
+            // background write racing suspension. While a title plays its progress bumps the revision every few
+            // seconds, so those wait for the close above.
+            .onChange(of: store.playbackHistory.revision) { if store.playing == nil { TopShelfPublisher.publish(store) } }
             .onChange(of: store.hiddenHistorySources.revision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.historyMergingRevision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.hiddenSources.revision) { TopShelfPublisher.publish(store) }

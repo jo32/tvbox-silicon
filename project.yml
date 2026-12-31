@@ -16,8 +16,8 @@ settings:
     # a view there is safe, so keep the compile-time checks and drop the runtime trap.
     # https://developer.apple.com/forums/thread/802729
     OTHER_SWIFT_FLAGS: $(inherited) -Xfrontend -disable-dynamic-actor-isolation
-    MARKETING_VERSION: '1.8.66'
-    CURRENT_PROJECT_VERSION: '105'
+    MARKETING_VERSION: '1.8.71'
+    CURRENT_PROJECT_VERSION: '110'
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: Yingxia
     INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
@@ -31,12 +31,21 @@ settings:
     # YingxiaAppleSignIn tells the app (App/AccountStore.swift). Without it the app signs in with Apple on Apple's web page
     # (yingxia-accounts src/appleweb.ts), and with Telegram.
     APPLE_SIGN_IN: 'NO'
+    # YES once the App IDs and profiles have Group Activities, with an entitlements file that has
+    # com.apple.developer.group-session: SharePlay in Watch Together (App/WatchTogetherSharePlay.swift).
+    GROUP_ACTIVITIES: 'NO'
     # Debug builds only: another accounts server baked in, e.g. yingxia-accounts test/serve.mjs on the Mac's LAN address
     # for a phone (ACCOUNTS_SERVER=http://192.168.1.2:8790). Release builds ignore it.
     ACCOUNTS_SERVER: ''
     # The Trakt app registered at trakt.tv/oauth/applications (Sources/TVCore/Trakt.swift), for Settings › Trakt. Empty
     # hides Trakt. Release scripts pass both from ~/.config/yingxia/trakt.env or the environment.
     TRAKT_CLIENT_ID: ''
+    # Strip local symbols from every Release build, as an archive (TestFlight) does: they were half of the app's binary in
+    # the website's IPAs and Mac packages. The dSYM is made first, and global symbols stay for dlsym (see STRIP_STYLE below).
+    STRIP_SYMBOLS_Debug: 'NO'
+    STRIP_SYMBOLS_Release: 'YES'
+    DEPLOYMENT_POSTPROCESSING: $(STRIP_SYMBOLS_$(CONFIGURATION))
+    STRIP_STYLE: non-global
 packages:
   # Symlinks to the root Package.swift, Sources, Vendor and Tests. Xcode walks every file under a
   # local package before building, so pointing it at the repo root made it scan build/ (minutes).
@@ -117,6 +126,8 @@ targetTemplates:
         UIBackgroundModes: [audio]
         # Whether this build signs in with Apple (App/AccountStore.swift): the APPLE_SIGN_IN setting.
         YingxiaAppleSignIn: $(APPLE_SIGN_IN)
+        # Whether this build offers SharePlay (App/WatchTogetherSharePlay.swift): the GROUP_ACTIVITIES setting.
+        YingxiaGroupActivities: $(GROUP_ACTIVITIES)
         YingxiaAccountsServer: $(ACCOUNTS_SERVER)
         # Trakt sign-in (Sources/TVCore/Trakt.swift): the TRAKT_CLIENT_ID build setting.
         YingxiaTraktClientID: $(TRAKT_CLIENT_ID)
@@ -150,6 +161,9 @@ targets:
     sources:
       - path: App
       - path: Config/macOS/Assets.xcassets
+      # The store's 3D stage (Scripts/build-store-page.mjs).
+      - path: Config/macOS/StoreStage.html
+        buildPhase: resources
       # The widgets' views and buttons (Docs/widgets.md): the app runs their music intents and draws them for QA.
       - path: Widgets/Shared
       - path: Widgets/Resources
@@ -492,6 +506,9 @@ targets:
       # The icons' artwork for Settings › App Icon and AppMark.
       - path: Config/AppIcons.xcassets
       - path: Config/tvOS/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # The store's stage, filmed (Scripts/store-stills.mjs).
+      - path: Config/tvOS/StoreStage.mov
         buildPhase: resources
     postBuildScripts:
       - name: Embed on-device Java runtime

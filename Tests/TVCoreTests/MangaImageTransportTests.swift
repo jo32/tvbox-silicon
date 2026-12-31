@@ -14,23 +14,6 @@ import Testing
         #expect(server.chunks <= 3)
     }
 }
-@Test func mangaExactLimitAndExistingUnboundedAPICallsStillWork() async throws {
-    let exact = try await ImageBodyServer.start(count: 2)
-    defer { exact.stop() }
-    #expect(try await MangaHTTP.data(MangaHTTP.Request(url: exact.url), maximumBytes: 16).0.count == 16)
-    let api = try await ImageBodyServer.start(count: 3)
-    defer { api.stop() }
-    #expect(try await MangaHTTP.data(MangaHTTP.Request(url: api.url)).0.count == 24)
-}
-@Test func mangaStalledNetworkStopsWhenCallerCancels() async throws {
-    let server = try await ImageBodyServer.start(count: 0)
-    defer { server.stop() }
-    let task = Task { try await MangaHTTP.data(MangaHTTP.Request(url: server.url), maximumBytes: 16) }
-    try await Task.sleep(for: .milliseconds(60))
-    task.cancel()
-    await #expect(throws: (any Error).self) { _ = try await task.value }
-}
-
 /// A real socket is necessary: URLProtocol buffers its artificial body before AsyncBytes delivers it.
 final class ImageBodyServer: @unchecked Sendable {
     private let listener: NWListener

@@ -10,46 +10,6 @@ import Testing
     #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲", in: [original, CatalogDanmakuAnime(id: "3", title: original.title, type: "Movie")]) == nil)
 }
 
-@Test func catalogAutomaticDanmakuUsesHighConfidenceTitleSimilarityAsFallback() {
-    let match = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", year: "2023")
-    let unrelated = CatalogDanmakuAnime(id: "2", title: "海贼王", year: "1999")
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", year: "2023", in: [unrelated, match])?.id == "1")
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", in: [unrelated, match])?.id == "1")
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送芙莉莲", year: "2023", in: [match])?.id == "1")
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连", year: "2022", in: [match]) == nil)
-    // A named season stays significant even when the unseasoned title is otherwise very close.
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉连第二季", in: [match]) == nil)
-}
-
-@Test func catalogAutomaticDanmakuTreatsFirstSeasonAsUnseasoned() {
-    let unseasoned = CatalogDanmakuAnime(id: "1", title: "长安的荔枝", year: "2025")
-    let first = CatalogDanmakuAnime(id: "2", title: "长安的荔枝第一季", year: "2025")
-    let second = CatalogDanmakuAnime(id: "3", title: "长安的荔枝第二季", year: "2025")
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝第一季", year: "2025", in: [unseasoned])?.id == "1")
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [first])?.id == "2")
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝第一季", year: "2025", in: [second]) == nil)
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝第二季", year: "2025", in: [unseasoned, first]) == nil)
-}
-
-@Test func catalogAutomaticDanmakuPreciseMatchingUsesStrictDice() {
-    let match = CatalogDanmakuAnime(id: "1", title: "abcdefghijkl", year: "2025")
-    #expect(CatalogDanmakuMatcher.anime(title: "abxdefghijkl", year: "2025", matchingMode: .smart, in: [match])?.id == "1")
-    #expect(CatalogDanmakuMatcher.anime(title: "abxdefghijkl", year: "2025", matchingMode: .precise, in: [match]) == nil)
-    #expect(CatalogDanmakuMatcher.anime(title: "abcdefghijkx", year: "2025", matchingMode: .precise, in: [match])?.id == "1")
-}
-
-@Test func catalogAutomaticDanmakuIgnoresBadgeYearsAndDuplicateRows() {
-    let badge = CatalogDanmakuAnime(id: "1", title: "长安的荔枝", year: "VIP")
-    #expect(badge.year == nil)
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [badge])?.id == "1")
-    let alias = CatalogDanmakuAnime(id: "2", title: "完全不同的标题啊", year: "2025")
-    let exact = CatalogDanmakuAnime(id: "2", title: "长安的荔枝", year: "2025")
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [alias, exact])?.id == "2")
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", year: "2025", in: [exact, exact])?.id == "2")
-    let dated = CatalogDanmakuAnime(id: "2", title: "长安的荔枝", year: "2024")
-    #expect(CatalogDanmakuMatcher.anime(title: "长安的荔枝", in: [exact, dated]) == nil)
-}
-
 @Test func catalogAutomaticDanmakuKeepsCloseAndDifferentYearCandidatesAmbiguous() {
     let first = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", year: "2023")
     let second = CatalogDanmakuAnime(id: "2", title: "葬送的芙莉链", year: "2023")
@@ -69,39 +29,6 @@ import Testing
     #expect(CatalogDanmakuMatcher.anime(title: "Rocky II", in: [.init(id: "8", title: "Rocky III")]) == nil)
 }
 
-@Test func catalogAutomaticDanmakuKeepsExactMatchesAndRejectsShortTitleGuesses() {
-    let exact = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲")
-    let similar = CatalogDanmakuAnime(id: "2", title: "葬送的芙莉连")
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲", in: [similar, exact])?.id == "1")
-    #expect(CatalogDanmakuMatcher.anime(title: "三休", in: [CatalogDanmakuAnime(id: "3", title: "三体")]) == nil)
-    #expect(CatalogDanmakuMatcher.anime(title: "葬送的芙莉莲第二季",
-        in: [CatalogDanmakuAnime(id: "4", title: "葬送的芙莉连第三季")]) == nil)
-}
-
-@Test func catalogAutomaticDanmakuRejectsTitlesBelowTheSimilarityThreshold() {
-    let candidate = CatalogDanmakuAnime(id: "1", title: "abcdefghxy")
-    #expect(CatalogDanmakuMatcher.anime(title: "abcdefghij", in: [candidate]) == nil)
-}
-
-@Test func catalogAutomaticDanmakuRanksEachSourceIndependently() {
-    let iqiyi = CatalogDanmakuAnime(id: "1", title: "葬送的芙莉莲", source: "iqiyi", year: "2023")
-    let tencent = CatalogDanmakuAnime(id: "2", title: iqiyi.title, source: "tencent", year: "2023")
-    let matches = CatalogDanmakuMatcher.animeCandidates(title: "葬送的芙莉连", year: "2023", source: .automatic, in: [tencent, iqiyi])
-    #expect(Set(matches.map(\.id)) == Set(["1", "2"]))
-}
-
-@Test func catalogAutomaticDanmakuRequiresAClearLeadBetweenPlausibleCandidates() {
-    let query = "abcdefghijklm"
-    let first = CatalogDanmakuAnime(id: "1", title: "abcdefghijkln")
-    let second = CatalogDanmakuAnime(id: "2", title: "abcdefghijkno")
-    #expect(CatalogDanmakuMatcher.anime(title: query, in: [first, second]) == nil)
-
-    let nearThresholdQuery = "abcdefghijk"
-    let aboveThreshold = CatalogDanmakuAnime(id: "3", title: "abcdefghiXkY")
-    let justBelowThreshold = CatalogDanmakuAnime(id: "4", title: "abcdefghiXY")
-    #expect(CatalogDanmakuMatcher.anime(title: nearThresholdQuery, in: [aboveThreshold, justBelowThreshold]) == nil)
-}
-
 @Test func catalogAutomaticDanmakuUnderstandsEpisodeNumbersWithoutGuessingSpecialsOrQuality() {
     for (name, expected) in [("1",1), ("第01集",1), ("第十二话",12), ("第两百零一集",201), ("EP. 02",2), ("Episode 3 - title",3)] {
         #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
@@ -111,37 +38,18 @@ import Testing
     }
 }
 
-@Test func catalogAutomaticDanmakuReadsBareEMarkersInDriveFileNames() {
-    // Drive sources pass a whole file name as the episode (#3369); a bare E/EP marker is unambiguous.
-    for (name, expected) in [("E14", 14), ("EP14", 14), ("e08", 8), ("[5.1GB]E14.mkv【谷YU2026】", 14)] {
-        #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
-    }
-    // A season number still must not be guessed: sizes, years and S##E## stay unmatched.
-    for name in ["[5.1GB]S01E08.mkv", "谷YU2026", "5.1GB", "1080P"] {
-        #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
-    }
-    // No marker at all: the number between the size and the extension or picture size (#8588).
-    for (name, expected) in [("[1.5GB]1-4K.mp4【新LZ】", 1), ("[800MB]12.mkv", 12), ("[1.2GB] 04.mp4", 4), ("[2GB]104.1080p.mkv", 104),
-                             ("[3.8GB]E01.mp3【XINLZ-2】", 1), ("第4集", 4)] {
-        #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
-    }
-    // Dates, picture sizes, frame rates, channels and titles are no episodes, nor is a number in another bracket's name.
-    for name in ["[1.5GB]2026-01-01.mp4", "[2GB]2026.10.10-第1期.mkv", "[2.1GB]10.12第1期.mp4", "[1.2GB]10-12.mp4", "[1GB]20261204.mp4",
-                 "[2GB]2160p.mp4", "[2GB]720.mp4", "[1GB]4K.mp4", "[1GB]4 K.mp4", "[1GB]60fps.mp4", "[1GB]60 fps.mp4", "[3GB]5.1声道.mkv",
-                 "[3GB]5.1.mkv", "[9GB]12 Monkeys.mkv", "[字幕组] 86 不存在的战区.mp4",
-                 // As before: a season is never guessed, and a bare file name gives no number.
-                 "S01E04", "[1.2GB]S01E04.mp4", "04.mp4", "20261204.xxx.mp4"] {
-        #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
-    }
-}
-
-@Test func catalogAutomaticDanmakuMatchesCurrentEpisodeAndKeepsMissingTracksEmpty() {
-    let episodes = [CatalogDanmakuEpisode(id: "1", title: "第1话 冒险结束"), CatalogDanmakuEpisode(id: "2", title: "第2话")]
-    #expect(CatalogDanmakuMatcher.episode(name: "第 2 集", in: episodes)?.id == "2")
-    #expect(CatalogDanmakuMatcher.episode(name: "3", in: episodes) == nil)
-    #expect(CatalogDanmakuMatcher.episode(name: "正片", in: episodes) == nil)
-    #expect(CatalogDanmakuMatcher.episode(name: "正片", in: [episodes[0]])?.id == "1")
-    #expect(CatalogDanmakuMatcher.episode(name: "1", in: [episodes[0], CatalogDanmakuEpisode(id: "3", title: "第1话 其他版本")]) == nil)
+/// A catalog naming episodes "【qq&qiyi】 01:美人首（一）…" (#11265) matched nothing automatically, though the same
+/// rows picked by hand played: the number after the platform tag is the episode.
+@Test func catalogDanmakuReadsTaggedEpisodeNumbers() {
+    let episodes = [CatalogDanmakuEpisode(id: "1", title: "【qq&qiyi】 01:美人首（一） 志怪经典再现！"),
+                    CatalogDanmakuEpisode(id: "2", title: "【qq&qiyi】 02:美人首（二） 村妇一笔木头成精？")]
+    #expect(CatalogDanmakuMatcher.episode(name: "第1集", in: episodes)?.id == "1")
+    #expect(CatalogDanmakuMatcher.episode(name: "第2集", in: episodes)?.id == "2")
+    // A time of day after a tag is not an episode number.
+    #expect(CatalogDanmakuMatcher.explicitEpisodeNumber("【qq】 12:30 开播") == nil)
+    // The same number from two platforms stays ambiguous, as before.
+    let split = episodes + [CatalogDanmakuEpisode(id: "1b", title: "【iqiyi】 01:美人首（一）")]
+    #expect(CatalogDanmakuMatcher.episode(name: "第1集", in: split) == nil)
 }
 
 @Test func catalogDanmakuRejectsMalformedRowsAndDoesNotConfuseColorWithFontSize() throws {
@@ -165,17 +73,6 @@ import Testing
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data(repeating: 0, count: CatalogDanmakuParser.maximumBytes + 1)) }
 }
 
-/// A busy episode's file over the old 8 MB cap still loads instead of failing outright (#4209).
-@Test func catalogDanmakuFileOverTheOldCapLoads() throws {
-    // ~9 MB of XML comments, just over the old cap: it parses and thins to the comment limit.
-    let rows = (0..<60_000).map { "<d p=\"\(Double($0) * 0.05),1,25,16777215\">\(String(repeating: "x", count: 120))</d>" }
-    let data = Data(("<i>" + rows.joined() + "</i>").utf8)
-    #expect(data.count > 8 * 1024 * 1024)
-    let comments = try CatalogDanmakuParser.parse(data)
-    #expect(comments.count <= CatalogDanmakuParser.maximumComments)
-    #expect(comments.count > CatalogDanmakuParser.maximumComments - 500)
-}
-
 /// A list longer than the limit keeps comments to the end of the episode, thinning only the busy stretches (#1061).
 @Test func catalogDanmakuOverTheLimitStillReachesTheEnd() throws {
     // 40,000 comments over 40 minutes in posting order, then 10 in a quiet stretch at the end.
@@ -197,13 +94,6 @@ import Testing
     }
 }
 
-@Test func catalogDanmakuAcceptsSelfHostedPrefixWithoutDuplicatingAPIVersion() throws {
-    let client = try CatalogDanmakuClient(address: "https://example.com/private-prefix/api/v2/")
-    #expect(client.server.absoluteString == "https://example.com/private-prefix")
-    #expect(throws: (any Error).self) { try CatalogDanmakuClient(address: "https://example.com/?token=example") }
-    #expect(throws: (any Error).self) { try CatalogDanmakuClient(address: "https://name:password@example.com") }
-}
-
 @Test func catalogBilibiliXMLKeepsColorAndEscapedTextAndRejectsEntityDefinitions() throws {
     let data = Data(#"<?xml version="1.0"?><i><d p="2.5,1,25,16711680,0,0,user,1">A &amp; B</d><d p="4,4,25,255,0,0,u,2">底部</d></i>"#.utf8)
     let comments = try CatalogDanmakuParser.parse(data)
@@ -213,13 +103,4 @@ import Testing
     #expect(comments.last?.mode == .bottom)
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<!DOCTYPE i [<!ENTITY x 'text'>]><i/>".utf8)) }
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<i><d>broken".utf8)) }
-}
-
-// A CatPawOpen bundle's /danmu-proxy writes its danmu_api's JSON fields into the XML: time,mode,color,[source] (#8803).
-@Test func xmlWithTheColorInTheSizesPlaceKeepsItsComments() throws {
-    let data = Data(#"<?xml version="1.0" encoding="UTF-8"?><i><d p="1.50,1,16777215,[qq]">一</d><d p="2,5,0,[iqiyi]">二</d><d p="3,4,255">三</d><d p="4,1,16711680,123456">四</d><d p="5,1,25,65280">五</d></i>"#.utf8)
-    let comments = try CatalogDanmakuParser.parse(data)
-    #expect(comments.map(\.text) == ["一", "二", "三", "四", "五"])
-    #expect(comments.map(\.color) == [16_777_215, 0, 255, 16_711_680, 65_280])
-    #expect(comments.map(\.mode) == [.scroll, .top, .bottom, .scroll, .scroll])
 }

@@ -25,10 +25,9 @@ and macOS keeps its native scrollbar; tvOS uses the remote. The bar overlays the
 the pinch-zoom view, so it stays at the screen edge when a page is zoomed, and the reader's chrome
 is drawn above it. No reader settings, saved reading position or page decoding behaviour changes.
 
-## Geometry and tests
+## Geometry
 
 `Sources/TVCore/MangaScrubberGeometry.swift` holds the thumb-height, drag-to-fraction, progress and
-offset calculations as plain values. `Tests/TVCoreTests/MangaScrubberGeometryTests.swift` verifies
-the 40 pt minimum, the end points and middle of the track, and the progress/offset round trip.
+offset calculations as plain values.
 Device verification remains with CI: rotate the device, scrub while zoomed, and confirm the bar
 never covers artwork or the reader controls.

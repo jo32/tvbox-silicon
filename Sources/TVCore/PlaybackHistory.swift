@@ -39,6 +39,10 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     /// Only validated public official pages are retained, never signed stream addresses.
     public var officialPage: URL?
     public var posterHeaders: [String: String]?
+    /// How many episodes the line being watched had when it played (#4391), so a history card can say
+    /// "共 40 集" beside the episode and its times. Nil for a film, a single episode, and history saved
+    /// before this was kept: those cards simply leave the total out.
+    public var episodeTotal: Int?
     public var id: String { EpisodeSkipSettings.scope(origin: origin, source: sourceKey, video: videoID) }
     /// The title as the viewer sees it (#2064): the source's key and the video's ID and name, whatever subscription
     /// address it was watched under. A subscription whose address changed here (`moveOrigin`), or that another device
@@ -87,7 +91,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case origin, sourceKey, sourceName, videoID, videoName, poster, episodeID, episodeName, episodeFlag, year, officialPage,
-             posterHeaders
+             posterHeaders, episodeTotal
     }
 
     /// As saved, except a media server's token in the poster's address (Emby's `api_key`, kept by history saved before
@@ -106,6 +110,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         year = try saved.decodeIfPresent(String.self, forKey: .year)
         officialPage = try saved.decodeIfPresent(URL.self, forKey: .officialPage)
         posterHeaders = try saved.decodeIfPresent([String: String].self, forKey: .posterHeaders)
+        episodeTotal = try saved.decodeIfPresent(Int.self, forKey: .episodeTotal)
     }
 
     public init(origin: URL, site: Site, video: Video, episode: Episode) {
@@ -113,8 +118,16 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
                   videoName: video.name, poster: video.poster, episodeID: episode.id,
                   episodeName: episode.name, episodeFlag: episode.flag)
         year = video.year
+        episodeTotal = Self.episodeTotal(in: video.episodes, flag: episode.flag)
         posterHeaders = video.posterHeaders.isEmpty ? nil : video.posterHeaders
         officialPage = OfficialVideoPage.validated(episode.address)
+    }
+
+    /// Episodes on the line being watched; other lines are the same title another way, not more of it.
+    /// One or none is a film, which has no total worth printing.
+    public static func episodeTotal(in episodes: [Episode], flag: String) -> Int? {
+        let count = episodes.filter { $0.flag == flag }.count
+        return count > 1 ? count : nil
     }
 
     /// The same place under a subscription's new address (#982).
@@ -122,6 +135,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         var context = PlaybackHistoryContext(origin: origin, sourceKey: sourceKey, sourceName: sourceName, videoID: videoID, videoName: videoName,
                                              poster: poster, episodeID: episodeID, episodeName: episodeName, episodeFlag: episodeFlag)
         context.year = year; context.officialPage = officialPage; context.posterHeaders = posterHeaders
+        context.episodeTotal = episodeTotal
         return context
     }
 
@@ -131,6 +145,8 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         let matches = episodes.filter { $0.flag == episodeFlag && $0.name == episodeName }
         if let exact = matches.first(where: { $0.id == episodeID }) { return exact }
         if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
+        // A media server's version now has its size after its name (#10533): "4K" watched before is "4K [2.1 GB]".
+        if let sized = episodes.first(where: { $0.flag == episodeFlag && $0.id == episodeID && $0.name.hasPrefix(episodeName + " [") }) { return sized }
         // Drive aggregators (CatPaw 玩偶, 花卷, 观影...) number a drive's lines by the shares that answered this time:
         // 百度原画 with one share, 百度原画#01 and #02 once the page lists another, or once one share fails on this
         // device or this time. The same file then sits on a line of another number (#2994, #2922). Its name, with the
@@ -143,6 +159,8 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
     public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
         if let match = episode(in: episodes) { return match }
+        // A Bilibili video of one part is that video whatever its uploader calls it now (#11073).
+        if sourceKey == Bilibili.siteKey, episodes.count == 1 { return episodes.first }
         // A source renames its episode files outright ("[1.5GB]1-4K.mp4" becomes "E01.mp3", #8588): the saved
         // name is gone from its own line, but the episode number is still there, and only once. A number two
         // episodes of the line share identifies neither, so that stays a miss, as does a number only another
@@ -214,6 +232,23 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     public var watchedEpisodes: [String]?
     public var id: String { context.id }
     public var completed: Bool { duration > 0 && position >= duration - 1 }
+    /// Played into the credits, so Continue goes on to the next episode (#10620): `completed` alone
+    /// wanted the last second, and stopping at the credit roll — the usual place to stop — resumed
+    /// the same episode a minute or two from its end. A marked outro is taken at its word, unless a
+    /// scene after the credits was marked too (`outroTail`), which still has to be watched. With no
+    /// mark, only a long video in its last two minutes and past 92% counts, so a short episode or
+    /// one stopped well before its credits is never called finished. This does not replace
+    /// `completed`: progress, watched marks and resume positions keep the strict meaning.
+    public func finished(outro: EpisodeSkipSettings? = nil) -> Bool {
+        guard duration.isFinite, duration > 0, position.isFinite, position > 0 else { return false }
+        if completed { return true }
+        let remaining = duration - position
+        guard remaining > 0 else { return true }
+        if let outro, outro.outroTail == 0, let range = outro.outro(in: duration) {
+            return position >= range.lowerBound
+        }
+        return duration >= 600 && remaining <= 120 && position / duration >= 0.92
+    }
     public var isWatched: Bool { watched == true && completed }
     public var resumePosition: Double { completed ? 0 : position }
     public var progress: Double { duration > 0 ? min(1, max(0, position / duration)) : 0 }
@@ -273,8 +308,8 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
     /// What Continue plays on the video's page: the episode watched last, or, once that one is finished, the next
     /// one on its line. Nil when the details no longer list it or a finished episode was the line's last, so
     /// Play starts the line instead.
-    public func continuation(in episodes: [Episode]) -> Episode? {
-        completed ? EpisodePlaylist(episodes).next(after: context) : context.episode(in: episodes)
+    public func continuation(in episodes: [Episode], outro: EpisodeSkipSettings? = nil) -> Episode? {
+        finished(outro: outro) ? EpisodePlaylist(episodes).next(after: context) : context.episode(in: episodes)
     }
 
     public init(context: PlaybackHistoryContext, position: Double, duration: Double, updatedAt: Date) {
@@ -373,7 +408,7 @@ public enum WatchNowQueue {
     }
 
     public func record(_ context: PlaybackHistoryContext, position: Double, duration: Double, now: Date = Date()) {
-        guard incognito.remembers(.of(context)) else { return skipped("incognito") }
+        guard incognito.remembers(playing: context) else { return skipped("incognito") }
         refreshPendingEntries()
         guard position.isFinite, position >= 1, duration.isFinite, duration >= 0 else { return }
         // A real local playback change follows the history already seen, even when this device's clock is behind.
@@ -445,7 +480,7 @@ public enum WatchNowQueue {
     /// title watched as well, which takes it out of Continue Watching until it is played again. A known length is kept;
     /// else one second stands for it, enough for `completed`.
     public func markWatched(_ context: PlaybackHistoryContext, title: Bool = false, now: Date = Date()) {
-        guard incognito.remembers(.of(context)) else { return }
+        guard incognito.remembers(playing: context) else { return }
         refreshPendingEntries()
         let previous = entries.first { $0.id == context.id }
         let known = previous.flatMap { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag ? $0.duration : nil } ?? 0

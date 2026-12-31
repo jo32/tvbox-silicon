@@ -36,15 +36,18 @@ public enum MusicPlaylistArtwork {
 }
 
 /// How a playlist's page lists its songs (#6236): in the playlist's own order (the default: songs added since #7862 go on
-/// top, and the listener arranges them by hand), or the songs added last first. Kept per playlist
-/// (`MusicPlaylists.order(for:)`); picking one never changes the stored order.
+/// top, and the listener arranges them by hand), the songs added last first, or by title, artist or album (#10903).
+/// Kept per playlist (`MusicPlaylists.order(for:)`); picking one never changes the stored order.
 public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
-    case custom, added
+    case custom, added, title, artist, album
 
     public var name: String {
         switch self {
         case .custom: L10n.text("Custom Order")
         case .added: L10n.text("Date Added")
+        case .title: L10n.text("Title")
+        case .artist: L10n.text("Artist")
+        case .album: L10n.text("Album")
         }
     }
 
@@ -52,6 +55,9 @@ public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
         switch self {
         case .custom: "list.number"
         case .added: "calendar"
+        case .title: "textformat"
+        case .artist: "music.mic"
+        case .album: "square.stack"
         }
     }
 }
@@ -107,20 +113,52 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
 
     /// The songs as the page lists and plays them in `order`. Date Added puts the songs added last first; songs added
     /// together keep their order among themselves. Songs from before dates were kept come after the dated ones, the
-    /// later-added first: back then the stored order was the order they were added in, oldest first.
+    /// later-added first: back then the stored order was the order they were added in, oldest first. Title, Artist and
+    /// Album (#10903) sort by that field as shown, then by the next fields, so songs sharing an artist or an album
+    /// stay together in title order; a song with no album sorts after the ones that have one. Ties keep the
+    /// playlist's own order.
     public func tracks(in order: MusicPlaylistOrder) -> [MusicTrack] {
-        guard order == .added else { return tracks }
-        let dated = tracks.enumerated()
-            .compactMap { index, track in added[track.id].map { (index: index, track: track, date: $0) } }
-            .sorted { $0.date != $1.date ? $0.date > $1.date : $0.index < $1.index }
-            .map(\.track)
-        return dated + tracks.filter { added[$0.id] == nil }.reversed()
+        switch order {
+        case .custom:
+            return tracks
+        case .added:
+            let dated = tracks.enumerated()
+                .compactMap { index, track in added[track.id].map { (index: index, track: track, date: $0) } }
+                .sorted { $0.date != $1.date ? $0.date > $1.date : $0.index < $1.index }
+                .map(\.track)
+            return dated + tracks.filter { added[$0.id] == nil }.reversed()
+        case .title, .artist, .album:
+            // The names are read once: a long list compares them thousands of times.
+            let keyed = tracks.enumerated().map { (offset: $0.offset, track: $0.element, keys: Self.sortKeys($0.element, for: order)) }
+            return keyed.sorted { a, b in
+                for (x, y) in zip(a.keys, b.keys) where x != y {
+                    // No album (an empty key last) goes after every named album.
+                    if x.isEmpty != y.isEmpty { return y.isEmpty }
+                    let result = x.localizedStandardCompare(y)
+                    if result != .orderedSame { return result == .orderedAscending }
+                }
+                return a.offset < b.offset
+            }.map(\.track)
+        }
+    }
+
+    /// The fields a Title/Artist/Album listing compares, in order (#10903).
+    private static func sortKeys(_ track: MusicTrack, for order: MusicPlaylistOrder) -> [String] {
+        switch order {
+        case .title: [track.displayTitle, track.displayArtistLine, track.displayAlbum ?? ""]
+        case .artist: [track.displayArtistLine, track.displayAlbum ?? "", track.displayTitle]
+        case .album: [track.displayAlbum ?? "", track.displayArtistLine, track.displayTitle]
+        case .custom, .added: []
+        }
     }
 }
 
 /// The listener's own playlists, newest first, kept in user defaults beside the favorites (and so per profile).
 @MainActor @Observable public final class MusicPlaylists {
     public private(set) var playlists: [MusicPlaylist] = []
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): an empty list
+    /// is not saved (or synced) over it until the listener makes a playlist again.
+    @ObservationIgnored private var listWasDamaged = false
     /// Each playlist's sort on its page (#6236), when not its own order. A choice of this device, not synced.
     public private(set) var orders: [String: MusicPlaylistOrder] = [:]
     private let defaults: UserDefaults
@@ -140,7 +178,16 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     public init(defaults: UserDefaults = .standard, compresses: Bool = MusicPlaylists.compressesByDefault) {
         self.defaults = defaults
         self.compresses = compresses
-        if let saved = Storage.load(defaults) { playlists = saved }
+        let loaded = Storage.load(defaults)
+        playlists = loaded.playlists
+        listWasDamaged = loaded.blocked
+        if loaded.blocked { DamagedFile.damaged("musicPlaylists") }
+        // Bytes that couldn't be decoded are set aside beside the playlists' artwork, not read as no
+        // playlists: a readable copy beside them (the plain list under a damaged compressed one) still loads.
+        for damaged in loaded.damaged {
+            DamagedFile.preserve(damaged.data, as: damaged.name, in: MusicPlaylistArtwork.root)
+            Diagnostics.shared.record(.warning, "music", "saved playlists can't be decoded; set aside")
+        }
         let savedOrders = defaults.dictionary(forKey: Self.ordersKey) as? [String: String] ?? [:]
         orders = savedOrders.compactMapValues(MusicPlaylistOrder.init(rawValue:))
     }
@@ -164,11 +211,42 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         Date(timeIntervalSinceReferenceDate: date.timeIntervalSinceReferenceDate.rounded(.down))
     }
 
+    /// The songs of tracks the playlist does not hold yet, in order (#10899): a song already there under
+    /// another catalog entry is skipped too, whether the entries share a catalog ID or are the same recording
+    /// by title, version, artist and length. Grouped by title first, so a playlist of thousands stays cheap.
+    static func unique(_ tracks: [MusicTrack], excluding existing: [MusicTrack] = []) -> [MusicTrack] {
+        func identityKeys(_ track: MusicTrack) -> Set<String> {
+            var keys: Set<String> = [track.id]
+            for (platform, songID) in track.ids { keys.insert(platform.rawValue + ":" + songID) }
+            if let qqSongID = track.qqSongID { keys.insert("qqSongID:" + qqSongID) }
+            return keys
+        }
+        func songKey(_ track: MusicTrack) -> String {
+            MusicMatching.baseTitle(track.title) + "|" + track.tags.sorted().map(\.rawValue).joined(separator: ",")
+        }
+        var seen = Set(existing.flatMap(identityKeys))
+        var bySong: [String: [MusicTrack]] = [:]
+        for track in existing { bySong[songKey(track), default: []].append(track) }
+        var unique: [MusicTrack] = []
+        for track in tracks {
+            let keys = identityKeys(track)
+            if !keys.isDisjoint(with: seen) { continue }
+            if bySong[songKey(track), default: []].contains(where: { MusicMatching.sameRecording($0, track) != nil }) {
+                seen.formUnion(keys)
+                continue
+            }
+            unique.append(track)
+            seen.formUnion(keys)
+            bySong[songKey(track), default: []].append(track)
+        }
+        return unique
+    }
+
     /// A new playlist at the top. A blank name becomes `fallback`, numbered when that name is taken.
     @discardableResult public func create(name: String, fallback: String, tracks: [MusicTrack] = [], at date: Date = Date(),
                                           importedFrom: String? = nil) -> MusicPlaylist {
         let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A set, not a scan: an imported playlist may bring thousands.
+        // Only the same entry twice: an imported list keeps every song it came with.
         var seen = Set<String>()
         let unique = tracks.filter { seen.insert($0.id).inserted }
         let stamp = Self.stamp(date)
@@ -186,9 +264,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     @discardableResult public func add(_ tracks: [MusicTrack], to id: String, at date: Date = Date()) -> Int {
         guard let index = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
         let stamp = Self.stamp(date)
-        // A set, not a scan: a playlist may hold thousands.
-        var seen = Set(playlists[index].tracks.map(\.id))
-        let new = tracks.filter { seen.insert($0.id).inserted }
+        let new = Self.unique(tracks, excluding: playlists[index].tracks)
         guard !new.isEmpty else { return 0 }
         playlists[index].tracks.insert(contentsOf: new, at: 0)
         for track in new { playlists[index].added[track.id] = stamp }
@@ -280,11 +356,19 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
     }
 
     private func changed() {
-        save()
-        onChange?()
+        if save() { onChange?() }
     }
 
-    fileprivate func save() { Storage.save(playlists, to: defaults, compressed: compresses) }
+    /// Whether the list was saved. Never an empty list over a damaged one: that would finish the loss the
+    /// set-aside copy was kept from, and sync the empty list to the listener's other devices. A list with
+    /// something in it saves as usual; deleting the last playlist on a readable list was never damaged, so
+    /// that empty list saves (and syncs) too.
+    @discardableResult fileprivate func save() -> Bool {
+        guard !listWasDamaged || !playlists.isEmpty else { return false }
+        Storage.save(playlists, to: defaults, compressed: compresses)
+        if !playlists.isEmpty { listWasDamaged = false }
+        return true
+    }
 
     /// The saved playlists. tvOS aborts an app whose user defaults pass 1 MB (an Apple TV simulator dies on a 1.1 MB
     /// value), and iCloud sync brings up to `MusicPlaylistSync.budget` (600 KB) of songs from the phone: an imported
@@ -298,14 +382,24 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         /// The most the compressed playlists may take in Apple TV's defaults.
         static let compressedLimit = 384 * 1024
 
-        static func load(_ defaults: UserDefaults) -> [MusicPlaylist]? {
-            if let packed = defaults.data(forKey: compressedKey),
-               let data = try? (packed as NSData).decompressed(using: .lzfse) as Data,
-               let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
-                return saved
+        /// The playlists, the saved bytes that couldn't be decoded (to set aside), and whether an empty list
+        /// must not be saved over them: it must not when nothing readable replaced the damaged bytes, nor
+        /// when the readable copy beside them is itself empty.
+        static func load(_ defaults: UserDefaults) -> (playlists: [MusicPlaylist], damaged: [(name: String, data: Data)], blocked: Bool) {
+            var damaged: [(name: String, data: Data)] = []
+            if let packed = defaults.data(forKey: compressedKey), !packed.isEmpty {
+                if let data = try? (packed as NSData).decompressed(using: .lzfse) as Data,
+                   let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+                    return (saved, [], false)
+                }
+                damaged.append((name: "musicPlaylists-compressed", data: packed))
             }
-            guard let data = defaults.data(forKey: storageKey) else { return nil }
-            return try? JSONDecoder().decode([MusicPlaylist].self, from: data)
+            guard let data = defaults.data(forKey: storageKey) else { return ([], damaged, !damaged.isEmpty) }
+            if let saved = try? JSONDecoder().decode([MusicPlaylist].self, from: data) {
+                return (saved, damaged, saved.isEmpty && !damaged.isEmpty)
+            }
+            if !data.isEmpty { damaged.append((name: "musicPlaylists-list", data: data)) }
+            return ([], damaged, !damaged.isEmpty)
         }
 
         static func save(_ playlists: [MusicPlaylist], to defaults: UserDefaults, compressed: Bool) {

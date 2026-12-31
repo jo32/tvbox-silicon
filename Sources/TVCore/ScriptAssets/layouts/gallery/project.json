@@ -1,0 +1,16 @@
+{
+  "name": "Gallery",
+  "author": "Yingxia",
+  "version": "1",
+  "pages": {
+    "explore": { "file": "pages/explore.js", "draw": "scene" },
+    "watch-now": { "file": "pages/watch-now.js", "draw": "scene" },
+    "detail": "pages/detail.js",
+    "watch": "pages/watch.js",
+    "album": "pages/album.js",
+    "artist": "pages/artist.js",
+    "book": "pages/book.js",
+    "comic": "pages/comic.js",
+    "music-player": "pages/music-player.js"
+  }
+}

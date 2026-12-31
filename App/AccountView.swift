@@ -20,6 +20,11 @@ struct AccountView: View {
     @FocusState private var deletionFocused: Bool
     #endif
     @State private var showsAllPullRequests = false
+    /// The name being typed; nil shows the account's.
+    @State private var newName: String?
+    /// Why the name wasn't kept, under the field: the page's own messages are above it, out of sight while typing.
+    @State private var nameFailure: String?
+    @FocusState private var namesFocused: Bool
     @State private var appleRequest = AppleSignInRequest()
     #if DEBUG
     @MainActor private static var qaAppleWebStarted = false
@@ -45,6 +50,7 @@ struct AccountView: View {
             if let account = accounts.account {
                 cardSection(account)
                 messages
+                if account.renames == true { nameSection(account) }
                 if accounts.proAvailable, !accounts.isLifetime { redeemSection(account) }
                 #if !os(tvOS)
                 // Not on Apple TV: TestFlight invitations are opened on iPhone, iPad or Mac.
@@ -404,10 +410,67 @@ struct AccountView: View {
         identity.label.isEmpty || identity.label == "Apple" ? nil : identity.label
     }
 
-    /// A code adds Pro time; in gold, the page's one way to Pro.
+    /// The name others see (#6304, #4498): what Apple or Telegram gave until the person writes their own.
+    @ViewBuilder private func nameSection(_ account: Account) -> some View {
+        let text = Binding(get: { newName ?? account.name }, set: { newName = $0; nameFailure = nil })
+        let changed = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) != account.name && !text.wrappedValue.trimmingCharacters(in: .whitespaces).isEmpty
+        SettingsGroup(title: L10n.text("Your Name"),
+                      footer: L10n.text("Other Yingxia viewers see this name on your profile, in audiences and in rankings. Signing in again doesn't change it.")) {
+            #if os(tvOS)
+            TVSettingsField(title: L10n.text("Your Name"), text: text, prose: true)
+            if changed {
+                TVSettingsAction(title: L10n.text("Save"), busy: accounts.busy) { rename(text.wrappedValue) }
+            }
+            #else
+            HStack(spacing: 12) {
+                SettingsIcon(symbol: "pencil", tint: .gray)
+                TextField(L10n.text("Your Name"), text: text)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .focused($namesFocused)
+                    .onSubmit { if changed { rename(text.wrappedValue) } }
+                    .accessibilityIdentifier("account.name")
+                if changed {
+                    Button(L10n.text("Save")) { rename(text.wrappedValue) }
+                        .buttonStyle(.borderless).fontWeight(.semibold)
+                        .disabled(accounts.busy)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("account.name.save")
+                }
+            }
+            .animation(.smooth(duration: 0.2), value: changed)
+            #endif
+            if let nameFailure {
+                Label { Text(nameFailure) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) }
+                    #if os(tvOS)
+                    .font(.system(size: 26)).padding(.horizontal, 28).padding(.vertical, 12)
+                    #else
+                    .font(.callout)
+                    #endif
+                    .accessibilityIdentifier("account.name.failure")
+            }
+        }
+    }
+
+    private func rename(_ name: String) {
+        nameFailure = nil
+        Task {
+            do {
+                try await accounts.setName(name.trimmingCharacters(in: .whitespacesAndNewlines))
+                // The card above shows it at once.
+                newName = nil
+                namesFocused = false
+            } catch {
+                nameFailure = error.localizedDescription
+            }
+        }
+    }
+
+    /// A code adds Pro time; in gold, the page's one way to Pro. The notes under it sell Pro to someone who
+    /// hasn't got it (#6358): once Pro, they go, and the field alone stays so a code can still add time.
     @ViewBuilder private func redeemSection(_ account: Account) -> some View {
         SettingsGroup(title: L10n.text("Redeem Code"),
-                      footer: [L10n.text("Bought Pro on ifdian? Enter the order number (订单号) here instead of a code."),
+                      footer: accounts.isPro ? nil : [L10n.text("Bought Pro on ifdian? Enter the order number (订单号) here instead of a code."),
                                account.feedback.rewardDays > 0
                                 ? L10n.text("Each message the developer adopts also gives %lld days of Pro.", account.feedback.rewardDays) : nil]
                         .compactMap { $0 }.joined(separator: " ")) {
@@ -487,6 +550,7 @@ struct AccountView: View {
             Toggle(isOn: shown) {
                 Label { Text(L10n.text("Show Me in Supporters")) } icon: { SettingsIcon(symbol: "heart.fill", tint: MemberCard.goldGlow) }
             }
+            .settingsSwitch()
             .disabled(accounts.busy)
             #endif
         }
@@ -503,6 +567,7 @@ struct AccountView: View {
             Toggle(isOn: shown) {
                 Label { Text(L10n.text("Show Me on Leaderboards")) } icon: { SettingsIcon(symbol: "trophy.fill", tint: Brand.amber) }
             }
+            .settingsSwitch()
             .disabled(accounts.busy)
             .accessibilityIdentifier("account.leaderboard.shown")
             .id("account.leaderboard") // `-qaScrollTo account.leaderboard`
@@ -533,17 +598,20 @@ struct AccountView: View {
             Toggle(isOn: sharing) {
                 Label { Text(L10n.text("Share What I Watch")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .teal) }
             }
+            .settingsSwitch()
             .disabled(accounts.busy)
             if social.sharing {
                 Toggle(isOn: history) {
                     Label { Text(L10n.text("Show History on My Profile")) } icon: { SettingsIcon(symbol: "clock.arrow.circlepath", tint: .indigo) }
                 }
+                .settingsSwitch()
                 .disabled(accounts.busy)
                 .accessibilityIdentifier("account.audience.history")
                 if social.showsHistory, social.shelf != nil {
                     Toggle(isOn: shelf) {
                         Label { Text(L10n.text("Show Songs and Books on My Profile")) } icon: { SettingsIcon(symbol: "music.note", tint: .pink) }
                     }
+                    .settingsSwitch()
                     .disabled(accounts.busy)
                     .accessibilityIdentifier("account.audience.shelf")
                 }
@@ -561,6 +629,7 @@ struct AccountView: View {
         Toggle(isOn: $showFaces) {
             Label { Text(L10n.text("Show Who Watched")) } icon: { SettingsIcon(symbol: "person.crop.circle.badge.checkmark", tint: .orange) }
         }
+        .settingsSwitch()
         .accessibilityIdentifier("account.audience.showFaces")
         #endif
     }
@@ -573,6 +642,7 @@ struct AccountView: View {
         Toggle(isOn: $showOnTitlePages) {
             Label { Text(L10n.text("Show Who Watched on Title Pages")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .orange) }
         }
+        .settingsSwitch()
         .accessibilityIdentifier("account.audience.showOnTitlePages")
         #endif
     }
@@ -586,6 +656,7 @@ struct AccountView: View {
         Toggle(isOn: $showPopularShelves) {
             Label { Text(L10n.text("Show Popular Songs and Albums")) } icon: { SettingsIcon(symbol: "music.note.list", tint: .pink) }
         }
+        .settingsSwitch()
         .accessibilityIdentifier("account.audience.showPopularShelves")
         #endif
     }
@@ -771,11 +842,12 @@ struct AccountView: View {
 
     /// Not private: `-qaPage account-feedback` (QAAccountFeedback) opens it by itself.
     func feedbackPage(_ feedback: Account.Feedback) -> some View {
-        SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
+        let sent = Feedback.sent().filter { $0.key != nil }
+        return SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
                      subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
             SettingsGroup(footer: feedbackNote(feedback)) {
                 ForEach(feedback.issues) { issue in
-                    issueRow(issue)
+                    issueRow(issue, sent: sent.first { $0.number == issue.number })
                 }
             }
         }
@@ -855,7 +927,7 @@ struct AccountView: View {
         #endif
     }
 
-    @ViewBuilder private func issueRow(_ issue: Account.Feedback.Issue) -> some View {
+    @ViewBuilder private func issueRow(_ issue: Account.Feedback.Issue, sent: Feedback.Sent?) -> some View {
         let day = Date(timeIntervalSince1970: issue.sent).formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale))
         // No title yet (GitHub not asked): the number leads, so it isn't said twice.
         let label = SettingsRow(symbol: Self.statusSymbol(issue.status), tint: Self.statusTint(issue.status),
@@ -868,7 +940,14 @@ struct AccountView: View {
         // focusable, as the Licenses and How Points Work pages do (TVReadingRowStyle).
         Button {} label: { label }.buttonStyle(TVReadingRowStyle())
         #else
-        if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") {
+        if let sent {
+            DisclosureGroup {
+                AccountFeedbackThread(item: sent)
+                    .padding(.vertical, 8)
+            } label: {
+                label
+            }
+        } else if let url = URL(string: "https://github.com/jo32/tvbox-silicon/issues/\(issue.number)") {
             Link(destination: url) { label.contentShape(Rectangle()) }.buttonStyle(.plain)
         } else {
             label

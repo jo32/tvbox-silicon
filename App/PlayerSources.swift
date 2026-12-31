@@ -1,16 +1,17 @@
-#if !os(tvOS)
 import SwiftUI
 import TVCore
 
-/// The title on the other sources, for Change Source in the player (#3981) and on a title's page: a search of its own, as
+/// The title on the other sources, for Change Source in the player (#3981), on a title's page, and for automatic
+/// source switching when playback fails (`Store.autoSwitchSourceAfterFailure`, #6967): a search of its own, as
 /// Discover's title page runs (`DiscoverSources`), so the Search tab's results stay as they were. The source being
-/// watched is left out.
+/// watched is left out. The search itself runs on Apple TV too; only the sheets below are not there.
 @MainActor @Observable final class PlayerSources {
     let search = SearchModel()
     /// The other sources' copies of the title, best first (`SourceTitleMatch.ranked`).
     private(set) var matches: [SourceTitleMatch.Candidate] = []
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     @ObservationIgnored private var order: [String: Int] = [:]
+    @ObservationIgnored private var followsOwnOrder = false
     @ObservationIgnored private var started = false
     var finished: Bool { search.total > 0 && search.completed >= search.total }
 
@@ -19,13 +20,14 @@ import TVCore
         started = true
         let wanted = SourceTitleMatch.Wanted(names: [name], year: year.flatMap { Int($0.prefix(4)) })
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
+        followsOwnOrder = store.sourceOrder.enabled
         search.order = store.sourceOrder
         search.onResult = { [weak self] result in
             guard let self, result.site.key != site, let videos = result.page?.videos, !videos.isEmpty else { return }
             let more = SourceTitleMatch.candidates(videos, site: result.site, wanted: wanted)
             guard !more.isEmpty else { return }
             self.found += more
-            self.matches = SourceTitleMatch.ranked(self.found, sourceOrder: self.order)
+            self.matches = SourceTitleMatch.ranked(self.found, sourceOrder: self.order, followsOwnOrder: self.followsOwnOrder)
         }
         // As Discover's title page: listening sources and sources left out of search aren't asked (#2293, #1552).
         search.search(name, config: config) { [store] candidate in
@@ -36,6 +38,7 @@ import TVCore
     func stop() { search.stop() }
 }
 
+#if !os(tvOS)
 extension View {
     /// Change Source's sheet over the player, on a view that stays while the controls come and go.
     func playerSourcesSheet(isPresented: Binding<Bool>, channel: Channel) -> some View {

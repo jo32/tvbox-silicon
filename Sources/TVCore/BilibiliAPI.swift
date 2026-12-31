@@ -54,7 +54,22 @@ public enum BilibiliAPI {
 
     // MARK: Requests
 
+    #if DEBUG
+    /// `-qaBilibiliAPI http://127.0.0.1:<port>`: that server in place of api.bilibili.com, with a made-up account.
+    private static let qaServer = UserDefaults.standard.string(forKey: "qaBilibiliAPI")
+    static var account: BilibiliAccount {
+        guard qaServer != nil else { return BilibiliAccount.load() }
+        var made = BilibiliAccount()
+        made.cookie = "SESSDATA=qa; bili_jct=qa-csrf; DedeUserID=42"; made.name = "QA"
+        return made
+    }
+    private static func url(_ address: String) -> URL? {
+        URL(string: qaServer.map { address.replacingOccurrences(of: "https://api.bilibili.com", with: $0) } ?? address)
+    }
+    #else
     static var account: BilibiliAccount { BilibiliAccount.load() }
+    private static func url(_ address: String) -> URL? { URL(string: address) }
+    #endif
     public static var signedIn: Bool { account.signedIn }
     /// The account's CSRF token, which every change to it must carry.
     static func csrf(_ cookie: String) -> String? {
@@ -67,19 +82,22 @@ public enum BilibiliAPI {
         let cookie = await signer.cookie(account: account.cookie)
         var address = address
         if let parameters { address += "?" + (try await signer.sign(parameters, cookie: cookie)) }
-        guard let url = URL(string: address) else { throw TVError.invalidURL }
+        guard let url = url(address) else { throw TVError.invalidURL }
         let reply = try await signer.json(url, cookie: cookie)
         try check(reply)
         return reply
     }
 
-    /// A change to the account, as the web site posts it. Throws Bilibili's message when it refuses.
+    /// A change to the account, as the web site posts it. Throws Bilibili's message when it refuses. `signed`: what
+    /// the web site puts in the address, with its signature (WBI), for the calls that ask for one.
     @discardableResult
-    static func post(_ address: String, _ fields: [String: String]) async throws -> [String: JSONValue] {
+    static func post(_ address: String, _ fields: [String: String], signed parameters: [String: String]? = nil) async throws -> [String: JSONValue] {
         let account = account
         guard account.signedIn, let csrf = csrf(account.cookie) else { throw TVError.unsupported(L10n.text("Sign in to Bilibili in Settings first.")) }
         let cookie = await BilibiliSigner.shared.cookie(account: account.cookie)
-        guard let url = URL(string: address) else { throw TVError.invalidURL }
+        var address = address
+        if let parameters { address += "?" + (try await BilibiliSigner.shared.sign(parameters, cookie: cookie)) }
+        guard let url = url(address) else { throw TVError.invalidURL }
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.httpMethod = "POST"
         var all = fields
@@ -256,10 +274,13 @@ public enum BilibiliAPI {
 
     public struct Comment: Identifiable, Hashable, Sendable {
         public let id: Int
+        /// Who wrote it.
+        public let mid: Int
         public let name: String
         public let face: URL?
         public let text: String
         public let likes: Int
+        public let liked: Bool
         public let date: Date
         /// Replies under it, and the first few of them.
         public let replyCount: Int
@@ -276,8 +297,9 @@ public enum BilibiliAPI {
     static func comment(_ item: [String: JSONValue]) -> Comment? {
         guard let id = item["rpid"]?.int else { return nil }
         let member = item["member"]?.object ?? [:]
-        return Comment(id: id, name: member["uname"]?.string ?? "", face: picture(member["avatar"]),
+        return Comment(id: id, mid: item["mid"]?.int ?? 0, name: member["uname"]?.string ?? "", face: picture(member["avatar"]),
                        text: item["content"]?.object?["message"]?.string ?? "", likes: item["like"]?.int ?? 0,
+                       liked: item["action"]?.int == 1,
                        date: Date(timeIntervalSince1970: TimeInterval(item["ctime"]?.int ?? 0)),
                        replyCount: item["rcount"]?.int ?? 0, replies: (item["replies"]?.array ?? []).compactMap(\.object).compactMap(comment))
     }
@@ -301,6 +323,57 @@ public enum BilibiliAPI {
         let list = (data["replies"]?.array ?? []).compactMap(\.object).compactMap(comment)
         let total = data["page"]?.object?["count"]?.int ?? 0
         return (list, page * 20 < total)
+    }
+
+    /// The longest comment Bilibili takes.
+    public static let commentLimit = 1000
+    /// Who comments are posted as, "" for a name not known; nil when signed out.
+    public static var commenter: String? {
+        let account = account
+        return account.signedIn && csrf(account.cookie) != nil ? account.name : nil
+    }
+    /// The signed-in account's number, to know its own comments.
+    public static var accountID: Int? {
+        account.cookie.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.hasPrefix("DedeUserID=") }.flatMap { Int($0.dropFirst("DedeUserID=".count)) }
+    }
+
+    /// Posts a comment under a video, or under `root` in answer to `to` (the root itself, or a reply below it).
+    public static func sendComment(_ text: String, aid: Int, root: Comment? = nil, to: Comment? = nil) async throws -> Comment {
+        let fields = commentFields(text, aid: aid, root: root, to: to)
+        let data = try await post("https://api.bilibili.com/x/v2/reply/add", fields)["data"]?.object ?? [:]
+        if data["need_captcha"] == .bool(true) {
+            throw TVError.unsupported(L10n.text("Bilibili wants to check it's you first. Post this one in the Bilibili app or on its website."))
+        }
+        if let made = data["reply"]?.object.flatMap(comment) { return made }
+        // Taken, but not sent back.
+        return Comment(id: data["rpid"]?.int ?? -Int(Date().timeIntervalSince1970), mid: accountID ?? 0, name: account.name, face: nil,
+                       text: fields["message"] ?? text, likes: 0, liked: false, date: Date(), replyCount: 0, replies: [])
+    }
+
+    /// A reply to a reply names whom it answers, as the web site writes it: a thread is one flat list.
+    static func commentFields(_ text: String, aid: Int, root: Comment?, to: Comment?) -> [String: String] {
+        var fields = ["type": "1", "oid": String(aid), "plat": "1", "message": text]
+        guard let root else { return fields }
+        let to = to ?? root
+        fields["root"] = String(root.id); fields["parent"] = String(to.id)
+        if to.id != root.id { fields["message"] = "回复 @\(to.name) :\(text)" }
+        return fields
+    }
+
+    /// Takes one of the account's own comments away.
+    public static func deleteComment(_ id: Int, aid: Int) async throws {
+        try await post("https://api.bilibili.com/x/v2/reply/del", ["type": "1", "oid": String(aid), "rpid": String(id)])
+    }
+
+    /// Form fields for liking or unliking a comment (#11407).
+    static func likeCommentFields(_ id: Int, aid: Int, liked: Bool) -> [String: String] {
+        ["type": "1", "oid": String(aid), "rpid": String(id), "action": liked ? "1" : "0"]
+    }
+
+    /// Likes or unlikes a comment as the signed-in Bilibili account (#11407).
+    public static func likeComment(_ id: Int, aid: Int, liked: Bool) async throws {
+        try await post("https://api.bilibili.com/x/v2/reply/action", likeCommentFields(id, aid: aid, liked: liked))
     }
 
     // MARK: Playback

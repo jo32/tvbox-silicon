@@ -1,0 +1,192 @@
+#if os(iOS)
+import SwiftUI
+import TVCore
+
+/// A page drawn in 3D by a layout project's script (website/src/pages/native.ts runs it, ScriptAssets/layouts/guide.md explains
+/// it). The script gets `source`'s data and asks it for more; a tap comes back as the id of something in that data.
+struct PageScene: UIViewRepresentable {
+    let project: LayoutProject
+    let entry: String
+    let source: PageData
+    let dark: Bool
+    /// What the bars cover.
+    let safe: EdgeInsets
+    /// It has to be made anew: another scene was in its place.
+    let freed: @MainActor () -> Void
+    /// Whether the page painted itself dark or light; nil when it leaves the app's own background.
+    let night: @MainActor (Bool?) -> Void
+    let ready: @MainActor () -> Void
+    let failed: @MainActor (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func makeUIView(context: Context) -> SceneView { SceneView(project: project, entry: entry, source: source, freed: freed, night: night, ready: ready, failed: failed) }
+    func updateUIView(_ view: SceneView, context: Context) { view.show(data: source.value, dark: dark, still: still, safe: safe) }
+    static func dismantleUIView(_ view: SceneView, coordinator: ()) { view.close() }
+
+    final class SceneView: UIView {
+        private let film = RecapFilmView(), project: LayoutProject, entry: String, source: PageData
+        private let failed: @MainActor (String) -> Void, night: @MainActor (Bool?) -> Void
+        private var data: JSONValue?, look: Look?, opened = false, over = false
+        private var asking: [Int: Task<Void, Never>] = [:]
+        private struct Look: Equatable { var dark: Bool, still: Bool, safe: EdgeInsets }
+
+        init(project: LayoutProject, entry: String, source: PageData, freed: @escaping @MainActor () -> Void = {}, night: @escaping @MainActor (Bool?) -> Void = { _ in }, ready: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
+            self.project = project; self.entry = entry; self.source = source; self.failed = failed; self.night = night
+            super.init(frame: .zero)
+            isMultipleTouchEnabled = false
+            film.isUserInteractionEnabled = false
+            film.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            film.ready = { ready() }
+            film.freed = { freed() }
+            film.failed = { [weak self] in self?.fail($0) }
+            film.said = { [weak self] in self?.hear($0) }
+            let assets = project.assets, named = source.named
+            film.pictures = { url in
+                guard url.host() == "layout.local" else { return nil }
+                let path = String(url.path(percentEncoded: false).dropFirst())
+                // The project's own pictures, by the kind LayoutProject admitted them under, whatever case the
+                // file name spells it in ("shelf.PNG" is a PNG, not a JPEG).
+                if let data = assets[path] { let kind = path.lowercased(); return (data, kind.hasSuffix(".png") ? "image/png" : kind.hasSuffix(".webp") ? "image/webp" : "image/jpeg") }
+                // Only what the app put in the data: a script can't send anything anywhere by asking for a picture.
+                guard let picture = named.find(url) else { return nil }
+                do {
+                    let file = try await PosterFile.load(picture.url, headers: picture.headers)
+                    guard file.data.count < 20 << 20 else { return nil }
+                    file.keep()
+                    return (file.data, "image/jpeg")
+                } catch {
+                    #if DEBUG
+                    NSLog("PageScene: no cover from %@: %@", picture.url.host() ?? "", "\(error)")
+                    #endif
+                    return nil
+                }
+            }
+            addSubview(film)
+        }
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        private func fail(_ reason: String) { guard !over else { return }; over = true; close(); failed(reason) }
+        func close() { film.close(); asking.values.forEach { $0.cancel() }; asking = [:] }
+
+        // MARK: To the script
+
+        private static func json(_ value: JSONValue) -> String { (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "null" }
+        private func send(_ fields: [String: JSONValue]) { film.send(Self.json(.object(fields.merging(["type": .string("film")]) { $1 }))) }
+        private static func fields(_ look: Look) -> [String: JSONValue] {
+            ["dark": .bool(look.dark), "still": .bool(look.still), "safe": .object(["top": .number(look.safe.top), "bottom": .number(look.safe.bottom), "left": .number(look.safe.leading), "right": .number(look.safe.trailing)])]
+        }
+
+        private var asked: (data: JSONValue, look: Look)?
+        func show(data: JSONValue, dark: Bool, still: Bool, safe: EdgeInsets) { asked = (data, Look(dark: dark, still: still, safe: safe)); update() }
+        override func didMoveToWindow() { super.didMoveToWindow(); update() }
+        private func update() {
+            guard let asked, window != nil, !over else { return }
+            let now = asked.look
+            guard opened else {
+                opened = true; data = asked.data; look = now
+                var fields = Self.fields(now)
+                fields["files"] = .object(project.files.mapValues(JSONValue.string)); fields["entry"] = .string(entry); fields["data"] = asked.data
+                if let kept = source.kept { fields["kept"] = kept }
+                film.open(Self.json(.object(fields)), from: URL(string: "https://layout.local/")!, scene: "pages")
+                return
+            }
+            if now != look { look = now; send(["look": .object(Self.fields(now))]) }
+            if asked.data != data { data = asked.data; send(["data": asked.data]) }
+        }
+
+        // MARK: From the script
+
+        private func hear(_ text: String) {
+            guard let said = (try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)))?.object else { return }
+            if let id = said["ask"]?.int {
+                asking[id] = Task { [weak self, source] in
+                    let answer: [String: JSONValue]
+                    do { answer = ["value": try await source.answer(said["name"]?.string ?? "", said["options"]?.object ?? [:])] }
+                    catch { answer = ["error": .string(error.localizedDescription)] }
+                    guard let self, !Task.isCancelled else { return }
+                    self.asking[id] = nil
+                    self.send(["answer": .object(answer.merging(["id": .number(Double(id))]) { $1 })])
+                }
+            }
+            if let id = said["open"]?.string { source.open(id) }
+            if said["haptic"] != nil { UISelectionFeedbackGenerator().selectionChanged() }
+            if let list = said["targets"]?.array { describe(list) }
+            if let kept = said["kept"] { source.kept = kept }
+            if let dark = said["night"] { night(dark == .bool(true) ? true : dark == .bool(false) ? false : nil) }
+            #if DEBUG
+            if let words = said["log"]?.string { NSLog("PageScene: %@", words) }
+            #endif
+        }
+
+        /// The labelled things of the scene, as buttons for VoiceOver.
+        private func describe(_ list: [JSONValue]) {
+            accessibilityElements = list.compactMap { item in
+                guard let item = item.object, let id = item["id"]?.int, let label = item["label"]?.string, let frame = item["frame"]?.array?.compactMap(\.number), frame.count == 4 else { return nil }
+                let element = SceneButton(accessibilityContainer: self)
+                element.accessibilityLabel = label; element.accessibilityTraits = .button
+                element.accessibilityFrameInContainerSpace = CGRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3])
+                element.action = { [weak self] in self?.send(["press": .number(Double(id))]) }
+                return element
+            }
+        }
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+            let turn: (Double, Double)
+            switch direction {
+            case .up: turn = (0, -1)
+            case .down, .next: turn = (0, 1)
+            case .previous: turn = (0, -1)
+            case .left: turn = (1, 0)
+            case .right: turn = (-1, 0)
+            @unknown default: return false
+            }
+            send(["turn": .array([.number(turn.0), .number(turn.1)])])
+            return true
+        }
+        private final class SceneButton: UIAccessibilityElement {
+            var action: (() -> Void)?
+            override func accessibilityActivate() -> Bool { action?(); return true }
+        }
+
+        // MARK: Fingers
+
+        private func send(_ name: String, _ touches: Set<UITouch>) {
+            guard let place = touches.first?.location(in: self) else { return }
+            send([name: .array([.number(place.x), .number(place.y)]), "time": .number((touches.first?.timestamp ?? 0) * 1000)])
+        }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { send("down", touches) }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send("move", touches) }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { send(["up": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(["cancel": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
+    }
+}
+
+/// Runs a 3D page behind the app's own, with a few made-up titles, so that a script with a mistake is known before it is used.
+@MainActor enum PageSceneTrial {
+    enum Outcome { case works, fails(String), untested(String) }
+    /// The page on the screen gives way to a trial and waits here until all of them are over.
+    static var running = false
+    static func over() async { while running { try? await Task.sleep(for: .milliseconds(100)) } }
+    static func run(_ project: LayoutProject, _ page: LayoutProject.Page) async -> Outcome {
+        guard let entry = project.pages[page], entry.draw == .scene else { return .untested("It isn't a 3D page.") }
+        guard RecapFilmView.isAvailable else { return .untested("This device can't draw 3D pages, so it shows the app's own.") }
+        guard UIApplication.shared.applicationState == .active, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
+            return .untested("Yingxia isn't on the screen now, so the 3D page wasn't run.")
+        }
+        let data = PageData(page)
+        var outcome: Outcome?
+        let view = PageScene.SceneView(project: project, entry: entry.file, source: data, ready: { outcome = outcome ?? .works }, failed: { outcome = .fails($0) })
+        view.frame = window.bounds
+        view.isUserInteractionEnabled = false; view.accessibilityElementsHidden = true
+        window.insertSubview(view, at: 0)
+        defer { view.close(); view.removeFromSuperview() }
+        // Before anything loaded, as after a launch, then with titles.
+        view.show(data: data.value, dark: true, still: false, safe: .init(top: 116, leading: 0, bottom: 90, trailing: 0))
+        for _ in 0..<1000 where outcome == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        guard case .works? = outcome else { return outcome ?? .fails("The page didn't start within 10 seconds.") }
+        data.sample()
+        view.show(data: data.value, dark: true, still: false, safe: .init(top: 116, leading: 0, bottom: 90, trailing: 0))
+        try? await Task.sleep(for: .milliseconds(600))
+        return outcome ?? .works
+    }
+}
+#endif

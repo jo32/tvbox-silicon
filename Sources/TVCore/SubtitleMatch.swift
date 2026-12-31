@@ -10,6 +10,15 @@ public enum SubtitleMatch {
         order(subtitles.map(\.name), video: video).map { subtitles[$0] }
     }
 
+    /// The name to match a channel's external subtitles against: the release file when the address has one,
+    /// else the title. A cached channel's address is `tvbox-download://<id>`, so it uses the title (#10484).
+    public static func videoName(for channel: Channel) -> String {
+        let last = channel.url.lastPathComponent.removingPercentEncoding ?? channel.url.lastPathComponent
+        let videos: Set<String> = ["mkv", "mp4", "m4v", "avi", "mov", "ts", "m2ts", "wmv", "flv", "webm", "rmvb"]
+        guard videos.contains((last as NSString).pathExtension.lowercased()) else { return channel.name }
+        return episode(channel.name) != nil || last.isEmpty ? channel.name : last
+    }
+
     /// The indices of the subtitle file names that belong to `video`, best first.
     static func order(_ names: [String], video: String) -> [Int] {
         let wanted = episode(video)

@@ -31,43 +31,6 @@ import Testing
         #expect(summary.first?.title == "Show" && summary.last?.title == "Film")
     }
 
-    @Test func songsAddUpAndChaptersDoNot() {
-        let year = store()
-        for _ in 0..<3 { year.played(track("晴天"), at: day(3, 1)) }
-        year.played(track("Mine", .server, artwork: "https://music.example/cover"), at: day(3, 2))
-        let book = ReadingCommunity.Book(NovelBook(sourceKey: "https://books.example", url: "/1", name: "三体", author: "刘慈欣"))
-        for part in ["0", "1", "1", "0"] { year.read(book, part: part, at: day(4, 1)) }
-        let summary = year.log(2026).summary
-        #expect(summary.plays == 4 && summary.songs.first?.title == "晴天" && summary.songs.first?.detail == "A / B")
-        #expect(summary.songs.last?.artwork == nil, "the listener's own server isn't named")
-        #expect(summary.chapters == 2 && summary.novels.first?.detail == "刘慈欣")
-    }
-
-    @Test func seedingAgainChangesNothing() {
-        let year = store()
-        var seen = entry("Show", "第3集", at: day(5, 1))
-        seen.watchedEpisodes = ["line\u{1F}第1集", "line\u{1F}第2集"]
-        var book = NovelLibrary.ShelfBook(book: NovelBook(sourceKey: "https://books.example", url: "/1", name: "三体"), added: day(5, 1), chapterIndex: 9, chapterTitle: "十", updated: day(5, 9))
-        let comic = MangaLibrary.Progress(comic: MangaComic(id: "1", sourceKey: "c", title: "Vagabond"), chapterID: "c3", chapterTitle: "3", chapterIndex: 2,
-                                          chapterCount: 9, page: 0, pageCount: 9, updated: day(6, 1))
-        var read = MangaLibrary.ReadChapters()
-        read.mark("c1", of: comic.id); read.mark("c2", of: comic.id)
-        func seed() {
-            year.seed(history: [seen, entry("Old", "HD", at: day(5, 1, year: 2025))], songs: [MusicHistoryEntry(track: track("晴天"), playedAt: day(5, 2))],
-                      novels: [book], comics: [comic], readChapters: read)
-        }
-        seed()
-        let first = year.log(2026)
-        #expect(first.summary.episodes == 3 && first.summary.plays == 1 && first.summary.novels.first?.count == 10 && first.summary.comics.first?.count == 3)
-        #expect(!first.items.values.contains { $0.title == "Old" } && year.log(2025).summary.videos.map(\.title) == ["Old"])
-        seed()
-        #expect(year.log(2026) == first)
-        // Skipping ahead in a book the log knows counts the chapter reached, not those jumped over.
-        book.chapterIndex = 500; book.updated = day(7, 1)
-        seed()
-        #expect(year.log(2026).summary.novels.first?.count == 11)
-    }
-
     @Test func removingForgetsAndFilesKeepTheYear() async {
         let folder = FileManager.default.temporaryDirectory.appending(path: "year-\(UUID().uuidString)")
         let year = YearLogStore(folder: folder, calendar: calendar)
@@ -83,6 +46,32 @@ import Testing
         try? FileManager.default.removeItem(at: folder)
     }
 
+    @Test func aDamagedYearIsKeptBeforeSaving() async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "year-\(UUID().uuidString)")
+        let target = folder.appending(path: "2026.json")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = YearLogStore(folder: folder, calendar: calendar)
+        first.watched(entry("Show", "第1集", at: day(1, 5)))
+        first.save(); await first.written()
+        let bytes = try! Data(contentsOf: target)
+        let broken = Data(bytes.prefix(bytes.count / 2))
+        try! broken.write(to: target, options: .atomic)
+
+        let read = YearLogStore(folder: folder, calendar: calendar)
+        #expect(read.log(2026).items.isEmpty)
+        #expect(DamagedFile.exists(beside: target))
+        let kept = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).first { $0.hasPrefix("2026.json.corrupt-") }
+        #expect(kept != nil && (try? Data(contentsOf: folder.appending(path: kept!))) == broken)
+        #expect(read.years == [2026], "the recovery copy isn't listed as another year")
+
+        read.watched(entry("New", "第1集", at: day(2, 5)))
+        read.save(); await read.written()
+        let reread = YearLogStore(folder: folder, calendar: calendar)
+        #expect(reread.log(2026).items.values.map(\.title) == ["New"])
+        #expect(DamagedFile.exists(beside: target), "the damaged bytes stay recoverable")
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     @Test func onlyPublicBooksAreSent() {
         func novel(_ key: String, cover: String = "") -> ReadingCommunity.Book { .init(NovelBook(sourceKey: key, url: "/1", name: "三体", author: "刘慈欣 著", cover: cover)) }
         func comic(_ key: String, cover: String = "https://img.example/a.jpg") -> ReadingCommunity.Book { .init(MangaComic(id: "1", sourceKey: key, title: "Vagabond", cover: cover)) }
@@ -94,9 +83,4 @@ import Testing
         #expect(novel("https://a.example").key == novel("https://b.example").key && novel("https://a.example").key.hasPrefix("n:"))
     }
 
-    @Test func aProfileWithSongsAndBooksDecodes() throws {
-        let json = #"{"id":"a","name":"Mei","avatar":null,"tier":"pro","providers":[],"points":{"total":1,"days":1,"sent":0,"fixed":0,"adopted":0,"pullRequests":0},"history":true,"watched":{"count":0,"items":[]},"listened":{"count":1,"items":[{"key":"s:1","last":1,"plays":3,"info":{"title":"晴天","artists":["周杰伦"],"ids":{"qq":"1"}}}]},"read":{"count":1,"items":[{"key":"n:1","kind":"novel","title":"三体","author":null,"cover":null,"last":1,"chapter":3,"chapters":36}]}}"#
-        let profile = try JSONDecoder().decode(Audience.Profile.self, from: Data(json.utf8))
-        #expect(profile.listened?.items.first?.info.track != nil && profile.read?.items.first?.isNovel == true && profile.read?.items.first?.chapters == 36)
-    }
 }

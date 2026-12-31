@@ -97,6 +97,7 @@ struct DiscoverSearchView: View {
             .navigationDestination(for: TMDBCatalog.SearchPerson.self) { pushed(DiscoverPersonView(id: $0.id, name: $0.name, profile: $0.profile)) }
         }
         .environment(\.openRoute, RouteOpener { path.append($0) })
+        .environment(\.swapRoute, RouteOpener { if !path.isEmpty { path.removeLast() }; path.append($0) })
         .tint(.primary)
         #if os(iOS)
         // The cover's own background is clear (`DiscoverSearchPresentation`), so the page under it shows while the

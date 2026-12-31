@@ -1225,7 +1225,7 @@ final class TurntableSCNView: SCNView {
                 gestures.scroll(-Double(moved.y - last.y) * gestures.recordsPerPoint)
             } else {
                 gestures.orbit(Double(moved.x - last.x) * TurntableSceneView.degreesPerPoint,
-                               -Double(moved.y - last.y) * TurntableSceneView.degreesPerPoint * 0.5)
+                               TurntableOrbit.pitch(dragY: Double(moved.y - last.y), degreesPerPoint: TurntableSceneView.degreesPerPoint))
             }
             last = moved
         case .ended, .cancelled:

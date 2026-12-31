@@ -458,7 +458,8 @@ public struct MusicResolver: Sendable {
     /// The providers the viewer left on.
     public init(preferences: MusicPreferences, transport: MusicTransport = URLSessionMusicTransport(), health: MusicHealth = .shared) {
         var list: [any MusicStreamProvider] = []
-        if preferences.enabled(.extension), let extensions = MusicExtensionProvider() { list.append(extensions) }
+        let extensions = preferences.enabled(.extension) ? MusicExtensionProvider() : nil
+        if let extensions { list.append(extensions) }
         if let listing = CloudMusic.current {
             for channel in listing.channels where preferences.enabled(channel.id) {
                 list.append(CloudMusicProvider(channel: channel, api: listing.api, key: preferences.key(channel.id), health: health))
@@ -474,6 +475,8 @@ public struct MusicResolver: Sendable {
         list += MusicServerLibrary.shared.servers.map(\.id).filter { preferences.enabled(.server($0)) }.map { MusicServerProvider(serverID: $0) }
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
                   companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
+                                                   // Other extensions too (#9543): at most four searchable ones, before the spider sources.
+                                                   + (extensions == nil ? [] : MusicExtensionLibrary.shared.enabled.filter { $0.has("search") }.prefix(4).map { MusicExtensionCatalog(only: $0.id) as any MusicCatalogSource })
                                                    + (spiders.isEmpty ? [] : [MusicSpiderCatalog()])))
         channelsListed = Self.listsChannels(besidesLX: list)
         // A source marked music the listener switched off is no longer asked for other songs; its own still play.
@@ -542,7 +545,7 @@ public struct MusicResolver: Sendable {
         }) {
             lookedFirst = true
             let timeout = min(6, deadline.timeIntervalSinceNow - 1.5)
-            if timeout >= 0.5, let more = await companions.find(track, timeout: timeout, byName: true), more.ids.count > track.ids.count {
+            if timeout >= 0.5, let more = await companions.find(track, timeout: timeout, byName: true), more.ids != track.ids {
                 current = more
                 (queue, cooling) = await pending(for: more, asked: excluding)
             }
@@ -628,7 +631,7 @@ public struct MusicResolver: Sendable {
                     }
                 case .lookup(let more):
                     lookupPending = false
-                    if let more, more.ids.count > current.ids.count {
+                    if let more, more.ids != current.ids {
                         current = more
                         let asked = Set(attempts.map(\.candidate.id)).union(excluding).union(running.keys).union(queue.map(\.id))
                         let extra = await pending(for: more, asked: asked)
@@ -693,7 +696,7 @@ public struct MusicResolver: Sendable {
             // A song only its own source lists, which had no stream for it, and with nothing but its title and artist to
             // find it by: another source's copy of that name plays rather than the next song (#9543).
             if found.isEmpty, current.matchesOnlyByName, let companions, !Task.isCancelled,
-               let more = await companions.find(current, byName: true), more.ids.count > current.ids.count {
+               let more = await companions.find(current, byName: true), more.ids != current.ids {
                 var rest = self
                 rest.budget = max(8, deadline.timeIntervalSinceNow)
                 if var choice = try? await rest.select(more, preference: preference, excluding: asked.union(attempts.map(\.candidate.id)),
@@ -838,7 +841,6 @@ public struct MusicResolver: Sendable {
             if hedgeSlowLX || lxFallback != nil, let lx = provider as? LXMusicProvider {
                 checked = try await lx.resolveForForegroundPlayback(candidate.songID, platform: candidate.platform, track: track,
                                                                     deadline: deadline, quality: quality, fallbackSignal: lxFallback) { stream in
-                    await health.record(key, error: nil)
                     return try await playable(stream, track: track, requireCompleteLossless: requireCompleteLossless)
                 }
             } else {
@@ -852,7 +854,6 @@ public struct MusicResolver: Sendable {
                 stream = try await MusicHTTP.withTimeout(min(8, timeout)) {
                     try await provider.resolve(candidate.songID, platform: candidate.platform, track: track, quality: quality)
                 }
-                await health.record(key, error: nil)
                 // An address that doesn't play is the source's, not the channel's: a channel of several sources (LX
                 // Music) is asked again without it. A song only LX sources find (Jay Chou's, which NetEase, Kuwo and
                 // Migu don't carry) otherwise failed whenever the first source's server was down or gave a preview.
@@ -876,12 +877,15 @@ public struct MusicResolver: Sendable {
                     }
                 }
             }
+            // A URL alone can still time out at the audio probe. Only a verified stream clears previous failures.
+            try Task.checkCancellation()
+            await health.record(key, error: nil)
             await cache.put(cacheKey, .init(stream: stream, probe: probe))
             Diagnostics.shared.record(.info, "music", "\(candidate.provider.rawValue) \(candidate.platform.rawValue) host=\(stream.url.host() ?? "-") \(probe.format.label) \(probe.completeness.rawValue) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
             return (candidate, .success((stream, probe)), Date().timeIntervalSince(start))
         } catch {
             let failure = MusicProviderError(error)
-            if failure != .cancelled { await health.record(key, error: failure) }
+            if !Task.isCancelled, failure != .cancelled { await health.record(key, error: failure) }
             Diagnostics.shared.record(.info, "music", "\(candidate.provider.rawValue) \(candidate.platform.rawValue) failed: \(failure.detail)")
             return (candidate, .failure(failure), Date().timeIntervalSince(start))
         }
@@ -916,6 +920,8 @@ final class MusicLookupGate: @unchecked Sendable {
 
 /// Looks a track up in the catalogs that did not list it, by title and first artist, and joins
 /// an entry only when `MusicMatching.sameRecording` holds: title, artist, version, and length or album.
+/// Music extensions are catalogs here too (#9543): another extension's copy takes the song's own
+/// extension place, and only the by-name rescue asks for it when the song already has one.
 public struct MusicCompanionFinder: Sendable {
     let catalogs: [any MusicCatalogSource]
     public init(catalogs: [any MusicCatalogSource]) { self.catalogs = catalogs }
@@ -924,7 +930,10 @@ public struct MusicCompanionFinder: Sendable {
     /// artist and version. Only for one its own source couldn't play (#9543): any other lookup, for a cover or lyrics too,
     /// leaves such a song alone rather than guess, and asks no catalog that could only guess.
     public func find(_ track: MusicTrack, timeout: TimeInterval = 6, byName: Bool = false) async -> MusicTrack? {
-        let missing = catalogs.filter { track.ids[$0.platform] == nil && (byName || !track.matchesOnlyByName || $0.platform == .spider) }
+        let missing = catalogs.filter {
+            (track.ids[$0.platform] == nil || (byName && $0.platform == .ext))
+                && (byName || !track.matchesOnlyByName || $0.platform == .spider)
+        }
         guard !missing.isEmpty, timeout > 0.5 else { return nil }
         let query = ([track.title] + track.artists.prefix(1)).joined(separator: " ")
         let answers = await withTaskGroup(of: (Int, [MusicTrack]?).self) { group in
@@ -932,12 +941,28 @@ public struct MusicCompanionFinder: Sendable {
                 group.addTask { (index, try? await MusicHTTP.withTimeout(timeout) { try await catalog.search(query, page: 1) }) }
             }
             var found: [Int: [MusicTrack]] = [:]
-            for await (index, results) in group { if let results { found[index] = results } }
+            for await (index, results) in group { if let results { found[index] = Array(results.prefix(20)) } }
             return found
         }
         var wider = track
         for (index, catalog) in missing.enumerated() {
             guard let results = answers[index] else { continue }
+            if catalog.platform == .ext {
+                // Another extension's copy (#9543): never the song's own extension, strict unless the song
+                // matches only by name, and the first other extension to answer keeps the place.
+                guard wider.ids[.ext] == track.ids[.ext] else { continue }
+                let own = track.ids[.ext].flatMap(MusicExtensionReference.decode)?.extensionID
+                guard let match = results.first(where: { candidate in
+                    guard let reference = candidate.ids[.ext].flatMap(MusicExtensionReference.decode), reference.extensionID != own else { return false }
+                    return wider.matchesOnlyByName ? MusicMatching.sameSong(wider, candidate) : MusicMatching.sameRecording(wider, candidate) != nil
+                }), let id = match.ids[.ext] else { continue }
+                wider.ids[.ext] = id
+                wider.duration = wider.duration ?? match.duration
+                wider.album = wider.album ?? match.album
+                wider.artwork = wider.artwork ?? match.artwork
+                Diagnostics.shared.record(.info, "music", "companion extension found by title and artist")
+                continue
+            }
             if catalog.platform == .spider {
                 // A source lists no lengths or albums to check: the title, artist and version have to do. The listener
                 // chose these sources, and they are asked last.
@@ -957,7 +982,7 @@ public struct MusicCompanionFinder: Sendable {
             wider = MusicMatching.merge([[wider], [match]]).first ?? wider
             Diagnostics.shared.record(.info, "music", "companion \(catalog.platform.rawValue) found: \(wider.evidence.joined(separator: ","))")
         }
-        return wider.ids.count > track.ids.count ? wider : nil
+        return wider.ids != track.ids ? wider : nil
     }
 }
 

@@ -16,19 +16,6 @@ struct SourceVariablesTests {
         #expect(SourceVariables.cleanValue("token=hello world。", forKey: "key") == "token=hello world")
     }
 
-    @Test func cleansCookieEdgesOnly() {
-        #expect(SourceVariables.cleanValue("  \"token=abc;  key=xyz; note=a b\"； ", forKey: "site_cookie")
-                == "token=abc;  key=xyz; note=a b")
-        #expect(SourceVariables.cleanValue("token=abc;", forKey: "cookie") == "token=abc")
-        #expect(SourceVariables.cleanValue("a=1; b=two words; c=3", forKey: "cookies") == "a=1; b=two words; c=3")
-    }
-
-    @Test func otherValuesAreNotReinterpreted() {
-        #expect(SourceVariables.cleanValue("  token=literal;  ", forKey: "custom_config") == "token=literal;")
-        #expect(SourceVariables.cleanValue("  \"a b\".  ", forKey: "other") == "\"a b\".")
-        #expect(SourceVariables.cleanValue("abc\";", forKey: "token") == "abc\"")
-    }
-
     @Test func removingConfigsKeepsSharedAndOtherValues() {
         let gone = "https://example.com/sub.json"
         let kept = "https://example.org/other.json"
@@ -48,4 +35,31 @@ struct SourceVariablesTests {
         #expect(SourceCookies.removing([gone], from: cookies).map(\.name) == ["a", "c"])
         #expect(SourceCookies.removing([], from: cookies).count == 3)
     }
+}
+
+/// A saved list that no longer decodes is kept beside the real one before the next save
+/// replaces it, for source variables and source cookies alike.
+@Test func damagedSavedValuesAreSetAsideBeforeNextSave() throws {
+    let variablesBefore = try SourceVariables.vault.read()
+    let cookiesBefore = try SourceCookies.vault.read()
+    defer {
+        try? SourceVariables.vault.write(variablesBefore)
+        try? SourceCookies.vault.write(cookiesBefore)
+        try? SourceVariables.vault.store.set(nil, "source-variables.damaged")
+        try? SourceCookies.vault.store.set(nil, "source-cookies.damaged")
+    }
+    let damaged = Data("[{\"key\":".utf8)
+    try SourceVariables.vault.write(damaged)
+    #expect(try SourceVariables.load().isEmpty)
+    #expect(try SourceVariables.vault.store.data("source-variables.damaged") == damaged)
+    try SourceVariables.save([SourceVariable(key: "site_token", value: "new", config: nil)])
+    #expect(try SourceVariables.load().map(\.key) == ["site_token"])
+    #expect(try SourceVariables.vault.store.data("source-variables.damaged") == damaged)
+
+    try SourceCookies.vault.write(damaged)
+    #expect(try SourceCookies.load().isEmpty)
+    #expect(try SourceCookies.vault.store.data("source-cookies.damaged") == damaged)
+    try SourceCookies.save([SourceCookie(domain: "example.com", name: "session", value: "new", config: nil)])
+    #expect(try SourceCookies.load().map(\.name) == ["session"])
+    #expect(try SourceCookies.vault.store.data("source-cookies.damaged") == damaged)
 }

@@ -230,6 +230,16 @@ public enum CatalogDanmakuMatcher {
         return (base, String(text[range].filter { $0.isASCII && $0.isNumber }))
     }
 
+    /// What the search field starts with: the title without the year its source put after it ("新聊斋2026"), which the
+    /// services' own search finds nothing for (#10416). A year that isn't the work's ("请回答1988") is part of the title.
+    public static func searchTitle(_ title: String, year: String?, now: Date = Date()) -> String {
+        let text = withoutReleaseNotes(title)
+        guard let split = trailingYear(text), let number = Int(split.year) else { return text }
+        if let year, !year.isEmpty { return year.contains(split.year) ? split.title : text }
+        let current = Calendar(identifier: .gregorian).component(.year, from: now)
+        return (current - 1...current + 1).contains(number) ? split.title : text
+    }
+
     private static func candidatesAsNamed(title: String, year: String?, source: DanmakuProvider, matchingMode: DanmakuTitleMatchingMode,
                                           in results: [CatalogDanmakuAnime]) -> [CatalogDanmakuAnime] {
         let metadata = titleMetadata(title), key = canonicalTitle(metadata.title) , requestedSeason = SeasonTitles.parse(metadata.title).season, work = workKey(metadata.title)
@@ -406,7 +416,7 @@ public enum CatalogDanmakuMatcher {
             || title.range(of: #"(?i)(?:^|[\s【\[])SP\s*\d"#, options: .regularExpression) != nil
     }
 
-    static func explicitEpisodeNumber(_ title: String) -> Int? {
+    public static func explicitEpisodeNumber(_ title: String) -> Int? {
         guard !isExtra(title) else { return nil }
         // Service titles often prefix the platform and work name: 【qq】 三体 第1集 …
         let pattern = #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回期]"#
@@ -417,6 +427,14 @@ public enum CatalogDanmakuMatcher {
             return episodeNumber(String(title[range]).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "期", with: "集"))
         }
         if !matches.isEmpty { return Set(numbers).count == 1 ? numbers.first : nil }
+        // A catalog that names its episodes by platform and number alone ("【qq&qiyi】 01:美人首（一）…", #11265):
+        // the number after the tag is the episode, as a hand pick of that row shows. A colon followed by a digit
+        // is a time of day, not an episode, so it never reads as one.
+        let tagged = #"^\s*[【\[][^】\]]+[】\]]\s*0*([0-9]{1,4})\s*[:：](?![0-9])"#
+        if let expression = try? NSRegularExpression(pattern: tagged),
+           let match = expression.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
+           let range = Range(match.range(at: 1), in: title),
+           let number = Int(title[range]), number > 0 { return number }
         return episodeNumber(title)
     }
 

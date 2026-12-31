@@ -26,7 +26,7 @@ struct MusicPlayerScreen: View {
                         video?.url.absoluteString ?? "", skin.rawValue, deck.rawValue, rotation.rawValue, music.lyricsScript.rawValue,
                         String(music.track.map { store.favorites.contains(.music($0)) } ?? false),
                         music.selection?.probe.format.label ?? "", String(music.changingQuality), music.preferences.quality.rawValue,
-                        MusicSoundController.shared.summary, MusicAudioSources(music).revision, music.failure ?? "", String(music.busy)]
+                        MusicSoundController.shared.summary, MusicAudioSources(music).revision, MusicQueuePlaylistMenu.target(store)?.title ?? "", music.failure ?? "", String(music.busy)]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision).modifier(MusicPlaylistToastHost(bottomPadding: 160))
             .musicInstrumentalChoices()
@@ -135,7 +135,15 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
             }
             if MusicAlbumLookup.canLook(track) {
                 items.append(UIAction(title: L10n.text("Go to Album"), subtitle: track.displayAlbum, image: MenuIcon.uiImage("square.stack")) { _ in
-                    open(Route { AnyView(MusicTrackAlbumView(track: track)) })
+                    // Already on that album's page under the player: close onto it (#8675).
+                    if MusicCurrentPage.isCurrent(albumOf: track) { music.presentsPlayer = false }
+                    else { open(Route { AnyView(MusicTrackAlbumView(track: track)) }) }
+                })
+            }
+            if let target = MusicQueuePlaylistMenu.target(store) {
+                items.append(UIAction(title: L10n.text("Go to Playlist"), subtitle: target.title, image: MenuIcon.uiImage("music.note.list")) { _ in
+                    if MusicCurrentPage.isCurrent(playlistOrigin: music.queue?.playlistOrigin) { music.presentsPlayer = false }
+                    else { open(target.route) }
                 })
             }
             // Similar Songs (#7286) and the song's instrumental version (#7432), as in the song's menu elsewhere.
@@ -237,6 +245,19 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         if music.offersQuality { items.append(MusicTVSoundMenus.quality(music)) }
         // The equalizer's presets, levelling and crossfade at hand; the bands and effects are in Music Settings › Sound.
         items.append(MusicTVSoundMenus.sound())
+        // A book's speed, which the other devices already had: the usual ones, then 0.05× at a time (#4864).
+        if music.offersSpeed {
+            let speed = music.audiobookSpeed
+            let rates = MusicListeningSpeed.presets + (MusicListeningSpeed.presets.contains(speed) ? [] : [speed])
+            var choices = rates.map { rate in
+                UIAction(title: MusicListeningSpeed.label(rate), state: rate == speed ? .on : .off) { _ in music.setAudiobookSpeed(rate) } as UIMenuElement
+            }
+            for (faster, title, symbol) in [(false, "0.05× Slower", "minus"), (true, "0.05× Faster", "plus")] {
+                guard let next = MusicListeningSpeed.stepped(speed, faster: faster) else { continue }
+                choices.append(UIAction(title: L10n.text(title), image: UIImage(systemName: symbol)) { _ in music.setAudiobookSpeed(next) })
+            }
+            items.append(UIMenu(title: L10n.text("Playback Speed"), subtitle: MusicListeningSpeed.label(speed), image: MenuIcon.uiImage("speedometer"), children: choices))
+        }
         // A book's intro and outro, for all its chapters (#1486); never a song's.
         if music.canSkip {
             items.append(SkipTimesMenu.make(music.skipSettings, set: { music.applySkipSettings($0) }, mark: { music.markSkip(intro: $0) }))

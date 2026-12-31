@@ -307,7 +307,8 @@ struct SaveCodeButton: View {
         var picture: UIImage?
         if let text, let code = QRCode.image(text, scale: 12) {
             picture = UIImage(cgImage: code)
-        } else if let image, let data = try? await URLSession.shared.data(from: image).0 {
+        // A sign-in code picture, bounded as it is read: the address is the drive's, not this app's.
+        } else if let image, let data = try? await HTTPClient().get(image, limit: 4_000_000).0 {
             picture = UIImage(data: data)
         }
         guard let picture else { error = L10n.text("Couldn't get a sign-in code. Try again."); return }

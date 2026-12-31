@@ -36,8 +36,8 @@ public final class NovelSources: @unchecked Sendable {
     /// `root` is the Novels section's folder; tests pass their own.
     init(root: URL = NovelLibrary.root) {
         self.root = root
-        listed = (try? JSONDecoder().decode([NovelSourceList].self, from: Data(contentsOf: root.appendingPathComponent("lists.json")))) ?? []
-        switches = (try? JSONDecoder().decode([String: Bool].self, from: Data(contentsOf: root.appendingPathComponent("switches.json")))) ?? [:]
+        listed = DamagedFile.list([NovelSourceList].self, from: root.appendingPathComponent("lists.json"), kind: "novelLists") ?? []
+        switches = DamagedFile.list([String: Bool].self, from: root.appendingPathComponent("switches.json"), kind: "novelSwitches") ?? [:]
         offered = (try? JSONDecoder().decode([NovelSourceOffer].self, from: Data(contentsOf: root.appendingPathComponent("offers.json")))) ?? []
         // A complete list is 20 MB of JSON and takes a second or more to read on Apple TV, so the saved lists load off
         // the main thread; views fill in on `changedNotification`, and lookups that need a source wait (`loaded()`).

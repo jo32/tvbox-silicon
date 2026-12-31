@@ -152,10 +152,17 @@ import UniformTypeIdentifiers
         cues?.timing = timing
         let included = Remux.subtitleSources(url)
         streamedSources = included
-        // The title names the episode ("第02集", "S01E02") more often than a drive's address does.
-        let file = channel.url.lastPathComponent.removingPercentEncoding ?? channel.url.lastPathComponent
-        let video = SubtitleMatch.episode(channel.name) != nil || file.isEmpty ? channel.name : file
+        let video = SubtitleMatch.videoName(for: channel)
         self.video = video
+        // A video cached before its source's subtitles were kept asks for them once, without delaying playback.
+        if channel.url.scheme == DownloadLibrary.scheme, channel.subtitles.isEmpty {
+            let active = generation
+            Task { [weak self] in
+                let found = await DownloadLibrary.shared.fetchSubtitlesIfNeeded(for: channel.url)
+                guard let self, self.generation == active, !found.isEmpty else { return }
+                self.offer(found, automatic: true)
+            }
+        }
         // A Cloud Files video started without its folder's listing (Continue Watching, a favorite): its subtitle
         // files are looked for now. One opened from the listing already carries the folder's own, but not any
         // kept in a `Subs` or `字幕` subfolder (#8779): those are looked for too, or a single subtitle beside
@@ -395,6 +402,14 @@ import UniformTypeIdentifiers
             self.retries[id] = nil
             if case .failure(let error) = result { self.fail(url.lastPathComponent, error) }
             self.finish(id, result, selection: (slot, revision))
+        }
+    }
+
+    /// Update the empty search sheet without sending the viewer's title to a newly enabled source.
+    func sourcesChanged(_ any: Bool) {
+        hasSources = any
+        if onlineState == .idle || onlineState == .noSources {
+            onlineState = any ? .idle : .noSources
         }
     }
 
@@ -721,11 +736,13 @@ struct SecondarySubtitlePicker: View {
             get: { session.secondarySubtitleTrack == nil && session.externalSubtitles.secondarySelected == nil },
             set: { if $0 { session.chooseSecondarySubtitleTrack(nil) } }
         ))
+        .settingsSwitch()
         ForEach(session.secondarySubtitleTracks) { track in
             Toggle(track.title, isOn: Binding(
                 get: { session.secondarySubtitleTrack == track.id },
                 set: { session.chooseSecondarySubtitleTrack($0 ? track.id : nil) }
             ))
+            .settingsSwitch()
         }
     }
 }
@@ -739,16 +756,19 @@ struct ExternalSubtitleMenu: View {
     let addFile: () -> Void
     let addAddress: () -> Void
     let searchOnline: () -> Void
+    /// Over the set's first group, where no track picker above it has named the set already (#10514).
+    var heading: String?
 
     var body: some View {
         let timing = subtitles.timing(in: slot)
         let entries = subtitles.entries(in: slot)
         if !entries.isEmpty {
-            Section(L10n.text("Subtitle Files")) {
+            Section(heading ?? L10n.text("Subtitle Files")) {
                 ForEach(entries) { entry in
                     switch entry.state {
                     case .ready:
                         Toggle(entry.title, isOn: Binding(get: { subtitles.selected(in: slot) == entry.id }, set: { subtitles.select($0 ? entry.id : nil, in: slot) }))
+                            .settingsSwitch()
                     case .loading:
                         Text(L10n.text("%@ (loading)", entry.title))
                     case .failed(let reason):
@@ -760,18 +780,22 @@ struct ExternalSubtitleMenu: View {
                 }
             }
         }
+        let first = entries.isEmpty ? heading : nil
         if AssistantSubtitles.isAvailable {
             if let renderer = subtitles.renderer(in: slot), renderer.canTranslate {
-                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer)
+                AssistantSubtitleToggle(subtitles: subtitles, renderer: renderer, heading: first)
             } else {
                 // Shown, off, with what it needs, so it can be found before a subtitle is on (#3945).
                 Section {
                     let engine = SubtitleTranslationEngine.current ?? .assistant
                     Toggle(isOn: .constant(false)) { Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles") }
+                        .settingsSwitch()
                         .disabled(true)
                     Text(L10n.text(hasEmbeddedSelection
                                    ? "Subtitles the video draws itself can't be translated. Search online or add a subtitle file."
                                    : "Turn on a subtitle to translate it."))
+                } header: {
+                    if let first { Text(first) }
                 }
             }
         }
@@ -782,6 +806,8 @@ struct ExternalSubtitleMenu: View {
             Button(L10n.text("Search Online…"), action: searchOnline)
             Button(L10n.text("Add Subtitle File…"), action: addFile)
             Button(L10n.text("Add Subtitles from Address…"), action: addAddress)
+        } header: {
+            if let first, !AssistantSubtitles.isAvailable { Text(first) }
         }
         if let document = subtitles.document(in: slot) {
             Section {
@@ -818,12 +844,14 @@ struct ExternalSubtitleMenu: View {
 struct AssistantSubtitleToggle: View {
     let subtitles: ExternalSubtitles
     let renderer: SubtitleCues
+    var heading: String?
     var body: some View {
         let engine = SubtitleTranslationEngine.current ?? .assistant
         Section {
             Toggle(isOn: Binding(get: { renderer.translates }, set: { renderer.setTranslates($0) })) {
                 Label(engine.toggleTitle, systemImage: engine == .onDevice ? "translate" : "sparkles")
             }
+            .settingsSwitch()
             .accessibilityIdentifier("player.subtitles.translate")
             if renderer.translates, let status = AssistantSubtitles.status(renderer.translationState) {
                 Text(status)
@@ -836,6 +864,8 @@ struct AssistantSubtitleToggle: View {
                     .pickerStyle(.inline)
                 }
             }
+        } header: {
+            if let heading { Text(heading) }
         }
     }
 

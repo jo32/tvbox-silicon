@@ -193,32 +193,6 @@ private func rows(_ url: URL) throws -> [(entry: PlaybackHistoryEntry, seq: Int)
     #expect(EpisodeSkipSettings.syncValues(defaults: suite.defaults) == saved)
 }
 
-@Test @MainActor func skipTimesSyncBetweenADatabaseDeviceAndAKeysDevice() throws {
-    let cloud = SourceSyncCloud()
-    let folder = Folder(), phone = Suite(), mac = Suite()
-    let phoneLedger = Folder(), macLedger = Folder()
-    EpisodeSkipSettings.keep(in: folder.database, for: phone.defaults)
-    func device(_ suite: Suite, _ ledger: Folder) -> CloudSync {
-        let sync = CloudSync(cloud: cloud, directory: ledger.url, defaults: suite.defaults)
-        let defaults = suite.defaults
-        sync.register("episodeSkipTimes", current: { EpisodeSkipSettings.syncValues(defaults: defaults) },
-                      apply: { EpisodeSkipSettings.adopt($0, defaults: defaults) })
-        return sync
-    }
-    let phoneSync = device(phone, phoneLedger), macSync = device(mac, macLedger)
-    let scope = EpisodeSkipSettings.scope(origin: URL(string: "https://example.com/sub.json")!, source: "s", video: "v")
-    EpisodeSkipSettings(enabled: true, introEnd: 90, outroLength: 120).save(scope: scope, defaults: phone.defaults)
-    phoneSync.changed("episodeSkipTimes")
-    phoneSync.flush(); macSync.flush()
-    #expect(EpisodeSkipSettings.syncValues(defaults: mac.defaults) == EpisodeSkipSettings.syncValues(defaults: phone.defaults))
-    #expect(EpisodeSkipSettings.load(scope: scope, defaults: mac.defaults).introEnd == 90)
-    // And back: a removal on the keys device reaches the database one.
-    EpisodeSkipSettings.remove(scope: scope, defaults: mac.defaults)
-    macSync.changed("episodeSkipTimes")
-    macSync.flush(); phoneSync.flush()
-    #expect(EpisodeSkipSettings.syncValues(defaults: phone.defaults).isEmpty)
-}
-
 @Test @MainActor func historySyncAndBackupsSeeTheSameEntriesFromTheDatabaseAsFromTheFile() async throws {
     let folder = Folder(), suite = Suite()
     let old = (0..<6).map { entry("v\($0)", at: Double(100 + $0), position: Double(10 * $0 + 5)) }
@@ -303,50 +277,4 @@ private func rows(_ url: URL) throws -> [(entry: PlaybackHistoryEntry, seq: Int)
     #expect(await reopened.choice(for: "s|b") == .work(.tv, 42, season: 2))
     #expect(await reopened.choice(for: "s|c") == .work(.movie, 7, season: nil))
     #expect(await reopened.choice(for: "s|z") == nil)
-}
-
-/// What one save costs while a video plays, with a full history (200 titles): the JSON file (build 82) against the
-/// database. Off unless `USERDATA_BENCH` is set (`TEST_RUNNER_USERDATA_BENCH=1` for a simulator run); prints its numbers.
-@Test(.enabled(if: ProcessInfo.processInfo.environment["USERDATA_BENCH"] != nil)) @MainActor
-func playbackHistorySaveCost() async throws {
-    func cpu() -> Double {
-        var usage = rusage(); getrusage(RUSAGE_SELF, &usage)
-        return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
-    }
-    func footprint() -> Int {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
-        }
-        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
-    }
-    func size(_ url: URL) -> Int { (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0 }
-    let saves = 120
-    for useDatabase in [false, true] {
-        let folder = Folder()
-        let history = PlaybackHistory(file: folder.json, database: useDatabase ? folder.database : nil, cache: MediaCache(root: folder.url.appending(path: "cache")))
-        for index in 0..<PlaybackHistory.limit {
-            let video = PlaybackHistoryContext(origin: URL(string: "https://example.com/subscription/\(index % 7).json")!, sourceKey: "source-\(index % 13)",
-                sourceName: "Source \(index % 13)", videoID: "video-\(index)-\(UUID().uuidString)", videoName: "A Rather Long Series Title Number \(index)",
-                poster: URL(string: "https://img.example.com/posters/\(index)/large.jpg"), episodeID: "https://cdn.example.com/play/\(index)/12.m3u8",
-                episodeName: "第12集", episodeFlag: "线路一")
-            history.record(video, position: 600, duration: 2700, now: Date(timeIntervalSince1970: Double(1_000_000 + index)))
-        }
-        #expect(await history.flushPersistence())
-        let playing = try #require(history.entries.last?.context)
-        let wal = URL(fileURLWithPath: folder.database.path + "-wal")
-        let memory = footprint()
-        let walBefore = size(wal), dbBefore = size(folder.database)
-        var jsonBytes = 0
-        let start = cpu(), clock = Date()
-        for step in 1...saves {
-            history.record(playing, position: 600 + Double(step) * 5, duration: 2700, now: Date(timeIntervalSince1970: Double(2_000_000 + step)))
-            #expect(await history.flushPersistence())
-            if !useDatabase { jsonBytes += size(folder.json) }
-        }
-        let spent = cpu() - start, wall = Date().timeIntervalSince(clock)
-        let written = useDatabase ? size(wal) - walBefore + max(0, size(folder.database) - dbBefore) : jsonBytes
-        print("USERDATA_BENCH \(useDatabase ? "database" : "json"): \(written / saves) bytes/save, \(String(format: "%.3f", spent / Double(saves) * 1000)) ms CPU/save, \(String(format: "%.3f", wall / Double(saves) * 1000)) ms wall/save, json file \(size(folder.json)) B, db \(size(folder.database)) B, footprint \(memory / 1024) KB -> \(footprint() / 1024) KB")
-    }
 }

@@ -5,7 +5,79 @@ import TVCore
 import AppKit
 #endif
 
+#if os(tvOS)
+/// Keep the page mounted while editing. Only the cover owns a system search field, so moving
+/// focus across the magnifier cannot start a keyboard session on a paired phone.
+private struct TVBrowseSearch: ViewModifier {
+    @Binding var text: String
+    let prompt: String
+    let submit: () -> Void
+    private enum Target { case content, search }
+    @FocusState private var focus: Target?
+    @State private var editing = false
+    @State private var draft = ""
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 16) {
+            HStack {
+                Button {
+                    draft = text
+                    editing = true
+                } label: {
+                    Label(text, systemImage: "magnifyingglass").lineLimit(1)
+                }
+                .controlButton()
+                .focused($focus, equals: .search)
+                .accessibilityLabel(prompt)
+                .accessibilityValue(text)
+                .accessibilityIdentifier("browse.search")
+                if !text.isEmpty {
+                    Button { focus = .search; text = "" } label: { Image(systemName: "xmark") }
+                        .controlButton().accessibilityLabel(L10n.text("Clear search"))
+                }
+                Spacer()
+            }
+            .padding(.horizontal, Layout.gutter)
+            .focusSection()
+            content.focusSection().focused($focus, equals: .content)
+        }
+        .background { Backdrop() }
+        .defaultFocus($focus, .content, priority: .userInitiated)
+        .fullScreenCover(isPresented: $editing, onDismiss: { focus = .search }) {
+            NavigationStack {
+                Button(L10n.text("Done"), action: apply)
+                    .controlButton()
+                    .accessibilityIdentifier("browse.search.done")
+                    .searchable(text: $draft, prompt: Text(prompt))
+                    .onSearchSubmit(apply)
+                    // Submitted once, by `apply`: not by the page's own `onSearchSubmit` as well.
+                    .submitScope()
+            }
+            // The cover has no ground of its own: the keyboard lay over the page's titles and covers (#11261).
+            .background { Backdrop() }
+        }
+    }
+
+    private func apply() {
+        text = draft
+        editing = false
+        submit()
+    }
+}
+#endif
+
 extension View {
+    /// Dedicated search destinations still open directly into catalogSearchable. `onSubmit` runs for the keyboard's Search
+    /// and, on Apple TV, for Done, which only filled in the words and searched nothing (#11261).
+    @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false,
+                                       onSubmit submit: @escaping () -> Void = {}) -> some View {
+        #if os(tvOS)
+        modifier(TVBrowseSearch(text: text, prompt: prompt, submit: submit))
+        #else
+        catalogSearchable(text: text, prompt: prompt, endsWhenIdle: endsWhenIdle).onSearchSubmit(submit)
+        #endif
+    }
+
     /// `endsWhenIdle`: on iPhone and iPad, search mode ends when the page is scrolled or the keyboard goes away with nothing
     /// typed, as after Cancel. For a pushed page: in search mode the bar has no title or back button and swiping back is off.
     @ViewBuilder func catalogSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false) -> some View {
@@ -318,6 +390,12 @@ extension View {
         }
     }
 
+    /// A circular, high-contrast Back button for dark detail pages whose artwork runs under the toolbar (#11095).
+    /// On macOS 15 the system NavigationStack chevron has no glass platter, and `DetailToolbarAppearance` can miss
+    /// it when the sidebar is collapsed or the push settles late: a near-black `<` over dark artwork. This button
+    /// carries its own dark disc and white glyph, so it stays legible whatever the toolbar's appearance is.
+    func macCircularBackButton() -> some View { modifier(MacCircularBackButton()) }
+
     /// A page painted dark whatever the window's appearance, with its title in the toolbar: on macOS 26 the title stands
     /// straight on the page, and in Light Mode it was black on black (#9904). The toolbar and its scroll edge stay as they
     /// are; macOS 15 draws its band behind the title.
@@ -468,25 +546,25 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
 
     final class Anchor: NSView {
         private var scheme: ColorScheme?
-        private weak var trackedWindow: NSWindow?
+        /// Held, not looked up again when the view goes: a window being closed takes its views apart while it is itself
+        /// going away, and forming a weak reference to it then ends the app (#10340).
+        private var controller: ToolbarAppearanceController?
         private var lastDetailRange: ClosedRange<CGFloat>?
 
         func setScheme(_ newScheme: ColorScheme?) {
             let changed = scheme != newScheme
             scheme = newScheme
             guard let window else { return }
-            trackedWindow = window
             let controller = ToolbarAppearanceController.forWindow(window)
+            self.controller = controller
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: newScheme)
             if changed || newScheme != nil { controller.scheduleSync() }
             if changed { controller.settle() }
         }
 
         func detach() {
-            if let window = trackedWindow ?? self.window {
-                ToolbarAppearanceController.forWindow(window).remove(token: ObjectIdentifier(self))
-            }
-            trackedWindow = nil
+            controller?.remove(token: ObjectIdentifier(self))
+            controller = nil
             lastDetailRange = nil
         }
 
@@ -498,9 +576,9 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            trackedWindow = window
             lastDetailRange = nil
             let controller = ToolbarAppearanceController.forWindow(window)
+            self.controller = controller
             controller.update(token: ObjectIdentifier(self), anchor: self, scheme: scheme)
             controller.scheduleSync()
             controller.settle()
@@ -519,6 +597,36 @@ private struct DetailToolbarAppearance: NSViewRepresentable {
             controller.sync()
             controller.scheduleSync()
         }
+    }
+}
+
+/// A visible, circular Back button for macOS detail pages over dark artwork (#11095). The system chevron has no
+/// platter before macOS 26, so a theme or a late toolbar push could leave a black `<` on black. Hiding the automatic
+/// button and drawing a disc with a white glyph keeps the way back obvious in every theme and window layout.
+private struct MacCircularBackButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) { content } else { disc(content) }
+    }
+    private func disc(_ content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 30, height: 30)
+                            .background(.black.opacity(0.62), in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Back"))
+                    .accessibilityLabel(L10n.text("Back"))
+                    .accessibilityIdentifier("discover.detail.back")
+                }
+            }
     }
 }
 
@@ -755,6 +863,12 @@ enum Layout {
     /// A grid of covers of this shape (width over height): posters, or for wide covers fewer, wider cards (#3622).
     static func coverColumns(_ ratio: Double) -> [GridItem] {
         ratio > 1 ? [GridItem(.adaptive(minimum: tileMin), spacing: gridSpacing, alignment: .top)] : posterColumns
+    }
+    /// The same grid with the covers drawn larger or smaller (#1889).
+    static func coverColumns(_ ratio: Double, size: CatalogPosterSize) -> [GridItem] {
+        guard size != .medium else { return coverColumns(ratio) }
+        let width = CGFloat(size.minimumWidth(standard: Double(ratio > 1 ? tileMin : posterMin)))
+        return [GridItem(.adaptive(minimum: width), spacing: gridSpacing, alignment: .top)]
     }
     #if os(tvOS)
     static let maxWidth: CGFloat = 1800
@@ -1614,7 +1728,6 @@ enum PosterPalette {
         return Color(red: Double(red) / scale, green: Double(green) / scale, blue: Double(blue) / scale)
     }
 
-    #if os(macOS)
     /// A few of the cover's most colourful patches, distinct from one another, for backdrops that drift between
     /// them (the detail page's aurora). Empty when the cover can't be read.
     static func colors(_ url: URL, headers: [String: String] = [:], count: Int = 4) async -> [Color] {
@@ -1640,7 +1753,6 @@ enum PosterPalette {
         }
         return picked.map { Color(red: $0.x, green: $0.y, blue: $0.z) }
     }
-    #endif
 
     /// The cover itself, from the same cache, for the Lock Screen and Control Center.
     static func image(_ url: URL, headers: [String: String] = [:]) async -> CGImage? {
@@ -1733,9 +1845,12 @@ private actor PosterLoader {
     static let shared = PosterLoader()
     /// NSCache is safe to use from any thread, which `cached` does.
     private nonisolated(unsafe) let cache = NSCache<NSString, PosterBitmap>()
+    /// The key each cover was last decoded under for a frame, by its key without one (`cachedAnySize`).
+    private nonisolated(unsafe) let sized = NSCache<NSString, NSString>()
     private var pending: [String: Task<PosterBitmap, Error>] = [:]
     private var revision = MediaCache.shared.revision
     init() {
+        sized.countLimit = 400
         cache.countLimit = 96; cache.totalCostLimit = 48 * 1024 * 1024
         #if DEBUG
         // `-qaPosterCacheLimit <n>`: a small memory cache, so covers leave it while their cards are still on screen (#6213).
@@ -1759,6 +1874,18 @@ private actor PosterLoader {
         cache.object(forKey: Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString)
     }
 
+    /// The same cover decoded whole or for some frame, whichever is in memory: what a view whose own size isn't measured
+    /// yet, or isn't decoded yet, draws meanwhile. Without it a card made again showed its placeholder for a frame.
+    nonisolated func cachedAnySize(_ resource: PosterResource, pixels: Int, shape: CGFloat?, trim: Bool) -> PosterBitmap? {
+        let key = Self.key(resource, pixels, shape: shape, frame: nil, trim: trim) as NSString
+        return cache.object(forKey: key) ?? sized.object(forKey: key).flatMap { cache.object(forKey: $0) }
+    }
+
+    private func store(_ bitmap: PosterBitmap, _ key: NSString, plain: String, framed: Bool) {
+        cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height)
+        if framed { sized.setObject(key, forKey: plain as NSString) }
+    }
+
     private static func key(_ resource: PosterResource, _ pixels: Int, shape: CGFloat?, frame: CGSize?,
                             trim: Bool = false) -> String {
         let shaped = shape.map { key(resource, pixels, frame: frame) + "\n@\($0)" } ?? key(resource, pixels, frame: frame)
@@ -1773,17 +1900,21 @@ private actor PosterLoader {
         let key = Self.key(resource, pixels, shape: shape, frame: frame, trim: trim) as NSString
         if let image = cache.object(forKey: key) { return image }
         let plain = try await load(resource, pixels: pixels, frame: frame)
-        let fitted = trim ? CoverBorders.trimmed(plain.image) ?? plain.image : plain.image
-        guard let shape, let whole = PosterImage.whole(fitted, shape: shape) else {
-            // Kept under this key also when there was nothing to trim, so `cached` finds it for a view made again.
-            let bitmap = fitted === plain.image ? plain : PosterBitmap(fitted, aspect: plain.aspect)
-            cache.setObject(bitmap, forKey: key, cost: fitted.bytesPerRow * fitted.height)
-            return bitmap
-        }
-        // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
-        // wide one as wide, not as the poster frame it was fitted into.
-        let bitmap = PosterBitmap(whole, aspect: plain.aspect)
-        cache.setObject(bitmap, forKey: key, cost: whole.bytesPerRow * whole.height)
+        // Trimming scans every pixel and fitting blurs a whole frame: off this actor, under the same
+        // limit as decoding, so neither waits behind the other covers nor piles up beside them.
+        let bitmap = try await Task.detached { () async throws -> PosterBitmap in
+            try await Self.shared.acquireDecodeSlot()
+            defer { Task { await Self.shared.releaseDecodeSlot() } }
+            let fitted = trim ? CoverBorders.trimmed(plain.image) ?? plain.image : plain.image
+            guard let shape, let whole = PosterImage.whole(fitted, shape: shape) else {
+                // Kept under this key also when there was nothing to trim, so `cached` finds it for a view made again.
+                return fitted === plain.image ? plain : PosterBitmap(fitted, aspect: plain.aspect)
+            }
+            // Its own shape stays the cover's: a list working out its covers' shape (`CoverSampler`, #3622) must still see a
+            // wide one as wide, not as the poster frame it was fitted into.
+            return PosterBitmap(whole, aspect: plain.aspect)
+        }.value
+        store(bitmap, key, plain: Self.key(resource, pixels, shape: shape, frame: nil, trim: trim), framed: frame != nil)
         return bitmap
     }
 
@@ -1795,6 +1926,8 @@ private actor PosterLoader {
     /// The longest side to decode a cover at so it just fills `frame` (pixels) as `scaledToFill` draws it, at most
     /// `pixels`; `pixels` without a frame. The Mac's compositor shrinks a picture with a plain bilinear filter, so a
     /// 720-pixel poster drawn four times smaller on a 1x display came out jagged; ImageIO's thumbnail shrinks it cleanly.
+    /// On iOS and tvOS the frame is a size tier (`PosterImage.tieredFill`), so a small card also stops holding — and
+    /// decoding — a 720-pixel bitmap it draws at half that.
     nonisolated static func side(_ source: CGImageSource, pixels: Int, frame: CGSize?) -> Int {
         guard let frame, frame.width > 0, frame.height > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -1812,27 +1945,74 @@ private actor PosterLoader {
         let id = Self.key(resource, pixels, frame: frame), key = id as NSString
         if let image = cache.object(forKey: key) { return image }
         if let task = pending[id] { return try await task.value }
-        let task = Task {
-            let file = try await PosterFile.load(resource, pixels: pixels)
-            guard let source = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: Self.side(source, pixels: pixels, frame: frame),
-                    kCGImageSourceShouldCacheImmediately: true
-                  ] as CFDictionary) else {
-                throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
-            }
-            file.keep()
-            return PosterBitmap(image)
-        }
+        // Detached, not a plain `Task`: that inherits this actor, so reading each cover from disk and
+        // decoding it ran one at a time on the actor, however many cards were waiting. The actor keeps
+        // only the bookkeeping — `pending`, the cache, the decode limit below.
+        let task = Task.detached { try await Self.decode(resource, pixels: pixels, frame: frame) }
         pending[id] = task
         do {
             let bitmap = try await task.value
-            pending[id] = nil
-            if current == MediaCache.shared.revision { cache.setObject(bitmap, forKey: key, cost: bitmap.image.bytesPerRow * bitmap.image.height) }
+            if pending[id] == task { pending[id] = nil }
+            if current == MediaCache.shared.revision { store(bitmap, key, plain: Self.key(resource, pixels), framed: frame != nil) }
             return bitmap
-        } catch { pending[id] = nil; throw error }
+        } catch {
+            if pending[id] == task { pending[id] = nil }
+            throw error
+        }
+    }
+
+    /// How many covers decode (or are trimmed and fitted) at once. Each holds its file and a bitmap of
+    /// up to `standardPixels` a side while it does — more for a Now Playing cover — so an unbounded grid
+    /// of them is a memory spike; three keeps a page of cards filling without one.
+    private var decodeSlots = 3
+    private var decodeWaiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    private func acquireDecodeSlot() async throws {
+        if decodeSlots > 0 { decodeSlots -= 1; return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                // Cancelled before the waiter was even queued: the handler below found nothing to
+                // resume, so this throws here instead of waiting for a slot nobody will give it.
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { decodeWaiters.append((id, continuation)) }
+            }
+        } onCancel: {
+            Task { await self.cancelDecodeWaiter(id) }
+        }
+        // The slot was handed over as the task was cancelled: give it back rather than decode a
+        // cover nobody is waiting for, and never lose it.
+        if Task.isCancelled { releaseDecodeSlot(); throw CancellationError() }
+    }
+
+    private func cancelDecodeWaiter(_ id: UUID) {
+        guard let index = decodeWaiters.firstIndex(where: { $0.id == id }) else { return }
+        decodeWaiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    private func releaseDecodeSlot() {
+        if decodeWaiters.isEmpty { decodeSlots += 1 }
+        else { decodeWaiters.removeFirst().continuation.resume() }
+    }
+
+    /// One cover's file, read or fetched, then decoded under the limit. Fetching stays outside the
+    /// limit — a slow host must not hold a decode slot — so what waits for a slot is the file's data,
+    /// one per cover already asked for.
+    private nonisolated static func decode(_ resource: PosterResource, pixels: Int, frame: CGSize?) async throws -> PosterBitmap {
+        let file = try await PosterFile.load(resource, pixels: pixels)
+        try await shared.acquireDecodeSlot()
+        defer { Task { await shared.releaseDecodeSlot() } }
+        guard let source = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: side(source, pixels: pixels, frame: frame),
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary) else {
+            throw NSError(domain: "PosterLoader", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid poster image"])
+        }
+        file.keep()
+        return PosterBitmap(image)
     }
 }
 
@@ -1875,15 +2055,38 @@ struct PosterImage: View {
     /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
     /// (#5042: the History card falls back to the library's cover for the title).
     var onFailure: (@MainActor () -> Void)? = nil
+    /// A book's cover: the drawn one stands in when there is no picture, and with `atOnce` while it loads too.
+    var drawn: DrawnCover? = nil
+    var atOnce = false
     @State private var bitmap: PosterBitmap?
     /// Both tries failed. The cover is asked for again when its card comes back on screen, and with `PosterRetry`: it
     /// stayed a placeholder until the page was left and opened again (#9904).
     @State private var failed = false
     @State private var retries = 0
+    /// Data Saver (#5855): smaller TMDB artwork while the network is expensive. The round redraws covers
+    /// when the network changes kind, so a move from Wi-Fi to cellular takes effect without reopening a page.
+    @StoredSetting(DataSaver.key) private var dataSaver = false
+    @State private var networkRound = 0
     #if os(macOS)
-    @Environment(\.displayScale) private var displayScale
+    @Environment(\.coverPicture) private var coverPicture
     #endif
-    private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
+    @Environment(\.displayScale) private var displayScale
+    #if !os(macOS)
+    /// The size this cover was laid out at, told once layout is done (`onGeometryChange`, as `TVCoverImage` measures
+    /// itself): a `GeometryReader` around every card asked a lazy grid for its layout again and stopped the app on
+    /// Apple TV (#10460, #10913), so the frame is measured after the fact and the decode waits for it (below).
+    /// Only the size to decode for is kept, so a cover growing in a zoom isn't drawn again for every step of it.
+    @State private var measured: Measured?
+    private struct Measured: Equatable { let fill: Fill? }
+    #endif
+    private var resource: PosterResource? {
+        _ = networkRound
+        return url.map {
+            // Asked only while the switch is on: the first question starts watching the network.
+            PosterResource(url: dataSaver ? DataSaver.artwork($0, enabled: true, expensive: MusicNetworkPath.shared.expensive) : $0,
+                           headers: headers)
+        }
+    }
     /// The cover the loader held when the task ran, kept here without drawing the view again. The loader's memory
     /// cache lets covers go (96 at most, and all of them when memory runs low or the app leaves the screen); a card
     /// that only read its cover there showed the placeholder from its next redraw on, since its task doesn't run
@@ -1894,6 +2097,9 @@ struct PosterImage: View {
     private func shown(_ request: Request) -> PosterBitmap? {
         bitmap ?? kept.bitmap(for: request)
             ?? resource.flatMap { PosterLoader.shared.cached($0, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) }
+            // The same cover decoded without a frame or for another (preloaded, or shown before): drawn until this
+            // frame is measured and its own decode is there, instead of dropping back to the placeholder.
+            ?? resource.flatMap { PosterLoader.shared.cachedAnySize($0, pixels: pixels, shape: shape, trim: request.trim) }
             ?? kept.resized(for: request)
     }
     /// The frame in pixels, for a cover decoded to fill it.
@@ -1903,7 +2109,7 @@ struct PosterImage: View {
     }
     /// The loading task's identity: the request, and how often it was asked for again after failing.
     private struct Attempt: Hashable { let request: Request, retries: Int }
-    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool }
+    private struct Request: Hashable { let resource: PosterResource?, pixels: Int, shape: CGFloat?, fill: Fill?, trim: Bool, measured: Bool }
     /// A reference the view holds on to; writing it redraws nothing.
     private final class Kept {
         private var request: Request?
@@ -1928,19 +2134,50 @@ struct PosterImage: View {
             cover(Request(resource: resource, pixels: pixels, shape: shape,
                           fill: proxy.size.width >= 1 && proxy.size.height >= 1
                             ? Fill(width: side(proxy.size.width), height: side(proxy.size.height)) : nil,
-                          trim: trimsBorders))
+                          trim: trimsBorders, measured: true))
         }
         #else
-        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: nil, trim: trimsBorders))
+        cover(Request(resource: resource, pixels: pixels, shape: shape, fill: measured?.fill,
+                      trim: trimsBorders, measured: measured != nil))
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                guard size.width >= 1, size.height >= 1 else { return }
+                let now = Measured(fill: tieredFill(size))
+                if measured != now { measured = now }
+            }
         #endif
     }
 
+    #if !os(macOS)
+    /// The frame to decode for, on iOS and tvOS: the drawn size at `displayScale`, grown to the next size tier, so
+    /// cards of near enough the same size share one decode and one cache entry instead of each exact size keeping
+    /// its own (the Mac rounds to 16 pixels and accepts the entries, its windows being resized by hand). The frame
+    /// keeps its shape, so `PosterLoader.side` still decodes enough to fill it whichever way the cover is cropped.
+    /// Nil — decode at `pixels`, as before — when the frame already needs that much, or the caller asked for less
+    /// than the smallest tier: a full-width backdrop and a Now Playing cover are unchanged, a grid card at
+    /// 110x165 pt on a 3x phone decodes 512 instead of 720, and a 44x66 pt row thumbnail 256.
+    private func tieredFill(_ size: CGSize) -> Fill? {
+        let needed = max(size.width, size.height) * displayScale
+        guard let tier = [192, 256, 384, 512, 720, 960].first(where: { needed <= CGFloat($0) }), tier < pixels
+        else { return nil }
+        let scale = CGFloat(tier) / needed
+        let side = { (points: CGFloat) in max(16, Int((points * displayScale * scale / 16).rounded(.up)) * 16) }
+        return Fill(width: side(size.width), height: side(size.height))
+    }
+    #endif
+
+    private var standIn: DrawnCover? { atOnce || failed || url == nil ? drawn : nil }
+
     private func cover(_ request: Request) -> some View {
         let drawn = shown(request)
-        let blank = drawn == nil
+        #if os(macOS)
+        coverPicture?.picture = drawn?.image
+        #endif
         return artwork(drawn)
         .contentShape(.rect)
         .onAppear { if failed { retries += 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: MusicNetworkPath.changed).receive(on: DispatchQueue.main)) { _ in
+            if dataSaver { networkRound += 1 }
+        }
         .onChange(of: failed ? PosterRetry.shared.round : 0) { before, _ in
             // From 0 it only just failed.
             if failed, before > 0 { retries += 1 }
@@ -1950,6 +2187,15 @@ struct PosterImage: View {
             if bitmap != nil { bitmap = nil }
             if failed { failed = false }
             guard let resource else { return }
+            #if !os(macOS)
+            // The frame isn't measured yet: decoding now would decode at `pixels` and again at the tier a moment
+            // later. Layout tells the size at once and cancels this task for the tiered one; the wait is only a
+            // guard for a cover that is never laid out at a size, which then loads as it always did.
+            if !request.measured {
+                try? await Task.sleep(for: .milliseconds(500))
+                if Task.isCancelled { return }
+            }
+            #endif
             // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
             // only a reference to keep, as the loader may let it go.
             if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size, trim: request.trim) {
@@ -1957,18 +2203,18 @@ struct PosterImage: View {
                 // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
                 // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
                 // this it kept the placeholder until it was scrolled far enough away to be made anew.
-                if blank { bitmap = cached }
+                // The same for one that came in after another size of it was drawn.
+                if drawn !== cached { bitmap = cached }
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }
-            #if os(macOS)
-            // A window being resized: the cover for the frame's last size stays up, and the new size is decoded once
-            // the frame stops changing (each new size cancels this task), not for every step of the drag.
+            // A window being resized, a phone turned, a split view dragged: the cover for the frame's last size
+            // stays up, and the new size is decoded once the frame stops changing (each new size cancels this
+            // task), not for every step of the drag.
             if kept.resized(for: request) != nil {
                 try? await Task.sleep(for: .milliseconds(250))
                 if Task.isCancelled { return }
             }
-            #endif
             // A cover that failed once usually loads on a second try: the CDN hiccuped, or the card came on
             // screen before its source was ready. Ask again after a moment, once, instead of leaving the
             // placeholder until the viewer scrolls away and back (#1432).
@@ -2035,7 +2281,7 @@ struct PosterImage: View {
     /// One image, cropped to the frame and never clipped: a borderless button lifts the first image in its label and
     /// draws the glass rim around it, which a clip would cut off, as on Discover's covers.
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
-        TVCoverImage(image: bitmap?.image, symbol: symbol)
+        TVCoverImage(image: bitmap?.image ?? standIn.flatMap { DrawnCover.picture(title: $0.title, author: $0.author, wordless: $0.wordless) }, symbol: symbol)
     }
 
     static let placeholder: CGImage = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
@@ -2055,8 +2301,10 @@ struct PosterImage: View {
     #else
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
         ZStack {
-            Color(white: 0.20)
-            if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
+            if bitmap == nil, let standIn { standIn } else {
+                Color(white: 0.20)
+                if let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) }
+            }
             if let bitmap { Color.clear.overlay { Image(decorative: bitmap.image, scale: 1).resizable().scaledToFill() } }
         }
         // A filled cover is wider than its frame; clip its drawing and its hit area, or the overflow
@@ -2080,12 +2328,17 @@ struct TVCoverImage: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tileCoverSize) private var tileSize
+    /// The size it was laid out at, told once the layout is done. A GeometryReader drew the picture, and painted its
+    /// overlays, inside the layout: in a grid of episodes turning from chips into pictures that asked for the grid's own
+    /// layout again, and SwiftUI stopped the app (#10460; the player's row before it, #9456).
+    @State private var measured: CGSize?
     var body: some View {
-        if let tileSize {
-            artwork(tileSize)
-        } else {
-            GeometryReader { proxy in artwork(proxy.size) }
-        }
+        // The room is an empty view's, all of what is offered, and the picture only lies over it. In a frame of its own the
+        // picture was asked for its size and alignment while a lazy grid was still measuring its rows; the card button
+        // was changing what it draws around the picture then, and SwiftUI stopped the app (#10913, builds 108 and 109).
+        Color.clear
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { if measured != $0 { measured = $0 } }
+            .overlay { artwork(tileSize ?? measured ?? .zero) }
     }
 
     private func artwork(_ size: CGSize) -> some View {
@@ -2111,6 +2364,55 @@ struct TVCoverImage: View {
 }
 #endif
 
+/// A small logo or icon (a channel's, a studio's, a source's), fitted whole in its frame over the
+/// caller's stand-in. `AsyncImage` decoded these at full size with no cache of its own — a list of
+/// channels re-downloaded and re-decoded every logo on each appearance — where `PosterImage` fills
+/// and crops over a grey plate, which a transparent logo can't use. This shares `PosterLoader`'s
+/// memory and disk caches at a small pixel cap instead. An SVG, which ImageIO won't decode, falls
+/// back to `AsyncImage` (by extension, or when the decode fails for one served without it).
+struct LogoImage<Placeholder: View>: View {
+    let url: URL?
+    /// The longest side to decode, about three times the drawn size.
+    var pixels = 256
+    /// Draw the alpha only, tinted by the foreground style, as `AsyncImage`'s template rendering did.
+    var template = false
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var loaded: (url: URL, image: CGImage)?
+    @State private var failed = false
+
+    private var isSVG: Bool { url?.pathExtension.lowercased() == "svg" }
+
+    var body: some View {
+        Group {
+            if isSVG || failed {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.renderingMode(template ? .template : .original).resizable().scaledToFit()
+                    } else { placeholder() }
+                }
+            } else if let loaded, loaded.url == url {
+                Image(decorative: loaded.image, scale: 1).renderingMode(template ? .template : .original)
+                    .resizable().scaledToFit()
+            } else { placeholder() }
+        }
+        .task(id: "\(url?.absoluteString ?? "")|\(pixels)") {
+            guard let url, !isSVG else { return }
+            failed = false
+            let resource = PosterResource(url: url)
+            if let cached = PosterLoader.shared.cached(resource, pixels: pixels) {
+                loaded = (url, cached.image); return
+            }
+            do {
+                let bitmap = try await PosterLoader.shared.load(resource, pixels: pixels)
+                guard !Task.isCancelled else { return }
+                loaded = (url, bitmap.image)
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
 struct PosterCard: View {
     let name: String
     let poster: URL?
@@ -2127,6 +2429,8 @@ struct PosterCard: View {
     /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
     /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
     var scrollsLongTitle = false
+    /// A small heart on the cover says the title is a favorite already (#10487). It is a mark, not a button.
+    var favorite = false
     /// A local video frame, used only when the actual poster is absent.
     var localThumbnail: CGImage? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
@@ -2148,6 +2452,7 @@ struct PosterCard: View {
     /// The title heights of the grid's rows, when the grid levels them (`levelsPosterTitles`), and this card's row.
     @Environment(\.posterTitleRows) private var titleRows
     @Environment(\.fullPosterTitles) private var fullTitles
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     @State private var titleRow: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -2166,7 +2471,8 @@ struct PosterCard: View {
                             .clipped()
                         }
                     } else {
-                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape)
+                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect,
+                                    shape: coverShapeChoice.letterboxShape(for: shape).map { CGFloat($0) })
                     }
                 }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -2182,6 +2488,13 @@ struct PosterCard: View {
                 // Two at most, the resolution and the range, as posters' quality corners do (Kometa, Emby's overlays).
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
+                }
+                .coverOverlay(alignment: .topTrailing) {
+                    if favorite {
+                        Image(systemName: "heart.fill").font(.footnote.weight(.semibold)).foregroundStyle(Brand.rose)
+                            .artworkBadge().padding(6)
+                            .accessibilityLabel(L10n.text("Favorite"))
+                    }
                 }
                 .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all
@@ -2324,8 +2637,9 @@ struct PosterSkeletonGrid: View {
     var count = 12
     /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
     var landscape = false
+    var size = CatalogPosterSize.medium
     var body: some View {
-        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(CoverShape.poster, size: size), spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
                     Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)

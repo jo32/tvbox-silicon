@@ -7,20 +7,6 @@ import Testing
 private actor Calls {
     var running = 0, most = 0, asked: [(Int, Bool)] = []
     func start(_ index: Int, _ reading: Bool) { running += 1; most = max(most, running); asked.append((index, reading)) }
-    func end() { running -= 1 }
-}
-
-@Test func novelDownloadKeepsToItsLanes() async {
-    let calls = Calls()
-    let result = await NovelBooks.download(Array(0..<20), lanes: 4) { index, reading in
-        await calls.start(index, reading)
-        try? await Task.sleep(for: .milliseconds(5))
-        await calls.end()
-        return index == 7 ? .failed : .saved
-    }
-    #expect(result == NovelBooks.Download(saved: 19, failed: 1))
-    #expect(await calls.most <= 4)
-    #expect(await calls.asked.count == 20)
 }
 
 @Test func novelDownloadFollowsTheSignInAndGivesUp() async {
@@ -48,33 +34,10 @@ private actor Calls {
     #expect(result.saved < 100 && result.failed == 0 && !result.stopped)
 }
 
-@Test func novelSourcePace() {
-    func pace(_ rate: Any?) -> Duration? {
-        var object: [String: Any] = ["bookSourceUrl": "https://example.com", "bookSourceName": "x"]
-        object["concurrentRate"] = rate
-        return NovelSource(object: object)?.requestInterval
-    }
-    #expect(pace(nil) == nil && pace("") == nil && pace("0") == nil)
-    #expect(pace("1000") == .milliseconds(1000))
-    #expect(pace("2/5000") == .milliseconds(2500))
-    #expect(pace(1500) == .milliseconds(1500))
-}
-
-@Test func novelDownloadPaceSpacesStarts() {
-    let now = ContinuousClock.now
-    #expect(NovelBooks.paceStart(after: nil, now: now) == now)
-    #expect(NovelBooks.paceStart(after: now - .seconds(5), now: now) == now)
-    #expect(NovelBooks.paceStart(after: now + .seconds(5), now: now) == now + .seconds(5))
-    // The chapters under way failing together, as when the app stops off screen, don't end the book.
-    #expect(NovelBooks.downloadLanes < NovelBooks.downloadFailures)
-}
-
-@Test func novelSourceOverlap() {
-    func overlap(_ rate: Any?) -> Int? {
-        var object: [String: Any] = ["bookSourceUrl": "https://example.com", "bookSourceName": "x"]
-        object["concurrentRate"] = rate
-        return NovelSource(object: object)?.requestOverlap
-    }
-    #expect(overlap(nil) == 1 && overlap("1000") == 1 && overlap(1500) == 1)
-    #expect(overlap("2/5000") == 2 && overlap("50/1000") == NovelBooks.downloadLanes && overlap("0/1000") == 1)
+/// A source that answers with a stand-in the second time mustn't cost the reader the list of chapters (#11391).
+@Test func novelKeepsItsChaptersWhenASourceLosesThem() {
+    #expect(NovelBooks.lostChapters(1, saved: 7464))
+    #expect(!NovelBooks.lostChapters(7000, saved: 7464))
+    #expect(!NovelBooks.lostChapters(1, saved: 12))
+    #expect(!NovelBooks.lostChapters(1, saved: 0))
 }

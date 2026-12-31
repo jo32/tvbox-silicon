@@ -50,6 +50,8 @@ struct BackupSettingsView: View {
     @State private var exportFile: BackupFile?
     @State private var exporting = false
     @State private var preparing = false
+    /// Reading and decoding a picked backup file, off the main thread (`open`).
+    @State private var opening = false
     @State private var importing = false
     @State private var fileMessage: String?
     #endif
@@ -65,9 +67,9 @@ struct BackupSettingsView: View {
                 .formRowButton().tint(.primary).disabled(preparing)
                 .accessibilityIdentifier("backup.export")
                 Button { importing = true } label: {
-                    BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"))
+                    BackupActionLabel(symbol: "square.and.arrow.down", tint: .green, title: L10n.text("Import Backup…"), busy: opening)
                 }
-                .formRowButton().tint(.primary)
+                .formRowButton().tint(.primary).disabled(opening)
                 .accessibilityIdentifier("backup.import")
             }
             SettingsGroup(title: L10n.text("Subscription List"),
@@ -134,11 +136,12 @@ struct BackupSettingsView: View {
     /// How the player looks and plays, which a backup leaves out as a matter of the device. By name: some are of one
     /// platform only. Only switches and choices belong here, never what the viewer typed, picked for a title or saved.
     private static let playerSettings: Set<String> = [
-        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureInPicture", "player.hideFastLines",
+        "player.engine", "player.newControls", "player.videoFill", "player.pictureAspect", "player.pictureAspect.landscape",
+        "player.pictureAspect.portrait", "player.pictureAspect.byOrientation", "player.pictureInPicture", "player.hideFastLines",
         "player.button.airPlay", "player.loadingPattern", "player.loadingReveal", "player.loadingTuning",
         "player.showsTimeAndBattery", "player.mac.showsTimeAndBattery", "player.timeAndBatteryAlways", "player.timeAndBatteryTransparent",
         "player.timeAndBatteryTopLeft", "player.cornerCompact", "player.batteryPercentage", "player.showsNetworkType",
-        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden",
+        "player.networkSpeedAlways", "player.tagsAlways", "player.tags.hidden", "player.titleArtworkAlways",
     ]
 
     /// The settings a backup carries and the player's own, less what isn't a matter of taste: the words the viewer blocked,
@@ -226,13 +229,24 @@ struct BackupSettingsView: View {
             return
         }
         let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let document = try BackupDocument.decode(Data(contentsOf: url))
-            openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
-        } catch {
-            Diagnostics.shared.failure("backup", "import file", error)
-            fileMessage = (error as? BackupError)?.localizedDescription ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
+        opening = true
+        Task {
+            defer {
+                opening = false
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                // Off the main thread, as exporting already encodes there: a backup holding every
+                // profile is megabytes of JSON, and reading and decoding it here froze the page.
+                // The security scope is held until the read is done, then given back above.
+                let document = try await Task.detached(priority: .userInitiated) {
+                    try BackupDocument.decode(Data(contentsOf: url))
+                }.value
+                openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
+            } catch {
+                Diagnostics.shared.failure("backup", "import file", error)
+                fileMessage = (error as? BackupError)?.localizedDescription ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
+            }
         }
     }
     #endif
@@ -681,7 +695,7 @@ struct SubscriptionListImportView: View {
         let items = SubscriptionList.parse(text)
         SettingsPage(title: L10n.text("Import Subscription List"), glassCards: true) {
             SettingsGroup(footer: L10n.text("Paste addresses, one per line; a name before an address, as in name,address, names it.")) {
-                TextEditor(text: $text)
+                TextEditor(text: $text).steady()
                     .font(.system(.footnote, design: .monospaced))
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -908,6 +922,7 @@ struct BackupSendView: View {
             Toggle(isOn: $sendsSignIns) {
                 FormLabel(symbol: "key.fill", tint: .orange, title: L10n.text("Also Send Sign-Ins"))
             }
+            .settingsSwitch()
             .accessibilityIdentifier("backup.send.signIns")
             if sendsSignIns {
                 ForEach(signIns) { item in

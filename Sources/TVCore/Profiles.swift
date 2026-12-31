@@ -33,6 +33,9 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
     /// The main profile first, then the others in the order they were added.
     public private(set) var all: [Profile]
     public private(set) var currentID: String
+    /// The saved list couldn't be decoded at load and its bytes were set aside (`DamagedFile`): the main
+    /// profile alone is not saved over it until the viewer adds a profile again.
+    @ObservationIgnored private var listWasDamaged = false
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let root: URL
     @ObservationIgnored private let suitePrefix: String
@@ -45,7 +48,16 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
         #else
         self.root = root ?? URL.applicationSupportDirectory.appending(path: "Profiles", directoryHint: .isDirectory)
         #endif
-        let saved = defaults.data(forKey: Self.listKey).flatMap { try? JSONDecoder().decode([Profile].self, from: $0) } ?? []
+        let rawList = defaults.data(forKey: Self.listKey)
+        let decoded = rawList.flatMap { try? JSONDecoder().decode([Profile].self, from: $0) }
+        // A list that is there but can't be decoded is not just the main profile: its bytes are set aside
+        // beside the profiles' folders, and no main-only list is saved over it (`save`).
+        if let rawList, !rawList.isEmpty, decoded == nil {
+            listWasDamaged = true
+            DamagedFile.preserve(rawList, as: "profiles-list", in: self.root)
+            Diagnostics.shared.record(.warning, "profiles", "saved list can't be decoded; set aside")
+        }
+        let saved = decoded ?? []
         var seen = Set<String>()
         let others = saved.filter { !$0.isMain && !$0.id.isEmpty && seen.insert($0.id).inserted }
         let list = [saved.first(where: \.isMain) ?? .main] + others
@@ -168,6 +180,12 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
     }
 
     private func save() {
-        defaults.set(try? JSONEncoder().encode(all), forKey: Self.listKey)
+        // Never the main profile alone over a damaged list: that would finish the loss the set-aside copy was
+        // kept from. Adding a profile saves as usual; deleting down to the main profile on a readable list
+        // was never damaged, so it saves too.
+        guard !listWasDamaged || all.count > 1 else { return }
+        guard let data = try? JSONEncoder().encode(all) else { return }
+        defaults.set(data, forKey: Self.listKey)
+        if all.count > 1 { listWasDamaged = false }
     }
 }

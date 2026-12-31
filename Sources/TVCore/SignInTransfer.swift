@@ -82,15 +82,23 @@ public enum SignInTransfer {
     }
 
     static func body(_ document: BackupDocument, signIns: [TransferSignIn], copies: TransferCopies, link: BackupTransferLink, limit: Int) throws -> Data {
-        let backup = try document.encoded()
-        guard let key = link.key, !signIns.isEmpty || !copies.isEmpty else { return backup }
-        guard case .object(var fields) = try JSONDecoder().decode(JSONValue.self, from: backup) else { throw BackupError.notABackup }
-        fields[field] = .string(try seal(signIns, copies: copies, key: key, link: link))
+        guard let key = link.key, !signIns.isEmpty || !copies.isEmpty else { return try document.encoded() }
+        // The scrubbed value itself, not the finished bytes decoded back: encoding this document and then
+        // re-reading it to add one field was two whole passes over a file that can hold every profile.
+        guard case .object(var fields) = try document.scrubbedValue() else { throw BackupError.notABackup }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        fields[field] = .string(try seal(signIns, copies: copies, key: key, link: link))
         let whole = try encoder.encode(JSONValue.object(fields))
         guard whole.count > limit, !copies.isEmpty else { return whole }
-        return try body(document, signIns: signIns, copies: TransferCopies(), link: link, limit: limit)
+        // Too large with the copies: they stay behind and the receiving screen downloads those itself.
+        // Sealed again without them on the same fields, instead of starting the document over.
+        guard !signIns.isEmpty else {
+            fields[field] = nil
+            return try encoder.encode(JSONValue.object(fields))
+        }
+        fields[field] = .string(try seal(signIns, copies: TransferCopies(), key: key, link: link))
+        return try encoder.encode(JSONValue.object(fields))
     }
 
     /// The sealed sign-ins in a posted backup, if it has them.
@@ -156,7 +164,11 @@ public enum SignInTransfer {
         let replace = mode == .replace
         var accounts = (try? CloudDriveAccounts.load()).flatMap { json($0) }
         var driveSignIns = 0
-        var servers = AListServers.load(), serversChanged = false
+        // A saved copy that cannot be read is not an empty list: its servers would be
+        // dropped by the save below, so none are taken then.
+        let savedServers = try? AListServers.loadOrThrow()
+        var servers = savedServers ?? []
+        var serversChanged = false
         for item in items {
             let parts = item.id.split(separator: ".", maxSplits: 1).map(String.init)
             let kind = parts[0], name = parts.count > 1 ? parts[1] : ""
@@ -171,7 +183,7 @@ public enum SignInTransfer {
                       !account.refreshToken.isEmpty, replace || !QuarkTV.isSignedIn(service) else { continue }
                 if save({ try QuarkTV.save(account, for: service) }) { outcome.added += 1 }
             case "server":
-                guard var server = decode(AListServer.self, item.value), !server.password.isEmpty || !server.folderPassword.isEmpty else { continue }
+                guard savedServers != nil, var server = decode(AListServer.self, item.value), !server.password.isEmpty || !server.folderPassword.isEmpty else { continue }
                 if let index = servers.firstIndex(where: { serverKey($0) == serverKey(server) }) {
                     let here = servers[index]
                     guard replace || (here.password.isEmpty && here.folderPassword.isEmpty) else { continue }
