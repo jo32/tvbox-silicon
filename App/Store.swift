@@ -2279,8 +2279,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Whether a switched-off one is kept as a live list shows in its saved copy, still decoding just after launch.
         if entries.contains(where: { !$0.enabled }) { await deferredCopies?.value }
         let http = http
+        // Six subscriptions at a time: a refresh can name dozens, and fetching them all at once held
+        // every subscription document in flight (and decoding) together. Results still arrive one by
+        // one, in the order they finish, and `arrived` still hears each one.
         let results = await withTaskGroup(of: (SubscriptionEntry, Result<SubscriptionImport, any Error>).self) { group in
-            for entry in entries {
+            var pending = entries.makeIterator()
+            func next() {
+                guard !Task.isCancelled, let entry = pending.next() else { return }
                 // A live list already kept stays one, even when all its entries are marked as radio.
                 let radio = documents[entry.address] == nil
                 group.addTask {
@@ -2292,8 +2297,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     catch { return (entry, .failure(error)) }
                 }
             }
+            for _ in 0..<6 { next() }
             var all: [(SubscriptionEntry, Result<SubscriptionImport, any Error>)] = []
-            for await result in group { all.append(result); arrived?(all.count) }
+            for await result in group { all.append(result); arrived?(all.count); next() }
             return all
         }
         var failures: [SourceRefresh.Failure] = []
