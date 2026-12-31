@@ -146,6 +146,21 @@ private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath
     #expect(Set(locked.cookies(for: site).map(\.value)) == ["k", "f"])
 }
 
+/// A host-only comic cookie stays on its own host and path; a domain cookie reaches subdomains (#11363).
+@Test func comicCookiesStayOnTheirHostAndPath() throws {
+    let jar = MangaCookieJar(vault: SecretVault(store: MemorySecretStore(), account: "comic-cookies", legacyFile: nil))
+    jar.add([try #require(HTTPCookie(properties: [.name: "session", .value: "host", .domain: "example.com", .path: "/account"])),
+             try #require(HTTPCookie(properties: [.name: "shared", .value: "domain", .domain: ".example.com", .path: "/"]))])
+    func values(_ address: String) throws -> Set<String> {
+        Set(jar.cookies(for: try #require(URL(string: address))).map(\.value))
+    }
+    #expect(try values("https://example.com/account") == ["host", "domain"])
+    #expect(try values("https://example.com/account/settings") == ["host", "domain"])
+    #expect(try values("https://example.com/accounting") == ["domain"])
+    #expect(try values("https://sub.example.com/account") == ["domain"])
+    #expect(try values("https://notexample.com/account").isEmpty)
+}
+
 @Test func comicSourceSignInsMoveToTheStore() throws {
     let root = try folder()
     defer { try? FileManager.default.removeItem(at: root) }
