@@ -4,7 +4,7 @@ Settings › Local Cache › **Enhance Low-Bitrate Songs**, off by default. Song
 
 It *estimates* what the MP3 encoder removed. It does not bring the original back.
 
-The model is on the CDN since 2026-12-27, listed in `models.json` as `music-enhance-apollo`. It is downloaded when the setting is switched on, or from Settings › Advanced › AI Models.
+The model is on the CDN since 2026-12-27, listed in `models.json` as `music-enhance-apollo`. It is downloaded when the setting is switched on, or from Settings › Advanced › Downloaded Models.
 
 ## Where it is
 

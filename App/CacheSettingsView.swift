@@ -23,6 +23,7 @@ struct CacheSettingsView: View {
     @State private var books = (chapters: 0, bytes: Int64(0))
     #endif
     @AppStorage(MusicEnhancer.key) private var enhances = false
+    @State private var models: Int64 = 0
     var body: some View {
         SettingsPage(title: L10n.text("Local Cache"), symbol: "internaldrive", glassCards: true) {
             SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device.")) {
@@ -30,6 +31,13 @@ struct CacheSettingsView: View {
                     StorageCleanupView()
                 }
                 .accessibilityIdentifier("cache.storageCleanup")
+                // Only what they take; they are kept and deleted in Settings › Advanced (#11006).
+                SettingsRow(symbol: "cpu", tint: .teal, title: L10n.text("Downloaded Models")) {
+                    Text(AIModelsView.bytes(models)).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .task {
+                    models = await Task.detached(priority: .utility) { AIModelFeature.allCases.reduce(0) { $0 + $1.storedSize() } }.value
+                }
             }
             SettingsGroup(title: L10n.text("Cached Content"), footer: L10n.text("Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.")) {
                 SettingsRow(symbol: "internaldrive", tint: Brand.cyan, title: ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))

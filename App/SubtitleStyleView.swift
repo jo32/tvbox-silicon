@@ -160,6 +160,7 @@ struct SubtitlePreview: View {
     @State private var start: SubtitleStyle?
 
     private static let picture = "subtitlePreview.picture"
+    private static let wideFilm = 2.39
     static var sample: [String] { [L10n.text("This is how subtitles will look"), L10n.text("on every video you play")] }
 
     var body: some View {
@@ -167,8 +168,11 @@ struct SubtitlePreview: View {
             let size = proxy.size
             let shown = style.effectiveTextStyle
             let moving = guides || start != nil
+            // With the black bars in use the picture is a wide film's, so the subtitle can be dragged into them (#11460).
+            let film = shown.usesScreenMargins ? size.width / Self.wideFilm : size.height
             ZStack(alignment: .topLeading) {
-                SubtitleScene()
+                Color.black
+                SubtitleScene().frame(width: size.width, height: film).clipped().offset(y: (size.height - film) / 2)
                 if moving {
                     RoundedRectangle(cornerRadius: 4)
                         .strokeBorder(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
@@ -178,7 +182,7 @@ struct SubtitlePreview: View {
                     }
                 }
                 // Converted like the player's lines (#2725), so choosing Traditional or Simplified shows in the preview.
-                SubtitleLines(lines: shown.script.convert(Self.sample), style: shown, letters: size.height * shown.size / 100, oneLine: true)
+                SubtitleLines(lines: shown.script.convert(Self.sample), style: shown, letters: film * shown.size / 100, oneLine: true)
                     .contentShape(Rectangle())
                     #if !os(tvOS)
                     .gesture(drag(in: size), including: draggable ? .all : .none)
@@ -352,6 +356,15 @@ private struct FormSubtitleStylePage: View {
                 ForEach(SubtitleSpot.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
             }
             .pickerStyle(.segmented)
+            Toggle(isOn: $style.usesScreenMargins.animation(ContinuousMotion.settle)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("Use Black Bars"))
+                    Text(L10n.text("Subtitles can sit in the black bars above and below the picture, where a film has them."))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("subtitles.style.screenMargins")
             SubtitleAdjustmentRow(title: L10n.text("Vertical Offset"), value: Binding(
                 get: { (style.y - slot.standardStyle.y) * 100 },
                 set: { style.place(at: CGPoint(x: style.x, y: slot.standardStyle.y + $0 / 100)) }),
@@ -580,6 +593,7 @@ private struct TVSubtitleStylePage: View {
                             next.apply(to: &style)
                         }
                         TVSettingsAction(title: L10n.text("Adjust Position")) { positioning = true }
+                        TVSettingsToggle(title: L10n.text("Use Black Bars"), isOn: $style.usesScreenMargins.animation(ContinuousMotion.settle))
                         if slot == .secondary {
                             TVSettingsToggle(title: L10n.text("Follow Primary Subtitles"), isOn: $style.followsPrimary)
                         }

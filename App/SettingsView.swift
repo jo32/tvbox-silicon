@@ -2235,12 +2235,12 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.assistant")
                 .settingsAnchor(.assistant)
-                // The downloaded models with the Assistant, not buried in Local Cache (#11006).
-                FormLink(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) { AIModelsView() }
-                .accessibilityIdentifier("settings.aiModels")
-                .settingsAnchor(.aiModels)
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                 .settingsAnchor(.localCache)
+                // Files that stay until they are deleted, so not part of the cache (#11006).
+                FormLink(symbol: "cpu", tint: .teal, title: L10n.text("Downloaded Models")) { AIModelsView() }
+                .accessibilityIdentifier("settings.aiModels")
+                .settingsAnchor(.aiModels)
                 if store.extrasUnlocked {
                     FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
                     .settingsAnchor(.jarRuntime)
@@ -2330,7 +2330,7 @@ struct FormSettingsView: View {
         Section {
             // Local Cache is the storage card at the top; the downloaded models sit here with the
             // other advanced tools, not inside it (#11006).
-            FormLink(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) { AIModelsView() }
+            FormLink(symbol: "cpu", tint: .teal, title: L10n.text("Downloaded Models")) { AIModelsView() }
                 .accessibilityIdentifier("settings.aiModels")
                 .settingsAnchor(.aiModels)
             FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
@@ -3471,7 +3471,7 @@ private extension FormSettingsView {
 
         add(.localCache, title: L10n.text("Local Cache"), section: secAdvanced,
             keywords: ["cache", "storage", "clear", "clean", "disk", "缓存", "清理", "空间"])
-        add(.aiModels, title: L10n.text("AI Models"), section: secAdvanced,
+        add(.aiModels, title: L10n.text("Downloaded Models"), section: secAdvanced,
             keywords: ["ai", "model", "download", "delete", "anime4k", "waifu2x", "模型", "下载", "上色", "语音"])
         if MusicEnhancer.isAvailable {
             add(.enhanceSongs, title: L10n.text("Enhance Low-Bitrate Songs"), section: secAdvanced,
@@ -6139,7 +6139,7 @@ struct TVSettingsView: View {
             }
             TVSettingsSection(title: L10n.text("Advanced"),
                               footer: L10n.text("Sends errors to the developer a few times a day so they can be fixed: the error text with web addresses cut to the server name, the app and system versions, and a random ID. Never your accounts, passwords or viewing history.")) {
-                TVSettingsLink(title: L10n.text("AI Models")) { AIModelsView() }
+                TVSettingsLink(title: L10n.text("Downloaded Models")) { AIModelsView() }
                     .accessibilityIdentifier("settings.aiModels")
                 TVSettingsLink(title: L10n.text("Local Cache")) { CacheSettingsView() }
                 if store.extrasUnlocked { TVSettingsLink(title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() } }
