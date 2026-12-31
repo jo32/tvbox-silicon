@@ -163,7 +163,7 @@ struct FloatingTabBar: UIViewRepresentable {
         private func report() {
             let dark = traitCollection.userInterfaceStyle == .dark
             guard window != nil, FloatingBarLook.shared.dark != dark else { return }
-            FloatingBarLook.shared.dark = dark
+            withAnimation(FloatingBarLook.shared.dark == nil || UIAccessibility.isReduceMotionEnabled ? nil : .easeInOut(duration: 0.25)) { FloatingBarLook.shared.dark = dark }
         }
 
         override func didMoveToWindow() {
@@ -443,9 +443,14 @@ private struct GlassPlate: UIViewRepresentable {
     fileprivate func turn() {
         let style = pages.last { $0.page.map { !isLeaving($0) } ?? false }?.page?.style ?? .unspecified
         let scheme: ColorScheme? = style == .unspecified ? nil : style == .dark ? .dark : .light
-        if page != scheme { page = scheme }
+        let turns = page != scheme
+        if turns { page = scheme }
         guard let bar, bar.overrideUserInterfaceStyle != style else { return }
-        bar.overrideUserInterfaceStyle = style
+        // Set again with no fade when SwiftUI only cleared it. A new page's look fades in: it used to snap (#10710).
+        guard turns, bar.window != nil, !UIAccessibility.isReduceMotionEnabled else { bar.overrideUserInterfaceStyle = style; return }
+        UIView.transition(with: bar, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
+            bar.overrideUserInterfaceStyle = style
+        }
     }
 }
 

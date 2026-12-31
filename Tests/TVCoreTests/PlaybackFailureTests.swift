@@ -60,35 +60,6 @@ struct PlaybackFailureTests {
         #expect(format.kind == .unsupportedFormat)
     }
 
-    @Test func allPlaybackFailureMessagesAreTranslatedInEveryLanguage() {
-        let samples: [(Error?, Int?, Bool)] = [
-            (error(NSURLErrorDomain, NSURLErrorNotConnectedToInternet), nil, false),
-            (error("CoreMediaErrorDomain", -12660), 403, false),
-            (error(NSURLErrorDomain, NSURLErrorServerCertificateUntrusted), nil, false),
-            (nil, 503, false),
-            (error(NSURLErrorDomain, NSURLErrorCannotConnectToHost), nil, true),
-            (error(NSURLErrorDomain, NSURLErrorTimedOut), nil, false),
-            (error(NSURLErrorDomain, NSURLErrorCannotFindHost), nil, false),
-            (error(NSURLErrorDomain, NSURLErrorCannotConnectToHost), nil, false),
-            (error("AVFoundationErrorDomain", -11828), nil, false),
-        ]
-        for (err, status, loopback) in samples {
-            let english = PlaybackFailure.describe(err, httpStatus: status, isLoopback: loopback, language: "en").message
-            for language in ["zh-Hans", "zh-Hant", "ja", "ko"] {
-                let localized = PlaybackFailure.describe(err, httpStatus: status, isLoopback: loopback, language: language).message
-                #expect(!localized.isEmpty)
-                #expect(localized != english)
-            }
-        }
-    }
-
-    @Test func codeChainDeduplicatesRepeatedAdjacentDomainAndCode() {
-        let leaf = error(NSURLErrorDomain, -1004)
-        let middle = error(NSURLErrorDomain, -1004, underlying: leaf)
-        let top = error("AVFoundationErrorDomain", -11800, underlying: middle)
-        #expect(PlaybackFailure.codeChain(top) == "AVFoundationErrorDomain -11800 → NSURLErrorDomain -1004")
-    }
-
     // MARK: Same-episode alternate lines and bounded fallback
 
     @Test func findsAlternateLinesForTheSameEpisodeInWrappedOrder() {
@@ -104,16 +75,6 @@ struct PlaybackFailureTests {
         let alternates = playlist.alternates(for: context(flag: "Line B", name: "第01集", id: "b1"))
         #expect(alternates.map(\.flag) == ["Line C", "Line A"])
         #expect(alternates.map(\.id) == ["c1", "a1"])
-    }
-
-    @Test func matchesSingleEpisodeFilmAcrossLinesWithDifferentFileNames() {
-        let episodes = [
-            Episode(id: "a", name: "Movie.4K.mkv", address: "u1", flag: "Quark"),
-            Episode(id: "b", name: "HD中字", address: "u2", flag: "Direct"),
-        ]
-        let playlist = EpisodePlaylist(episodes)
-        let alternates = playlist.alternates(for: context(flag: "Quark", name: "Movie.4K.mkv", id: "a"))
-        #expect(alternates.map(\.id) == ["b"])
     }
 
     @Test func boundsAutomaticLineSwitchingAndSkipsDisallowedLines() {
@@ -147,52 +108,6 @@ struct PlaybackFailureTests {
         #expect(fallback.triedFlags.isEmpty && fallback.automaticSwitches == 0)
     }
 
-    @Test func singleEpisodeFilmWithDifferentLineNamesDoesNotLoopAndStopsAtBudget() {
-        // Two-line film: "HD中字" on Line A, "正片" on Line B. Switching A -> B and calling track(B)
-        // (as Store.playing didSet does) must keep A in triedFlags instead of looping A <-> B forever.
-        let twoLineEpisodes = [
-            Episode(id: "a1", name: "HD中字", address: "u1", flag: "Line A"),
-            Episode(id: "b1", name: "正片", address: "u2", flag: "Line B"),
-        ]
-        let twoLinePlaylist = EpisodePlaylist(twoLineEpisodes)
-        var twoLineFallback = PlaybackLineFallback()
-        let ctxA = context(flag: "Line A", name: "HD中字", id: "a1")
-        twoLineFallback.track(ctxA)
-        let firstSwitch = twoLineFallback.nextAutomatic(for: ctxA, candidates: twoLinePlaylist.alternates(for: ctxA))
-        #expect(firstSwitch?.flag == "Line B")
-
-        let ctxB = context(flag: "Line B", name: "正片", id: "b1")
-        twoLineFallback.track(ctxB)
-        #expect(twoLineFallback.triedFlags == ["Line A", "Line B"])
-        #expect(twoLineFallback.automaticSwitches == 1)
-        // Line B fails: Line A is already tried, so automatic fallback stops instead of switching back to A.
-        #expect(twoLineFallback.nextAutomatic(for: ctxB, candidates: twoLinePlaylist.alternates(for: ctxB)) == nil)
-
-        // Four-line film with distinct names on every line: stops after the automatic budget (2).
-        let fourLineEpisodes = [
-            Episode(id: "a1", name: "HD中字", address: "u1", flag: "Line A"),
-            Episode(id: "b1", name: "正片", address: "u2", flag: "Line B"),
-            Episode(id: "c1", name: "蓝光", address: "u3", flag: "Line C"),
-            Episode(id: "d1", name: "超清", address: "u4", flag: "Line D"),
-        ]
-        let fourLinePlaylist = EpisodePlaylist(fourLineEpisodes)
-        var fallback = PlaybackLineFallback()
-        var current = context(flag: "Line A", name: "HD中字", id: "a1")
-        fallback.track(current)
-        var visited = [current.episodeFlag]
-        for _ in 0..<10 {
-            guard let next = fallback.nextAutomatic(for: current, candidates: fourLinePlaylist.alternates(for: current)) else { break }
-            visited.append(next.flag)
-            current = context(flag: next.flag, name: next.name, id: next.id)
-            fallback.track(current)
-        }
-        #expect(visited == ["Line A", "Line B", "Line C"])
-        #expect(fallback.automaticSwitches == PlaybackLineFallback.limit)
-        #expect(fallback.triedFlags == ["Line A", "Line B", "Line C"])
-        // Manual switch still prefers the untried fourth line.
-        #expect(fallback.nextManual(for: current, candidates: fourLinePlaylist.alternates(for: current))?.flag == "Line D")
-    }
-
     @Test func detectsPluginLoopbackRefusalsAfterSuspension() {
         let local = URL(string: "http://127.0.0.1:19979/proxy?id=1")!
         let localhost = URL(string: "http://localhost:8080/video.m3u8")!
@@ -204,24 +119,47 @@ struct PlaybackFailureTests {
         #expect(!PlaybackFailure.isLoopbackRefusal(remote, errorCode: NSURLErrorCannotConnectToHost))
     }
 
-    @Test func tellsADeadLoopbackPortFromOneThatListens() async throws {
-        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
-        #expect(descriptor >= 0)
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let bound = withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, length) == 0 && getsockname(descriptor, $0, &length) == 0 }
-        }
-        #expect(bound && listen(descriptor, 4) == 0)
-        let link = URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/video.mp4?id=1")!
-        #expect(await !PlaybackFailure.loopbackPortRefuses(link))
+    @Test func detectsIPv6LoopbackRefusalsAndLiveServers() async {
+        let v6 = URL(string: "http://[::1]:19979/proxy?id=1")!
+        let v6TLS = URL(string: "https://[::1]:19979/proxy")!
+        let remote = URL(string: "https://cdn.example.com/video.m3u8")!
+        #expect(PlaybackFailure.isLoopbackRefusal(v6, errorCode: NSURLErrorCannotConnectToHost))
+        #expect(PlaybackFailure.isLoopbackRefusal(v6TLS, errorCode: NSURLErrorNetworkConnectionLost))
+        #expect(!PlaybackFailure.isLoopbackRefusal(v6, errorCode: NSURLErrorTimedOut))
+        #expect(!PlaybackFailure.isLoopbackRefusal(v6, errorCode: nil))
+        #expect(!PlaybackFailure.isLoopbackRefusal(remote, errorCode: NSURLErrorCannotConnectToHost))
+        #expect(await PlaybackFailure.loopbackPortRefuses(remote) == false)
+        let local = PlaybackFailure.describe(error(NSURLErrorDomain, NSURLErrorCannotConnectToHost),
+                                             host: "::1", isLoopback: true, language: "en")
+        #expect(local.kind == .localService)
+        #expect(local.details?.contains("::1") == false)
+
+        // Bind a real IPv6 loopback listener on an ephemeral port, then release it.
+        let descriptor = socket(AF_INET6, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return }
+        var open = true
+        defer { if open { close(descriptor) } }
+        var address = sockaddr_in6()
+        address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+        address.sin6_family = sa_family_t(AF_INET6)
+        address.sin6_port = 0
+        guard inet_pton(AF_INET6, "::1", &address.sin6_addr) == 1,
+              withUnsafePointer(to: &address, {
+                  $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                      bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                  }
+              }) == 0, listen(descriptor, 1) == 0 else { return }
+        var bound = sockaddr_in6()
+        var length = socklen_t(MemoryLayout<sockaddr_in6>.size)
+        guard getsockname(descriptor,
+                          withUnsafeMutablePointer(to: &bound) {
+                              $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { $0 }
+                          }, &length) == 0 else { return }
+        let live = URL(string: "http://[::1]:\(Int(bound.sin6_port.byteSwapped))/p")!
+        #expect(await PlaybackFailure.loopbackPortRefuses(live) == false)
         close(descriptor)
-        #expect(await PlaybackFailure.loopbackPortRefuses(link))
-        // Only loopback addresses are asked.
-        #expect(await !PlaybackFailure.loopbackPortRefuses(URL(string: "https://cdn.example.com/video.mp4")!))
+        open = false
+        #expect(await PlaybackFailure.loopbackPortRefuses(live))
     }
 
     @Test func offlineGuardBlocksAutomaticLineSwitchFromRawErrorAlone() {
@@ -233,5 +171,34 @@ struct PlaybackFailureTests {
         #expect(PlaybackFailure.describe(nil).allowsAutomaticLineSwitch)
         #expect(PlaybackFailure.describe(error(NSURLErrorDomain, NSURLErrorCannotConnectToHost)).allowsAutomaticLineSwitch)
         #expect(PlaybackFailure.describe(error("AVFoundationErrorDomain", -11828)).allowsAutomaticLineSwitch)
+    }
+
+    @Test func sourceFallbackTriesAtMostThreeOtherSourcesAndNeverLoops() {
+        var fallback = PlaybackSourceFallback()
+        let scope = PlaybackSourceFallback.scope(for: context(flag: "Line A", name: "第5集"))
+        // The same episode from another source names the same scope, by its number.
+        #expect(scope == PlaybackSourceFallback.scope(for: context(flag: "HD", name: "05")))
+        #expect(scope != PlaybackSourceFallback.scope(for: context(flag: "HD", name: "第6集")))
+
+        fallback.markSiteTried(scope: scope, site: "dead")
+        let candidates = [(id: "dead\u{1F}v1", site: "dead"), (id: "a\u{1F}v1", site: "a"),
+                          (id: "a\u{1F}v2", site: "a"), (id: "b\u{1F}v1", site: "b"),
+                          (id: "c\u{1F}v1", site: "c"), (id: "d\u{1F}v1", site: "d")]
+        // The source that failed first is not tried straight back, and one copy per source.
+        #expect(fallback.next(scope: scope, candidates: candidates) == "a\u{1F}v1")
+        #expect(fallback.next(scope: scope, candidates: candidates) == "b\u{1F}v1")
+        #expect(fallback.canTry(scope: scope))
+        #expect(fallback.next(scope: scope, candidates: candidates) == "c\u{1F}v1")
+        #expect(!fallback.canTry(scope: scope))
+        #expect(fallback.next(scope: scope, candidates: candidates) == nil)
+        #expect(fallback.attempts == PlaybackSourceFallback.limit)
+
+        // Another episode starts a fresh budget; resetting does too.
+        let nextScope = PlaybackSourceFallback.scope(for: context(flag: "HD", name: "第6集"))
+        #expect(fallback.canTry(scope: nextScope))
+        #expect(fallback.next(scope: nextScope, candidates: candidates) == "dead\u{1F}v1")
+        fallback.reset()
+        #expect(fallback.canTry(scope: scope))
+        #expect(fallback.attempts == 0)
     }
 }

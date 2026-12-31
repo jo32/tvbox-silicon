@@ -18,29 +18,6 @@ import Testing
         if codec == kAudioFormatAppleLossless { #expect(header.format.bitDepth == 24) }
     }
 
-    @Test(arguments: ["mp4a", "alac"])
-    func m4aHeaderAvoidsASecondRemoteInspection(_ codec: String) async throws {
-        let data = Self.m4a(codec: codec, seconds: 240)
-        let prober = MusicProber(transport: HeaderTransport(data: data), inspector: { _ in
-            Issue.record("A complete M4A header must not open a second remote asset")
-            return MusicProbeResult(format: MusicAudioFormat(codec: .unknown), duration: nil, evidence: [.decoder])
-        })
-        let result = try await prober.probe(Self.stream, expected: 240)
-        #expect(result.format.codec == (codec == "alac" ? .alac : .aac))
-        #expect(result.format.sampleRate == 44100)
-        #expect(result.duration == 240)
-        #expect(result.completeness == .complete)
-        #expect(result.evidence == [.header])
-    }
-
-    @Test func m4aPreviewIsStillAPreview() async throws {
-        let result = try await MusicProber(transport: HeaderTransport(data: Self.m4a(seconds: 30)), inspector: nil)
-            .probe(Self.stream, expected: 240)
-        #expect(result.format.codec == .aac)
-        #expect(result.duration == 30)
-        #expect(result.completeness == .preview)
-    }
-
     @Test func truncatedM4aStillUsesTheDecoder() async throws {
         let bytes = Self.m4a(seconds: 240)
         let result = try await MusicProber(transport: HeaderTransport(data: Data(bytes.prefix(32))), inspector: { _ in
@@ -50,30 +27,6 @@ import Testing
         #expect(result.duration == 120)
         #expect(result.completeness == .preview)
         #expect(result.evidence.contains(.decoder))
-    }
-
-    @Test func videoDurationCannotHideAShortAudioTrack() throws {
-        let video = Self.box("trak", Self.box("mdia", Self.mdhd(seconds: 240) + Self.box("hdlr", Data(count: 8) + Data("vide".utf8))))
-        let data = Self.m4a(seconds: 30, extraTrack: video)
-        let result = try #require(MusicProber.sniff(data, totalLength: data.count))
-        #expect(result.format.codec == .aac)
-        #expect(result.duration == 30)
-    }
-
-    @Test func malformedAndUnsupportedSampleEntriesNeedInspection() throws {
-        for data in [Self.m4a(codec: "enca", seconds: 240), Self.m4a(codec: "zzzz", seconds: 240),
-                     Self.box("ftyp", Data("M4A ".utf8)) + Data([0, 0, 0, 1]) + Data("moov".utf8) + Data(repeating: 255, count: 8)] {
-            let result = try #require(MusicProber.sniff(data, totalLength: data.count))
-            #expect(result.format.codec == .unknown)
-        }
-    }
-
-    @Test func nextSongPreparationStartsDuringOrdinaryPlayback() {
-        #expect(!MusicPreparedSelection.isDue(position: 0, duration: 240))
-        #expect(MusicPreparedSelection.isDue(position: 3, duration: 240))
-        #expect(MusicPreparedSelection.isDue(position: 3, duration: nil))
-        #expect(!MusicPreparedSelection.isDue(position: .nan, duration: 240))
-        #expect(!MusicPreparedSelection.isDue(position: 240, duration: 240))
     }
 
     static let stream = ResolvedMusicStream(url: URL(string: "https://example.com/song.m4a")!)

@@ -22,19 +22,19 @@ actor GuangyaFiles {
 
     init(session: URLSession? = nil, load: (@Sendable () -> GuangyaAccount?)? = nil,
          store: (@Sendable (_ replacing: String, _ account: GuangyaAccount) -> Void)? = nil) {
-        self.session = session ?? {
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.timeoutIntervalForRequest = 20
-            return URLSession(configuration: configuration)
-        }()
+        self.session = session ?? URLSession.ephemeral(requestTimeout: 20, setsCookies: false)
         self.load = load ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).guangya }
         self.store = store ?? { replacing, account in
-            var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-            // A sign-out or a new sign-in since the refresh began wins.
-            guard accounts.guangya?.refreshToken == replacing else { return }
-            accounts.guangya = account
-            try? accounts.save()
+            do {
+                try CloudDriveAccounts.update { accounts in
+                    // A sign-out or a new sign-in since the refresh began wins.
+                    guard accounts.guangya?.refreshToken == replacing else { return false }
+                    accounts.guangya = account
+                    return true
+                }
+            } catch {
+                Diagnostics.shared.record(.error, "cloud.signin", "saved accounts not read; refreshed sign-in not saved: \(error)")
+            }
         }
     }
 
@@ -98,9 +98,19 @@ actor GuangyaFiles {
         let length: Int
         if upstream.status == 206, let total = Self.total(upstream.header("Content-Range")) {
             length = total
-        } else if upstream.status == 200, upstream.length > 0 {
+        } else if upstream.status == 200, upstream.length > 1 {
             length = Int(upstream.length)
             if streaming { spool = try RelaySpool(upstream) }
+        } else if upstream.status == 200, upstream.length == 1 {
+            // Most of the drive's servers send the byte asked for but call it 200, as if it were the file: every video opened
+            // as one byte long (#10751). The headers of an answer to the whole file have its length.
+            if let total = Self.total(upstream.header("Content-Range")), total > 1 { length = total } else {
+                request.setValue(nil, forHTTPHeaderField: "Range")
+                let whole = try await RelayUpstream.open(request, configuration: session.configuration, trusts: { _ in false })
+                defer { whole.close() }
+                guard whole.status == 200, whole.length > 0 else { throw TVError.http(whole.status) }
+                length = Int(whole.length)
+            }
         } else { throw TVError.http(upstream.status) }
         return (CloudStreams.Source(url: url, headers: headers, length: length, name: name), spool)
     }

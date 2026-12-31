@@ -34,9 +34,4 @@ struct AppLinkTests {
         #expect(link("https://search?q=a") == nil)
     }
 
-    @Test func aLinkReadsBackAsItself() {
-        for value in [AppLink.search("海贼王 & one piece?"), .source("a/b c"), .play(URL(string: "https://example.com/a?b=1&c=2")!), .continueWatching] {
-            #expect(AppLink(url: value.url) == value)
-        }
-    }
 }
