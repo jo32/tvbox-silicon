@@ -235,7 +235,6 @@ public enum SourceSwitch {
     /// Falls back to the first episode when the saved name has no episode number or the target has a single episode.
     public static func episode(named episodeName: String, in episodes: [Episode]) -> Episode? {
         guard let first = episodes.first else { return nil }
-        if episodes.count <= 1 { return first }
         if let number = TMDBMatch.episodeNumber(episodeName) {
             let numbered = episodes.compactMap { episode in TMDBMatch.episodeNumber(episode.name).map { (episode, $0) } }
             if let wanted = seasonEpisode(episodeName) {
