@@ -5,7 +5,10 @@
       "build": 111,
       "date": "2027-01-01",
       "links": {
-        "ios": "https://yingxia.getmegaportal.com/#install-ios"
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.72/Yingxia-1.8.72-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.72/Yingxia-1.8.72-macos-x86_64.dmg",
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
       },
       "features": [
         {
@@ -12387,7 +12390,7 @@
   ],
   "testflight": {
     "ios": {
-      "build": 110,
+      "build": 111,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
