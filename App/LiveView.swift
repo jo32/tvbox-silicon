@@ -649,7 +649,7 @@ struct ChannelListView: View {
     private func groupBar(_ list: ChannelGroups) -> some View {
         let groups = store.pinnedTabs.arrange(list.shownGroups, scope: groupPinScope, id: \.self)
         return HStack(spacing: 8) {
-            ChipRow(scrollTo: group.map { "group:" + $0 } ?? "all") {
+            ChipRow(scrollTo: group.map { "group:" + $0 } ?? "all", followsSelectionOnMac: true) {
                 GlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         Chip(title: L10n.text("All"), selected: group == nil) { group = nil }.id("all")
@@ -667,6 +667,9 @@ struct ChannelListView: View {
                         }
                         if !list.hiddenGroups.isEmpty { hiddenGroupMenu(list) }
                     }
+                    #if os(macOS)
+                    .scrollTargetLayout()
+                    #endif
                 }.padding(.vertical, 4)
             }
             if groups.count > 4 { allGroupsMenu(groups) }

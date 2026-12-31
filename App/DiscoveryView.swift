@@ -3121,6 +3121,7 @@ private struct ScrollStripMetrics: Equatable { var offset: CGFloat, viewport: CG
 /// a plain horizontal scroll view (touch on iOS; tvOS rows stay focus-driven and do not use it).
 struct ScrollStrip<Content: View>: View {
     let scrollTo: String?
+    let followsSelectionOnMac: Bool
     let leftLabel: String
     let rightLabel: String
     /// Floats the arrows over the strip's ends instead of beside it, for strips that run edge to edge,
@@ -3138,10 +3139,12 @@ struct ScrollStrip<Content: View>: View {
     /// Live geometry and drag state. A plain reference, so updating it never invalidates the view.
     @State private var tracking = Tracking()
 
-    init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
+    init(scrollTo: String? = nil, followsSelectionOnMac: Bool = false,
+         leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
          overlayArrows: Bool = false, arrowCenter: CGFloat? = nil,
          jumpEndID: String? = nil, overflows: ((Bool) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
+        self.followsSelectionOnMac = followsSelectionOnMac
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
@@ -3246,7 +3249,13 @@ struct ScrollStrip<Content: View>: View {
                 proxy.scrollTo(scrollTo, anchor: .center)
                 #endif
             }
-            #if os(iOS)
+            #if os(macOS)
+            // The Live TV menu can select a group well beyond the visible chips.
+            .onChange(of: scrollTo) { _, id in
+                guard followsSelectionOnMac, let id else { return }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { position.scrollTo(id: id) }
+            }
+            #elseif os(iOS)
             // A choice made away from the strip (swiping the Sources page, #1052) brings its chip into view; one
             // already in view stays put.
             .onChange(of: scrollTo) { _, id in
