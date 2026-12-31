@@ -49,6 +49,7 @@ struct MusicView: View {
     private var showsHome: Bool { searchesHere ? store.musicSearch.query.isEmpty && !isSearchPage : true }
     @Environment(Store.self) private var store
     @State private var query = ""
+    @State private var albumOrder = MusicAlbumSearchOrder.relevance
     /// The query Return was pressed for: its direct hit plays once the search knows it. Typing
     /// something else clears it.
     @State private var autoPlayQuery: String?
@@ -422,7 +423,7 @@ struct MusicView: View {
     /// The filters get a row of their own, so one that is on stays in sight.
     @ViewBuilder private func filters(_ search: MusicSearchModel) -> some View {
         if !MusicSearchFilter.facets(for: search.kind).isEmpty {
-            ChipRow { HStack(spacing: 8) { MusicFilterMenus(search: search) }.padding(.vertical, 4) }
+            ChipRow { HStack(spacing: 8) { MusicFilterMenus(search: search, albumOrder: $albumOrder) }.padding(.vertical, 4) }
                 .padding(.bottom, 8)
                 .tvFocusSection()
         }
@@ -475,7 +476,8 @@ struct MusicView: View {
                 }
             } else {
                 LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
-                    ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
+                    let collections = search.kind == .albums ? albumOrder.sorted(search.collections) : search.collections
+                    ForEach(collections) { collection in MusicCollectionRow(collection: collection) }
                 }
             }
         }
@@ -510,12 +512,14 @@ struct MusicView: View {
 }
 
 /// Year, genre, language and platform menus after the kind chips (#649), as many as the kind's results can be narrowed by.
-/// A menu names its choice once one is made; the cross clears them all.
-private struct MusicFilterMenus: View {
+/// A menu names its choice once one is made; the cross clears the filters, leaving the album order alone.
+struct MusicFilterMenus: View {
     let search: MusicSearchModel
+    @Binding var albumOrder: MusicAlbumSearchOrder
 
     var body: some View {
         let filter = search.filter
+        if search.kind == .albums { Self.albumOrderMenu($albumOrder) }
         ForEach(MusicSearchFilter.facets(for: search.kind), id: \.self) { facet in
             switch facet {
             case .decade: menu("decade", L10n.text("Year"), filter.decade, MusicDecade.allCases, \.name) { $0.decade = $1 }
@@ -549,28 +553,42 @@ private struct MusicFilterMenus: View {
         }
     }
 
+    static func albumOrderMenu(_ selection: Binding<MusicAlbumSearchOrder>) -> some View {
+        let current = selection.wrappedValue
+        return chip(current == .relevance ? L10n.text("Sort By") : current.name, active: current != .relevance) {
+            ForEach(MusicAlbumSearchOrder.allCases, id: \.self) { order in
+                Button { selection.wrappedValue = order } label: { checked(order.name, order == current) }
+            }
+        }
+        .accessibilityIdentifier("music.albums.order")
+    }
+
     private func menu<Value: Hashable>(_ id: String, _ title: String, _ current: Value?, _ values: [Value], _ name: @escaping (Value) -> String,
                                        set: @escaping (inout MusicSearchFilter, Value?) -> Void) -> some View {
         let choose = { (value: Value?) in var next = search.filter; set(&next, value); search.setFilter(next) }
-        return Menu {
-            Button { choose(nil) } label: { checked(L10n.text("Any"), current == nil) }
-            ForEach(values, id: \.self) { value in Button { choose(value) } label: { checked(name(value), current == value) } }
-        } label: {
-            #if os(tvOS)
-            Text(current.map(name) ?? title)
-            #else
-            FilterChipLabel(title: current.map(name) ?? title, open: current != nil)
-            #endif
+        return Self.chip(current.map(name) ?? title, active: current != nil) {
+            Button { choose(nil) } label: { Self.checked(L10n.text("Any"), current == nil) }
+            ForEach(values, id: \.self) { value in Button { choose(value) } label: { Self.checked(name(value), current == value) } }
         }
-        #if os(tvOS)
-        .menuStyle(.button).buttonStyle(DiscoverTVChipStyle(active: current != nil))
-        #else
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        #endif
         .accessibilityIdentifier("music.filter." + id)
     }
 
-    @ViewBuilder private func checked(_ text: String, _ on: Bool) -> some View {
+    private static func chip<Choices: View>(_ title: String, active: Bool, @ViewBuilder choices: () -> Choices) -> some View {
+        Menu(content: choices) {
+            #if os(tvOS)
+            Text(title)
+            #else
+            FilterChipLabel(title: title, open: active)
+            #endif
+        }
+        #if os(tvOS)
+        .menuStyle(.button).buttonStyle(DiscoverTVChipStyle(active: active))
+        #else
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        #endif
+    }
+
+    @ViewBuilder private static func checked(_ text: String, _ on: Bool) -> some View {
         if on { Label(text, menuIcon: "checkmark") } else { Text(text) }
     }
 }
