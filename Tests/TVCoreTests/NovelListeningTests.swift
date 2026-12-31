@@ -14,6 +14,24 @@ import Testing
     #expect(NovelSource(object: ["bookSourceUrl": "https://f.example", "bookSourceType": "3"]) == nil)
 }
 
+/// The Audiobooks page's search asks the searchable audio sources alone (#11219): a searchable-only
+/// audio source counts, a browsable-only one and a searchable book source do not.
+@Test func audioSearchableSourcesAreTheSearchableAudioOnes() throws {
+    func source(_ key: String, _ type: Int, search: Bool, explore: Bool) throws -> NovelSource {
+        var object: [String: Any] = ["bookSourceUrl": key, "bookSourceType": type]
+        if search { object["searchUrl"] = "https://a.example/search" }
+        if explore { object["exploreUrl"] = "https://a.example/explore" }
+        return try #require(NovelSource(object: object))
+    }
+    let sources = try [
+        source("https://search-audio.example", 1, search: true, explore: false),
+        source("https://browse-audio.example", 1, search: false, explore: true),
+        source("https://search-book.example", 0, search: true, explore: true),
+    ]
+    #expect(NovelSource.audioSearchable(sources).map(\.key) == ["https://search-audio.example"])
+    #expect(NovelSource.audioExplorable(sources).map(\.key) == ["https://browse-audio.example"])
+}
+
 /// A JSON item handed to a script reads as a Java map, as in Legado: `String(result)` is `{id=7, ...}` (Missevan's sources).
 @Test func legadoScriptsSeeJsonItemsAsJavaMaps() async throws {
     prepareNovelListeningTests()

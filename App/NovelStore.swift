@@ -331,6 +331,7 @@ import TVCore
         explorable = enabledSources.filter(\.explorable)
         #endif
         audioExplorable = NovelSource.audioExplorable(explorable)
+        audioSearchable = NovelSource.audioSearchable(searchable)
         var counts: [String: Int] = [:]
         for source in searchable { for group in source.groups { counts[group, default: 0] += 1 } }
         searchGroups = counts.map { (name: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
@@ -354,6 +355,8 @@ import TVCore
     private(set) var explorable: [NovelSource] = []
     /// The audiobook sources among them, which the Audiobooks page lists (#10045).
     private(set) var audioExplorable: [NovelSource] = []
+    /// The searchable audiobook sources, which the Audiobooks page's own search asks (#11219).
+    private(set) var audioSearchable: [NovelSource] = []
     /// The sources a search asks: the switched-on ones, in the chosen group.
     private(set) var searchScope: [NovelSource] = []
     /// The groups of the searchable sources, biggest first.

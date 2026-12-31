@@ -2318,8 +2318,10 @@
 "Remove %lld books from the Bookshelf?" = "Remove %lld books from the Bookshelf?";
 "Search All Sources" = "Search All Sources";
 "Search Books" = "Search Books";
+"Search Audiobooks" = "Search Audiobooks";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "Search asks every source that is on. Turn off the ones that never answer to make it faster.";
 "Searches all %lld switched-on book sources." = "Searches all %lld switched-on book sources.";
+"Searches all %lld switched-on audiobook sources." = "Searches all %lld switched-on audiobook sources.";
 "Sepia" = "Sepia";
 "The source listed no chapters for this book." = "The source listed no chapters for this book.";
 "The source returned an empty chapter." = "The source returned an empty chapter.";

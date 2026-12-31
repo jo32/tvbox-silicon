@@ -301,7 +301,7 @@ import Testing
         document.musicSources = [BackupScript(name: "Kept", origin: lxOrigin, script: nil)]
         document.musicExtensions = [BackupScript(name: "Kept", origin: extensionOrigin, script: nil)]
         var report = BackupReport()
-        await BackupLibrary.restoreMusic(document, mode: .replace, report: &report, lx: lx, extensions: extensions)
+        await BackupSources.restoreMusic(document, mode: .replace, report: &report, lx: lx, extensions: extensions)
         #expect(lx.sources.map(\.id) == ["kept"])
         #expect(extensions.extensions.map(\.id) == ["kept"])
         #expect(report.failed.isEmpty)
