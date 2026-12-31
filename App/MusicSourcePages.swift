@@ -74,7 +74,7 @@ struct SourceMediaKindMenu: View {
             default: if AudioSources.looksLikeMusic(name: site.name) { suggested.append(row) }
             }
         }
-        self.marked = marked; self.suggested = suggested
+        self.marked = SourceMediaKinds.ordered(marked, id: \.id); self.suggested = suggested
     }
 }
 
@@ -103,7 +103,9 @@ struct MusicSpiderSourcesSection: View {
             #endif
         } else {
             SettingsGroup(title: L10n.text("Music Sources"), footer: rows.suggested.isEmpty ? Self.note : nil) {
-                ForEach(rows.marked) { row in markedRow(row) }
+                ForEach(Array(rows.marked.enumerated()), id: \.element.id) { index, row in
+                    markedRow(row, index: index, of: rows.marked)
+                }
             }
         }
         if !rows.suggested.isEmpty {
@@ -121,9 +123,20 @@ struct MusicSpiderSourcesSection: View {
         }
     }
 
-    @ViewBuilder private func markedRow(_ row: MusicSpiderRows.Row) -> some View {
+    /// Moves one marked source in the arranged order (#6891) and saves the whole order.
+    private func move(_ row: MusicSpiderRows.Row, in rows: [MusicSpiderRows.Row], to offset: Int) {
+        var ids = rows.map(\.id)
+        guard let index = ids.firstIndex(of: row.id) else { return }
+        ids.move(fromOffsets: IndexSet(integer: index), toOffset: offset)
+        withAnimation(.smooth) { store.arrangeMusicSpiders(as: ids) }
+    }
+
+    @ViewBuilder private func markedRow(_ row: MusicSpiderRows.Row, index: Int, of rows: [MusicSpiderRows.Row]) -> some View {
         let name = SourceLabel(row.site.name).text
         #if os(tvOS)
+        if index > 0 {
+            TVSettingsAction(title: L10n.text("Move “%@” Up", name)) { move(row, in: rows, to: index - 1) }
+        }
         TVSettingsAction(title: L10n.text("Stop Using “%@” for Music", name)) { store.setMediaKind(.automatic, for: row.site, origin: row.origin) }
         #else
         HStack(spacing: 12) {
@@ -137,6 +150,16 @@ struct MusicSpiderSourcesSection: View {
             }
             Spacer(minLength: 8)
             Menu {
+                if rows.count > 1 {
+                    if index > 0 {
+                        Button { move(row, in: rows, to: 0) } label: { Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") }
+                        Button { move(row, in: rows, to: index - 1) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
+                    }
+                    if index < rows.count - 1 {
+                        Button { move(row, in: rows, to: index + 2) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
+                        Button { move(row, in: rows, to: rows.count) } label: { Label(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line") }
+                    }
+                }
                 MusicLossyFirst.MenuItem(source: .spiderSource(row.id), music: store.music)
                 Button { store.setMediaKind(.video, for: row.site, origin: row.origin) } label: { Label(L10n.text("Use As Video Source"), menuIcon: "film") }
                 Button(role: .destructive) { store.setMediaKind(.automatic, for: row.site, origin: row.origin) } label: {

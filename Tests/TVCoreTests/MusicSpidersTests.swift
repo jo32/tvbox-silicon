@@ -29,6 +29,16 @@ private func scratchDefaults() -> UserDefaults {
     #expect(SourceMediaKinds.kind(named, origin: URL(string: "https://other.example/")!, defaults: defaults) == .automatic)
 }
 
+// #6891: marked music sources follow the viewer's arranged order; unarranged ones keep subscription order after it.
+@Test func markedMusicSourcesFollowTheArrangedOrder() {
+    let defaults = scratchDefaults()
+    let ids = ["a", "b", "c", "d"]
+    #expect(SourceMediaKinds.ordered(ids, id: { $0 }, defaults: defaults) == ids)
+    SourceMediaKinds.setOrder(["c", "a"], defaults: defaults)
+    #expect(SourceMediaKinds.order(defaults: defaults) == ["c", "a"])
+    #expect(SourceMediaKinds.ordered(ids, id: { $0 }, defaults: defaults) == ["c", "a", "b", "d"])
+}
+
 @Test func aSpiderMatchNeedsTheTitleAndAnArtist() {
     let catalog = MusicTrack(platform: .qq, songID: "q1", title: "晴天", artists: ["周杰伦"], duration: 269)
     let same = MusicTrack(platform: .spider, songID: "x", title: "晴天", artists: ["周杰伦", "林俊杰"])

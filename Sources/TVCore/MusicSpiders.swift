@@ -11,6 +11,9 @@ public enum SourceMediaKind: String, Codable, Sendable, CaseIterable {
 /// on the Music page, and a fallback for songs the music channels can't play (`MusicSpiderCatalog`).
 public enum SourceMediaKinds {
     static let key = "sourceMediaKinds.v1"
+    /// The viewer's order of the sources marked music (#6891), by `id`: their shelves, search and fallback
+    /// follow it instead of the subscription's order, which put duplicates and clutter where it pleased.
+    static let orderKey = "sourceMediaKinds.order.v1"
     /// Posted on the main thread after a change.
     public static let changed = Notification.Name("SourceMediaKindsChanged")
     /// Read for every source when sources are searched: kept in memory, read from defaults once.
@@ -42,6 +45,27 @@ public enum SourceMediaKinds {
 
     public static func set(_ kind: SourceMediaKind, for site: Site, origin: URL, defaults: UserDefaults = .standard) {
         set(kind, for: [(site: site, origin: origin)], defaults: defaults)
+    }
+
+    /// The marked-music order as last arranged; sources not in it keep their subscription order, after it.
+    public static func order(defaults: UserDefaults = .standard) -> [String] {
+        defaults.stringArray(forKey: orderKey) ?? []
+    }
+
+    /// `items` in the arranged order: arranged ones first, in that order, the rest as they came.
+    public static func ordered<T>(_ items: [T], id: (T) -> String, defaults: UserDefaults = .standard) -> [T] {
+        let rank = Dictionary(order(defaults: defaults).enumerated().map { ($0.element, $0.offset) },
+                              uniquingKeysWith: min)
+        guard !rank.isEmpty else { return items }
+        return items.sorted { (rank[id($0)] ?? .max) < (rank[id($1)] ?? .max) }
+    }
+
+    /// Saves the arranged order and says so, as a mark change does: the shelves follow it at once.
+    public static func setOrder(_ ids: [String], defaults: UserDefaults = .standard) {
+        guard order(defaults: defaults) != ids else { return }
+        defaults.set(ids, forKey: orderKey)
+        if Thread.isMainThread { NotificationCenter.default.post(name: changed, object: nil) }
+        else { DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) } }
     }
 
     /// Marks several sources at once, writing defaults and posting `changed` once, so adding every suggested
@@ -95,16 +119,17 @@ public final class MusicSpiders: @unchecked Sendable {
         MusicSpiderReference.decode(songID).flatMap { item($0[1])?.name }
     }
 
-    /// The subscription's sources marked music, in its order.
+    /// The subscription's sources marked music, in the viewer's arranged order (#6891).
     public static func marked(in subscription: Subscription, defaults: UserDefaults = .standard) -> [MusicSpider] {
         let kinds = SourceMediaKinds.all(defaults: defaults)
         guard kinds.values.contains(.music) else { return [] }
-        return subscription.sites.compactMap { site in
+        let marked = subscription.sites.compactMap { site -> MusicSpider? in
             let id = SourceMediaKinds.id(site, origin: subscription.origin)
             guard kinds[id] == .music else { return nil }
             let client = CatalogClient(site: site, origin: subscription.origin, jarURL: subscription.spiderURL).applying(subscription)
             return MusicSpider(id: id, name: ContentText.display(site.name), client: client)
         }
+        return SourceMediaKinds.ordered(marked, id: \.id, defaults: defaults)
     }
 }
 

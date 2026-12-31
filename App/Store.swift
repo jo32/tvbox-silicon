@@ -1516,6 +1516,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         SourceMediaKinds.set(kind, for: sources)
     }
 
+    /// The order of the sources marked music (#6891): their shelves and search follow it at once,
+    /// through the same change notice a mark sends.
+    func arrangeMusicSpiders(as ids: [String]) {
+        SourceMediaKinds.setOrder(ids)
+    }
+
     /// An audiobook chapter that didn't play: its source lists the book's chapters again and listening goes on from them
     /// when the chapter has a new address there. Some sources put signed sound addresses, which expire, in the table of
     /// contents, and after the app was closed Continue failed until the book was found again (#1840). Once a chapter in
