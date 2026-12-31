@@ -3006,6 +3006,10 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     private var clickActivates = false
     /// Whether the current press began on the bare picture, so a mouse-up that drifts off a control never toggles playback.
     private var clickOnPicture = false
+    /// When a finger was last on the window.
+    private var touchAt: ContinuousClock.Instant?
+    func touched() { touchAt = .now }
+    var touchedLately: Bool { touchAt.map { $0.duration(to: .now) < .milliseconds(600) } ?? false }
     /// When the window last became key; the click that made it key can arrive a moment later.
     private var keyAt = ContinuousClock.now
 
@@ -3022,6 +3026,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         // A double-click on the picture goes full screen and back, as in QuickTime Player and IINA (#838). Only the second
         // click is taken, down and up. A single click on the picture plays or pauses instead of toggling AVKit's controls.
         if event.type == .leftMouseUp, takesMouseUp { takesMouseUp = false; return }
+        // The click macOS makes of a finger's tap, which shows the controls (`ChromeIdle`) and doesn't pause.
+        if event.type == .leftMouseDown, touchedLately { clickOnPicture = false; super.sendEvent(event); return }
         if event.type == .leftMouseDown {
             pressedAt = convertPoint(toScreen: event.locationInWindow)
             clickActivates = event.clickCount == 1 && (!isKeyWindow || !NSApp.isActive || keyAt.duration(to: .now) < .milliseconds(300))
@@ -3150,7 +3156,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 
     /// A click in the picture, not in the title bar: `fullSizeContentView` lays the content under the traffic lights,
     /// so hit-testing alone still finds the picture above `contentLayoutRect`.
-    private func isPictureClick(at point: NSPoint) -> Bool {
+    func isPictureClick(at point: NSPoint) -> Bool {
         guard point.y <= contentLayoutRect.maxY else { return false }
         return contentView?.hitTest(point).map(Self.isBarePicture) == true
     }
@@ -3357,6 +3363,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, event.window === self.window else { return }
+                // The click and the pointer's jump macOS makes of a finger's tap: `touches` has heard the tap itself.
+                if event.type != .keyDown, (self.window as? PlaybackWindow)?.touchedLately == true { return }
                 // Ignore synthetic mouse events that carry no movement.
                 if event.type == .mouseMoved, abs(event.deltaX) + abs(event.deltaY) < 1 { return }
                 if event.type == .keyDown, !PlaybackKeyboard.wakesMacChrome(keyCode: event.keyCode) { return }
@@ -3369,10 +3377,46 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
                 MainActor.assumeIsolated { self?.hold(open, by: .menu) }
             }
         }
+        watchTouches(in: window)
         poke()
     }
 
+    /// A finger on a touch display: monitors never hear it (`TouchObserver`). A tap on the picture shows the controls and
+    /// puts them away, as on iPhone and iPad, and a double tap goes full screen and back as a double-click does; a finger
+    /// anywhere else keeps them up.
+    @ObservationIgnored private var touches: TouchObserver?
+    @ObservationIgnored private var tappedAt: ContinuousClock.Instant?
+    private func watchTouches(in window: NSWindow) {
+        let touches = TouchObserver()
+        var onPicture = false, wasVisible = false
+        touches.began = { [weak self, weak window] point in
+            guard let self else { return }
+            let window = window as? PlaybackWindow
+            window?.touched()
+            onPicture = window?.isPictureClick(at: point) == true
+            wasVisible = self.visible
+            if wasVisible { self.poke() }
+        }
+        touches.ended = { [weak self, weak window] tap in
+            guard let self else { return }
+            (window as? PlaybackWindow)?.touched()
+            guard tap, onPicture else { self.poke(); return }
+            if let tappedAt = self.tappedAt, tappedAt.duration(to: .now) < .seconds(NSEvent.doubleClickInterval) {
+                self.tappedAt = nil
+                window?.toggleFullScreen(nil)
+                self.poke()
+            } else {
+                self.tappedAt = .now
+                if wasVisible { self.hide() } else { self.poke() }
+            }
+        }
+        window.contentView?.addGestureRecognizer(touches)
+        self.touches = touches
+    }
+
     func detach() {
+        if let touches { touches.view?.removeGestureRecognizer(touches) }
+        touches = nil
         task?.cancel(); task = nil
         menus.forEach(NotificationCenter.default.removeObserver); menus = []; holders = []
         if let monitor { NSEvent.removeMonitor(monitor) }

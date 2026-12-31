@@ -59,7 +59,7 @@ private struct MusicMacMiniPlayer: View {
         .gesture(WindowDragGesture())
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(alignment: .topLeading) { if hovering { close } }
-        .onHover { hovering = $0 }
+        .onHoverOrTouch($hovering)
     }
 
     /// The cover; a click brings the main window back on Now Playing.
