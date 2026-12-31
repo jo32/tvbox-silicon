@@ -657,7 +657,23 @@ private struct FeedPickerPage: View {
     }
 
     private func feedRow(_ feed: FeedSubscription, indented: Bool = false) -> some View {
-        pickRow(feed.address, title: Self.title(feed), indented: indented)
+        // The order feeds are listed in is the viewer's to change (#11200): one place at a time
+        // among the feeds in the same folder, from the row's menu.
+        let peers = store.feeds.filter { $0.folder == feed.folder }
+        let place = peers.firstIndex(where: { $0.address == feed.address }) ?? 0
+        return pickRow(feed.address, title: Self.title(feed), indented: indented)
+            .contextMenu {
+                if place > 0 {
+                    Button { store.move(feed, by: -1) } label: {
+                        Label(L10n.text("Move Up"), menuIcon: "arrow.up")
+                    }
+                }
+                if place < peers.count - 1 {
+                    Button { store.move(feed, by: 1) } label: {
+                        Label(L10n.text("Move Down"), menuIcon: "arrow.down")
+                    }
+                }
+            }
             .accessibilityIdentifier("feed.picker." + feed.address.absoluteString)
     }
 
