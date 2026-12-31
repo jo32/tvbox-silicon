@@ -20,13 +20,14 @@ public struct PlayerLayoutContext: Encodable, Equatable, Sendable {
 }
 
 public enum PlayerLayoutError: LocalizedError, Equatable {
-    case script(String), slow, noBack, noEpisodes, unreadable, large
+    case script(String), slow, noBack, noEpisodes, lacks(String), unreadable, large
     public var errorDescription: String? {
         switch self {
         case .script(let message): L10n.text("The layout's script failed: %@", message)
         case .slow: L10n.text("The layout's script took too long.")
         case .noBack: L10n.text("The layout has no Back button.")
         case .noEpisodes: L10n.text("The page has no Episodes, so nothing could be played.")
+        case .lacks(let parts): L10n.text("The page needs one of these: %@.", parts)
         case .unreadable: L10n.text("The layout can't be read.")
         case .large: L10n.text("The layout is larger than 256 KB.")
         }
@@ -125,10 +126,16 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     private static let title: JSONValue = .object(["id": .string("title/1"), "name": .string("A Title"), "overview": .string("What it is about."), "kind": .string("movie"), "year": .number(2026),
         "rating": .number(7.5), "genres": .string("Drama"), "poster": .string("https://layout.local/cover/0"), "backdrop": .string("https://layout.local/cover/1"),
         "episode": .string("1"), "source": .string("A Source"), "progress": .number(0.4), "position": .number(600), "duration": .number(1500)])
-    /// Before anything has loaded, and after.
-    private static let pageSamples: [JSONValue] = [[], ["featured", "trending", "continue", "favorites"]].map { (lists: [String]) in
-        .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"),
-                 "title": lists.isEmpty ? .object(["id": .string("title/1"), "name": .string("A Title")]) : title])
+    /// Before anything has loaded, and after, with the music player's lyrics and its queue open too.
+    private static let pageSamples: [JSONValue] = [nil, "", "lyrics", "queue"].map { (panel: String?) in
+        let lists = panel == nil ? [] : ["featured", "trending", "continue", "favorites"], bare = JSONValue.object(["id": .string("title/1"), "name": .string("A Title")])
+        var full = title.object ?? [:]
+        full.merge(["author": .string("Someone"), "artist": .string("Someone"), "album": .string("An Album"), "count": .number(2), "status": .string("Ongoing"), "place": .string("Chapter 1"),
+                    "tags": .array([.string("Drama")]), "read": .bool(true), "current": .bool(true)]) { $1 }
+        let one = panel == nil ? bare : .object(full), items = JSONValue.array(panel == nil ? [] : [one, one])
+        return .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"),
+                        "title": one, "items": items, "song": one, "upNext": items, "panel": panel.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null,
+                        "playing": .bool(panel != nil), "busy": .bool(panel == nil), "sideways": .bool(panel == "queue"), "wide": .bool(panel == "lyrics"), "order": .string("inOrder"), "repeats": .bool(false), "podcast": .bool(false)])
     }
 
     /// Runs each function the layout gave its buttons and gestures, as a touch would. Nothing reaches a player. The first
@@ -231,10 +238,10 @@ public final class PlayerLayoutScript: @unchecked Sendable {
 
     private func read(_ value: JSONValue) throws(PlayerLayoutError) -> Answer {
         guard let object = value.object, let view = object["view"].flatMap({ PlayerLayoutNode($0) }) else { throw .unreadable }
-        // Whatever else a layout does, there is a way out of the player.
-        guard page != .player || view.parts.contains("Back") else { throw .noBack }
-        // The way to play what the page is about.
-        guard ![.detail, .watch].contains(page) || view.parts.contains("Episodes") else { throw .noEpisodes }
+        let needs = page.needs
+        if !needs.isEmpty, !needs.contains(where: view.parts.contains) {
+            switch page { case .player: throw .noBack; case .detail, .watch: throw .noEpisodes; default: throw .lacks(needs.joined(separator: ", ")) }
+        }
         let commands = (object["commands"]?.array ?? []).prefix(20).compactMap { item -> Command? in
             guard let name = item.object?["name"]?.string else { return nil }
             return Command(name: name, value: item.object?["value"]?.number, text: item.object?["text"]?.string)
@@ -310,6 +317,11 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         if let asked = UserDefaults.standard.string(forKey: "qaPlayerLayout") { return (asked == "template" ? Self.template : try? String(contentsOfFile: asked, encoding: .utf8)).map(LayoutProject.init(player:)) }
         #endif
         return project?.pages[.player] == nil ? nil : project
+    }
+
+    /// The project in use, when it draws this page as views and its script hasn't failed.
+    public func drawing(_ page: LayoutProject.Page) -> LayoutProject? {
+        project?.pages[page]?.draw == .views && pageFailures[page] == nil ? project : nil
     }
 
     /// The chosen player layout's script, when it is one file.

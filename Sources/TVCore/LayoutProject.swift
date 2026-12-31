@@ -7,8 +7,22 @@ public struct LayoutProject: Equatable, Sendable {
         case player, watchNow = "watch-now", explore
         /// A title's page, and the page of a source's video, under its player.
         case detail, watch
+        /// An album or playlist, an artist, a book, a comic, and the music player over the whole screen.
+        case album, artist, book, comic, musicPlayer = "music-player"
+        /// The parts it can't do without, any one of them: whatever else a script does, what the page is about can be played or read.
+        public var needs: [String] {
+            switch self {
+            case .player: ["Back"]
+            case .watchNow, .explore: []
+            case .detail, .watch: ["Episodes"]
+            case .album, .artist: ["Actions", "Songs"]
+            case .book: ["Actions", "Contents", "Chapters"]
+            case .comic: ["Actions", "Chapters"]
+            case .musicPlayer: ["Transport", "PlayPause"]
+            }
+        }
         /// What can draw it: the detail page and the player hold the video, which no 3D scene can.
-        public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; case .player, .detail, .watch: [.views] } }
+        public var draws: [Draw] { switch self { case .watchNow, .explore: [.views, .scene]; default: [.views] } }
     }
     /// Views the app draws natively, or a 3D scene (three.js, drawn by ThreeRT).
     public enum Draw: String, Sendable { case views, scene }

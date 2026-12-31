@@ -5676,6 +5676,11 @@
 "New Project" = "新規プロジェクト";
 "Add File" = "ファイルを追加";
 "Copy Project Guide" = "プロジェクトガイドをコピー";
+"The page needs one of these: %@." = "ページには次のどれかが必要です：%@。";
+"Album Page" = "アルバムページ";
+"Artist Page" = "アーティストページ";
+"Book Page" = "本のページ";
+"Music Player" = "ミュージックプレーヤー";
 "Title Page" = "作品ページ";
 "Video Page" = "動画ページ";
 "The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";

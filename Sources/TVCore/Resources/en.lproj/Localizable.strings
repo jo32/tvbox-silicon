@@ -5679,6 +5679,11 @@
 "New Project" = "New Project";
 "Add File" = "Add File";
 "Copy Project Guide" = "Copy Project Guide";
+"The page needs one of these: %@." = "The page needs one of these: %@.";
+"Album Page" = "Album Page";
+"Artist Page" = "Artist Page";
+"Book Page" = "Book Page";
+"Music Player" = "Music Player";
 "Title Page" = "Title Page";
 "Video Page" = "Video Page";
 "The page “%@” shows the standard layout. %@" = "The page “%@” shows the standard layout. %@";

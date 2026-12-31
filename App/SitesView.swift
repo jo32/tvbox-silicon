@@ -6607,7 +6607,7 @@ struct VideoDetailView: View {
                     if !splitsPage { watchEpisodes }
                 }
             } else {
-                LayoutDetail(page: .watch, title: layoutTitle, part: layoutPart) { watchBlocks }
+                LayoutDetail(page: .watch, title: layoutTitle, part: { name, _ in layoutPart(name) }) { watchBlocks }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

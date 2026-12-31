@@ -1,7 +1,7 @@
 # Layout projects
 
 A layout project is a folder of scripts that draws pages of Yingxia on iPhone and iPad: the player, Watch Now, Explore
-(the Discover tab), a title's page and a video's page. Make one in **Sources › Layouts › New Project**, open a zipped one
+(the Discover tab), the pages of a title, a video, an album, an artist, a book and a comic, and the music player. Make one in **Sources › Layouts › New Project**, open a zipped one
 there, or add the web address of a zip. The assistant, and agents connected to Yingxia, can write one too. One layout is in
 use at a time. A page it has no file for stays the app's own, and so does one whose script fails. The ••• button on Watch
 Now and Explore goes back to the standard layout.
@@ -32,6 +32,9 @@ pictures/shelf.webp     png, jpg or webp
 | `explore` | the Discover tab | yes | yes |
 | `detail` | a title's page, opened from Explore | yes | |
 | `watch` | a source's video, under its player | yes | |
+| `album`, `artist` | an album or a playlist; an artist | yes | |
+| `book`, `comic` | a novel or audiobook; a comic | yes | |
+| `music-player` | what is playing, over the whole screen; it goes before the style in Music Settings | yes | |
 
 `views` (the default) are drawn natively by the app. A `scene` is three.js, drawn by ThreeRT on Metal.
 
@@ -49,11 +52,20 @@ Both kinds get what the page shows. An item's `id` is only for `page.open`, and 
 { language: "en-US", lists: [{ id: "trending", title: "Trending This Week", items: [item, …] }] }
 // detail and watch
 { title: { name, overview, kind, genres, source, year, rating, minutes, poster, backdrop } }
+// album, artist, book, comic
+{ language, wide, title: { name, author, kind, overview, genres, tags, source, year, rating, count, status, place, poster }, items: [song or chapter, …] }
+// music-player
+{ language, song, upNext: [song, …], playing, busy, order, repeats, podcast, panel, sideways, wide }
 ```
 
 - An item of a catalog: `id, name, overview, kind ("movie" or "tv"), year, rating, genres, poster, backdrop`.
 - Of what was watched: `id, name, episode, progress (0 to 1), position, duration (seconds), source, poster`.
 - Of favorites: `id, name, source, poster`.
+- A song: `id, name, artist, album, duration, poster, current` (playing now). `page.open(song)` plays the list from it.
+- A chapter: `id, name, read, current` (where reading stopped). `page.open(chapter)` opens it. Only the first 300 songs or
+  chapters are in `items`; the page's own part has all of them.
+- `kind` is `album` or `playlist`, `artist`, `book` or `audiobook`, `comic`. `count` is how many songs or chapters, `status`
+  how a comic stands ("Ongoing") or a book's length, `place` where reading stopped, in words. `wide`: an iPad's room.
 
 Watch Now's lists are `continue` and `favorites`. Explore's have the names of `explore.list` below. **Lists can be empty or
 missing, and any value but `id` and `name` can be `null`**: right after a launch nothing has loaded. The page is told when
@@ -103,6 +115,30 @@ of the player, `Shade`, `onDrag` and `animation`. More here:
   Facts, Related`. They keep their own margins (20 points). The title's picture is behind the page.
 - `watch`: `Heading, Actions, Episodes, Overview, Related`. They stand inside the page's margins. A Bilibili video's page
   stays as it is.
+
+`album`, `artist`, `book` and `comic` have no margins of their own; give them some (`.padding({ horizontal: 20 })`). `size` is a
+part's width in points: `Artwork({ size: 240 })`. What couldn't load, and trying again, the app puts on top by itself.
+
+- `album`: `Artwork, Heading, Actions, Songs, About, Related` (more by the artist). `Actions` or `Songs` has to be there.
+- `artist`: `Artwork, Heading, Actions, Songs, Albums, About`. `Actions` or `Songs` has to be there.
+- `book`: `Book` (the volume in 3D), `Heading, Actions, Tags, Overview, Contents` (a row that opens the chapters)`, Source, Chapters`
+  (all of them). `Actions`, `Contents` or `Chapters` has to be there.
+- `comic`: `Book, Heading, Actions, Facts, Tags, Overview, Bookmarks, Chapters, Related`. `Actions` or `Chapters` has to be there.
+
+### The music player
+
+`music-player` takes the whole screen and doesn't scroll, so use `Spacer()` and `.align()`. It is always dark. Behind it is the
+cover, blurred, unless the outermost view has a `background`. The way to close it stays the app's.
+
+- Parts: `Artwork` (as large as its room, or `{ size }`), `Heading` (song, artist, heart and menu), `Scrubber, Status`
+  (what went wrong, sleep timer, speed)`, Transport` (previous, play, next)`, Options` (the row of shuffle, lyrics, AirPlay, queue,
+  repeat)`, LyricLine` (the lines being sung, for songs that have them timed)`, Lyrics` and `Queue` (they fill their room). One by one:
+  `Previous, PlayPause, Next, Shuffle, Repeat, AirPlay, Favorite, Menu`. `Transport` or `PlayPause` has to be there.
+- `page.show("lyrics")`, `page.show("queue")` and `page.show(null)` change `page.panel`, as the buttons of `Options` do: put `Lyrics()`
+  or `Queue()` where the cover was when `panel` says so.
+- `page.playPause()`, `next()`, `previous()`, `seek(seconds)`, `shuffle()`, `repeat()` and `close()` are for buttons of your own.
+  `page.open(page.upNext[2])` plays that song.
+- `sideways`: an iPhone on its side, with little height. The script isn't told the time; `Scrubber` and `Lyrics` follow it.
 
 ## Pages as a scene
 
@@ -182,6 +218,7 @@ Gallery, which New Project starts from, has Explore and Watch Now as pages that 
 - `shared/cards.js`: the kinds of cards (`poster`, `ranked`, `wide`, `story`, `watching`). Another kind is another function.
 - `shared/column.js`: `column` puts blocks under each other and makes only those near the screen; `row` is a heading with cards.
 - `shared/draw.js`: the rounded shape everything is drawn with, covers, text at a place, fading in.
+- `shared/blocks.js`: the light, the plates and the pills of the album, artist, book and comic pages.
 - `pages/explore.js`: the featured titles on top, and `ROWS`, how the rows look in turn. `pages/watch-now.js`: what comes in which order.
 
 A script may take 3 million loop steps a frame and 40 million while it starts. There are no timers, DOM, loaders of

@@ -129,6 +129,11 @@ struct PlayerLayoutsView: View {
         case .explore: L10n.text("Discover")
         case .detail: L10n.text("Title Page")
         case .watch: L10n.text("Video Page")
+        case .album: L10n.text("Album Page")
+        case .artist: L10n.text("Artist Page")
+        case .book: L10n.text("Book Page")
+        case .comic: L10n.text("Comic Page")
+        case .musicPlayer: L10n.text("Music Player")
         }
     }
     /// Who made it, and what a project draws.
