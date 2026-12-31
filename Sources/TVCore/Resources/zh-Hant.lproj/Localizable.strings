@@ -5793,3 +5793,6 @@
 "Use App Settings" = "使用 App 設定";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "關閉後可單獨設定這個來源的雲端硬碟順序，並透過 iCloud 同步到你的其他裝置。";
 "Select a drive to put it first." = "選擇一個雲端硬碟即可排到最前。";
+
+/* #11460 */
+"Place in Black Bars" = "允許移至黑邊";
