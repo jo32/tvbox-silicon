@@ -394,10 +394,11 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     /// A source list's name in Settings: the one the viewer gave it (#3501), else Venera's by name,
-    /// any other by its host.
+    /// any other as a subscription from the same address is named (#11528): several lists on one
+    /// host (raw.githubusercontent.com above all) read as that host alone and could not be told apart.
     public static func title(of url: URL) -> String {
         shared.repositoryName(url)
-            ?? (url == veneraRepository ? L10n.text("Venera Source List") : (url.host() ?? url.absoluteString))
+            ?? (url == veneraRepository ? L10n.text("Venera Source List") : SubscriptionEntry(address: url.absoluteString).title)
     }
 
     /// A repository is fetched once, and a multi-language JAR is checked and installed once.

@@ -50,6 +50,10 @@ import Testing
     list.name = "王二小"
     let again = try JSONDecoder().decode(NovelSourceList.self, from: JSONEncoder().encode(list))
     #expect(NovelSources.title(of: again) == "王二小")
+    // On raw.githubusercontent.com the repository names the list (#11528), so two repositories'
+    // same-named files are not both "raw.githubusercontent.com · yuan".
+    let raw = URL(string: "https://raw.githubusercontent.com/alice/books/main/yuan.json")!
+    #expect(NovelSources.title(of: raw) == "alice/books · yuan")
 }
 
 @Test func damagedNovelSourceListsAreSetAside() throws {
