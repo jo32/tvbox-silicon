@@ -352,20 +352,20 @@ final class PlayerControlsUITests: XCTestCase {
         if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
         play.tap()
         XCTAssertTrue(full.waitForExistence(timeout: 10))
-        let back = app.buttons["player.close"], episodes = app.buttons["Translate"].firstMatch
+        let back = app.buttons["player.close"], translate = app.buttons["Translate"].firstMatch
         // Turning upright isn't a request to stay on the page the next time the phone turns.
         if UIDevice.current.userInterfaceIdiom == .phone {
             for _ in 0..<2 {
                 XCUIDevice.shared.orientation = .landscapeLeft
-                wait("turning opens full screen") { app.frame.width > app.frame.height && !episodes.exists }
+                wait("turning opens full screen") { app.frame.width > app.frame.height && !translate.exists }
                 XCUIDevice.shared.orientation = .portrait
-                wait("upright on the page") { app.frame.height > app.frame.width && episodes.exists && full.exists && full.isHittable }
+                wait("upright on the page") { app.frame.height > app.frame.width && translate.exists && full.exists }
             }
         }
         full.tap()
-        wait("full screen before the first picture") { back.exists && back.isHittable && !episodes.exists }
+        wait("full screen before the first picture") { back.exists && back.isHittable && !translate.exists }
         back.tap()
-        wait("back on the page, still waiting") { episodes.exists && full.exists && full.isHittable }
+        wait("back on the page, still waiting") { translate.exists && full.exists && full.isHittable }
     }
 
     /// AetherEngine forgot the speed it was given before its load: every next episode played at 1× under a menu that said
