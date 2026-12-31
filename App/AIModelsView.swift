@@ -1,7 +1,7 @@
 import SwiftUI
 import TVCore
 
-/// Something the app does with a downloaded model, as the viewer knows it: one row of Settings › Local Cache › AI Models.
+/// Something the app does with a downloaded model, as the viewer knows it: one row of Settings › Advanced › AI Models.
 /// Anime4K is several small files and Waifu2x one per denoise level, so a row stands for all of a feature's files.
 enum AIModelFeature: String, CaseIterable, Identifiable {
     case coloring, pageText, anime4k, waifu2x, voice, speech, music
@@ -175,7 +175,7 @@ enum AIModelFeature: String, CaseIterable, Identifiable {
     }
 }
 
-/// Settings › Local Cache › AI Models (#10307): every model the app can download, what it is for and what it takes, each
+/// Settings › Advanced › AI Models (#10307, #11006): every model the app can download, what it is for and what it takes, each
 /// fetched ahead of time or deleted here. None is part of the app; a feature still downloads its own on first use.
 struct AIModelsView: View {
     @State private var sizes: [AIModelFeature: Int64] = [:]
