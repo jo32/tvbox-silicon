@@ -278,4 +278,33 @@ import Testing
         #expect(defaults.string(forKey: "new.style") == "classic")
     }
 
+    /// A music source already here from the address a backup lists is kept by that address, without
+    /// fetching its script again: a backup that left the script out must not report it failed and
+    /// have Replace remove the copy already here. One the backup doesn't list is still removed.
+    @Test func replaceKeepsMusicSourcesAlreadyHereByAddress() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("backup-music-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = UserDefaults(suiteName: "backup." + UUID().uuidString)!
+        let lxOrigin = URL(string: "https://lx.example/s.js")!, extensionOrigin = URL(string: "https://ext.example/s.js")!
+        let lx = LXSourceLibrary(folder: folder.appending(path: "lx"), defaults: defaults)
+        let extensions = MusicExtensionLibrary(folder: folder.appending(path: "ext"), defaults: defaults)
+        defaults.set(try JSONEncoder().encode([
+            LXSource(id: "kept", info: LXSourceInfo(name: "Kept"), sources: [:], origin: lxOrigin),
+            LXSource(id: "unlisted", info: LXSourceInfo(name: "Unlisted"), sources: [:], origin: URL(string: "https://other.example/s.js")!),
+        ]), forKey: LXSourceLibrary.defaultsKey)
+        defaults.set(try JSONEncoder().encode([
+            MusicExtension(id: "kept", name: "Kept", origin: extensionOrigin),
+            MusicExtension(id: "unlisted", name: "Unlisted", origin: URL(string: "https://other.example/e.js")!),
+        ]), forKey: MusicExtensionLibrary.defaultsKey)
+
+        var document = BackupDocument(device: "test", appVersion: "1.8.71")
+        document.musicSources = [BackupScript(name: "Kept", origin: lxOrigin, script: nil)]
+        document.musicExtensions = [BackupScript(name: "Kept", origin: extensionOrigin, script: nil)]
+        var report = BackupReport()
+        await BackupLibrary.restoreMusic(document, mode: .replace, report: &report, lx: lx, extensions: extensions)
+        #expect(lx.sources.map(\.id) == ["kept"])
+        #expect(extensions.extensions.map(\.id) == ["kept"])
+        #expect(report.failed.isEmpty)
+    }
+
 }
