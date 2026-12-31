@@ -2109,7 +2109,7 @@ final class MangaZoomView: UIView, UIGestureRecognizerDelegate {
 
 // MARK: - Controls
 
-struct MangaReaderChrome: View {
+private struct MangaReaderChrome: View {
     /// Dark glass: the chrome sits on white pages as often as dark ones, and its labels are white.
     static let glass = GlassStyle.regular.tint(.black.opacity(0.45)).interactive()
     #if os(tvOS)
@@ -2200,12 +2200,7 @@ struct MangaReaderChrome: View {
     #endif
 
     private var top: some View {
-        #if os(tvOS)
-        let spacing: CGFloat = 14
-        #else
-        let spacing: CGFloat = 10
-        #endif
-        return HStack(spacing: spacing) {
+        HStack(spacing: 14) {
             #if !os(tvOS)
             Button(action: close) { Image(systemName: "xmark").font(.headline).frame(width: 36, height: 36) }
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
@@ -2228,22 +2223,6 @@ struct MangaReaderChrome: View {
                     .glassSurface(MangaReaderChrome.glass, in: Circle())
                     .foregroundStyle(.white)
             }
-            let saved = store.isFavorite(model.comic)
-            Button { withAnimation(.smooth) { store.toggleFavorite(model.comic) } } label: {
-                Image(systemName: saved ? "heart.fill" : "heart").font(.headline).frame(width: 36, height: 36)
-                    .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
-                    .contentTransition(.symbolEffect(.replace))
-            }
-            .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
-            .help(saved ? L10n.text("Saved") : L10n.text("Favorite"))
-            .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
-            .accessibilityAddTraits(saved ? .isSelected : [])
-            .accessibilityIdentifier("manga.reader.favorite")
-            MangaReaderCacheButton(
-                comic: model.comic,
-                chapter: model.chapters.indices.contains(model.position.chapter) ? model.chapters[model.position.chapter] : nil,
-                chapters: model.chapters
-            )
             MangaReaderSpeedControl()
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             Menu {
@@ -2281,7 +2260,14 @@ struct MangaReaderChrome: View {
                            isOn: Binding(get: { model.autoAdvance }, set: { model.autoAdvance = $0 }))
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
-                if !model.single { Section { MangaBookmarkToggle(model: model) } }
+                Section {
+                    let saved = store.isFavorite(model.comic)
+                    Button(L10n.text(saved ? "Remove from Favorites" : "Favorite"), menuIcon: saved ? "heart.slash" : "heart") { store.toggleFavorite(model.comic) }
+                        .accessibilityIdentifier("manga.reader.favorite")
+                    if !model.single { MangaBookmarkToggle(model: model) }
+                    MangaReaderCacheMenu(comic: model.comic, chapter: model.chapters.indices.contains(model.position.chapter) ? model.chapters[model.position.chapter] : nil,
+                                         chapters: model.chapters)
+                }
                 Button(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles") { adjustingUpscaling = true }
                 Menu { MangaColoringEnginePicker(coloring: model.coloring).pickerStyle(.inline) } label: { Label(L10n.text("AI Coloring"), menuIcon: "paintpalette") }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers

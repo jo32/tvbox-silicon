@@ -2680,9 +2680,9 @@ struct RecommendationsView: View {
         .onDisappear { browser.cancel() }
         .navigationDestination(item: $openedSource) { route in
             #if os(macOS)
-            route.build().musicBar()
+            route.build().musicBar().environment(\.swapRoute, nil)
             #else
-            route.build()
+            route.build().environment(\.swapRoute, nil)
             #endif
         }
     }

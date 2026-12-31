@@ -2883,6 +2883,8 @@
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "匹配這部作品…";
+"Match This Title" = "比對影片";
+"Try another name, or paste a TMDB or Douban link." = "換個名稱試試，或貼上 TMDB、豆瓣連結。";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "已匹配到作品，但無法確認季或集數。請手動設定片頭片尾時間。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "這個影片沒有匹配到 TMDB 作品，所以無法查找。";
 "No intro or outro times found for this episode." = "沒有找到這一集的片頭片尾時間。";
@@ -5793,3 +5795,14 @@
 "Use App Settings" = "使用 App 設定";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "關閉後可單獨設定這個來源的雲端硬碟順序，並透過 iCloud 同步到你的其他裝置。";
 "Select a drive to put it first." = "選擇一個雲端硬碟即可排到最前。";
+"Start Without Waiting" = "不等待播放清單";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "開啟「不等待播放清單」後，即使清單仍在載入，四秒後也會先播放該頻道，其他頻道在載入完成後出現。";
+"Title, or a TMDB or Douban link" = "片名，或 TMDB、豆瓣連結";
+"Nothing was found at that link." = "此連結找不到對應的影片。";
+"Reset Reader Settings" = "重設閱讀設定";
+"Reset all reader settings?" = "重設所有閱讀設定？";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "文字、顏色、背景和翻頁方式會恢復預設，書架和閱讀進度不受影響。";
+"Cache all chapters of %lld comics?" = "快取 %lld 部漫畫的全部章節？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所選漫畫的每一章都會加入快取佇列；已經快取的章節會略過。";
+"%lld comics queued for caching." = "%lld 部漫畫已加入快取佇列。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫畫沒能加入快取佇列。請檢查它們的來源後重試。";

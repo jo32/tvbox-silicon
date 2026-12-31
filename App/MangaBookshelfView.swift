@@ -73,6 +73,10 @@ struct MangaShelfSelectView: View {
     @State private var store = MangaStore.shared
     @State private var picks = ReadingPicks()
     @State private var started = false
+    /// Caching the picked comics whole (#11446): the question, the queueing, and what it came to.
+    @State private var confirmsCache = false
+    @State private var caching = false
+    @State private var cacheNotice: String?
     /// A full shelf is long: a search finds a comic by its title or author, as typed or by pinyin.
     @State private var query = ""
     @StoredSetting(MangaLibrary.FavoriteSort.shelfKey) private var sort = MangaLibrary.FavoriteSort.recentlyRead
@@ -135,17 +139,59 @@ struct MangaShelfSelectView: View {
             if picks.editing {
                 ReadingSelectionBar(picks: picks, shown: shown.map(\.id), action: L10n.text("Remove %lld comics", picks.selected.count),
                                     question: L10n.text("Remove %lld comics from the Bookshelf? Their favorites, reading history and bookmarks go too; cached chapters stay.", picks.selected.count),
-                                    confirm: L10n.text("Remove from Bookshelf")) {
+                                    confirm: L10n.text("Remove from Bookshelf"), caching: caching, cache: { confirmsCache = true }) {
                     withAnimation(ContinuousMotion.rows) { store.removeFromShelf(picks.selected) }
                     picks.finish()
+                }
+                .confirmationDialog(L10n.text("Cache all chapters of %lld comics?", picks.selected.count), isPresented: $confirmsCache, titleVisibility: .visible) {
+                    Button(L10n.text("Cache")) {
+                        let picked = entries.filter { picks.selected.contains($0.id) }
+                        Task { await cacheWhole(picked) }
+                    }
+                    .accessibilityIdentifier("manga.shelf.cacheConfirm")
+                    Button(L10n.text("Cancel"), role: .cancel) {}
+                } message: {
+                    Text(L10n.text("Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped."))
                 }
             }
         }
         .animation(.smooth(duration: 0.25), value: picks.editing)
+        // On the page, not the bar: when all went well the bar is gone by then.
+        .alert(L10n.text("Cache"), isPresented: Binding(get: { cacheNotice != nil }, set: { if !$0 { cacheNotice = nil } })) {
+            Button(L10n.text("OK"), role: .cancel) {}
+        } message: {
+            Text(cacheNotice ?? "")
+        }
         .onAppear { if !started { started = true; picks.editing = true } }
         // Not while a search is typed: comics are ticked over several searches.
         .onChange(of: shown.map(\.id)) { _, ids in if query.isEmpty, !picks.selected.isEmpty { picks.keep(ids) } }
         .onChange(of: sources) { _, keys in picks.keepSource(among: keys) }
+    }
+
+    /// Queues every chapter of each picked comic (#11446), one comic at a time so a shelf of them does not
+    /// ask every source at once. A comic whose chapter list can't be had is counted and named in the notice
+    /// at the end, never silently dropped; chapters already cached are skipped by the download library.
+    private func cacheWhole(_ picked: [MangaBookshelf.Entry]) async {
+        guard !caching else { return }
+        caching = true
+        defer { caching = false }
+        var queued = 0, failed = 0
+        for entry in picked {
+            let comic = entry.comic
+            guard ComicDownloadSupport.allows(comic) else { failed += 1; continue }
+            do {
+                let details = try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id)
+                ComicDownloadLibrary.shared.download(details.chapters, of: details.comic.merged(comic), in: details.chapters)
+                queued += 1
+            } catch {
+                failed += 1
+            }
+        }
+        var lines: [String] = []
+        if queued > 0 { lines.append(L10n.text("%lld comics queued for caching.", queued)) }
+        if failed > 0 { lines.append(L10n.text("%lld comics could not be queued for caching. Check their sources and try again.", failed)) }
+        cacheNotice = lines.joined(separator: "\n")
+        if failed == 0 { picks.finish() }
     }
 }
 #endif

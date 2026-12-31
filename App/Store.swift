@@ -193,6 +193,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         playing = channel
         refreshLiveLineIndex()
     }
+    /// The rest of the playlist for a channel that started before it had loaded, if it still plays and is listed.
+    func fillLineup(of channel: Channel, from playlist: LivePlaylist, source: LiveSource) {
+        guard playing?.id == channel.id, liveLineupSource == source.id, liveShelf == nil, liveLineup?.channels.count == 1 else { return }
+        let lineup = LiveLineup(title: source.name, channels: playlist.channels)
+        guard lineup.position(of: channel) != nil else { return }
+        let guide = LiveGuide.forPlaylist(source, named: playlist.guide, channels: playlist.channels, in: self)
+        liveBase = LiveBase(lineup: lineup, guide: guide, source: source)
+        liveLineup = lineup
+        liveGuide = guide
+        refreshLiveLineIndex()
+    }
     /// The viewer's own lists of channels, which the player's channel list always offers beside the playlists (#10109).
     enum LiveShelf: String, CaseIterable, Identifiable {
         case favorites, recents
@@ -3890,7 +3901,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         autoSourceTask?.cancel(); autoSourceTask = nil
         autoSourceSearch?.stop(); autoSourceSearch = nil
     }
-    #endif
 
     /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
     /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
@@ -3908,9 +3918,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         cancelAutoSourceSwitch()
     }
 
-    #if os(tvOS)
-    private func cancelAutoSourceSwitch() {}
-    #endif
 
     func cancelEpisodeSelection() {
         episodeRequest = UUID()
@@ -3947,13 +3954,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard !Task.isCancelled else { return }
             let sameEpisode = TMDBMatch.episodeNumber(entry.context.episodeName) != nil || video.episodes.count <= 1
             let resumeAt = (!entry.completed && entry.position > 0 && sameEpisode) ? entry.position : nil
-            Diagnostics.shared.record(.info, "catalog", "switched history source (entry.context.sourceKey) -> (client.reportContext)")
+            Diagnostics.shared.record(.info, "catalog", "switched history source \(entry.context.sourceKey) -> \(client.reportContext)")
             playing = catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resumeAt)
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
-            Diagnostics.shared.failure("catalog", "switch history source (client.reportContext)", error)
+            Diagnostics.shared.failure("catalog", "switch history source \(client.reportContext)", error)
             self.error = error is AgentToolError
                 ? L10n.text("That source didn't answer in time. Try another one.")
                 : ErrorPresentation.reason(for: error)

@@ -318,7 +318,7 @@ struct SitesView: View {
                 #endif
                 }
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
-                .navigationDestination(item: $openedSubscription) { $0.build() }
+                .navigationDestination(item: $openedSubscription) { $0.build().environment(\.swapRoute, nil) }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
                 #if !os(tvOS)
                 // Removing it closes the page through `noteSubscriptionChange`.
@@ -5296,7 +5296,12 @@ struct VideoDetailView: View {
     }
     /// The lookup's progress or its question, then TMDB's cast, facts and notice, under the page's own content.
     @ViewBuilder private var tmdbStatus: some View {
+        #if os(tvOS)
         TMDBLookupStatus(lookup: tmdb, title: currentVideo().name)
+        #else
+        TMDBLookupStatus(lookup: tmdb, title: currentVideo().name,
+                         matchDouban: detail.map(doubanApplies) == true ? { editingDouban = true } : nil)
+        #endif
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
@@ -5306,7 +5311,8 @@ struct VideoDetailView: View {
             SearchFollowControl(key: TMDBMatchStore.key(source: client.site.key, video: video.id),
                                 details: details, answer: tmdb.answer)
         }
-        if let detail, doubanApplies(detail) {
+        // Without a TMDB match the button stands beside that matcher's, in `TMDBLookupStatus`.
+        if let detail, doubanApplies(detail), tmdb.phase != .notFound || currentVideo().name.isEmpty {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
                 .accessibilityIdentifier("detail.douban.match")
         }

@@ -115,6 +115,9 @@ struct ReadingSelectionBar: View {
     let action: String
     let question: String
     let confirm: String
+    /// Caching what is ticked, where a page offers it, and whether that is being queued now.
+    var caching = false
+    var cache: (() -> Void)? = nil
     let delete: () -> Void
     @State private var confirming = false
     var body: some View {
@@ -125,6 +128,13 @@ struct ReadingSelectionBar: View {
                     if all { picks.selected.subtract(shown) } else { picks.selected.formUnion(shown) }
                 }
                 .controlButton().disabled(shown.isEmpty).accessibilityIdentifier("reading.selectAll")
+                if let cache {
+                    Button(action: cache) {
+                        Image(systemName: "arrow.down.circle").opacity(caching ? 0 : 1).overlay { if caching { ProgressView().appControlSize(.small) } }
+                    }
+                    .controlButton().disabled(picks.selected.isEmpty || caching)
+                    .help(L10n.text("Cache")).accessibilityLabel(L10n.text("Cache")).accessibilityIdentifier("reading.cacheSelected")
+                }
                 Button { confirming = true } label: {
                     Label(action, systemImage: "trash").lineLimit(1).fixedSize().monospacedDigit()
                 }

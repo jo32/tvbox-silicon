@@ -1395,6 +1395,7 @@ struct FormSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
@@ -2119,6 +2120,13 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("liveLastChannel"))
+                if playsLastChannel {
+                    Toggle(isOn: $startsWithoutWaiting) {
+                        FormLabel(symbol: "bolt.fill", tint: .orange, title: L10n.text("Start Without Waiting"), subtitle: L10n.text("With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.liveLastChannelQuick")
+                }
                 // Whether favorited live rooms are on the air, on the Favorites page.
                 Toggle(isOn: $showsOnAirBadges) {
                     FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
@@ -3637,6 +3645,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
@@ -3905,6 +3914,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveLastChannel")
                 .settingsAnchor(.playbackRow("liveLastChannel"))
+                if playsLastChannel {
+                    Toggle(isOn: $startsWithoutWaiting) {
+                        FormLabel(symbol: "bolt.fill", tint: .orange, title: L10n.text("Start Without Waiting"), subtitle: L10n.text("With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.liveLastChannelQuick")
+                }
                 // Whether favorited live rooms are on the air, on the Favorites page.
                 Toggle(isOn: $showsOnAirBadges) {
                     FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"))
@@ -5779,6 +5795,7 @@ struct TVSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
@@ -5967,12 +5984,13 @@ struct TVSettingsView: View {
             }
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
-                              + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                              + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + (playsLastChannel ? " " + L10n.text("With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has.") : "") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
                               + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
+                if playsLastChannel { TVSettingsToggle(title: L10n.text("Start Without Waiting"), isOn: $startsWithoutWaiting) }
                 TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
                 TVSettingsToggle(title: L10n.text("Sort Lines by Response Time"), isOn: $sortsLines)
                 TVSettingsToggle(title: L10n.text("Merge Channels Across Playlists"), isOn: $mergesPlaylists)

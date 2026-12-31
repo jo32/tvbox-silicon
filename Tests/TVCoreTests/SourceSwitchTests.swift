@@ -41,4 +41,7 @@ private func episodes(_ names: [String], flag: String = "线路一") -> [Episode
     #expect(SourceSwitch.episode(named: "S02E03", in: episodes(["S01E03"], flag: "一季")) == nil)
     #expect(SourceSwitch.episode(named: "HD中字", in: episodes(["正片"], flag: "x"))?.name == "正片")
     #expect(SourceSwitch.episode(named: "第3集", in: []) == nil)
+    // Never the first episode for one it can't place.
+    #expect(SourceSwitch.episode(named: "花絮", in: numbered) == nil)
+    #expect(SourceSwitch.episode(named: "第12集", in: episodes(["正片"], flag: "x")) == nil)
 }

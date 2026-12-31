@@ -3745,7 +3745,7 @@ private struct BatteryGauge: View {
         HStack(spacing: 1.5) {
             if showsPercentage {
                 Text(verbatim: "\(BatteryPercentage.percent(level))")
-                    .font(.system(size: percentageSize, weight: .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
+                    .font(.system(size: percentageSize, weight: percentageSize > 10 ? .semibold : .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
             }
             RoundedRectangle(cornerRadius: height / 3, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)

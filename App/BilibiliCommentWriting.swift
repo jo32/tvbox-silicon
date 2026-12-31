@@ -245,11 +245,19 @@ struct BilibiliCommentActions: View {
     var like: (() -> Void)? = nil
     let reply: () -> Void
     var delete: (() -> Void)?
+    /// Not on Apple TV: one more stop for the remote on every comment.
+    private var likeButton: (() -> Void)? {
+        #if os(tvOS)
+        nil
+        #else
+        like
+        #endif
+    }
 
     var body: some View {
         let count = likes ?? comment.likes
         HStack(spacing: 18) {
-            if let like {
+            if let like = likeButton {
                 Button(action: like) {
                     HStack(spacing: 4) {
                         Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")

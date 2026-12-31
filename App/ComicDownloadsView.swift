@@ -140,9 +140,8 @@ struct MangaChapterCacheButton: View {
     }
 }
 
-/// Direct top-bar Cache button inside the manga reader (#11447): caches the current chapter, all chapters,
-/// unread chapters, or the next few unread chapters without leaving the reader.
-struct MangaReaderCacheButton: View {
+/// Caching without leaving the reader (#11447), in its menu: this chapter, all of them, or the unread ones.
+struct MangaReaderCacheMenu: View {
     let comic: MangaComic
     let chapter: MangaChapter?
     let chapters: [MangaChapter]
@@ -150,7 +149,6 @@ struct MangaReaderCacheButton: View {
     var body: some View {
         let library = ComicDownloadLibrary.shared
         if ComicDownloadSupport.allows(comic) {
-            let cached = library.item(comic, chapter: chapter?.id)?.status == .completed
             Menu {
                 MangaChapterCacheMenuItems(comic: comic, chapter: chapter, chapters: chapters)
                 if !chapters.isEmpty {
@@ -174,15 +172,7 @@ struct MangaReaderCacheButton: View {
                     }
                     .disabled(next.isEmpty)
                 }
-            } label: {
-                Image(systemName: cached ? "arrow.down.circle.fill" : "arrow.down.circle")
-                    .font(.headline)
-                    .frame(width: 36, height: 36)
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-            .glassSurface(MangaReaderChrome.glass, in: Circle())
-            .help(L10n.text("Cache"))
-            .accessibilityLabel(L10n.text("Cache"))
+            } label: { Label(L10n.text("Cache"), menuIcon: "arrow.down.circle") }
             .accessibilityIdentifier("manga.reader.cache")
         }
     }

@@ -550,6 +550,8 @@ struct TMDBLookupStatus: View {
     let lookup: TMDBLookup
     /// The source's title, for the manual picker's search; empty leaves the entry out.
     var title: String = ""
+    /// Opens the Douban matcher, beside the TMDB one while the title has no match; nil leaves it out.
+    var matchDouban: (() -> Void)? = nil
     @State private var choosing = false
     var body: some View {
         switch lookup.phase {
@@ -572,27 +574,29 @@ struct TMDBLookupStatus: View {
             .accessibilityElement(children: .combine)
         case .ambiguous:
             TMDBChoices(lookup: lookup)
-        case .notFound, .failed:
-            if !title.isEmpty {
-                HStack(spacing: 12) {
-                    Text(L10n.text("This title isn't matched to TMDB yet."))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Button(L10n.text("Match This Title…")) { choosing = true }
-                        .accessibilityIdentifier("detail.tmdb.match")
-                    TMDBBadge()
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        case .notFound where !title.isEmpty:
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { matchButtons }
+                VStack(alignment: .leading, spacing: 10) { matchButtons }
+            }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 #if os(tvOS)
                 .fullScreenCover(isPresented: $choosing) { TMDBTVPicker(lookup: lookup, title: title) }
                 #else
                 .sheet(isPresented: $choosing) { TMDBPicker(lookup: lookup, title: title) }
                 #endif
-            }
         default:
             EmptyView()
+        }
+    }
+    @ViewBuilder private var matchButtons: some View {
+        Button { choosing = true } label: { Label(L10n.text("Match This Title…"), systemImage: "magnifyingglass") }
+            .controlButton()
+            .accessibilityIdentifier("detail.tmdb.match")
+        if let matchDouban {
+            Button(action: matchDouban) { Label(L10n.text("Match Douban Title"), systemImage: "link") }
+                .controlButton()
+                .accessibilityIdentifier("detail.douban.match")
         }
     }
 }
@@ -971,69 +975,38 @@ struct TMDBPicker: View {
     @State private var query: String
     @State private var results: [TMDBMatch.SearchResult] = []
     @State private var searching = false
+    /// A search has answered, so an empty page says there is nothing instead of staying blank.
+    @State private var searched = false
+    /// Nothing is matched yet: there is no wrong title to turn down.
+    @State private var unmatched = false
     @State private var selecting = false
-    /// Naming the work by link or ID (#10882), for a title no search finds under the source's name.
-    @State private var link = ""
-    /// What a bare ID is; a link says so itself and ignores this.
-    @State private var bareID: BareID = .tv
-    @State private var found: TMDBMatch.Details?
+    /// What a pasted link names (#10882), for a title no search finds under the source's name.
+    @State private var found: (details: TMDBMatch.Details, season: Int?)?
+    /// The season a Douban link names, for the TMDB titles found by its name.
     @State private var foundSeason: Int?
-    /// The Douban title a pasted subject resolved to, while its TMDB results are on the page.
-    @State private var doubanTitle: String?
     @State private var linkFailed = false
-    @State private var resolving = false
-
-    private enum BareID: String, CaseIterable, Identifiable {
-        case tv, movie, douban
-        var id: String { rawValue }
-        var label: String {
-            switch self {
-            case .tv: L10n.text("TV Series")
-            case .movie: L10n.text("Movie")
-            case .douban: L10n.text("Douban")
-            }
-        }
-    }
 
     init(lookup: TMDBLookup, title: String, didChoose: @escaping () -> Void = {}) {
         self.lookup = lookup
         self.didChoose = didChoose
+        _unmatched = State(initialValue: lookup.phase == .notFound)
         _query = State(initialValue: title)
     }
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    TextField(L10n.text("TMDB or Douban link or ID"), text: $link)
-                        #if os(iOS)
-                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        #endif
-                        .onChange(of: link) { _, _ in found = nil; doubanTitle = nil; linkFailed = false }
-                        .accessibilityIdentifier("tmdb.picker.link")
-                    Picker(L10n.text("A bare ID is"), selection: $bareID) {
-                        ForEach(BareID.allCases) { kind in Text(kind.label).tag(kind) }
-                    }
-                    .pickerStyle(.segmented)
-                    Button(L10n.text("Search")) { Task { await resolveLink() } }
-                        .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || resolving)
-                        .accessibilityIdentifier("tmdb.picker.link.search")
-                    if resolving {
-                        HStack(spacing: 10) { ProgressView(); Text(L10n.text("Searching…")).foregroundStyle(.secondary) }
-                    } else if let found {
-                        // What the link named, to confirm before it becomes this video's match.
-                        row(name: found.name, year: found.year, type: found.mediaType, poster: found.poster) {
-                            await lookup.choose(found.mediaType, id: found.id, season: foundSeason)
+                if let found {
+                    // Shown first: it becomes this video's match only when it is picked.
+                    Section(L10n.text("TMDB")) {
+                        row(name: found.details.name, year: found.details.year, type: found.details.mediaType, poster: found.details.poster) {
+                            await lookup.choose(found.details.mediaType, id: found.details.id, season: found.season)
                         }
-                    } else if linkFailed {
-                        Label(L10n.text("Could not find that title. Check the link or ID."),
-                              systemImage: "exclamationmark.magnifyingglass")
-                            .foregroundStyle(.secondary)
                     }
-                } header: {
-                    Text(L10n.text("Match by Link or ID"))
-                } footer: {
-                    Text(L10n.text("Paste a TMDB or Douban link, or an ID. A Douban title is looked up on TMDB for you to confirm."))
+                } else if linkFailed {
+                    Section {
+                        Label(L10n.text("Nothing was found at that link."), systemImage: "exclamationmark.magnifyingglass").foregroundStyle(.secondary)
+                    }
                 }
                 if !lookup.candidates.isEmpty && results.isEmpty {
                     Section(L10n.text("Suggestions")) {
@@ -1045,7 +1018,7 @@ struct TMDBPicker: View {
                     }
                 }
                 if !results.isEmpty {
-                    Section(doubanTitle.map { L10n.text("TMDB — %@ on Douban", $0) } ?? L10n.text("TMDB")) {
+                    Section(L10n.text("TMDB")) {
                         ForEach(results) { result in
                             row(name: result.name, year: result.year, type: result.mediaType, poster: result.poster) {
                                 await lookup.choose(result.mediaType, id: result.id, season: foundSeason)
@@ -1053,17 +1026,25 @@ struct TMDBPicker: View {
                         }
                     }
                 }
-                Section {
-                    Button(L10n.text("None of These"), role: .destructive) { select { await lookup.reject() } }
+                if !unmatched {
+                    Section {
+                        Button(L10n.text("None of These"), role: .destructive) { select { await lookup.reject() } }
+                    }
                 }
             }
             #if !os(tvOS)
-            .pageSearchable(text: $query, prompt: L10n.text("Search TMDB"))
+            .pageSearchable(text: $query, prompt: L10n.text("Title, or a TMDB or Douban link"))
             #endif
             .onSearchSubmit { Task { await search() } }
             .disabled(selecting)
-            .overlay { if searching || selecting { ProgressView() } }
-            .navigationTitle(L10n.text("Not This Title?"))
+            .overlay {
+                if searching || selecting { ProgressView() }
+                else if searched, results.isEmpty, found == nil, !linkFailed, lookup.candidates.isEmpty {
+                    ContentUnavailableView(L10n.text("No Results"), systemImage: "magnifyingglass",
+                                           description: Text(L10n.text("Try another name, or paste a TMDB or Douban link.")))
+                }
+            }
+            .navigationTitle(L10n.text(unmatched ? "Match This Title" : "Not This Title?"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -1080,46 +1061,23 @@ struct TMDBPicker: View {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         searching = true
-        defer { searching = false }
-        doubanTitle = nil; foundSeason = nil
-        results = (try? await TMDBMatch.search(text)) ?? []
-    }
-
-    /// A pasted link or ID (#10882). A TMDB link (or a bare TMDB ID, as the picker above says) names the
-    /// work itself: its details are shown to confirm, and choosing saves the same choice a candidate
-    /// would, season included, so the detail page and the intro/outro lookup both take it. A Douban
-    /// subject names the work on Douban only, so its title is searched on TMDB and the viewer confirms
-    /// which result it is — never matched unseen, as two works can share a name. Nothing is saved until
-    /// a row is tapped.
-    private func resolveLink() async {
-        let text = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !resolving else { return }
-        resolving = true
-        defer { resolving = false }
-        found = nil; foundSeason = nil; doubanTitle = nil; linkFailed = false
+        defer { searching = false; searched = true }
+        found = nil; foundSeason = nil; linkFailed = false
         if let reference = TMDBMatch.reference(text) {
-            found = try? await TMDBMatch.details(reference.mediaType, id: reference.id, season: reference.season)
-            foundSeason = reference.season
+            results = []
+            found = (try? await TMDBMatch.details(reference.mediaType, id: reference.id, season: reference.season)).map { ($0, reference.season) }
             linkFailed = found == nil
-            return
-        }
-        let doubanID = DoubanRating.subjectID(text)
-        if let doubanID, text.contains("douban") || bareID == .douban {
-            guard let subject = try? await DoubanRating.subject(doubanID) else { linkFailed = true; return }
-            let matches = (try? await TMDBMatch.search(subject.title)) ?? []
-            results = matches.filter { $0.mediaType == subject.mediaType }
-            doubanTitle = subject.title
-            foundSeason = subject.season
+        } else if text.contains("douban.com") {
+            // Douban names the work; which of TMDB's titles it is stays the viewer's to say, as two can share a name.
+            results = []
+            if let id = DoubanRating.subjectID(text), let subject = try? await DoubanRating.subject(id) {
+                foundSeason = subject.season
+                results = ((try? await TMDBMatch.search(subject.title)) ?? []).filter { $0.mediaType == subject.mediaType }
+            }
             linkFailed = results.isEmpty
-            return
+        } else {
+            results = (try? await TMDBMatch.search(text)) ?? []
         }
-        if let id = Int(text), id > 0, bareID != .douban {
-            let type: TMDBMatch.MediaType = bareID == .tv ? .tv : .movie
-            found = try? await TMDBMatch.details(type, id: id, season: nil)
-            linkFailed = found == nil
-            return
-        }
-        linkFailed = true
     }
 
     /// Keep the picker open until the choice is saved: dismissing sooner can miss the recovery callback.
@@ -1154,10 +1112,15 @@ struct TMDBTVPicker: View {
     @State private var query: String
     @State private var results: [TMDBMatch.SearchResult] = []
     @State private var searching = false
+    /// A search has answered, so an empty page says there is nothing instead of staying blank.
+    @State private var searched = false
+    /// Nothing is matched yet: there is no wrong title to turn down.
+    @State private var unmatched = false
 
     init(lookup: TMDBLookup, title: String, didChoose: @escaping () -> Void = {}) {
         self.lookup = lookup
         self.didChoose = didChoose
+        _unmatched = State(initialValue: lookup.phase == .notFound)
         _query = State(initialValue: title)
     }
 
@@ -1165,7 +1128,7 @@ struct TMDBTVPicker: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 40) {
-                    Text(L10n.text("Not This Title?")).font(.title2.weight(.bold))
+                    Text(L10n.text(unmatched ? "Match This Title" : "Not This Title?")).font(.title2.weight(.bold))
                     if !lookup.candidates.isEmpty {
                         shelf(L10n.text("Suggestions"), lookup.candidates.map { ($0.key, TMDBCandidateTile(candidate: $0), $0.mediaType, $0.id) })
                     }
@@ -1177,9 +1140,11 @@ struct TMDBTVPicker: View {
                         })
                     } else if searching {
                         ProgressView().frame(maxWidth: .infinity)
+                    } else if searched, lookup.candidates.isEmpty {
+                        ContentUnavailableView(L10n.text("No Results"), systemImage: "magnifyingglass").frame(maxWidth: .infinity)
                     }
                     HStack(spacing: 20) {
-                        Button(L10n.text("None of These")) { Task { await lookup.reject(); didChoose(); dismiss() } }.controlButton()
+                        if !unmatched { Button(L10n.text("None of These")) { Task { await lookup.reject(); didChoose(); dismiss() } }.controlButton() }
                         Button(L10n.text("Cancel")) { dismiss() }.controlButton()
                     }
                     .tvFocusSection()
@@ -1215,7 +1180,7 @@ struct TMDBTVPicker: View {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { results = []; return }
         searching = true
-        defer { searching = false }
+        defer { searching = false; searched = true }
         results = (try? await TMDBMatch.search(text)) ?? []
     }
 }

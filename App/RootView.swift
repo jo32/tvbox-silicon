@@ -762,6 +762,7 @@ struct RootView: View {
                     }
             }
             .environment(\.openRoute, moreStack.opener)
+            .environment(\.swapRoute, moreStack.swapper)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
             .onAppear {
                 moreShown = true

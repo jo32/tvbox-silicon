@@ -23,6 +23,7 @@ struct LiveView: View {
     @AppStorage("liveSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     /// Play Last Channel (#3985): Live TV opens on the channel watched last.
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LivePageRows.favoritesKey) private var showsFavoriteChannels = false
     @StoredSetting(LivePageRows.recentKey) private var showsRecentChannels = true
     /// Play Last Channel ran when the tab first showed; coming back from a playlist or the player doesn't run it again.
@@ -163,25 +164,42 @@ extension LiveView {
     }
 
     /// Plays the channel watched last, from its playlist as it loads now, so Previous/Next Channel and the channel list
-    /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, or the
-    /// playlist is gone or hidden. A playlist that can't be loaded right now, takes too long, or no longer lists
-    /// the channel still gets its kept channel tried, alone.
+    /// work as if it had been picked there (#3985). Nothing when the switch is off, something already plays, the
+    /// playlist is gone or hidden, or the playlist no longer lists the channel. A playlist that can't be loaded right now
+    /// still gets its channel tried, alone. With Start Without Waiting on, so does one still loading after four seconds,
+    /// and the player gets the rest of its channels when they arrive (#11004).
     private func resumeLastChannel() async {
         guard playsLastChannel, !resuming, store.playing == nil,
               let last = LastLiveChannel.load(from: Profiles.shared.currentDefaults),
               let source = store.liveSources.first(where: { $0.id == last.source }) else { return }
         resuming = true
         defer { resuming = false }
-        // Bounded, as a Recent Channels tap is: a playlist that takes too long must not open the player over
-        // whatever the viewer has gone on to browse in the meantime (#11004). Past the limit, or when the
-        // playlist no longer lists the channel, the kept channel itself is tried, as Recent Channels does.
-        let playlist = await RecentLiveRow.playlist(source, within: .seconds(4))
-        guard !Task.isCancelled, store.playing == nil else { return }
-        if let playlist, let found = last.match(in: playlist.channels) {
-            store.watch(found, from: playlist, of: source)
+        let loading = Task { try? await HTTPClient().playlist(source) }
+        var playlist: LivePlaylist?
+        var waited = true
+        if startsWithoutWaiting {
+            (playlist, waited) = await withTaskGroup(of: (LivePlaylist?, Bool).self) { group in
+                group.addTask { (await loading.value, true) }
+                group.addTask { try? await Task.sleep(for: .seconds(4)); return (nil, false) }
+                let first = await group.next() ?? (nil, true)
+                group.cancelAll()
+                return first
+            }
         } else {
-            store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
+            playlist = await loading.value
         }
+        guard !Task.isCancelled, store.playing == nil else { return loading.cancel() }
+        guard let playlist else {
+            store.watch(last.channel, in: LiveLineup(title: source.name, channels: [last.channel]), source: source)
+            guard !waited else { return }
+            // Not this view's task: the player covers the page, and the list is for the player.
+            Task { [store] in
+                if let late = await loading.value { store.fillLineup(of: last.channel, from: late, source: source) }
+            }
+            return
+        }
+        guard let found = last.match(in: playlist.channels) else { return }
+        store.watch(found, from: playlist, of: source)
     }
 }
 
@@ -267,7 +285,7 @@ struct RecentLiveRow: View {
         }
     }
 
-    static func playlist(_ source: LiveSource, within limit: Duration) async -> LivePlaylist? {
+    private static func playlist(_ source: LiveSource, within limit: Duration) async -> LivePlaylist? {
         await withTaskGroup(of: LivePlaylist?.self) { group in
             group.addTask { try? await HTTPClient().playlist(source) }
             group.addTask { try? await Task.sleep(for: limit); return nil }
