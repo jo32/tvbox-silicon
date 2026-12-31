@@ -136,6 +136,11 @@ struct DanmakuSettingsTests {
         #expect(white.allSatisfy { $0.color == 0xFFFFFF } && white.count == comments.count && white[0].text == "前方高能")
         #expect(DanmakuFilter.words(" a \n\n/b/\n") == ["a", "/b/"] && DanmakuFilter.stored(["a", "/b/"]) == "a\n/b/")
         #expect(DanmakuFilter.isPattern("/b/") && !DanmakuFilter.isPattern("//") && !DanmakuFilter.isPattern("a/"))
+        // The script conversion (#10864) draws the converted text; blocked words matched it as written.
+        #expect(DanmakuFilter(script: .traditional).apply(comments).first?.text == "前方高能")
+        #expect(DanmakuFilter(script: .simplified).apply([Danmaku(time: 1, position: .scroll, text: "頭髮")]).first?.text == "头发")
+        #expect(DanmakuFilter(words: ["头发"], script: .traditional)
+            .apply([Danmaku(time: 1, position: .scroll, text: "头发")]).isEmpty)
     }
 
 }

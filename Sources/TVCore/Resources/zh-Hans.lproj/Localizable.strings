@@ -5808,3 +5808,33 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
 "%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
+
+/* #10945 */
+"%lld Music Videos" = "共 %lld 支 MV";
+/* #11494 */
+"Java Plugins" = "Java 插件";
+"Node.js Runtime" = "Node.js 运行时";
+"Python Runtime" = "Python 运行时";
+"LX Music Scripts" = "LX 音乐脚本";
+"Downloaded Packages" = "已下载插件包";
+"Script Module Cache" = "脚本模块缓存";
+"Plugin Host Sessions" = "插件宿主会话";
+/* #11007 */
+"Create the script “%@”?" = "要新建脚本“%@”吗？";
+"Set source variable “%@”?" = "要设置源变量“%@”吗？";
+"Remove source variable “%@”?" = "要移除源变量“%@”吗？";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "读完 %d 章后";
+"Expand" = "展开";
+"Large Tiles" = "大磁贴";
+"Medium Tiles" = "中磁贴";
+"Small Tiles" = "小磁贴";
+"Storage by Plugin Type" = "各类插件占用";
+"Checking source variables…" = "正在查看源变量…";
+"Checked source variables" = "已查看源变量";
+"Changing a source variable…" = "正在更改源变量…";
+"Changed a source variable" = "已更改源变量";

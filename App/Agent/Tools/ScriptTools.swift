@@ -28,16 +28,16 @@ import TVCore
                 ], required: ["name"])) { args in try read(args) },
 
             AppTool("script_write", .destructive, """
-                Changes one of the viewer's scripts: either replace text (find, copied exactly from script_read \
-                without the line numbers, and replace; find must occur once unless occurrences says how many), or \
-                write the whole new content. The old version is kept as `<name>.bak`, and the subscription that \
-                uses the script reloads. Returns a unified diff. Test it with script_test afterwards.
+                Creates or changes one of the viewer's scripts (.py or .js): pass `content` to create a new \
+                script or replace the whole file, or pass `find` (copied exactly from script_read without line \
+                numbers) and `replace` to edit an existing script. Existing files keep a `<name>.bak` backup and \
+                reload any enabled subscription using them. Test with script_test afterwards.
                 """, Schema.object([
-                    "name": Schema.string("The script's file name from scripts_list."),
-                    "find": Schema.string("The exact text to replace."),
+                    "name": Schema.string("The script's file name (.py or .js), existing or new."),
+                    "find": Schema.string("The exact text to replace (existing scripts only)."),
                     "replace": Schema.string("What to put in its place (may be empty)."),
                     "occurrences": Schema.integer("How many times `find` occurs, when more than once; all are replaced.", minimum: 1),
-                    "content": Schema.string("The whole new script, instead of find and replace."),
+                    "content": Schema.string("The whole new script, to create a new file or replace an existing one."),
                 ], required: ["name"]), summary: { args in writeSummary(args) }) { args in try await write(args, store) },
 
             AppTool("script_test", .read, """
@@ -49,15 +49,37 @@ import TVCore
                     "query": Schema.string("What to search for (default: the first title the home page lists)."),
                     "timeout_seconds": Schema.integer("Per step (default 30).", minimum: 5, maximum: 60),
                 ], required: ["name"])) { args in try await test(args, store) },
+
+            AppTool("source_variables_list", .read, """
+                Lists the names and subscription scopes of saved Source Variables (ENV keys for Python/JavaScript \
+                sources). Never returns secret values.
+                """, Schema.object()) { _ in try listVariables(store) },
+
+            AppTool("source_variable_set", .destructive, """
+                Sets or removes a Source Variable (ENV key/value stored in Keychain for Python/JavaScript sources). \
+                Pass an empty `value` to remove it. Omit `subscription_id` to apply to all subscriptions. Never \
+                returns the plaintext value.
+                """, Schema.object([
+                    "key": Schema.string("Variable name: ASCII letters, digits, _, -, or . (max 64 chars)."),
+                    "value": Schema.string("Variable value to save, or empty string to remove."),
+                    "subscription_id": Schema.string("Optional subscription id from subscriptions_list; omit for all subscriptions."),
+                ], required: ["key", "value"]), secrets: ["value"], summary: { args in variableSummary(args, store) }) { args in try setVariable(args, store) },
         ]
     }
 
     // MARK: Files
 
-    static func file(_ name: String) throws -> URL {
-        guard extensions.contains((name as NSString).pathExtension.lowercased()), let url = ImportedFiles.file(named: name) else {
-            throw AgentToolError("`\(name)` isn't one of the viewer's scripts. Call scripts_list for the names.")
+    static func validURL(_ name: String) throws -> URL {
+        guard extensions.contains((name as NSString).pathExtension.lowercased()),
+              ImportedFiles.storedName(for: name) == name,
+              let url = ImportedFiles.file(named: name) else {
+            throw AgentToolError("`\(name)` must be a valid .py or .js file name.")
         }
+        return url
+    }
+
+    static func file(_ name: String) throws -> URL {
+        let url = try validURL(name)
         guard FileManager.default.fileExists(atPath: url.path) else { throw AgentToolError("No script is called `\(name)`. Call scripts_list.") }
         return url
     }
@@ -124,6 +146,10 @@ import TVCore
 
     private static func writeSummary(_ args: AgentArguments) -> (summary: String, detail: String?) {
         let name = ((try? args.string("name")) ?? nil) ?? "?"
+        if let url = try? validURL(name), !FileManager.default.fileExists(atPath: url.path),
+           let content = (try? args.string("content")) ?? nil {
+            return (L10n.text("Create the script “%@”?", name), AgentScriptText.unifiedDiff(old: "", new: content, name: name, maxLines: 60))
+        }
         guard let url = try? file(name), let old = try? text(url), let new = try? edited(args, old: old) else {
             return (L10n.text("Change the script “%@”?", name), nil)
         }
@@ -132,7 +158,20 @@ import TVCore
 
     private static func write(_ args: AgentArguments, _ store: Store) async throws -> JSONValue {
         let name = try args.requiredString("name")
-        let url = try file(name)
+        let url = try validURL(name)
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        if !exists {
+            guard let content = try args.string("content"), try args.string("find") == nil, try args.string("replace") == nil else {
+                throw AgentToolError("No script is called `\(name)`. Pass `content` to create a new script.")
+            }
+            let bytes = Data(content.utf8)
+            guard bytes.count <= maxBytes else { throw AgentToolError("The script is larger than 1 MB.") }
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: url, options: .atomic)
+            Diagnostics.shared.record(.info, "agent", "script_write create \(name) bytes=\(bytes.count)")
+            await ScriptRuntime.shared.forget(scriptURL: ImportedFiles.address(named: name))
+            return .obj(["name": .str(name), "created": .bool(true), "changed": .bool(true), "bytes": .num(bytes.count)])
+        }
         let old = try text(url)
         let new = try edited(args, old: old)
         let diff = AgentScriptText.unifiedDiff(old: old, new: new.text, name: name)
@@ -218,5 +257,70 @@ import TVCore
 
     private static func ms(_ duration: Duration) -> Int {
         Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
+    }
+
+    // MARK: Source Variables (#11007)
+
+    /// The value on the device's own confirmation: its last two characters tell a long one from another, a short one
+    /// shows nothing. An agent never gets any part of it.
+    private static func covered(_ value: String) -> String { "••••••" + (value.count >= 12 ? value.suffix(2) : "") }
+
+    private static func listVariables(_ store: Store) throws -> JSONValue {
+        let variables = try SourceVariables.load()
+        let items: [JSONValue] = variables.map { variable in
+            let entry = variable.config.flatMap { address in store.subscriptions.first { $0.address == address } }
+            return .obj([
+                "key": .str(variable.key),
+                "scope": .str(entry.map(SubscriptionTools.title) ?? (variable.config == nil ? "all" : "unknown")),
+                "subscription_id": entry.map { .str(AgentLookup.subscriptionID($0)) },
+            ])
+        }
+        return .capped("variables", items, limit: 50)
+    }
+
+    private static func variableSummary(_ args: AgentArguments, _ store: Store) -> (summary: String, detail: String?) {
+        let key = ((try? args.string("key")) ?? nil) ?? "?"
+        let rawValue = ((try? args.string("value")) ?? nil) ?? ""
+        let cleaned = SourceVariables.cleanValue(rawValue, forKey: key)
+        let entry = ((try? args.string("subscription_id")) ?? nil).flatMap { try? AgentLookup.subscriptionEntry($0, store: store) }
+        let scope = entry.map(SubscriptionTools.title) ?? L10n.text("All Subscriptions")
+        if cleaned.isEmpty {
+            return (L10n.text("Remove source variable “%@”?", key), scope)
+        }
+        return (L10n.text("Set source variable “%@”?", key), "\(key) = \(covered(cleaned)) (\(scope))")
+    }
+
+    private static func setVariable(_ args: AgentArguments, _ store: Store) throws -> JSONValue {
+        let key = try args.requiredString("key").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard SourceVariables.isValidKey(key) else {
+            throw AgentToolError("Invalid variable key `\(key)`. Use ASCII letters, digits, _, -, or . (max 64 chars).")
+        }
+        let rawValue = try args.string("value") ?? ""
+        let cleaned = SourceVariables.cleanValue(rawValue, forKey: key)
+        let entry: SubscriptionEntry?
+        if let id = try args.string("subscription_id"), !id.isEmpty {
+            entry = try AgentLookup.subscriptionEntry(id, store: store)
+        } else {
+            entry = nil
+        }
+        let config = entry?.address
+        var variables = try SourceVariables.load()
+        if cleaned.isEmpty {
+            let before = variables.count
+            variables.removeAll { $0.key == key && $0.config == config }
+            if variables.count != before { try SourceVariables.save(variables) }
+            Diagnostics.shared.record(.info, "agent", "source_variable_set remove \(key)")
+            return .obj(["key": .str(key), "scope": .str(entry.map(SubscriptionTools.title) ?? "all"),
+                         "action": .str(variables.count != before ? "removed" : "unchanged")])
+        }
+        if let index = variables.firstIndex(where: { $0.key == key && $0.config == config }) {
+            variables[index].value = cleaned
+        } else {
+            variables.append(SourceVariable(key: key, value: cleaned, config: config))
+        }
+        try SourceVariables.save(variables)
+        Diagnostics.shared.record(.info, "agent", "source_variable_set save \(key)")
+        return .obj(["key": .str(key), "scope": .str(entry.map(SubscriptionTools.title) ?? "all"),
+                     "action": .str("saved")])
     }
 }

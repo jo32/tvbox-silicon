@@ -5810,3 +5810,33 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
 "%lld comics queued for caching." = "%lld comics queued for caching.";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";
+
+/* #10945 */
+"%lld Music Videos" = "%lld Music Videos";
+/* #11494 */
+"Java Plugins" = "Java Plugins";
+"Node.js Runtime" = "Node.js Runtime";
+"Python Runtime" = "Python Runtime";
+"LX Music Scripts" = "LX Music Scripts";
+"Downloaded Packages" = "Downloaded Packages";
+"Script Module Cache" = "Script Module Cache";
+"Plugin Host Sessions" = "Plugin Host Sessions";
+/* #11007 */
+"Create the script “%@”?" = "Create the script “%@”?";
+"Set source variable “%@”?" = "Set source variable “%@”?";
+"Remove source variable “%@”?" = "Remove source variable “%@”?";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "After %d Chapters";
+"Expand" = "Expand";
+"Large Tiles" = "Large Tiles";
+"Medium Tiles" = "Medium Tiles";
+"Small Tiles" = "Small Tiles";
+"Storage by Plugin Type" = "Storage by Plugin Type";
+"Checking source variables…" = "Checking source variables…";
+"Checked source variables" = "Checked source variables";
+"Changing a source variable…" = "Changing a source variable…";
+"Changed a source variable" = "Changed a source variable";

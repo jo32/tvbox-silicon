@@ -853,7 +853,7 @@ struct DiscoverDetailView: View {
             episode = nil
             if store.subscription == nil { store.section = .settings }
             else if searchesHere { startSources(manual: true) }
-            else { store.searchVideos(searchName) }
+            else { store.searchVideos(searchName, preferredYear: followItem.year) }
         } label: {
             // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
             Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
@@ -1865,7 +1865,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 HStack(spacing: 10) {
                                     Button {
-                                        if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
+                                        if sources.matches.isEmpty { store.searchVideos(searchName, preferredYear: item.year) } else { changing = true }
                                     } label: {
                                         Label(L10n.text(sources.matches.isEmpty ? "Global Search" : "Change Source"), systemImage: "magnifyingglass")
                                     }
@@ -2707,7 +2707,7 @@ extension DiscoverDetailView {
         episode = nil
         if store.subscription == nil { store.section = .settings }
         else if searchesHere { startSources(manual: true) }
-        else { store.searchVideos(searchName) }
+        else { store.searchVideos(searchName, preferredYear: followItem.year) }
     }
 
     func tvEpisodeScreen(_ value: TMDBMatch.EpisodeInfo) -> some View {

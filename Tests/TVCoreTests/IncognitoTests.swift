@@ -159,3 +159,28 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     other.set(["manga"], forKey: "incognitoScopes")
     #expect(Incognito(defaults: other).scopes == [.manga])
 }
+
+@Test func incognitoIsolatesStateAcrossProfiles() throws {
+    let profileA = try #require(UserDefaults(suiteName: "incognito-a-\(UUID().uuidString)"))
+    let profileB = try #require(UserDefaults(suiteName: "incognito-b-\(UUID().uuidString)"))
+    let origin = URL(string: "https://example.com/sub.json")!
+    let incognito = Incognito(defaults: profileA)
+
+    incognito.isOn = true
+    incognito.setSource(origin: origin, sourceKey: "s1", covered: true)
+    let sessionA = incognito.sessionID
+    #expect(incognito.isOn && sessionA != nil && incognito.coversSource(origin: origin, sourceKey: "s1"))
+
+    incognito.open(defaults: profileB)
+    #expect(!incognito.isOn && incognito.sessionID == nil && !incognito.coversSource(origin: origin, sourceKey: "s1"))
+    incognito.scopes = [.manga]
+    incognito.setSubscription(origin: origin, covered: true)
+
+    incognito.open(defaults: profileA)
+    #expect(incognito.isOn && incognito.scopes == Set(Incognito.Scope.allCases))
+    #expect(incognito.sessionID != nil && incognito.sessionID != sessionA)
+    #expect(incognito.coversSource(origin: origin, sourceKey: "s1") && !incognito.coversSubscription(origin: origin))
+
+    incognito.open(defaults: profileB)
+    #expect(incognito.scopes == [.manga] && incognito.coversSubscription(origin: origin))
+}

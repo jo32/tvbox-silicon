@@ -4553,6 +4553,10 @@ struct VideoDetailView: View {
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
+    @AppStorage("episodesExpanded") private var expandsEpisodes = false
+    #if !os(tvOS)
+    @State private var episodesTop = PagePlace()
+    #endif
     /// 选集封面: the episodes as picture tiles even when TMDB has no still for them, the source's own cover
     /// standing in, else the episode number on a plate. Off, a source TMDB doesn't know keeps its small cards.
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
@@ -5878,6 +5882,30 @@ struct VideoDetailView: View {
         .accessibilityIdentifier("episodes.reverse")
     }
 
+    /// The row opened into a grid under its heading, or folded back (#11375). Remembered, so a viewer who prefers the grid
+    /// has it on every title.
+    private func expandEpisodes(_ expands: Bool) {
+        // Folding from far down a long grid would leave the page somewhere below the episodes.
+        if !expands { episodesTop.reveal() }
+        withAnimation(ContinuousMotion.settle) { expandsEpisodes = expands }
+    }
+
+    /// Under the row, and where All is while the grid is open, so it folds from either end.
+    private func episodeExpandButton(_ expands: Bool) -> some View {
+        Button { expandEpisodes(expands) } label: {
+            HStack(spacing: 5) {
+                Text(L10n.text(expands ? "Expand" : "Collapse"))
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).rotationEffect(.degrees(expands ? 0 : 180))
+            }
+            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            .padding(.horizontal, 14).frame(minHeight: 32)
+            .glassOrFill(.regular.interactive(), Color.clear, in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(expands ? "episodes.expand" : "episodes.collapse")
+    }
+
     /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
     /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
     /// Not while TMDB's own pictures are the tiles, or may still come: it would change nothing.
@@ -6841,15 +6869,16 @@ extension VideoDetailView {
                 let tile = compactTileWidth(items)
                 let compact = tile != nil
                 let stills = showsCompactEpisodes ? [:] : watchStills(items)
+                // More than the row shows at once: there is something to open.
+                let all = items.count > (compact ? 5 : 2), grid = all && expandsEpisodes
                 VStack(alignment: .leading, spacing: 12) {
                     if items.count > 1 || embed != nil {
-                        let all = items.count > (compact ? 5 : 2)
                         ViewThatFits(in: .horizontal) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 episodesHeading(items)
                                 Spacer(minLength: 8)
                                 episodesSourceControls(items)
-                                if all { allEpisodesButton }
+                                if grid { episodeExpandButton(false) } else if all { allEpisodesButton }
                                 if embed != nil { embeddedCacheButton }
                             }
                             // Too wide for one line (a long season or source name, a large text size): the line ran off
@@ -6858,12 +6887,13 @@ extension VideoDetailView {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     episodesHeading(items)
                                     Spacer(minLength: 8)
-                                    if all { allEpisodesButton }
+                                    if grid { episodeExpandButton(false) } else if all { allEpisodesButton }
                                     if embed != nil { embeddedCacheButton }
                                 }
                                 HStack(spacing: 8) { episodesSourceControls(items) }
                             }
                         }
+                        .background { PagePlace.Finder(place: episodesTop) }
                         if embed != nil { embeddedSource }
                     } else if flags.count > 1 {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -6893,9 +6923,10 @@ extension VideoDetailView {
                                 .padding(.horizontal, -rowInset)
                         }
                         // Each page is a row of its own, so it opens at its start or at the episode playing.
-                        episodeRow(page.map { Array(items[pages[$0]]) } ?? items, tile: tile, stills: stills).id(page)
+                        episodeRow(page.map { Array(items[pages[$0]]) } ?? items, tile: tile, stills: stills, grid: grid).id(page)
                             // The next episode may be on another page: back to the one that holds it.
                             .onChange(of: currentEpisodeID) { episodePage = nil }
+                        if all { episodeExpandButton(!grid).frame(maxWidth: .infinity) }
                     } else {
                         singleVideoName(items)
                     }
@@ -6960,29 +6991,41 @@ extension VideoDetailView {
     }
 
     /// The row itself, edge to edge. On the Mac, whose mouse wheel doesn't scroll sideways, a `ScrollStrip` with arrows.
-    @ViewBuilder private func episodeRow(_ items: [Episode], tile: CGFloat?, stills: [Episode.ID: TMDBMatch.EpisodeInfo]) -> some View {
+    @ViewBuilder private func episodeRow(_ items: [Episode], tile: CGFloat?, stills: [Episode.ID: TMDBMatch.EpisodeInfo], grid: Bool) -> some View {
         let marks = watchMarks(items), overviews = TMDBEpisodeTile.hasOverviews(stills.values)
         // Once any episode in the row shows a TMDB still, every episode uses the same tile so unmatched
         // items (intros, extras) never leave a 54pt card ahead of 200pt stills (#10681).
         let pictures = !showsCompactEpisodes && (!stills.isEmpty || showsEpisodeCovers)
-        let cards = LazyHStack(alignment: .top, spacing: pictures ? 12 : 8) {
-            ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id)) }
+        if grid {
+            let gap: CGFloat = pictures ? 12 : 8
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: pictures ? 160 : tile ?? 150), spacing: gap, alignment: .top)], spacing: pictures ? 16 : 8) {
+                ForEach(shownOrder(items)) {
+                    watchEpisodeCard($0, tile: tile, fill: true, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id))
+                }
+            }
+            .transition(ContinuousMotion.panelTransition)
+        } else {
+            let cards = LazyHStack(alignment: .top, spacing: pictures ? 12 : 8) {
+                ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], overviews: overviews, pictures: pictures, watch: marks.state($0.id)) }
+            }
+                .scrollTargetLayout()
+                .padding(.horizontal, rowInset)
+            #if os(macOS)
+            ScrollStrip(scrollTo: currentEpisodeID, overlayArrows: true) { cards }
+                .padding(.horizontal, -rowInset)
+                .transition(ContinuousMotion.panelTransition)
+            #else
+            // scrollPosition rather than ScrollViewReader: scrollTo also scrolls the page's vertical
+            // scroll view, which pushed the title under the player.
+            ScrollView(.horizontal) { cards }
+                .scrollIndicators(.never)
+                .modifier(FollowsEpisode(currentEpisodeID))
+                // Edge to edge, unclipped: the tiles' glass shadow ran past the row and was cut off in a band (#293).
+                .scrollClipDisabled()
+                .padding(.horizontal, -rowInset)
+                .transition(ContinuousMotion.panelTransition)
+            #endif
         }
-            .scrollTargetLayout()
-            .padding(.horizontal, rowInset)
-        #if os(macOS)
-        ScrollStrip(scrollTo: currentEpisodeID, overlayArrows: true) { cards }
-            .padding(.horizontal, -rowInset)
-        #else
-        // scrollPosition rather than ScrollViewReader: scrollTo also scrolls the page's vertical
-        // scroll view, which pushed the title under the player.
-        ScrollView(.horizontal) { cards }
-            .scrollIndicators(.never)
-            .modifier(FollowsEpisode(currentEpisodeID))
-            // Edge to edge, unclipped: the tiles' glass shadow ran past the row and was cut off in a band (#293).
-            .scrollClipDisabled()
-            .padding(.horizontal, -rowInset)
-        #endif
     }
 
     /// The page's margin, which the row and the lines run past to the screen's edges.
@@ -9610,5 +9653,45 @@ extension View {
     @ViewBuilder func refreshable(if enabled: Bool, action: @escaping @MainActor @Sendable () async -> Void) -> some View {
         if enabled { refreshable { await action() } } else { self }
     }
+}
+#endif
+
+#if !os(tvOS)
+/// A place on a scrolling page to come back to, for content that folds away above the finger. The pages that show a
+/// `VideoDetailView` scroll in views of their own, so it finds the one it is in.
+@MainActor private final class PagePlace {
+    /// Room left above it, clear of the fade at a page's top.
+    private static let margin = 28.0
+    #if os(macOS)
+    fileprivate weak var view: NSView?
+    func reveal() {
+        guard let view, let scroll = view.enclosingScrollView, let page = scroll.documentView else { return }
+        let clip = scroll.contentView, y = view.convert(view.bounds, to: page).minY - Self.margin
+        guard page.isFlipped, y < clip.bounds.minY else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.32
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+            clip.animator().setBoundsOrigin(NSPoint(x: clip.bounds.minX, y: max(0, y)))
+        } completionHandler: { MainActor.assumeIsolated { scroll.reflectScrolledClipView(clip) } }
+    }
+    struct Finder: NSViewRepresentable {
+        let place: PagePlace
+        func makeNSView(context: Context) -> NSView { let view = NSView(); place.view = view; return view }
+        func updateNSView(_ view: NSView, context: Context) { place.view = view }
+    }
+    #else
+    fileprivate weak var view: UIView?
+    func reveal() {
+        guard let view, let scroll = sequence(first: view, next: \.superview).lazy.compactMap({ $0 as? UIScrollView }).first else { return }
+        let top = scroll.adjustedContentInset.top, y = view.convert(view.bounds, to: scroll).minY - Self.margin
+        guard y < scroll.contentOffset.y + top else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: max(-top, y - top)), animated: true)
+    }
+    struct Finder: UIViewRepresentable {
+        let place: PagePlace
+        func makeUIView(context: Context) -> UIView { let view = UIView(); view.isUserInteractionEnabled = false; place.view = view; return view }
+        func updateUIView(_ view: UIView, context: Context) { place.view = view }
+    }
+    #endif
 }
 #endif

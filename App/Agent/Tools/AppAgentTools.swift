@@ -86,10 +86,10 @@ struct AppTool: AgentDescribedTool {
     private let body: @MainActor @Sendable (AgentArguments) async throws -> JSONValue
     private let describe: (@MainActor @Sendable (AgentArguments) -> (summary: String, detail: String?))?
 
-    init(_ name: String, _ effect: AgentToolEffect, _ description: String, _ parameters: JSONValue,
+    init(_ name: String, _ effect: AgentToolEffect, _ description: String, _ parameters: JSONValue, secrets: Set<String> = [],
          summary: (@MainActor @Sendable (AgentArguments) -> (summary: String, detail: String?))? = nil,
          run: @escaping @MainActor @Sendable (AgentArguments) async throws -> JSONValue) {
-        spec = AgentToolSpec(name: name, description: description, parameters: parameters, effect: effect)
+        spec = AgentToolSpec(name: name, description: description, parameters: parameters, effect: effect, secrets: secrets)
         body = run
         describe = summary
     }

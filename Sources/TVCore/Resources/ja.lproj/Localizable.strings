@@ -5810,3 +5810,33 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "選んだ漫画の全話がキャッシュ待ちに追加されます。すでにキャッシュ済みの話はスキップされます。";
 "%lld comics queued for caching." = "%lld 件の漫画をキャッシュ待ちに追加しました。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 件の漫画をキャッシュ待ちに追加できませんでした。ソースを確認して再試行してください。";
+
+/* #10945 */
+"%lld Music Videos" = "%lld 本の MV";
+/* #11494 */
+"Java Plugins" = "Java プラグイン";
+"Node.js Runtime" = "Node.js ランタイム";
+"Python Runtime" = "Python ランタイム";
+"LX Music Scripts" = "LX 音楽スクリプト";
+"Downloaded Packages" = "ダウンロード済みパッケージ";
+"Script Module Cache" = "スクリプトモジュールキャッシュ";
+"Plugin Host Sessions" = "プラグインホストセッション";
+/* #11007 */
+"Create the script “%@”?" = "スクリプト「%@」を作成しますか？";
+"Set source variable “%@”?" = "ソース変数「%@」を設定しますか？";
+"Remove source variable “%@”?" = "ソース変数「%@」を削除しますか？";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "%d チャプターの後";
+"Expand" = "展開";
+"Large Tiles" = "大きいタイル";
+"Medium Tiles" = "中くらいのタイル";
+"Small Tiles" = "小さいタイル";
+"Storage by Plugin Type" = "種類別の使用量";
+"Checking source variables…" = "ソース変数を確認中…";
+"Checked source variables" = "ソース変数を確認しました";
+"Changing a source variable…" = "ソース変数を変更中…";
+"Changed a source variable" = "ソース変数を変更しました";

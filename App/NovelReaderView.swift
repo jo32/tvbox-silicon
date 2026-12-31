@@ -2581,7 +2581,7 @@ struct NovelReaderView: View {
         let playing = active && reading.phase != .paused
         let rates = NovelReadAloud.rates
         let rateIndex = rates.firstIndex { abs($0 - reading.rate) < 0.01 } ?? 1
-        let timers: [NovelSleepTimer?] = [nil] + [15, 30, 45, 60, 90].map { .minutes($0) } + [.endOfChapter]
+        let timers: [NovelSleepTimer?] = [nil] + NovelSleepTimer.choices
         let timerIndex = timers.firstIndex(of: reading.sleepTimer) ?? 0
         return sidePanel(L10n.text("Listen")) {
             VStack(alignment: .leading, spacing: 40) {

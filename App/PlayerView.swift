@@ -4826,6 +4826,11 @@ extension Store {
         if let other = lineup(for: channel)?.neighbor(of: channel, back: back) {
             return PlayerStep(name: other.name, busy: false, channel: true) { [weak self] in self?.playing = other }
         }
+        if let neighbor = musicVideoNeighbor(back: back, from: channel) {
+            return PlayerStep(name: neighbor.item.title, busy: resolvingMusicVideo) { [weak self] in
+                self?.stepMusicVideo(back: back, from: channel)
+            }
+        }
         return nil
     }
 }
@@ -4872,6 +4877,10 @@ extension Store {
         #if os(iOS) || os(tvOS)
         if let session { EpisodeHandover.hold(session, after: channel) }
         #endif
+        if store.musicVideoNeighbor(back: false, from: channel) != nil {
+            store.stepMusicVideo(back: false, from: channel)
+            return
+        }
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
         // Apple TV always returns to the detail page at the end (#8293); iPhone, iPad and the Mac with Return to Video
