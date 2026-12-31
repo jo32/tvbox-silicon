@@ -62,8 +62,11 @@ struct LayoutBoard: View {
     let project: LayoutProject
     let entry: LayoutProject.Entry
     let data: PageData
+    /// What the page is about: its cover stands there until the scene is ready.
+    var about: PageData.Title?
     @Environment(\.colorScheme) private var scheme
     @State private var ready = false
+    @State private var shown = false
     /// ThreeRT runs one page at a time: this one only while it is on screen.
     @State private var onScreen = false
     @State private var night: Bool?
@@ -83,12 +86,14 @@ struct LayoutBoard: View {
                 GeometryReader { room in
                     ZStack {
                         Backdrop()
+                        // Under the scene until that has come in over it.
+                        if !shown, let about, about.poster != nil { LayoutCover(title: about, top: room.safeAreaInsets.top) }
                         if onScreen {
-                            PageScene(project: project, entry: entry.file, source: data, dark: scheme == .dark, safe: room.safeAreaInsets, freed: { ready = false; Task { await PageSceneTrial.over(); starts += 1 } }, night: { night = $0 },
-                                      ready: { withAnimation(.easeOut(duration: 0.3)) { ready = true } }, failed: { PlayerLayoutLibrary.shared.failed(page, $0) })
+                            PageScene(project: project, entry: entry.file, source: data, dark: scheme == .dark, safe: room.safeAreaInsets, freed: { ready = false; shown = false; Task { await PageSceneTrial.over(); starts += 1 } }, night: { night = $0 },
+                                      ready: { withAnimation(.easeOut(duration: 0.3)) { ready = true } completion: { shown = ready } }, failed: { PlayerLayoutLibrary.shared.failed(page, $0) })
                                 .id(starts).opacity(ready ? 1 : 0)
                         }
-                        if !ready { ProgressView() }
+                        if !ready, about?.poster == nil { ProgressView() }
                     }
                     .ignoresSafeArea()
                 }
@@ -96,7 +101,7 @@ struct LayoutBoard: View {
         }
         .barsColorScheme(night.map { $0 ? .dark : .light })
         .onAppear { onScreen = true }
-        .onDisappear { onScreen = false; ready = false }
+        .onDisappear { onScreen = false; ready = false; shown = false }
     }
 
     /// The page of the project in use that can be drawn here and now.
@@ -105,6 +110,30 @@ struct LayoutBoard: View {
         return (project, entry)
     }
     static func draws(_ page: LayoutProject.Page) -> Bool { entry(page) != nil }
+}
+
+/// The cover of a book in the light of its colours, about where a scene has the book.
+private struct LayoutCover: View {
+    let title: PageData.Title
+    let top: CGFloat
+    @State private var cover: UIImage?
+    var body: some View {
+        GeometryReader { room in
+            if let cover {
+                let hero = min(400, room.size.height * 0.42) - 34
+                Image(uiImage: cover).resizable().scaledToFill().frame(width: room.size.width, height: room.size.height).blur(radius: 70, opaque: true).overlay(.black.opacity(0.25)).clipped()
+                Image(uiImage: cover).resizable().scaledToFit().frame(height: hero * 0.78).clipShape(.rect(cornerRadius: 5)).shadow(color: .black.opacity(0.4), radius: 14, y: 10)
+                    .position(x: room.size.width / 2, y: top + 6 + hero / 2)
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: title.poster) {
+            guard let poster = title.poster else { return }
+            let data = if let comic = title.comic { try? await MangaImages.shared.data(source: comic, url: poster.absoluteString, kind: .cover) } else { try? await PosterFile.load(poster, headers: title.headers).data }
+            guard let data, let image = await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 480, height: 720)) else { return }
+            cover = image
+        }
+    }
 }
 
 /// The way back to the app's own page, for the menus of pages that have one.
@@ -164,7 +193,7 @@ struct LayoutWhole<Standard: View>: View {
     }
     var body: some View {
         if !gives, let (project, entry) = LayoutBoard.entry(page), entry.draw == .scene {
-            LayoutBoard(page: page, project: project, entry: entry, data: data).id(PlayerLayoutLibrary.shared.revision)
+            LayoutBoard(page: page, project: project, entry: entry, data: data, about: content().title).id(PlayerLayoutLibrary.shared.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); link() }
                 .onChange(of: content(), initial: true) { _, now in link(); data.show(now.title, items: now.items, related: now.related, wide: now.wide, open: open) }
         } else { standard() }

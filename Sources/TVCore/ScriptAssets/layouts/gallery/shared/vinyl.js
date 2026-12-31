@@ -1,10 +1,9 @@
-import { AdditiveBlending, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RingGeometry } from "three";
-import { abs, cameraPosition, Discard, dot, exp, float, Fn, fwidth, If, length, max, mix, modelWorldMatrix, mx_fractal_noise_float, mx_noise_float, normalize, normalWorld, positionLocal, positionWorld, pow, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { AdditiveBlending, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RingGeometry, Shape, Vector2 } from "three";
+import { abs, cameraPosition, Discard, dot, exp, float, Fn, fwidth, If, length, max, mix, modelWorldMatrix, mx_fractal_noise_float, mx_noise_float, normalize, normalLocal, normalWorld, positionLocal, positionWorld, pow, sign, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { borrow } from "./draw.js";
 import { palette, grey } from "./room.js";
 
-// Records of coloured, marbled vinyl, the slotted stands they wait in, and bars of light. A record is 2 wide and faces the camera.
+// Records of coloured, marbled vinyl, the blocks of wood they wait in, and bars of light. A record is 2 wide and faces the camera.
 const THICK = 0.028, LABEL = 0.35;
 let shapes = null, seeds = 0;
 const shape = () => shapes ??= {
@@ -38,7 +37,7 @@ export function record(page, song, { whole = false, dress = () => {} } = {}) {
     const shine = fan(lamps[0], 70).mul(0.62).add(fan(lamps[1], 130).mul(0.34)).mul(mix(float(0.35), uneven, cut));
     const facing = abs(dot(normalWorld, normalize(lamps[0].sub(positionWorld)))).mul(0.42).add(0.24);
     // What the bar under it sends through.
-    const lit = exp(positionWorld.y.sub(floor.max(-1)).mul(-2.4)).mul(under);
+    const lit = exp(positionWorld.y.sub(0.27).max(0).mul(-2.4)).mul(under);
     const body = base.mul(facing.add(lit.mul(0.95))).mul(mix(float(1), float(0.86), gaps.min(1))).add(mix(base, vec3(1), 0.5).mul(shine)).add(gaps.min(1).mul(shine).mul(0.3));
     return body.add(mix(base, vec3(1), 0.55).mul(smoothstep(0.984, 0.994, r)).mul(0.5)).mul(dim);
   })();
@@ -92,33 +91,65 @@ export function bar(length_, color = "#ffffff", { spill = 0.5, table = 3.2 } = {
   return { group, lit, power, tone };
 }
 
-// Two planks with a slot between them, in the record's colour, over a bar of light, and a name lying in that light.
+// A block of walnut with a slot sawn into it, 0.1 above the table's 0 at its deepest: a record stands in it. A bar of light lies before it,
+// the table mirrors it, and a name is cut into its front.
+const WIDE = 2.16, FRONT = 0.27, BACK = 0.36, TABLE = -0.03, LIGHT = 0.47;
+let block = null;
+function sawn() {
+  if (block) return block;
+  // Seen from its end: z to the right, y up.
+  const end = new Shape([[-0.34, TABLE + 0.012], [0.34, TABLE + 0.012], [0.3, FRONT - 0.02], [0.28, FRONT], [0.036, FRONT], [0.036, 0.084], [-0.036, 0.084], [-0.036, BACK], [-0.26, BACK], [-0.28, BACK - 0.02]].map(([z, y]) => new Vector2(z, y)));
+  block = new ExtrudeGeometry(end, { depth: WIDE - 0.024, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3, curveSegments: 1 }).rotateY(-Math.PI / 2).translate(WIDE / 2 - 0.012, 0, 0);
+  return block;
+}
 export function stand(page, name) {
-  const group = new Group(), main = uniform(new Color("#777")), dim = uniform(1), light = bar(2.72), planks = new Group();
-  const wood = new MeshBasicNodeMaterial();
-  wood.colorNode = main.mul(max(normalWorld.y, 0).mul(0.5).add(max(normalWorld.z, 0).mul(exp(positionWorld.y.mul(-5)).mul(1.15)).mul(light.lit).add(0.05))).add(vec3(1).mul(light.lit).mul(max(normalWorld.z, 0)).mul(exp(positionWorld.y.mul(-16))).mul(0.16)).mul(dim);
-  for (const [wide, high, z] of [[2.34, 0.19, 0.13], [2.5, 0.31, -0.13]]) { const plank = new Mesh(new RoundedBoxGeometry(wide, high, 0.11, 2, 0.012), wood); plank.position.set(0, high / 2 + 0.05, z); planks.add(plank); }
-  light.group.position.set(-0.02, 0.0, 0.36); light.group.rotation.y = -0.09;
+  const group = new Group(), main = uniform(new Color("#777")), dim = uniform(1), light = bar(WIDE - 0.2), planks = new Group();
+  const wood = (mirrored) => {
+    const made = new MeshBasicNodeMaterial();
+    made.colorNode = Fn(() => {
+      const p = positionLocal, n = normalLocal;
+      // The grain runs along the block, through it: rings that bend a little.
+      const bend = mx_noise_float(vec3(p.x.mul(0.9), p.y.mul(3), p.z.mul(3))).mul(0.12), ring = length(vec2(p.y.add(0.55).add(bend), p.z.sub(0.12).add(bend.mul(0.6)))).mul(120);
+      const rings = sin(ring).mul(0.5).add(0.5), pores = smoothstep(0.25, 0.7, mx_noise_float(vec3(p.x.mul(7), p.y.mul(150), p.z.mul(150))));
+      const tone = mix(vec3(0.2, 0.098, 0.048), vec3(0.42, 0.235, 0.125), rings.mul(0.55).add(bend.mul(2.4)).add(0.25)).mul(float(1).sub(pores.mul(0.35)));
+      const body = mix(tone, main.mul(0.6), 0.1);
+      // The bar is a line of light: what faces it is bright, and less so with every step away.
+      const over = max(abs(p.x).sub((WIDE - 0.2) / 2), 0), to = vec3(over.negate().mul(sign(p.x)), p.y.negate(), float(LIGHT).sub(p.z)), far = dot(to, to);
+      const lit = max(dot(n, to), 0).div(far.add(0.012)).mul(0.24).mul(light.lit);
+      // A little from above; hardly any gets into the slot, or under the record beside it.
+      const near = abs(p.z), slot = smoothstep(0.03, 0.16, near).mul(0.7).add(0.3), chord = float(1).sub(smoothstep(0.5, 0.75, abs(p.x))), shade = mix(float(1), slot, chord.mul(max(n.y, 0))).mul(near.lessThan(0.05).select(smoothstep(0.02, FRONT, p.y).mul(0.4), 1));
+      const above = max(dot(n, normalize(vec3(-0.35, 0.8, 0.5))), 0).mul(0.62).add(0.07);
+      // Oil on the wood: its edges catch the light. The record's colour falls on the top.
+      const rim = smoothstep(0.25, 0.7, n.y).mul(smoothstep(0.25, 0.7, n.z)).mul(0.3), fall = main.mul(max(n.y, 0)).mul(chord).mul(0.1);
+      const all = body.mul(above.mul(shade).add(lit)).add(vec3(1, 0.93, 0.84).mul(rim).mul(0.4)).add(fall.mul(shade)).add(vec3(1).mul(lit.mul(lit)).mul(0.012)).mul(dim);
+      return mirrored ? all.mul(exp(p.y.sub(TABLE).mul(-7))).mul(0.3) : all;
+    })();
+    return made;
+  };
+  const real = keep(new Mesh(sawn(), wood(false))), mirror = keep(new Mesh(sawn(), wood(true)));
+  mirror.scale.y = -1; mirror.position.y = TABLE * 2;
+  planks.add(real, mirror);
+  light.group.position.set(0, 0, LIGHT);
   group.add(planks, light.group);
-  // As thick letters, lying on the table.
+  // Cut into the front, which leans back a little.
   const words = new Group();
-  words.rotation.y = -0.09;
+  words.position.set(0, 0.135, 0.336); words.rotation.x = -0.15;
   group.add(words);
   const write = (name) => {
-    for (const old of [...words.children].reverse()) { words.remove(old); old.material.map?.dispose(); old.material.dispose(); old.geometry.dispose(); }
-    if (!name) return;
-    const face = page.text(name, { size: 40, weight: 650, color: "#ffffff", width: 420, align: "right" }), size = 0.0042, w = face.userData.width * size;
-    for (let i = 0; i < 5; i++) {
-      const letter = i === 4 ? face : new Mesh(face.geometry, face.material.clone());
-      letter.material.color.setScalar(i === 4 ? 1 : 0.16 + i * 0.05); letter.material.depthWrite = false;
-      letter.rotation.x = -0.75; letter.scale.setScalar(size); letter.position.set(1.3 - w / 2, -0.16 + i * 0.004, 0.72 + i * 0.006); letter.renderOrder = i;
+    for (const old of [...words.children]) { words.remove(old); old.material.map?.dispose(); old.material.dispose(); old.geometry.dispose(); }
+    if (!name?.trim()) return;
+    const size = 0.0031, face = page.text(name, { size: 40, weight: 650, color: "#ffffff", width: 590, align: "center" });
+    // The far edge of the cut catches the light, the rest is dark.
+    for (const [i, [tone, y]] of [["#e8b98a", -0.0045], ["#050201", 0]].entries()) {
+      const letter = i ? face : new Mesh(face.geometry.clone(), face.material.clone());
+      letter.material.color.set(tone); letter.material.depthWrite = false; letter.scale.setScalar(size); letter.position.set(0, y, i * 0.001); letter.renderOrder = i + 1;
       words.add(letter);
     }
   };
   write(name);
   return {
     group, planks, main, dim, write,
-    set lit(value) { light.lit.value = value; for (const one of words.children) one.material.opacity = value * 0.85; },
-    set light(value) { dim.value = value; light.power.value = value; if (value < 1) for (const one of words.children) one.material.opacity = Math.min(one.material.opacity, value); },
+    set lit(value) { light.lit.value = value; },
+    set light(value) { dim.value = value; light.power.value = value; for (const [i, one] of words.children.entries()) one.material.opacity = value * (i ? 1 : 0.45); },
   };
 }
