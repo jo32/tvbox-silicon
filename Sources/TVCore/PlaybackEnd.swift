@@ -2,6 +2,8 @@ import Foundation
 
 /// What the player does when the playing item reaches its end and the queue did not move on to another (#8293).
 public enum PlaybackEndDecision: Equatable, Sendable {
+    /// Play the same video again from the start (#11402).
+    case repeatCurrent
     /// Play the next file of the list the channel came from.
     case nextFile
     /// Play the video's next episode.
@@ -20,7 +22,11 @@ public enum PlaybackEnd {
     /// With neither left, Apple TV (`leavesAtEnd`) closes the player back to the detail page instead of leaving the
     /// finished picture on screen; the other players stay as they did, unless Return to Video Page at End is on
     /// (`PlaybackEndReturn`, #1827). With Auto-play Next off the player stays on every platform, as before.
-    public static func decision(hasNextFile: Bool, hasNextEpisode: Bool, autoPlayNext: Bool, leavesAtEnd: Bool) -> PlaybackEndDecision {
+    public static func decision(hasNextFile: Bool, hasNextEpisode: Bool, autoPlayNext: Bool, leavesAtEnd: Bool,
+                                repeatCurrent: Bool = false) -> PlaybackEndDecision {
+        // Repeat Current Video (#11402) is its own switch, separate from Auto-play Next: while it is on the
+        // same video starts over and nothing queues after it, whatever Auto-play Next says.
+        if repeatCurrent { return .repeatCurrent }
         guard autoPlayNext else { return .stay }
         if hasNextFile { return .nextFile }
         if hasNextEpisode { return .nextEpisode }
@@ -33,7 +39,8 @@ public enum PlaybackEnd {
     /// a last episode. Anything else (no playlist, or what ended isn't its entry) ends as `decision` says. With Auto-play
     /// Next off the player stays, as for episodes.
     public static func decision(hasNextFile: Bool, hasNextEpisode: Bool, autoPlayNext: Bool, leavesAtEnd: Bool,
-                                playlist: VideoPlaylistStep) -> PlaybackEndDecision {
+                                playlist: VideoPlaylistStep, repeatCurrent: Bool = false) -> PlaybackEndDecision {
+        if repeatCurrent { return .repeatCurrent }
         guard autoPlayNext else { return .stay }
         switch playlist {
         case .next: return .nextInPlaylist
