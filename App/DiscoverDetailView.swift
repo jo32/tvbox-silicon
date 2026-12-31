@@ -957,15 +957,15 @@ struct DiscoverDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
                 if !topButtonSearchesSources {
-                Button { startSources(manual: true) } label: {
-                    Label(L10n.text("Search Sources"), systemImage: "magnifyingglass")
-                }
-                #if os(tvOS)
-                .glassPill()
-                #else
-                .controlButton()
-                #endif
-                .accessibilityIdentifier("discover.sources.start")
+                    Button { startSources(manual: true) } label: {
+                        Label(L10n.text("Search Sources"), systemImage: "magnifyingglass")
+                    }
+                    #if os(tvOS)
+                    .glassPill()
+                    #else
+                    .controlButton()
+                    #endif
+                    .accessibilityIdentifier("discover.sources.start")
                 }
             }
             .padding(.horizontal, episodesInset)

@@ -518,23 +518,15 @@ public enum BackupMerge {
 /// The last guard against a secret in a backup: whatever a model carries, a key that names one is dropped. Header maps
 /// (a live channel's, a poster's) are where cookies and tokens would ride along.
 public enum BackupScrubber {
-    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "privatekey"]
-    /// Words that name a secret only as a word of their own: a header called `X-Auth`, `Session-Id` or
-    /// `Bearer` carried its value into the file, while `author` (a bookshelf's) must stay.
-    static let secretTokens: Set<String> = ["auth", "session", "bearer"]
+    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "privatekey", "bearer", "session"]
 
     public static func isSecret(_ key: String) -> Bool {
         let joined = key.lowercased().filter { $0.isLetter || $0.isNumber }
-        if secretWords.contains(where: { joined.contains($0) }) { return true }
-        // The key's words, camelCase and separators alike: `X-Auth` and `authKey` both name auth.
-        var words: [String] = [], word = ""
-        for character in key {
-            if character.isUppercase, !word.isEmpty { words.append(word); word = "" }
-            if character.isLetter || character.isNumber { word += character.lowercased() }
-            else if !word.isEmpty { words.append(word); word = "" }
+        if secretWords.contains(where: joined.contains) { return true }
+        // `X-Auth`, `X-AUTH` and `authKey` name one too (#11547), but only as a word of its own: a book's `author` stays.
+        return key.split { !$0.isLetter && !$0.isNumber }.contains { part in
+            part.lowercased() == "auth" || part.contains(/(^|[a-z0-9])(auth|Auth)($|[A-Z0-9])/) || part.contains(/^[A-Z]+Auth($|[A-Z0-9])/)
         }
-        if !word.isEmpty { words.append(word) }
-        return words.contains { secretTokens.contains($0) }
     }
 
     public static func scrub(_ value: JSONValue) -> JSONValue {

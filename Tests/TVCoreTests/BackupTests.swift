@@ -61,10 +61,8 @@ import Testing
         else { Issue.record("the live favorite didn't restore") }
         #expect(read.servers.first?.server.password == "")
         #expect(read.servers.first?.address == "https://dav.example")
-        // Auth and session name a secret as a word of their own; author does not.
-        #expect(BackupScrubber.isSecret("X-Auth"))
-        #expect(BackupScrubber.isSecret("authKey"))
-        #expect(!BackupScrubber.isSecret("author"))
+        for key in ["X-Auth", "X-AUTH", "xAuth", "XAuth", "authKey", "JSESSIONID", "X-Bearer", "private_key"] { #expect(BackupScrubber.isSecret(key), "\(key)") }
+        for key in ["author", "Author", "coAuthor", "authority"] { #expect(!BackupScrubber.isSecret(key), "\(key)") }
     }
 
     /// A newer build's fields and item kinds are skipped; what this build knows still restores.
