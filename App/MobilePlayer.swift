@@ -2889,8 +2889,7 @@ struct SeekBar<Accessory: View>: View {
     var previewLength: CGFloat = 160
     /// At the right of the time: the episode buttons.
     @ViewBuilder let accessory: () -> Accessory
-    /// Where a drag began: the position then and the finger's start. The handle moves by as much as the finger does
-    /// (Telegram), rather than jumping under it; a touch away from the handle puts it there first.
+    /// Where a drag began: the time at the handle and the point the finger or mouse moves from.
     @State private var drag: (position: Double, location: CGPoint)?
     /// Slower scrubbing while the finger moves away from the bar: half, a quarter and a tenth of the speed (Telegram).
     @State private var fineness = 1.0
@@ -3012,11 +3011,18 @@ struct SeekBar<Accessory: View>: View {
     private func changed(_ gesture: DragGesture.Value, value: Double, duration: Double) {
         guard duration > 0, width > 0 else { return }
         if drag == nil {
-            // From where the video is, wherever the finger lands (YouTube, Telegram): a touch away from the handle used
-            // to jump there first, and the picture lurched. A tap that doesn't slide still jumps (see `ended`).
-            drag = (value, gesture.startLocation)
+            let start = gesture.startLocation
+            #if os(macOS)
+            // Start under the mouse (#6102), unless it took hold of the 14-point handle midway up the 32-point row.
+            let onHandle = hypot(start.x - width * value / duration, start.y - 16) <= 7
+            let position = onHandle ? value : duration * Double(min(max(0, start.x / width), 1))
+            #else
+            // From where the video is, wherever the finger lands (YouTube, Telegram). A tap still jumps (see `ended`).
+            let position = value
+            #endif
+            drag = (position, start)
             hold(true)
-            clock.scrub(to: value, secondsPerPoint: duration / Double(width))
+            clock.scrub(to: position, secondsPerPoint: duration / Double(width))
         }
         guard let begin = drag else { return }
         let away = abs(gesture.location.y - begin.location.y)
@@ -3035,10 +3041,12 @@ struct SeekBar<Accessory: View>: View {
 
     private func ended(_ gesture: DragGesture.Value) {
         guard drag != nil else { return }
-        // A tap on the bar, with no slide, goes to that point.
+        #if !os(macOS)
+        // A tap on the bar, with no slide, goes to that point. On the Mac the press already did, and the shortest drag counts.
         if hypot(gesture.translation.width, gesture.translation.height) < 6, width > 0, clock.duration > 0 {
             clock.scrub(to: clock.duration * Double(min(max(0, gesture.startLocation.x / width), 1)), secondsPerPoint: clock.duration / Double(width))
         }
+        #endif
         drag = nil
         fineness = 1
         hold(false)
