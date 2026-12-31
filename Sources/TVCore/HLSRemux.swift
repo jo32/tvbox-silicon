@@ -14,13 +14,15 @@ import TVMedia
 public enum HLSRemux {
     /// Opens the stream behind `url` (a master or media playlist) and returns the address of its repackaged master
     /// playlist. Throws when its first segment isn't MPEG-TS carrying HEVC or sound to convert, or the playlist is one
-    /// this doesn't handle.
-    public static func open(_ url: URL, headers: [String: String]) async throws -> URL {
-        try await open(url, headers: headers, network: HLSRemuxSession.network, device: RemuxSession.device())
+    /// this doesn't handle. `privateSound`: AC-3 AVPlayer doesn't find in the stream (`HLSPicture.missing`) is reason enough;
+    /// it is copied, and plays once an MP4 track says what it is (#11171).
+    public static func open(_ url: URL, headers: [String: String], privateSound: Bool = false) async throws -> URL {
+        try await open(url, headers: headers, network: HLSRemuxSession.network, device: RemuxSession.device(), privateSound: privateSound)
     }
 
-    static func open(_ url: URL, headers: [String: String], network: URLSession, device: RemuxPlan.Device = .init()) async throws -> URL {
-        let session = try await HLSRemuxSession.make(url, headers: headers, network: network, device: device)
+    static func open(_ url: URL, headers: [String: String], network: URLSession, device: RemuxPlan.Device = .init(),
+                     privateSound: Bool = false) async throws -> URL {
+        let session = try await HLSRemuxSession.make(url, headers: headers, network: network, device: device, privateSound: privateSound)
         RemuxStore.shared.add(session)
         do {
             let base = try await RemuxServer.shared.base()
@@ -450,7 +452,8 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
     /// Reads the playlist (the variant with the highest bandwidth of a master one) and repackages one segment, which
     /// must be MPEG-TS carrying HEVC or sound to convert: a VOD stream's first, a live one's newest. A master whose
     /// every variant is VP9 has that variant's fragmented MP4 picture converted instead (`HLSRemux.convertedVariant`).
-    static func make(_ url: URL, headers: [String: String], network: URLSession, device: RemuxPlan.Device) async throws -> HLSRemuxSession {
+    static func make(_ url: URL, headers: [String: String], network: URLSession, device: RemuxPlan.Device,
+                     privateSound: Bool = false) async throws -> HLSRemuxSession {
         let began = Date()
         var source = url
         var (text, address) = try await playlist(url, headers: headers, network: network)
@@ -481,7 +484,8 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
         let first: HLSRemux.Output
         do { first = try await session.output(probe) } catch { session.close(); throw error }
         let repackages = converted != nil ? first.video == "vp9"
-            : first.format == "mpegts" && (first.video == "hevc" || first.audioConverted || first.deinterlaced)
+            : first.format == "mpegts" && (first.video == "hevc" || first.audioConverted || first.deinterlaced
+                                             || privateSound && ["ac3", "eac3"].contains(first.audio ?? ""))
         guard repackages else {
             session.close()
             throw TVError.unsupported("nothing to repackage in \(first.format): \(first.video) \(first.audio ?? "-")")

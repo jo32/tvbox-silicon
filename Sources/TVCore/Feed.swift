@@ -92,8 +92,8 @@ public enum FeedParser {
         parser.delegate = reader
         parser.shouldResolveExternalEntities = false
         let whole = parser.parse()
-        guard reader.isFeed else { throw parser.parserError ?? TVError.invalidConfiguration }
-        if !whole, reader.items.isEmpty { throw parser.parserError ?? TVError.invalidConfiguration }
+        guard reader.isFeed else { throw TVError.unreadableXML(parser.parserError) }
+        if !whole, reader.items.isEmpty { throw TVError.unreadableXML(parser.parserError) }
         return reader.document(baseURL: baseURL)
     }
 
@@ -308,5 +308,14 @@ private final class Reader: NSObject, XMLParserDelegate {
                 raw(enclosure.url).map { .init(url: $0, type: enclosure.type, length: enclosure.length) }
             },
             duration: builder.duration)
+    }
+}
+
+extension TVError {
+    /// What a feed or guide that isn't one says to the viewer; the parser's own words ("NSXMLParserErrorDomain error 111")
+    /// go to the log.
+    static func unreadableXML(_ error: Error?) -> TVError {
+        Diagnostics.shared.record(.info, "feeds", "xml unreadable: \(error.map { "\($0 as NSError)" } ?? "no parser error")")
+        return .unsupported(L10n.text("This address didn't return a feed or program guide that can be read."))
     }
 }

@@ -1742,11 +1742,12 @@ import CoreAudio
         guard SilentStall.watches(url, lines: lines.count, relay: relay), !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
-        guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
+        let asking = CloudStreams.isAsked(url)
+        guard silentStall.update(waiting: waiting, received: received, asking: asking, now: ProcessInfo.processInfo.systemUptime) else { return false }
         let current = player.currentTime().seconds
         let host = transfer.host ?? "-"
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
-            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
+            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes, asking=\(asking); reopened \(dropRecovery.attempts) times already")
             // The reopenings are used up: if another line exists, try it rather than sitting on the slow one.
             // Only after the reopenings are exhausted, never on the first stall. With a single line left, a relayed
             // drive stream that AVPlayer reads one small Range at a time gets one reopen through the full-file
@@ -1761,7 +1762,7 @@ import CoreAudio
         let attempt = dropRecovery.attempts
         preparation = Task { [weak self] in
             let report = await CloudStreams.restart(url) ?? "-"
-            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) at=\(Int(current))s next to no bytes for \(Int(SilentStall.limit))s attempt=\(attempt) \(report); reopening")
+            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) at=\(Int(current))s next to no bytes for \(Int(asking ? SilentStall.limit : SilentStall.unaskedLimit))s asking=\(asking) attempt=\(attempt) \(report); reopening")
             try? await Task.sleep(for: delay)
             guard let self, self.generation == active, !Task.isCancelled else { return }
             // The same address went quiet again: the drive's link behind a source's relay may have run out, so the source
@@ -3738,15 +3739,17 @@ import CoreAudio
             // A server whose last stream needed it isn't looked at first: the look can't tell for some (encrypted
             // segments, #8096), and a server that limits requests refused the repackaging after it (HTTP 429).
             let known = RepackagedServers.contains(channel.url)
-            if !known { guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return } }
+            var missing = HLSPicture.Missing.picture
+            if !known { guard let found = await HLSPicture.missing(upstream, headers: channel.headers) else { return }; missing = found }
+            // A silent stream's picture may be up already; its sound is still missing (#11171).
             guard let self, self.generation == active, self.item === item, self.player.currentItem === item,
-                  !self.showsPicture, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
-            self.repackageAhead(item, channel: channel, url: url, upstream: upstream, generation: active)
+                  !self.showsPicture || missing == .sound, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
+            self.repackageAhead(item, missing: missing, channel: channel, url: url, upstream: upstream, generation: active)
         }
     }
 
-    private func repackageAhead(_ item: AVPlayerItem, channel: Channel, url: URL, upstream: URL, generation active: UUID) {
-        Diagnostics.shared.record(.warning, "player", "hls lists HEVC in MPEG-TS; repackaging ahead host=\(upstream.host() ?? "-") ready=\(item.status == .readyToPlay)")
+    private func repackageAhead(_ item: AVPlayerItem, missing: HLSPicture.Missing, channel: Channel, url: URL, upstream: URL, generation active: UUID) {
+        Diagnostics.shared.record(.warning, "player", "hls lists \(missing == .sound ? "only private AC-3 sound" : "HEVC in MPEG-TS"); repackaging ahead host=\(upstream.host() ?? "-") ready=\(item.status == .readyToPlay)")
         let position = player.currentTime().seconds
         if pendingResume == nil, item.status == .readyToPlay, item.duration.isNumeric, position.isFinite, position > 1 {
             pendingResume = position
@@ -3762,14 +3765,15 @@ import CoreAudio
         Remux.screenCaptured = Self.screenCaptured
         preparation = Task { [weak self] in
             var remuxed: URL?
-            do { remuxed = try await HLSRemux.open(upstream, headers: channel.headers) }
+            do { remuxed = try await HLSRemux.open(upstream, headers: channel.headers, privateSound: missing == .sound) }
             catch { if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "hls not repackaged ahead \(Self.describe(error))") } }
             guard let self, self.generation == active, !Task.isCancelled else {
                 if let remuxed { Remux.stop(remuxed) }
                 return
             }
             self.repackagingSegments = false
-            if remuxed != nil { RepackagedServers.note(channel.url) }
+            // Not for its sound: the server's other channels may play as they are.
+            if remuxed != nil, missing == .picture { RepackagedServers.note(channel.url) }
             guard let remuxed else {
                 // Opened again as it was; the frame check decides, as before.
                 RepackagedServers.forget(channel.url)
@@ -5349,7 +5353,7 @@ extension PlaybackSession {
         player.actionAtItemEnd = SleepTimer.shared.endsWithItem || sleepFadeRevision != nil ? .pause : .advance
     }
 
-    /// The next episode repackaged before it is queued, when AVPlayer would play only its sound (HEVC in MPEG-TS): queued as
+    /// The next episode repackaged before it is queued, when AVPlayer would play only its sound (HEVC in MPEG-TS) or only its picture (`HLSPicture.missing`): queued as
     /// it was, each episode began with seconds of sound over a black screen until its frames were missed (#11415). Nil for
     /// any other stream, and for one that can't be repackaged, which is queued as it is.
     private func repackagedUpcoming(_ next: Channel, url: URL) async -> URL? {
@@ -5359,11 +5363,11 @@ extension PlaybackSession {
               !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
               upstream.absoluteString.lowercased().contains("m3u8") else { return nil }
         if !repackagedForPicture, !RepackagedServers.contains(next.url) {
-            guard await HLSPicture.hevcInTransportStream(upstream, headers: next.headers) else { return nil }
+            guard await HLSPicture.missing(upstream, headers: next.headers) != nil else { return nil }
         }
         Remux.screenCaptured = Self.screenCaptured
         do {
-            let remuxed = try await HLSRemux.open(upstream, headers: next.headers)
+            let remuxed = try await HLSRemux.open(upstream, headers: next.headers, privateSound: true)
             Diagnostics.shared.record(.info, "player", "upcoming repackaged host=\(upstream.host() ?? "-")")
             return remuxed
         } catch {

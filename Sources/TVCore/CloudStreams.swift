@@ -170,6 +170,11 @@ public enum CloudStreams {
         return await stream.restart()
     }
 
+    /// Whether AVPlayer has a request open on this stream; true for an address that isn't one, whose requests aren't seen.
+    public static func isAsked(_ url: URL) -> Bool {
+        CloudStreamStore.shared.stream(url) == nil || CloudResourceLoader.shared.isAsked(url)
+    }
+
     /// Seconds of video already cached ahead of AVPlayer's reads in memory (#2175).
     public static func bufferedAhead(for url: URL) -> Double {
         CloudStreamStore.shared.stream(url)?.bufferedAhead.withLock { $0 } ?? 0
@@ -1384,6 +1389,9 @@ private final class CloudResourceLoader: NSObject, AVAssetResourceLoaderDelegate
     }
     func resourceLoader(_ loader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) {
         lock.withLock { pending.removeValue(forKey: ObjectIdentifier(request)) }?.task?.cancel()
+    }
+    func isAsked(_ url: URL) -> Bool {
+        lock.withLock { pending.values.contains { $0.url == url && !$0.request.isCancelled } }
     }
     func cancel(_ url: URL) {
         let stopped: [Pending] = lock.withLock {

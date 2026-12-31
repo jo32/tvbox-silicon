@@ -1642,7 +1642,12 @@ private struct LevelsPosterTitles: ViewModifier {
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: PosterTitleRows.space)
-            .onPreferenceChange(PosterTitleRows.self) { new in if new != rows { rows = new } }
+            // A lazy row that scrolled off keeps its height. Forgotten, a row with a two-line title shrank as it left, which
+            // brought it back on screen, where it grew and left again: the page shook in place (#11584, #10443).
+            .onPreferenceChange(PosterTitleRows.self) { new in
+                let known = rows.merging(new) { $1 }
+                if known != rows { rows = known }
+            }
             // In the full-title layout, let the row's tallest card set its height naturally. Feeding measurements
             // of potentially very tall titles back into the row's position can otherwise move all the later rows.
             .environment(\.posterTitleRows, fullTitles ? nil : rows)
