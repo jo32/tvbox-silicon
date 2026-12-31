@@ -4,13 +4,10 @@ import SwiftUI
 import TVCore
 
 /// The mini player, as Spotify and Music have it on the Mac: the song and its transport in a small
-/// window that floats over other apps, for when the main window is out of the way. Minimizing the
-/// main window while a song is loaded opens it, and bringing the window back closes it again; the
-/// bar's button and Window ▸ Mini Player open it at any time, and those stay until closed.
-struct MusicMacMiniPlayer: View {
-    static let windowID = "music-mini"
+/// window that floats over other apps. Minimizing the last library window lends it the controls
+/// until a window returns. Opening it explicitly keeps it up until closed or expanded.
+private struct MusicMacMiniPlayer: View {
     @Environment(Store.self) private var store
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var hovering = false
     @State private var showsSpeed = false
 
@@ -61,26 +58,14 @@ struct MusicMacMiniPlayer: View {
         .contentShape(.rect)
         .gesture(WindowDragGesture())
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .background { MiniWindowSetup() }
         .overlay(alignment: .topLeading) { if hovering { close } }
         .onHover { hovering = $0 }
-        .onAppear {
-            MusicMiniWindow.isOpen = true
-            // SwiftUI can reopen the same window after the main window has moved to another display.
-            MusicMiniWindow.place()
-        }
-        .onDisappear { MusicMiniWindow.isOpen = false; MusicMiniWindow.openedForMinimize = false }
-        // One opened for a minimized window goes with the song.
-        .onChange(of: music.track == nil) { _, gone in
-            if gone && MusicMiniWindow.openedForMinimize { dismissWindow(id: Self.windowID) }
-        }
     }
 
     /// The cover; a click brings the main window back on Now Playing.
     private func cover(_ music: MusicPlaybackSession) -> some View {
         Button {
-            MusicMiniWindow.showMain()
-            if music.track != nil { music.presentsPlayer = true }
+            music.windows.showPlayer(store)
         } label: {
             MusicArtwork(url: music.track?.artwork, size: 56)
                 .overlay {
@@ -94,10 +79,11 @@ struct MusicMacMiniPlayer: View {
         .buttonStyle(.plain)
         .help(L10n.text("Now Playing"))
         .accessibilityLabel(L10n.text("Now Playing"))
+        .accessibilityAction(named: L10n.text("Close")) { music.windows.closeMini() }
     }
 
     private var close: some View {
-        Button { dismissWindow(id: Self.windowID) } label: {
+        Button { store.music.windows.closeMini() } label: {
             Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 18, height: 18)
                 .background(.black.opacity(0.55), in: Circle())
@@ -110,74 +96,183 @@ struct MusicMacMiniPlayer: View {
     }
 }
 
-/// Place each new window once. Keep its background clear so the rounded corners show no grey (#10788).
-private struct MiniWindowSetup: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ view: NSView, context: Context) {
-        // After this update: the view is in its window by then, as `NowPlayingWindowChrome` relies on.
-        DispatchQueue.main.async {
-            guard let window = view.window else { return }
-            if MusicMiniWindow.mini !== window {
-                MusicMiniWindow.mini = window
-                MusicMiniWindow.place(initial: true)
+/// The floating window and Now Playing share one presentation per playback session. A
+/// minimized window lends its controls to the mini player without ending a skin trial.
+@MainActor @Observable final class MusicMacWindows: NSObject, NSWindowDelegate {
+    private enum Presentation: Equatable {
+        case bar, player, mini, minimized(restorePlayer: Bool)
+
+        var usesPlayer: Bool { self == .player || self == .minimized(restorePlayer: true) }
+    }
+
+    private var presentation = Presentation.bar {
+        didSet {
+            guard presentation.usesPlayer != oldValue.usesPlayer else { return }
+            if presentation.usesPlayer { MusicSkinAccess.shared.opened() } else { MusicSkinAccess.shared.closed() }
+        }
+    }
+    private weak var main: NSWindow?
+    @ObservationIgnored private var mini: NSWindow?
+    @ObservationIgnored private var lastFrame: NSRect?
+    @ObservationIgnored private var openWindow: OpenWindowAction?
+    @ObservationIgnored private var opening: ContinuousClock.Instant?
+    @ObservationIgnored private(set) var cover: CoverZoom?
+
+    var showsMini: Bool { presentation != .bar && presentation != .player }
+    var presentsPlayer: Bool {
+        get { presentation == .player }
+        set {
+            if newValue { display(.player) }
+            else if presentsPlayer { display(.bar) }
+        }
+    }
+
+    func showsPlayer(in id: ObjectIdentifier?) -> Bool {
+        presentsPlayer && (main == nil || main.map(ObjectIdentifier.init) == id)
+    }
+
+    private func display(_ next: Presentation) {
+        opening = nil
+        presentation = next
+        if !showsMini { mini?.close() }
+    }
+
+    func closeMini() { mini?.close() }
+
+    func stop() {
+        display(.bar)
+        cover = nil
+    }
+
+    /// Window ▸ Mini Player while minimized makes the existing window a manual one.
+    func showMini(_ store: Store, minimizing window: NSWindow? = nil) {
+        guard store.music.track != nil else { return }
+        if let mini {
+            guard window == nil else { return }
+            display(.mini)
+            mini.makeKeyAndOrderFront(nil)
+            return
+        }
+        let target = window ?? libraryWindow(store)
+        let player = MiniPlayerWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        player.identifier = NSUserInterfaceItemIdentifier("music-mini")
+        player.title = L10n.text("Mini Player")
+        player.isReleasedWhenClosed = false
+        player.isRestorable = false
+        player.isExcludedFromWindowsMenu = true
+        player.level = .floating
+        player.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        player.isOpaque = false
+        player.backgroundColor = .clear
+        let host = NSHostingView(rootView: MusicMacMiniPlayer().environment(store).modifier(ThemeTint()).modifier(AppLocale()))
+        player.contentView = host
+        player.setContentSize(host.fittingSize)
+        // Use desktop coordinates, including displays to the left of the primary one (#11159).
+        if let visible = (target?.screen ?? NSScreen.main)?.visibleFrame {
+            if let lastFrame, visible.contains(lastFrame) {
+                player.setFrameOrigin(lastFrame.origin)
+            } else {
+                player.setFrameOrigin(NSPoint(x: visible.maxX - player.frame.width - 20, y: visible.minY + 20))
             }
-            guard window.isOpaque || window.backgroundColor != .clear else { return }
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.invalidateShadow()
+        }
+        player.delegate = self
+        if window == nil { player.makeKeyAndOrderFront(nil) } else { player.orderFront(nil) }
+        guard player.isVisible else { player.close(); return }
+        main = target
+        mini = player
+        cover = nil
+        display(window == nil ? .mini : .minimized(restorePlayer: presentsPlayer))
+    }
+
+    /// A user close always returns to the bar. A switch has already selected its destination.
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === mini else { return }
+        lastFrame = window.frame
+        mini = nil
+        if showsMini { display(.bar) }
+    }
+
+    private func libraryWindow(_ store: Store, excluding closed: NSWindow? = nil) -> NSWindow? {
+        let windows = store.windowNavigation.libraryWindows.filter { $0 !== closed }
+        if (showsMini || presentsPlayer), let main, windows.contains(main) { return main }
+        if let key = NSApp.keyWindow, windows.contains(key) { return key }
+        if let active = NSApp.mainWindow, windows.contains(active) { return active }
+        return NSApp.orderedWindows.first(where: windows.contains) ?? windows.first
+    }
+
+    /// Keep the mini player usable until the library window has actually opened.
+    func showPlayer(_ store: Store, from source: CoverZoom? = nil) {
+        guard store.music.track != nil else { return }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        NSApp.activate()
+        if let window = libraryWindow(store) {
+            main = window
+            if !presentsPlayer { cover = source }
+            display(.player)
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else if let openWindow {
+            // SwiftUI has no failure callback. Coalesce a double click but allow a later retry.
+            if let opening, opening.duration(to: .now) < .seconds(NSEvent.doubleClickInterval) { return }
+            opening = .now
+            openWindow(id: "main")
+        }
+    }
+
+    func observe(_ window: NSWindow, _ event: Notification.Name?, store: Store, open: OpenWindowAction) {
+        openWindow = open
+        switch event {
+        case NSWindow.willCloseNotification:
+            if main === window {
+                main = libraryWindow(store, excluding: window)
+                cover = nil
+            }
+        case NSWindow.didMiniaturizeNotification:
+            guard !store.windowNavigation.libraryWindows.contains(where: { $0 !== window && !$0.isMiniaturized }) else { return }
+            showMini(store, minimizing: window)
+        default:
+            if opening != nil && store.music.track != nil {
+                main = window
+                cover = nil
+                display(.player)
+            } else if case .minimized(let restore) = presentation, !window.isMiniaturized {
+                main = window
+                display(restore ? .player : .bar)
+            } else if main == nil || presentation == .bar {
+                main = window
+            }
         }
     }
 }
 
-/// What the mini player and the main windows share.
-@MainActor enum MusicMiniWindow {
-    static var isOpen = false
-    /// Opened because the main window was minimized, so it closes when the window comes back.
-    static var openedForMinimize = false
-    /// The window with the app's pages, last seen.
-    fileprivate(set) static weak var main: NSWindow?
-    fileprivate static weak var mini: NSWindow?
+private final class MiniPlayerWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
 
-    /// Use desktop coordinates so the inset also works on displays to the left of the primary one.
-    fileprivate static func place(initial: Bool = false) {
-        guard let window = mini else { return }
-        // Minimizing can make a different window main before the player appears.
-        let active = openedForMinimize ? nil : NSApp.mainWindow?.screen
-        guard let visible = (active ?? main?.screen ?? NSScreen.main)?.visibleFrame else { return }
-        if !initial, visible.contains(window.frame) { return } // Keep a position chosen by dragging.
-        window.setFrameOrigin(NSPoint(x: visible.maxX - window.frame.width - 20, y: visible.minY + 20))
+    // Borderless windows have no standard close button for File › Close and ⌘W to press.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(performClose(_:)) { return isVisible }
+        return super.validateUserInterfaceItem(item)
     }
 
-    static func showMain() {
-        NSApp.activate()
-        guard let main else { return }
-        if main.isMiniaturized { main.deminiaturize(nil) }
-        main.makeKeyAndOrderFront(nil)
-    }
+    override func performClose(_ sender: Any?) { close() }
 }
 
-/// Behind the pages: minimizing their window while a song is loaded opens the mini player, and
-/// restoring it closes a mini player opened that way.
+/// Behind each library window, independent of which page it shows.
 struct MusicMiniPlayerTrigger: View {
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
+    @Binding var windowID: ObjectIdentifier?
     #if DEBUG
     @State private var qaWindow: NSWindow?
     #endif
 
     var body: some View {
-        MainWindowObserver { window, minimized in
+        MainWindowObserver { window, event in
+            windowID = ObjectIdentifier(window)
             #if DEBUG
             qaWindow = window
             #endif
-            guard let minimized else { return }
-            if minimized, store.music.track != nil, !MusicMiniWindow.isOpen {
-                MusicMiniWindow.openedForMinimize = true
-                openWindow(id: MusicMacMiniPlayer.windowID)
-            } else if !minimized, MusicMiniWindow.openedForMinimize {
-                dismissWindow(id: MusicMacMiniPlayer.windowID)
-            }
+            store.music.windows.observe(window, event, store: store, open: openWindow)
         }
         #if DEBUG
         // `-qaMiniPlayer open|minimize` (with `-qaMusicPlay 1`) opens the mini player, or minimizes
@@ -185,7 +280,7 @@ struct MusicMiniPlayerTrigger: View {
         .task(id: store.music.track != nil && qaWindow != nil) {
             guard store.music.track != nil, let window = qaWindow else { return }
             switch UserDefaults.standard.string(forKey: "qaMiniPlayer") {
-            case "open": openWindow(id: MusicMacMiniPlayer.windowID)
+            case "open": store.music.windows.showMini(store)
             case "minimize":
                 // A window restored minimized from the last run has to come back first.
                 if window.isMiniaturized { window.deminiaturize(nil) }
@@ -198,32 +293,33 @@ struct MusicMiniPlayerTrigger: View {
     }
 }
 
-/// Reports the window it is in, and each time that window is minimized (true) or restored (false).
+/// Register the library window after attachment, then follow its real AppKit events.
 private struct MainWindowObserver: NSViewRepresentable {
-    let changed: @MainActor (NSWindow, Bool?) -> Void
+    let changed: @MainActor (NSWindow, Notification.Name?) -> Void
     func makeNSView(context: Context) -> ObservingView { ObservingView() }
     func updateNSView(_ view: ObservingView, context: Context) { view.changed = changed }
 
     final class ObservingView: NSView {
-        var changed: (@MainActor (NSWindow, Bool?) -> Void)?
-        private var observers: [NSObjectProtocol] = []
+        var changed: (@MainActor (NSWindow, Notification.Name?) -> Void)?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers = []
+            let center = NotificationCenter.default
+            center.removeObserver(self)
             guard let window else { return }
-            MusicMiniWindow.main = window
-            // After this update: the window is reported into SwiftUI state.
-            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.changed?(window, nil) } }
-            for (name, minimized) in [(NSWindow.didMiniaturizeNotification, true), (NSWindow.didDeminiaturizeNotification, false)] {
-                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated {
-                        if minimized { MusicMiniWindow.main = window }
-                        self?.changed?(window, minimized)
-                    }
-                })
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window === window else { return }
+                self.changed?(window, nil)
             }
+            for name in [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                         NSWindow.didBecomeMainNotification, NSWindow.willCloseNotification] {
+                center.addObserver(self, selector: #selector(report), name: name, object: window)
+            }
+        }
+
+        @objc private func report(_ notification: Notification) {
+            guard let window, notification.object as? NSWindow === window else { return }
+            changed?(window, notification.name)
         }
     }
 }
