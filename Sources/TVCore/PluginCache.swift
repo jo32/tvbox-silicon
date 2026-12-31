@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// What Settings › Local Cache › Plugin Cache measures and clears (#4721, #4890): the plugin packages downloaded for the
 /// sources (`PluginDownloads`), which download again when a source next needs them; the JavaScript modules downloaded
@@ -41,6 +42,7 @@ public enum PluginCache {
     /// Clears the prepared plugins no runtime has used since the app opened; the others go when it next opens.
     public static func clearPrepared() {
         PreparedPlugins.shared.clear()
+        forgetMeasured()
         Diagnostics.shared.record(.info, "jar.cache", "prepared plugins cleared\(preparedPending ? "; the ones in use go at the next launch" : "")")
     }
 
@@ -64,7 +66,7 @@ public enum PluginCache {
     }
 
     /// Finishes a `clearPrepared` that waited for the app to open again. Call it off the main actor.
-    public static func finishClearing() { PreparedPlugins.shared.launch() }
+    public static func finishClearing() { PreparedPlugins.shared.launch(); forgetMeasured() }
 
     /// Every folder the storage card counts as Plugins, in both homes a platform may keep them in (Application
     /// Support, or Caches where that is all tvOS allows; a folder that doesn't exist measures zero).
@@ -93,11 +95,25 @@ public enum PluginCache {
         JarHostSessions.removeLeftovers()
         #endif
         Diagnostics.shared.record(.info, "jar.cache", "plugin cache cleared")
+        forgetMeasured()
         return await bytes()
     }
 
+    /// Folder sizes just measured, by path. One visit to Local Cache measured the same folders again
+    /// and again: `bytes()`, then `preparedBytes()`, then `keptBytes()` walking every root and calling
+    /// the first two once more, then `profileBytes()` — each a full walk of folders that can hold
+    /// thousands of converted class files. A size this fresh is reused; the clears above forget the
+    /// cache, so a figure read back after clearing is measured, not remembered.
+    private static let measured = OSAllocatedUnfairLock<[String: (bytes: Int64, at: Date)]>(initialState: [:])
+    private static let cacheLifetime: TimeInterval = 30
+
+    private static func forgetMeasured() { measured.withLock { $0.removeAll() } }
+
     /// The space the files under `folder` take on disk.
     static func allocatedBytes(in folder: URL) -> Int64 {
+        if let hit = measured.withLock({ $0[folder.path] }), Date().timeIntervalSince(hit.at) < cacheLifetime {
+            return hit.bytes
+        }
         let keys: [URLResourceKey] = [.isRegularFileKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         var bytes: Int64 = 0
         let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true })
@@ -105,6 +121,7 @@ public enum PluginCache {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
             bytes += Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? 0)
         }
+        measured.withLock { $0[folder.path] = (bytes, Date()) }
         return bytes
     }
 }
