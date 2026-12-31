@@ -29,6 +29,7 @@ struct DanmakuSettings: DynamicProperty {
     @AppStorage(DanmakuFilter.wordsKey) var storedWords = ""
     @AppStorage(DanmakuStyle.spacingKey) var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) var density = DanmakuDensity.standard
+    @AppStorage(DanmakuStyle.scriptKey) var script = DanmakuStyle.standardScript
 
     var words: [String] { DanmakuFilter.words(storedWords) }
 
@@ -219,6 +220,14 @@ private struct FormDanmakuSettingsPage: View {
                     } label: {
                         FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Density"))
                     }
+                    Picker(selection: settings.$script) {
+                        Text(L10n.text("Original Text")).tag(NovelScript.original)
+                        Text(L10n.text("Traditional")).tag(NovelScript.traditional)
+                        Text(L10n.text("Simplified")).tag(NovelScript.simplified)
+                    } label: {
+                        FormLabel(symbol: "character", tint: .indigo, title: L10n.text("Chinese Script"))
+                    }
+                    .accessibilityIdentifier("danmaku.script")
                 } header: {
                     Text(L10n.text("Display"))
                 } footer: {
@@ -347,6 +356,17 @@ private struct TVDanmakuSettingsPage: View {
     @State private var names = DanmakuService.names()
     private static let opacities: [Double] = [0.3, 0.5, 0.7, 0.85, 1]
 
+    private static func scriptTitle(_ script: NovelScript) -> String {
+        switch script {
+        case .original: L10n.text("Original Text")
+        case .traditional: L10n.text("Traditional")
+        case .simplified: L10n.text("Simplified")
+        }
+    }
+    private static func nextScript(after script: NovelScript) -> NovelScript {
+        NovelScript.allCases[((NovelScript.allCases.firstIndex(of: script) ?? 0) + 1) % NovelScript.allCases.count]
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 72) {
             VStack(spacing: 30) {
@@ -379,6 +399,9 @@ private struct TVDanmakuSettingsPage: View {
                             settings.spacing = DanmakuStyle.nextSpacing(after: settings.spacing)
                         }
                         TVSettingsAction(title: L10n.text("Density"), value: settings.density.title) { settings.density = settings.density.next }
+                        TVSettingsAction(title: L10n.text("Chinese Script"), value: Self.scriptTitle(settings.script)) {
+                            settings.script = Self.nextScript(after: settings.script)
+                        }
                     }
                     TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote) {
                         TVSettingsToggle(title: L10n.text("Scrolling Comments"), isOn: settings.$scrolling)

@@ -363,6 +363,12 @@ public enum DanmakuStyle {
     /// Lane height as a multiple of the text size (行距, #1218): Compact, Standard, Relaxed and Wide. 1.35 is how
     /// comments were always spaced, so nobody's comments move until they choose another.
     public static let spacingKey = "danmakuLineSpacing", standardSpacing = 1.35
+    /// Simplified/Traditional conversion of the comments themselves (#10864), as subtitles and lyrics already
+    /// offer: a Traditional interface starts converted, as most comment tracks are written in Simplified.
+    public static let scriptKey = "danmakuScript"
+    public static var standardScript: NovelScript {
+        L10n.resolvedLanguage() == "zh-Hant" ? .traditional : .original
+    }
     public static let spacings = [1.15, 1.35, 1.7, 2.1]
     /// The choice nearest a stored spacing; the lanes are drawn from it.
     public static func lineSpacing(_ stored: Double) -> Double {
@@ -530,9 +536,12 @@ public struct DanmakuFilter: Hashable, Sendable {
     public var words: [String]
     /// Fewer comments in busy moments (#1218), counted once blocked words are out.
     public var density: DanmakuDensity
+    /// The script comments are drawn in (#10864): display only, the track's own text is kept.
+    public var script: NovelScript
 
-    public init(colors: Bool = true, words: [String] = [], density: DanmakuDensity = .standard) {
-        self.colors = colors; self.words = words; self.density = density
+    public init(colors: Bool = true, words: [String] = [], density: DanmakuDensity = .standard,
+                script: NovelScript = .original) {
+        self.colors = colors; self.words = words; self.density = density; self.script = script
     }
 
     /// The stored list: one entry per line.
@@ -556,7 +565,15 @@ public struct DanmakuFilter: Hashable, Sendable {
             guard !colors, comment.color != 0xFFFFFF else { return comment }
             return Danmaku(time: comment.time, position: comment.position, color: 0xFFFFFF, scale: comment.scale, text: comment.text, viewer: comment.viewer)
         }
-        return density.thin(shown)
+        // Converted once as the track loads, in one batch; blocked words above matched the text as written.
+        guard script != .original else { return density.thin(shown) }
+        let converted = script.convert(shown.map(\.text))
+        let drawn = zip(shown, converted).map { comment, text in
+            text == comment.text ? comment
+                : Danmaku(time: comment.time, position: comment.position, color: comment.color,
+                          scale: comment.scale, text: text, viewer: comment.viewer)
+        }
+        return density.thin(drawn)
     }
 }
 

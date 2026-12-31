@@ -189,13 +189,14 @@ private struct DanmakuLayers: UIViewRepresentable {
     @AppStorage(DanmakuFilter.wordsKey) private var blockedWords = ""
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
+    @AppStorage(DanmakuStyle.scriptKey) private var script = DanmakuStyle.standardScript
 
     func makeUIView(context: Context) -> DanmakuLayerView { DanmakuLayerView(player: player) }
 
     func updateUIView(_ view: DanmakuLayerView, context: Context) {
         let style = DanmakuLayerView.Style(area: area, textScale: DanmakuStyle.textScale(fontSize), spacing: spacing, speed: speed,
                                            scroll: scroll, top: top, bottom: bottom)
-        let filter = DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density)
+        let filter = DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density, script: script)
         view.update(player: player, comments: comments, revision: revision, filter: filter, style: style, opacity: opacity,
                     jumps: jumps, running: running)
     }
@@ -237,7 +238,7 @@ final class DanmakuLayerView: UIView {
         if load != loaded {
             loaded = load
             // Filtering keeps the order and drops comments in place, so a live track still only grows at the end.
-            engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(DanmakuFilter.stored(filter.words))")
+            engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(filter.script.rawValue)|\(DanmakuFilter.stored(filter.words))")
         }
         if jumps != self.jumps { self.jumps = jumps; engine.jumped(to: player.currentTime().seconds) }
         self.style = style
@@ -358,6 +359,7 @@ struct DanmakuCanvas: View {
     @AppStorage(DanmakuFilter.wordsKey) private var blockedWords = ""
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
+    @AppStorage(DanmakuStyle.scriptKey) private var script = DanmakuStyle.standardScript
     @State private var engine = DanmakuEngine()
     @Environment(\.displayScale) private var scale
     #if os(tvOS) || os(iOS)
@@ -369,7 +371,9 @@ struct DanmakuCanvas: View {
         let revision: String, count: Int, filter: DanmakuFilter
     }
 
-    private var filter: DanmakuFilter { DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density) }
+    private var filter: DanmakuFilter {
+        DanmakuFilter(colors: colors, words: DanmakuFilter.words(blockedWords), density: density, script: script)
+    }
 
     var body: some View {
         Group {
@@ -389,7 +393,7 @@ struct DanmakuCanvas: View {
         .task(id: Load(revision: revision, count: comments.count, filter: filter)) {
             // Filtering keeps the order and drops comments in place, so a live track still only grows at the end.
             let filter = filter
-            engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(DanmakuFilter.stored(filter.words))")
+            engine.load(filter.apply(comments), revision: "\(revision)|\(filter.colors)|\(filter.density.rawValue)|\(filter.script.rawValue)|\(DanmakuFilter.stored(filter.words))")
         }
         .onChange(of: jumps) { engine.jumped(to: clock()) }
         #if os(tvOS) || os(iOS)
@@ -486,6 +490,7 @@ private struct DanmakuMotionPickers: View {
     @AppStorage(DanmakuFilter.colorsKey) private var colors = true
     @AppStorage(DanmakuStyle.spacingKey) private var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) private var density = DanmakuDensity.standard
+    @AppStorage(DanmakuStyle.scriptKey) private var script = DanmakuStyle.standardScript
 
     var body: some View {
         Picker(selection: Binding(get: { DanmakuStyle.clampedSpeed(speed) }, set: { speed = $0 })) {
@@ -503,6 +508,13 @@ private struct DanmakuMotionPickers: View {
         } label: { Label(L10n.text("Density"), menuIcon: "line.3.horizontal.decrease") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.density")
+        Picker(selection: $script) {
+            Text(L10n.text("Original Text")).tag(NovelScript.original)
+            Text(L10n.text("Traditional")).tag(NovelScript.traditional)
+            Text(L10n.text("Simplified")).tag(NovelScript.simplified)
+        } label: { Label(L10n.text("Chinese Script"), menuIcon: "character") }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("danmaku.script")
         Toggle(L10n.text("Scrolling Comments"), isOn: $scroll).settingsSwitch().accessibilityIdentifier("danmaku.scroll")
         Toggle(L10n.text("Top Comments"), isOn: $top).settingsSwitch().accessibilityIdentifier("danmaku.top")
         Toggle(L10n.text("Bottom Comments"), isOn: $bottom).settingsSwitch().accessibilityIdentifier("danmaku.bottom")
