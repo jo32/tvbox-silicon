@@ -215,6 +215,10 @@ public enum NovelLibrary {
         }
 
         public mutating func found(chapters: [NovelChapter], at date: Date = Date()) {
+            // The shelf shows the last readable chapter before reading starts. A rename alone isn't a new chapter (#10655).
+            if let title = chapters.last(where: { !$0.isVolume })?.title.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+                book.lastChapter = title
+            }
             guard !chapters.isEmpty, chapters.count != chapterCount else { return }
             let previous = chapterCount, since = newSince
             found(chapters: chapters.count, at: date)
