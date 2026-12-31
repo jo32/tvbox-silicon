@@ -28,7 +28,7 @@ public struct Contributors: Decodable, Sendable, Equatable {
     public var contributors: [Contributor]
 
     public static func fetch(_ url: URL = address, session: URLSession = .shared) async throws -> Contributors {
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: url, timeoutInterval: 20)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: url, timeoutInterval: 20)), session: session, maximumBytes: 4_000_000)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
         return try JSONDecoder().decode(Contributors.self, from: data)
     }

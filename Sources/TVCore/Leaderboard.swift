@@ -81,7 +81,7 @@ public struct Leaderboard: Codable, Sendable, Equatable {
     public static func fetch(_ period: Period, token: String?, session: URLSession = .shared) async throws -> Leaderboard {
         var request = URLRequest(url: address(period), timeoutInterval: 20)
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        let (data, response) = try await session.data(for: ServerPass.signed(request))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: session, maximumBytes: 8_000_000)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
         return try JSONDecoder().decode(Leaderboard.self, from: data)
     }

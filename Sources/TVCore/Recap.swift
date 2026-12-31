@@ -283,7 +283,7 @@ public enum Recap {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body { request.setValue("application/json", forHTTPHeaderField: "Content-Type"); request.httpBody = body }
         let data: Data, response: URLResponse
-        do { (data, response) = try await session.data(for: ServerPass.signed(request)) } catch { throw AccountService.Failure.failed }
+        do { (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: session, maximumBytes: 8_000_000) } catch { throw AccountService.Failure.failed }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return data
         case 400 where (try? JSONDecoder().decode(Problem.self, from: data))?.error == "note_link": throw AccountService.Failure.note("note_link")

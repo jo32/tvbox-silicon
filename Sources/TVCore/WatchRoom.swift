@@ -438,7 +438,7 @@ public enum WatchRoomService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(Body(title: title))
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch is CancellationError { throw CancellationError() } catch { throw Failure.unavailable }
+        do { (data, response) = try await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 4_000_000) } catch is CancellationError { throw CancellationError() } catch { throw Failure.unavailable }
         let status = (response as? HTTPURLResponse)?.statusCode
         guard status == 200, let made = try? JSONDecoder().decode(Made.self, from: data) else { throw Failure(status: status) }
         return made

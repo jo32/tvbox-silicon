@@ -361,11 +361,11 @@ public enum TMDBMatch {
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         urlRequest.httpBody = try? JSONEncoder().encode(Body(request: request, mediaType: type, id: id, season: season))
         ServerPass.sign(&urlRequest)
-        _ = try? await session.data(for: urlRequest)
+        _ = try? await BoundedHTTPData.load(urlRequest, session: session, maximumBytes: 1_000_000)
     }
 
     private static func get<T: Decodable>(_ type: T.Type, _ url: URL, session: URLSession) async throws -> T {
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: url)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: url)), session: session, maximumBytes: 8_000_000)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure.http(status, body: data) }
         return try JSONDecoder().decode(T.self, from: data)

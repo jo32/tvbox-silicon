@@ -156,7 +156,7 @@ public struct ReleaseFeed: Codable, Sendable, Equatable {
 
     public static func fetch(_ url: URL = address, session: URLSession = .shared) async throws -> ReleaseFeed {
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 4_000_000)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
         return try JSONDecoder().decode(ReleaseFeed.self, from: data)
     }

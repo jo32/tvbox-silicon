@@ -167,7 +167,7 @@ actor Renewal {
         let base = TMDBMatch.base
         let challenge: ServerPass.Challenge
         do {
-            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: base.appending(path: "attest/challenge"), timeoutInterval: 20))
+            let (data, response) = try await BoundedHTTPData.load(URLRequest(url: base.appending(path: "attest/challenge"), timeoutInterval: 20), session: URLSession.shared, maximumBytes: 1_000_000)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return .failed("http") }
             challenge = try JSONDecoder().decode(ServerPass.Challenge.self, from: data)
         } catch { return .failed("network") }
@@ -221,7 +221,7 @@ actor Renewal {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try? JSONEncoder().encode(body)
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return .unreachable }
+        guard let (data, response) = try? await BoundedHTTPData.load(request, session: URLSession.shared, maximumBytes: 1_000_000) else { return .unreachable }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 200, let issued = try? JSONDecoder().decode(ServerPass.Issued.self, from: data) { return .issued(issued) }
         let code = (try? JSONDecoder().decode(ServerPass.Refusal.self, from: data))?.error ?? "http\(status)"

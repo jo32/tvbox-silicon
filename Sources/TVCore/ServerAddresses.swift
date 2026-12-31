@@ -39,12 +39,17 @@ enum ServerAddresses {
     }
 
     /// Sends a request built on the server's first address to the one in use, and to the other when nothing answers there.
+    /// The answer is bounded (`maximumBytes`, the subscription limit by default): everything asked through here is a
+    /// server's JSON or XML listing, and a server answering with a stream or a file instead is refused while it is
+    /// read, not held whole in memory first. An answer past the limit throws `URLError(.dataLengthExceedsMaximum)`,
+    /// which is not an unanswered address, so it never sends the request to the other address.
     static func data(for request: URLRequest, of server: AListServer, session: URLSession,
-                     delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, URLResponse) {
+                     delegate: (any URLSessionTaskDelegate)? = nil,
+                     maximumBytes: Int = HTTPClient.subscriptionLimit) async throws -> (Data, URLResponse) {
         func send() async throws -> (Data, URLResponse) {
             var request = request
             request.url = request.url.map { live($0, server) }
-            return try await session.data(for: request, delegate: delegate)
+            return try await BoundedHTTPData.load(request, session: session, maximumBytes: maximumBytes, delegate: delegate)
         }
         let before = usesBackup(server)
         do { return try await send() } catch let error as URLError where backup(server) != nil && unanswered.contains(error.code) {

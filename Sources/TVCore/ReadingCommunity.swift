@@ -96,7 +96,7 @@ public enum ReadingCommunity {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(Body(items: Array(reads.prefix(readsPerRequest))))
-        let (data, response) = try await session.data(for: ServerPass.signed(request))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: session, maximumBytes: 8_000_000)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return (try? JSONDecoder().decode(OK.self, from: data))?.ok ?? true
         case 401: throw AccountService.Failure.signedOut

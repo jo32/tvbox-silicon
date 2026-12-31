@@ -341,7 +341,7 @@ public final class ErrorReports: @unchecked Sendable {
                                                                  build: part[0].1.build ?? buildNumber, platform: Self.platform,
                                                                  os: Self.osVersion, model: Self.model, lang: L10n.resolvedLanguage(),
                                                                  items: part.map(\.1)))
-            let status = (try? await URLSession.shared.data(for: ServerPass.signed(request))).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
+            let status = (try? await BoundedHTTPData.load(ServerPass.signed(request), session: URLSession.shared, maximumBytes: 1_000_000)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
             // Accepted, or rejected for good (malformed, too large): either way these are done.
             guard (200..<300).contains(status) || status == 400 || status == 413 else {
                 lock.withLock { retryAfter = Date().addingTimeInterval(1800) }

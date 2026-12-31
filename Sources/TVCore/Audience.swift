@@ -208,7 +208,7 @@ public enum Audience {
         if !query.isEmpty { parts.queryItems = query }
         var request = URLRequest(url: parts.url!)
         if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
-        let (data, response) = try await session.data(for: ServerPass.signed(request))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: session, maximumBytes: 16_000_000)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(RecommendationPage.self, from: data)
         case 404: throw ProfileFailure.notShared
@@ -225,7 +225,7 @@ public enum Audience {
         if fresh { parts.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970 * 1000)))] }
         var request = URLRequest(url: parts.url!)
         if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
-        let (data, response) = try await session.data(for: ServerPass.signed(request))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: session, maximumBytes: 16_000_000)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(Profile.self, from: data)
         case 404: throw ProfileFailure.notShared
@@ -243,7 +243,7 @@ public enum Audience {
     public static func history(_ id: String, offset: Int = 0, session: URLSession = .shared) async throws -> History {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/people/\(id)/watched"), resolvingAgainstBaseURL: false)!
         if offset > 0 { parts.queryItems = [URLQueryItem(name: "offset", value: String(offset))] }
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: parts.url!)), session: session, maximumBytes: 16_000_000)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(History.self, from: data)
         case 404: throw ProfileFailure.notShared
@@ -265,7 +265,7 @@ public enum Audience {
         guard !list.isEmpty else { return [:] }
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/audience"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "works", value: list.joined(separator: ","))]
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: parts.url!)), session: session, maximumBytes: 16_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Batch.self, from: data).works
     }
@@ -274,7 +274,7 @@ public enum Audience {
     public static func page(_ work: String, offset: Int = 0, session: URLSession = .shared) async throws -> Page {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/audience/\(work)"), resolvingAgainstBaseURL: false)!
         if offset > 0 { parts.queryItems = [URLQueryItem(name: "offset", value: String(offset))] }
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: parts.url!)), session: session, maximumBytes: 16_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Page.self, from: data)
     }
@@ -297,7 +297,7 @@ public enum Audience {
     public static func popular(days: Int = 7, reload: Bool = false, session: URLSession = .shared) async throws -> Popular {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/popular"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "days", value: String(days))]
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)), session: session, maximumBytes: 16_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Popular.self, from: data)
     }
@@ -335,7 +335,7 @@ public enum Audience {
     public static func commented(days: Int = 30, reload: Bool = false, session: URLSession = .shared) async throws -> Commented {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/commented"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "days", value: String(days))]
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)), session: session, maximumBytes: 16_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Commented.self, from: data)
     }
@@ -359,7 +359,7 @@ public enum Audience {
     public static func notes(_ work: String, offset: Int = 0, reload: Bool = false, session: URLSession = .shared) async throws -> Notes {
         var parts = URLComponents(url: AccountService.base.appending(path: "v1/works/\(work)/notes"), resolvingAgainstBaseURL: false)!
         if offset > 0 { parts.queryItems = [URLQueryItem(name: "offset", value: String(offset))] }
-        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)), session: session, maximumBytes: 16_000_000)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw AccountService.Failure.failed }
         return try JSONDecoder().decode(Notes.self, from: data)
     }

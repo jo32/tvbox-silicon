@@ -26,7 +26,7 @@ public enum StoreWishes {
     /// Whether the server has it now. What couldn't be sent is sent the next time the store opens.
     public static func send(_ item: String, wanted: Bool, to address: URL = endpoint, session: URLSession = .shared) async -> Bool {
         guard let request = try? request(item, wanted: wanted, install: ErrorReports.shared.install, to: address),
-              let (_, response) = try? await session.data(for: ServerPass.signed(request)) else { return false }
+              let (_, response) = try? await BoundedHTTPData.load(ServerPass.signed(request), session: session, maximumBytes: 1_000_000) else { return false }
         return (response as? HTTPURLResponse)?.statusCode == 204
     }
 

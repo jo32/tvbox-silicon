@@ -139,11 +139,11 @@ public enum TMDBCalendar {
         // One dropped connection or busy answer left the page on "Couldn't load" until Try Again (#10230): asked once more.
         var (data, response) = (Data(), URLResponse())
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
             if let status = (response as? HTTPURLResponse)?.statusCode, status >= 500 { throw URLError(.badServerResponse) }
         } catch let error as URLError where [.networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed, .badServerResponse].contains(error.code) {
             try await Task.sleep(for: .seconds(1))
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 16_000_000)
         }
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
             throw TMDBMatch.Failure(code: "http", message: "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")

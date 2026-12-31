@@ -104,7 +104,7 @@ public enum ViewerDanmaku {
         var address = URLComponents(url: AccountService.base.appending(path: "v1/danmaku"), resolvingAgainstBaseURL: false)!
         address.queryItems = [video.title.map { URLQueryItem(name: "title", value: $0) }, video.work.map { URLQueryItem(name: "work", value: $0) }].compactMap { $0 }
         let request = URLRequest(url: address.url!, timeoutInterval: 15)
-        let (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request))
+        let (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: URLSession.shared, maximumBytes: 8_000_000)
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return try JSONDecoder().decode(Answer.self, from: data).comments
         case 404: return nil
@@ -132,7 +132,7 @@ public enum ViewerDanmaku {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
+        do { (data, response) = try await BoundedHTTPData.load(ServerPass.signed(request), session: URLSession.shared, maximumBytes: 8_000_000) } catch { throw Failure.failed }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard !(200..<300).contains(status) else { return data }
         let refusal = try? JSONDecoder().decode(Refusal.self, from: data)

@@ -423,7 +423,7 @@ public enum FeedFile<Feed: Decodable & Sendable & Equatable> {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         if let etag = known?.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         if let lastModified = known?.lastModified { request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since") }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await BoundedHTTPData.load(request, session: session, maximumBytes: 8_000_000)
         let http = response as? HTTPURLResponse
         if http?.statusCode == 304 { return .unchanged }
         if let http, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
