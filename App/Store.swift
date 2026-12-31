@@ -2461,9 +2461,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("podcasts", current: { podcasts.syncValues }, apply: { podcasts.adopt($0) })
         sync.register("podcastProgress", delay: .seconds(30), modifiedAt: { $0.updated },
                       current: { podcasts.progressSyncValues() }, apply: { podcasts.adoptProgress($0) })
-        // Your Feedback (#8895): the records follow the viewer, each issue's key stays where it was sent.
-        sync.register("feedbackSent", current: { Feedback.sentSyncValues() }, apply: { Feedback.adoptSent($0) })
-        Feedback.onSentChange = { Task { @MainActor in sync.changed("feedbackSent") } }
         podcasts.onShowsChange = { sync.changed("podcasts") }
         podcasts.onProgressChange = { sync.changed("podcastProgress") }
         favorites.onPinsChange = { sync.changed("favoritePins") }

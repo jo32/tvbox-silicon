@@ -39,27 +39,3 @@ import Testing
     #expect(Feedback.Failure.installLimit(max: 5, until: nil).errorDescription?.contains("5") == true)
     #expect(Feedback.Failure.installLimit(max: 5, until: now).errorDescription?.contains(Feedback.moment(now)) == true)
 }
-
-@Test func feedbackSentSyncsWithoutTheIssueKey() throws {
-    let suite = "feedback." + UUID().uuidString
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let older = Feedback.Sent(number: 10, url: URL(string: "https://github.com/jo32/tvbox-silicon/issues/10")!,
-                              title: "Older", kind: .bug, date: Date(timeIntervalSince1970: 100), key: "secret")
-    let newer = Feedback.Sent(number: 11, url: URL(string: "https://github.com/jo32/tvbox-silicon/issues/11")!,
-                              title: "Newer", kind: .idea, date: Date(timeIntervalSince1970: 200))
-    Feedback.save([older], defaults: defaults)
-    // The record travels, its key does not (#8895).
-    #expect(Feedback.sentSyncValues(defaults: defaults)["10"]?.key == nil)
-    #expect(Feedback.sentSyncValues(defaults: defaults)["10"]?.title == "Older")
-    // Adopting the other device's list keeps this device's key and lists newest first.
-    var syncedOlder = older
-    syncedOlder.key = nil
-    syncedOlder.seen = 2
-    Feedback.adoptSent([CloudSyncItem(id: "10", value: syncedOlder, stamp: Date()),
-                        CloudSyncItem(id: "11", value: newer, stamp: Date())], defaults: defaults)
-    let sent = Feedback.sent(defaults: defaults)
-    #expect(sent.map(\.number) == [11, 10])
-    #expect(sent.last?.key == "secret")
-    #expect(sent.last?.seen == 2)
-}
