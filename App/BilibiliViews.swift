@@ -1031,7 +1031,9 @@ struct BilibiliRelatedRow: View {
     private var tiles: some View {
         LazyHStack(alignment: .top, spacing: railSpacing) {
             ForEach(videos) { video in
-                RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
+                // Each suggestion takes this video's place instead of stacking on it (#11408): watching five in a
+                // row keeps Back one press from the page the first was opened from.
+                RouteLink(replaces: true) { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
                     .cardButton()
             }
         }
@@ -1331,7 +1333,7 @@ struct BilibiliRelatedList: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if let videos {
                     ForEach(videos) { video in
-                        RouteLink { CatalogDestination(video: video, client: client) } label: { row(video) }.cardButton()
+                        RouteLink(replaces: true) { CatalogDestination(video: video, client: client) } label: { row(video) }.cardButton()
                     }
                 } else {
                     ForEach(0..<8, id: \.self) { _ in
@@ -2283,7 +2285,7 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
     private var relatedRow: some View {
         row(L10n.text("Related Videos"), spacing: 40) {
             ForEach(related) { video in
-                RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
+                RouteLink(replaces: true) { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
                     .cardButton()
             }
         }
