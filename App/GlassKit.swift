@@ -1777,6 +1777,57 @@ private final class PosterBitmap: @unchecked Sendable {
     }
 }
 
+/// How many covers fetch over the network at once. Decoding has its own limit (`PosterLoader`), but fetching had
+/// none: a grid scrolling fast asked every host at once — `URLSession.shared` bounds connections per host, not in
+/// total — and each answer (up to `HTTPClient`'s 20 MB) then waited in memory for a decode slot. Eight keeps a
+/// page of cards filling while bounding sockets and the data held behind the decoder. Covers already on disk
+/// (the disk cache, a saved song's file, an inline `data:` cover) never queue here.
+private actor PosterFetchGate {
+    static let shared = PosterFetchGate()
+    private var slots = 8
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+
+    func run<T: Sendable>(_ work: @Sendable () async throws -> T) async throws -> T {
+        try await acquire()
+        do {
+            let value = try await work()
+            release()
+            return value
+        } catch {
+            release()
+            throw error
+        }
+    }
+
+    private func acquire() async throws {
+        if slots > 0 { slots -= 1; return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                // Cancelled before the waiter was even queued: the handler below found nothing to
+                // resume, so this throws here instead of waiting for a slot nobody will give it.
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { waiters.append((id, continuation)) }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+        // The slot was handed over as the task was cancelled: give it back rather than fetch a
+        // cover nobody is waiting for, and never lose it.
+        if Task.isCancelled { release(); throw CancellationError() }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    private func release() {
+        if waiters.isEmpty { slots += 1 }
+        else { waiters.removeFirst().continuation.resume() }
+    }
+}
+
 /// A cover's file: from the disk cache, else fetched the way its address needs. The posters and the heroes' full-width
 /// covers (`DiscoverPainter`) share it: a hero that fetched its own came up blank for seconds on each launch (#8715).
 struct PosterFile {
@@ -1803,12 +1854,12 @@ struct PosterFile {
         else if let saved = try? Data(contentsOf: MusicDownloadLibrary.artworkFile(for: resource.url)) { data = saved }
         // A cover from the listener's own server (signed in here, never in the address) or from a local file.
         else if MusicOwnArtwork.handles(resource.url) {
-            guard let own = await MusicOwnArtwork.data(for: resource.url, side: Int(pixels)) else { throw URLError(.fileDoesNotExist) }
+            guard let own = try await PosterFetchGate.shared.run({ await MusicOwnArtwork.data(for: resource.url, side: Int(pixels)) }) else { throw URLError(.fileDoesNotExist) }
             data = own
         }
         // A JavaScript source's own proxy address (`getProxy()`): its script fetches the picture, and decrypts an
         // encrypted site's, only now that it is shown; cached on disk like any other cover after (SpiderProxy).
-        else if let answered = try await SpiderProxy.data(for: resource.url) { data = answered }
+        else if let answered = try await PosterFetchGate.shared.run({ try await SpiderProxy.data(for: resource.url) }) { data = answered }
         else {
             // An Emby, Jellyfin or Plex poster gets its server's token here, as a header: never in the address.
             let token = await MediaServerArtwork.headers(for: resource.url)
@@ -1820,10 +1871,13 @@ struct PosterFile {
             // TMDB and Douban covers through Yingxia's Worker (MetadataProxy), from their own host when it fails.
             let routed = MetadataProxy.route(resource.url)
             let sent = headers
-            if routed != resource.url {
-                data = try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
-                                                     host: { try await HTTPClient().get(resource.url, headers: sent).0 })
-            } else { data = try await HTTPClient().get(MediaServerArtwork.live(resource.url), headers: sent).0 }
+            data = try await PosterFetchGate.shared.run {
+                if routed != resource.url {
+                    return try await MetadataProxy.first(relay: { try await HTTPClient().get(routed, headers: sent).0 },
+                                                         host: { try await HTTPClient().get(resource.url, headers: sent).0 })
+                }
+                return try await HTTPClient().get(MediaServerArtwork.live(resource.url), headers: sent).0
+            }
         }
         return PosterFile(data: data) {
             guard cached == nil, !inline else { return }
@@ -1986,9 +2040,9 @@ private actor PosterLoader {
         else { decodeWaiters.removeFirst().continuation.resume() }
     }
 
-    /// One cover's file, read or fetched, then decoded under the limit. Fetching stays outside the
-    /// limit — a slow host must not hold a decode slot — so what waits for a slot is the file's data,
-    /// one per cover already asked for.
+    /// One cover's file, read or fetched, then decoded under the limit. Fetching stays outside this
+    /// limit — a slow host must not hold a decode slot — under its own (`PosterFetchGate`), so what
+    /// waits for a decode slot is bounded file data, not a grid's worth of it.
     private nonisolated static func decode(_ resource: PosterResource, pixels: Int, frame: CGSize?) async throws -> PosterBitmap {
         let file = try await PosterFile.load(resource, pixels: pixels)
         try await shared.acquireDecodeSlot()
