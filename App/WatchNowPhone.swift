@@ -704,7 +704,8 @@ struct WatchNowPhoneSkeletonRow: View {
             }
         }
         .padding(.horizontal, DiscoverLayout.gutter)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Four covers are wider than a phone: with no least width the row stretched the page around it (#11303, #11417).
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.text("Loading…"))
