@@ -746,7 +746,6 @@
 "%lld titles" = "%lld 部影片";
 "Removing a title also clears its cached content and skip times." = "刪除記錄也會清理該劇的快取與跳過時間。";
 "Auto-play next episode" = "自動播放下一集";
-"Repeat Current Video" = "單集循環播放";
 "Precache next episode" = "預先載入下一集";
 "Precache Size" = "預先載入大小";
 "Start Precaching" = "開始預先載入";

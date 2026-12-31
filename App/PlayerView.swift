@@ -1499,12 +1499,6 @@ private struct PlayerSurface: NSViewRepresentable {
     private func follow(_ session: PlaybackSession, store: Store) {
         session.onPlaybackEnded = { [weak self, weak store, weak session] in
             guard let self, let store, let session, let channel = self.parked?.channel, self.holds(session) else { return }
-            // Repeat Current Video (#11402) starts the same video over in the floating window too.
-            if store.repeatCurrentVideo {
-                session.seekPlayback(to: 0, tolerance: 0.5)
-                if session.paused { session.togglePlayback() }
-                return
-            }
             EpisodeHandover.playOn(session, after: channel, store: store) { [weak self] in self?.parked?.channel == $0 } moved: { [weak self] next in
                 guard let self else { return }
                 self.move(to: next, session: session)
@@ -1512,7 +1506,7 @@ private struct PlayerSurface: NSViewRepresentable {
             } close: { [weak self] in self?.end() }
         }
         session.upcomingEpisode = { [weak self, weak store] in
-            guard let store, !store.repeatCurrentVideo, let channel = self?.parked?.channel else { return nil }
+            guard let store, let channel = self?.parked?.channel else { return nil }
             return await store.upcomingEpisode(after: channel) { [weak self] in self?.parked?.channel == $0 }
         }
         session.onAdvance = { [weak self, weak store, weak session] next in
@@ -4783,9 +4777,9 @@ extension Store {
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store, weak session] in
-        guard channel.replay == nil, let store, store.autoPlayNext || store.repeatCurrentVideo else { return }
+        guard channel.replay == nil, let store, store.autoPlayNext else { return }
         #if os(iOS) || os(tvOS)
-        if let session, !store.repeatCurrentVideo { EpisodeHandover.hold(session, after: channel) }
+        if let session { EpisodeHandover.hold(session, after: channel) }
         #endif
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
@@ -4805,19 +4799,12 @@ extension Store {
         let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
                                                  isPlayable: { store.playsInPlaylist($0) })
         let decision = PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
-                                            autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves, playlist: playlist,
-                                            repeatCurrent: store.repeatCurrentVideo && session?.isLive != true)
+                                            autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves, playlist: playlist)
         #if os(iOS) || os(tvOS)
         // Left for another app, the video is in the window iOS opened by itself: it has to stay up for the next one (#4704).
         if decision != .exit, decision != .stay, UIApplication.shared.applicationState != .active { session?.keepsLastFrame = true }
         #endif
         switch decision {
-        case .repeatCurrent:
-            // The same video from the start (#11402), in this player: seek back and play on.
-            if let session {
-                session.seekPlayback(to: 0, tolerance: 0.5)
-                if session.paused { session.togglePlayback() }
-            }
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
         case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
@@ -4830,9 +4817,7 @@ extension Store {
     // Near the end the next episode is resolved and queued, so it plays on without stopping to load.
     // Not an episode or file of a playlist played in order (#6024): its next entry follows it, not the title's next episode.
     session.playsOn = { [weak store] in
-        // Nothing queues behind a video set to repeat (#11402): it starts over instead of handing over.
-        channel.replay == nil && store?.autoPlayNext == true && store?.repeatCurrentVideo != true
-            && store?.videoPlaylists.endsAtItem(channel.historyContext) != true
+        channel.replay == nil && store?.autoPlayNext == true && store?.videoPlaylists.endsAtItem(channel.historyContext) != true
     }
     // A short episode's next one is resolved while it plays (#1021), once its own start is out of the way and its
     // length is known.
