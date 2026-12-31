@@ -51,12 +51,12 @@ export function lettered(page, name, author, width = 64, height = 512) {
 export const thickness = (item, width) => width * Math.min(0.34, 0.1 + Math.sqrt(Math.max(1, item.count ?? 30)) * 0.009);
 export function volume(page, item, width, { height = width * 1.44, thick = thickness(item, width), dress = () => {} } = {}) {
   const u = { map: { value: blank(page) }, words: { value: lettered(page, item.name, item.author) }, fit: { value: new Vector2(1, 1) }, cloth: { value: new Vector3() }, size: { value: new Vector3(width, height, thick) }, has: { value: 0 }, light: { value: 1 }, shine: { value: -9 }, soft: { value: 0 } };
-  const paint = (made) => { const own = new Color().copy(made.main).lerp(made.deep, 0.35); u.cloth.value.set(own.r, own.g, own.b); dress(made); };
+  const paint = (made) => { const own = new Color().copy(made.main).lerp(made.deep, 0.35); u.cloth.value.set(own.r, own.g, own.b); book.userData.hues = made; dress(made); };
+  const book = new Mesh(new BoxGeometry(width, height, thick), new ShaderMaterial({ uniforms: u, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
   // Without a picture each has a cloth of its own.
   const plain = grey(); let sum = 0; for (const one of String(item.name)) sum = (sum * 31 + one.codePointAt(0)) % 997;
   plain.main.setHSL(sum / 997, 0.42, 0.4); plain.deep.setHSL(sum / 997, 0.5, 0.16); plain.light.setHSL(sum / 997, 0.5, 0.66);
   paint(item.poster ? grey() : plain);
-  const book = new Mesh(new BoxGeometry(width, height, thick), new ShaderMaterial({ uniforms: u, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
   let title = null;
   const named = () => { if (title) return; title = page.text(item.name, { size: Math.max(10, width * 0.125), weight: 700, color: "#fbf3e0", width: width * 0.74, lines: 5, align: "center" }); title.position.set(width * 0.03, height * 0.12, thick / 2 + 0.6); book.add(title); };
   if (!item.poster) named();

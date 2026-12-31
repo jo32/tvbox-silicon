@@ -99,6 +99,9 @@ More can be asked for:
 
 There is no other way out: no network, files, accounts or addresses.
 
+`away` is true on a shelf, a book and a comic while a reader is open over the page: nobody sees it then, so nothing needs to move. `held` is true on a
+book and a comic opened from a shelf whose book already stands in the page's place (`shared/shelf.js`), so that it needn't come in again.
+
 `page.open(name)` also takes a few words, and so does `page.run(name)`: `search`, `source`, `settings`, `refresh`, `player`, `resume` (play or pause) on `music`;
 `browse`, `all` (no filter), `refresh` on a shelf; `read`, `favorite`, `select` (choose chapters to download) on a comic that is all scene;
 `read`, `favorite` (on or off the shelf), `contents`, `source` on such a book.
@@ -272,6 +275,7 @@ Gallery, which New Project starts from, has Explore and Watch Now as pages that 
 - `shared/cards.js`: the kinds of cards (`poster`, `ranked`, `wide`, `story`, `watching`). Another kind is another function.
 - `shared/column.js`: `column` puts blocks under each other and makes only those near the screen; `row` is a heading with cards.
 - `shared/draw.js`: the rounded shape everything is drawn with, covers, text at a place, fading in.
+- `shared/hero.js`: the large top of Explore, the Music tab and the bookshelves: pictures a finger pushes on, words over their foot, and what stands before them.
 - `pages/music.js`: the Music tab, with what plays, the library, a crate of sleeves, records and songs (`shared/sleeve.js`).
 - `shared/shelf.js`: both bookshelves, by covers or by backs; `shared/volume.js` is a book light enough for hundreds.
 - `shared/title.js`: a comic's or a novel's whole page. The large book opens (`shared/book.js`), a comic's chapters are cut from its cover (`shared/panels.js`).

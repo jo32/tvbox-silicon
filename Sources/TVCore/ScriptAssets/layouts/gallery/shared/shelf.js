@@ -1,7 +1,8 @@
 import { BoxGeometry, Color, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
-import { column, fixed, press } from "./column.js";
+import { budget, column, fixed } from "./column.js";
 import { disc, pill, place } from "./controls.js";
 import { box, discard, lens, put } from "./draw.js";
+import { hero } from "./hero.js";
 import { colors, look } from "./look.js";
 import { clamp, ease, mix, smooth } from "./room.js";
 import { spot, volume } from "./volume.js";
@@ -47,37 +48,59 @@ export default (page) => {
     return out.map((items) => make({ by: "spines", items }));
   }
 
-  // Off the shelf: it comes to the front of everything, turning, while the shelf goes dark; then its page opens.
-  function take(item, book) {
+  // Off the shelf: it flies to where its own page has it, turning, while the room takes its colour; then that page opens, or with `on`
+  // the reader, which grows out of it.
+  function take(item, book, on = false) {
     if (taken) return;
     page.haptic();
-    if (page.still) return page.open(item);
-    const from = new Vector3(), angle = book.rotation.y;
-    book.getWorldPosition(from); page.scene.attach(book); book.renderOrder = 90;
-    const cover = new Mesh(new PlaneGeometry(page.width * 3, page.height * 3), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { tone: { value: page.scene.background.clone() }, clear: { value: 0 } }, vertexShader: "void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform vec3 tone; uniform float clear; void main(){ gl_FragColor = vec4(tone, clear); }" }));
-    cover.position.set(page.width / 2, -page.height / 2, 60); cover.renderOrder = 80; cover.material.depthTest = false;
+    const goes = on ? item.resume : item;
+    if (page.still) return page.open(goes);
+    const from = new Vector3(), { dark } = page, hues = book.userData.hues, tone = page.scene.background.clone(), goal = new Color(dark ? "#0f0e11" : "#f8f4ea").lerp(hues.main.clone().lerp(dark ? hues.deep : hues.light, dark ? 0.62 : 0.5), dark ? 0.7 : 0.62), low = goal.clone().lerp(new Color(dark ? "#0f0e11" : "#f8f4ea"), 0.75), rgb = (c) => ({ value: new Vector3(c.r, c.g, c.b) });
+    const home = { parent: book.parent, at: book.position.clone(), turn: book.rotation.clone(), order: book.renderOrder };
+    book.getWorldPosition(from); const angle = book.rotation.y; page.scene.attach(book); book.renderOrder = 90;
+    const cover = new Mesh(new PlaneGeometry(page.width * 1.5, page.height * 1.5), new ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { top: rgb(goal), low: rgb(low), clear: { value: 0 } }, vertexShader: "varying float y; void main(){ vec4 at = projectionMatrix * modelViewMatrix * vec4(position, 1.); y = .5 - at.y / at.w * .5; gl_Position = at; }", fragmentShader: "varying float y; uniform vec3 top, low; uniform float clear; void main(){ gl_FragColor = vec4(mix(low, top, exp(-y * y * 4.2)), clear); }" }));
+    cover.position.set(page.width / 2, -page.height / 2, 60); cover.renderOrder = 80;
     book.material.depthTest = false; book.material.transparent = true;
     page.scene.add(cover);
-    taken = { at: 0, item, book, cover, from, angle, opened: false, big: (page.width * 0.5) / book.userData.width };
+    page.onTap(cover, back, { label: item.name });
+    // As LayoutBoard.spot in the app and the hero of title.js. What is nearer looks larger and further from the middle.
+    const { room, tall } = stand(page), near = (page.height / 2 / Math.tan((34 * Math.PI) / 360)), larger = near / (near - 120), middle = page.height / 2;
+    taken = { at: 0, item, goes, on, book, cover, tone, from, angle, opened: false, home, back: -1, scale: tall / book.userData.height / larger, y: -(middle + (page.safe.top + 6 + room / 2 - middle) / larger), said: null };
     page.wake();
   }
+  // The way back: when its reader is gone, when nothing opened, or at a tap.
+  const back = () => { if (taken && taken.back < 0) { taken.back = 0; if (taken.said) discard(page, taken.said); taken.said = null; page.wake(); } };
   function fly(passed) {
-    const t = taken; t.at += passed;
-    const k = smooth(t.at / 0.55), up = Math.sin(clamp(t.at / 0.55) * Math.PI);
-    t.book.position.set(mix(t.from.x, page.width / 2, k), mix(t.from.y, -(page.safe.top + 170), k) + up * 26, mix(t.from.z, 120, k));
-    t.book.scale.setScalar(mix(1, t.big * 0.86, k)); t.book.rotation.set(0.06 * k, mix(t.angle, 0.52, k) + up * 0.5, 0);
-    t.cover.material.uniforms.clear.value = k * 0.94;
-    if (t.at > 0.42 && !t.opened) { t.opened = true; page.open(t.item); }
-    // Nothing opened: back on the shelf.
-    if (t.at > 1.8) { discard(page, t.book); page.remove(t.cover); taken = null; list.set([]); data(); return true; }
+    const t = taken, away = page.data.away === true;
+    // Nobody sees it under the reader.
+    if (away && t.back < 0) { t.read = true; if (t.said) { discard(page, t.said); t.said = null; } return false; }
+    if (t.read) back();
+    if (t.back >= 0) t.back += passed; else t.at += passed;
+    if (t.back > 0.5) {
+      const { home, book } = t;
+      page.remove(t.cover); home.parent.add(book); book.position.copy(home.at); book.rotation.copy(home.turn); book.scale.setScalar(1); book.renderOrder = home.order;
+      book.material.depthTest = true; book.material.transparent = false;
+      taken = null; data();
+      return true;
+    }
+    const k = smooth(t.back >= 0 ? 1 - t.back / 0.5 : t.at / 0.5), up = Math.sin(clamp(t.back >= 0 ? t.back / 0.5 : t.at / 0.5) * Math.PI), waits = t.on && t.back < 0 && t.at > 0.5 ? Math.sin((t.at - 0.5) * 2.2) * 0.12 : 0;
+    t.book.position.set(mix(t.from.x, page.width / 2, k), mix(t.from.y, t.y, k) + up * 26 + Math.abs(waits) * 26, mix(t.from.z, 120, k));
+    t.book.scale.setScalar(mix(1, t.scale, k)); t.book.rotation.set(0.1 * k, mix(t.angle, 0.52, k) + up * 0.5 + waits, 0);
+    t.cover.material.uniforms.clear.value = k;
+    if (t.at > 0.48 && !t.opened) { t.opened = true; page.open(t.goes); }
+    if (t.on && t.back < 0 && t.at > 1.3 && !t.said) { t.said = page.text(words(page).wait, { size: 15, weight: 650, color: tones(page).soft, width: 240, align: "center" }); put(page.scene, t.said, page.width / 2 - 120, page.safe.top + Math.min(400, page.height * 0.42) + 14, 61); t.said.renderOrder = 95; }
+    if (t.back < 0 && t.at > (t.on && !t.item.audio ? 20 : 2)) back();
     return true;
   }
   data();
-  return { data, resize: data, update: (passed) => { const works = list.update(passed); return (taken && fly(passed)) || works; } };
+  return { data, resize: data, update: (passed) => { const flies = taken && fly(passed), works = list.update(passed); return !!flies || works; } };
 };
 
+// Where a book's own page has it, and how large.
+const stand = (page) => { const room = Math.min(400, page.height * 0.42) - 34; return { room, tall: room * 0.78 }; };
+
 const tones = (page) => page.dark
-  ? { ...colors(page), back: "#0d0c0e", top: "#4a4038", front: "#241e1a", lamp: "#ffb566", power: 0.55, halo: 0.5, shadow: 0.85 }
+  ? { ...colors(page), back: "#0d0c0e", top: "#4a4038", front: "#241e1a", lamp: "#ffb566", power: 0.55, halo: 0.34, shadow: 0.85 }
   : { ...colors(page), back: "#f7f1e4", top: "#fffaf0", front: "#dccdb2", lamp: "#ffffff", power: 0, halo: 0.34, shadow: 0.3, ink: "#241c12", soft: "#6d6252" };
 
 function heading(page, body, count, by, filter, choose) {
@@ -123,14 +146,14 @@ function ledge(page, body, { by, across, items }, take) {
       own.position.set(at, y + high / 2 + 0.5, 0); own.add(book); group.add(halo, shadow, own);
       page.onTap(book, () => { if (spines && chosen !== i) { page.haptic(); chosen = i; page.wake(); } else take(item, book); }, { label: () => [item.name, item.author, item.place, item.fresh ? say.fresh(item.fresh) : ""].filter(Boolean).join(", ") });
       if (!spines) {
-        const left = look.side + each * i + 4, w = each - 8;
-        put(group, page.text(item.name, { size: 13, weight: 650, color: paint.ink, width: w, align: "center" }), left, -y + 19);
-        put(group, page.text(item.author || " ", { size: 11, weight: 500, color: paint.soft, width: w, align: "center" }), left, -y + 37);
+        const left = at - wide / 2, w = each - 12;
+        put(group, page.text(item.name, { size: 14, weight: 650, color: paint.ink, width: w }), left, -y + 19);
+        put(group, page.text(item.author || " ", { size: 12, weight: 500, color: paint.soft, width: w }), left, -y + 38);
         if (item.count && item.started) {
-          const n = put(group, page.text(`${item.read ?? 0}/${item.count}`, { size: 10.5, weight: 600, color: paint.soft }), left, -y + 55), bar = w - n.userData.width - 26, from = left + 10;
+          const n = put(group, page.text(`${item.read ?? 0}/${item.count}`, { size: 11.5, weight: 600, color: paint.soft }), left, -y + 57), bar = w - n.userData.width - 10, from = left;
           n.position.x = from + bar + 6 + n.userData.width / 2;
-          put(group, box(page, bar, 3, { radius: 1.5, color: page.dark ? "#3a3530" : "#dfd2b8" }), from, -y + 60.5, 1);
-          put(group, box(page, Math.max(3, bar * clamp(item.progress)), 3, { radius: 1.5, color: look.accent }), from, -y + 60.5, 2);
+          put(group, box(page, bar, 3, { radius: 1.5, color: page.dark ? "#3a3530" : "#dfd2b8" }), from, -y + 63, 1);
+          put(group, box(page, Math.max(3, bar * clamp(item.progress)), 3, { radius: 1.5, color: look.accent }), from, -y + 63, 2);
         }
         if (item.fresh) { const n = page.text(say.fresh(item.fresh), { size: 10.5, weight: 800, color: "#ffffff" }), w2 = n.userData.width + 14; put(group, box(page, w2, 19, { radius: 9.5, color: look.accent, gloss: 0.8 }), at + wide / 2 - w2 + 10, 12, 3); put(group, n, at + wide / 2 - w2 + 17, 14.5, 4); }
       }
@@ -143,7 +166,8 @@ function ledge(page, body, { by, across, items }, take) {
     update(place, near, y, passed) {
       top = place; group.visible = near;
       if (!near) { if (cards) { for (const child of [...group.children]) discard(page, child); cards = null; } return false; }
-      if (!cards) { build(); born = page.scroll.speed || page.still ? 1 : 0; }
+      if (!cards) { build(); born = page.scroll.speed || page.still || budget.swaps ? 1 : 0; }
+      if (rail) rail.max = 1;
       group.position.y = -y;
       let works = false;
       if (born < 1) { born = Math.min(1, born + passed / 0.7); works = true; }
@@ -179,61 +203,45 @@ function ledge(page, body, { by, across, items }, take) {
   };
 }
 
-// The books being read: the one in the middle faces you, the others wait turned aside. Its light fills the top of the page.
+// The books being read, one to a page as on Explore: each stands before its own cover, large and out of focus, just where its page has it.
 function stack(page, body, items, take) {
-  const paint = tones(page), say = words(page), group = new Group(), wide = Math.min(190, page.width * 0.4), tall = wide * 1.44, STEP = wide * 0.86, lead = page.safe.top + 26, height = lead + tall + 176;
-  const glow = spot(page.width * 2.1, height * 1.25, "#000000", 0), books = new Map(), hues = new Map();
-  let top = 0, shown = -1, label = null, buttons = [];
-  const rail = page.rail("reading", (x, y) => y > top && y < top + height - 60);
-  rail.step = STEP; rail.far = 3; rail.max = Math.max(0, items.length - 1) * STEP; rail.at = Math.min(rail.at, rail.max);
-  body.add(group); group.add(glow);
-  const tone = new Color("#000"), goal = new Color("#000");
-  function make(i) {
-    const item = items[i], book = volume(page, item, wide, { dress: (made) => { hues.set(i, made); page.wake(); } }), under = spot(wide * 1.7, 60, page.dark ? "#000000" : "#3b2a0c", page.dark ? 0.9 : 0.42), own = new Group();
+  const paint = tones(page), say = words(page), { room, tall } = stand(page), wide = tall / 1.44, middle = page.safe.top + 6 + room / 2, books = new Map();
+  const go = (item, on) => { const own = books.get(items.indexOf(item)); if (own) take(item, own.book, on); else page.open(on ? item.resume : item); };
+  function make(group, i) {
+    const item = items[i], book = volume(page, item, wide), under = spot(wide * 1.9, 70, page.dark ? "#000000" : "#3b2a0c", page.dark ? 0.9 : 0.45), own = new Group();
     under.rotation.x = -Math.PI / 2; under.position.y = -tall / 2 - 10; own.add(under, book); group.add(own);
-    page.onTap(book, () => { if (i === Math.round(rail.at / STEP)) take(item, book); else rail.to(i * STEP); }, { label: [item.name, item.author, item.place].filter(Boolean).join(", ") });
+    page.onTap(book, () => { const rail = page.rail("hero", hit); if (i === Math.round(rail.at / page.width)) take(item, book); else rail.to(i * page.width); }, { label: [item.name, item.author, item.place].filter(Boolean).join(", ") });
     return { own, book };
   }
-  function write(i) {
-    if (label) discard(page, label);
-    const item = items[i], room = Math.min(page.width - 56, 460), left = (page.width - room) / 2, y = lead + tall + 28;
-    label = new Group(); group.add(label); buttons = [];
-    put(label, page.text(item.name, { size: 21, weight: 800, color: paint.ink, width: room, align: "center" }), left, y);
-    put(label, page.text([item.author, item.place].filter(Boolean).join("  ·  ") || " ", { size: 13, weight: 550, color: paint.soft, width: room, align: "center" }), left, y + 29);
-    const long = 150, from = (page.width - long) / 2;
-    put(label, box(page, long, 4, { radius: 2, color: page.dark ? "#4a453f" : "#ddcfb4" }), from, y + 56, 1);
-    put(label, box(page, Math.max(4, long * clamp(item.progress)), 4, { radius: 2, color: look.accent }), from, y + 56, 2);
-    const go = pill(page, say.go, () => page.open(item.resume), { sign: "book", height: 44, color: page.dark ? "#ffffff" : "#241c12" });
-    buttons.push(place(label, go, (page.width - go.userData.width) / 2, y + 74, 2));
-  }
-  return {
-    height,
-    free() { rail.max = 0; discard(page, group); },
-    update(place, near, y, passed) {
-      top = place; group.visible = near;
-      if (!near) return false;
-      group.position.y = -y;
-      const at = rail.at / STEP, middle = clamp(Math.round(at), 0, items.length - 1);
-      if (middle !== shown) { if (shown >= 0) page.haptic(); shown = middle; write(middle); }
-      let works = buttons.map((button) => press(page, button, passed)).some(Boolean);
-      for (let i = 0; i < items.length; i++) {
-        if (Math.abs(i - at) > 3.2) { if (books.has(i)) { discard(page, books.get(i).own); books.delete(i); } continue; }
-        if (!books.has(i)) books.set(i, make(i));
-        const { own, book } = books.get(i), away = i - at, side = clamp(away, -1, 1), beyond = away - side;
-        if (book.parent !== own) continue;
-        own.position.set(page.width / 2 + side * wide * 0.98 + beyond * wide * 0.5, -(lead + tall / 2), -Math.abs(side) * 90 - Math.abs(beyond) * 60);
-        book.rotation.set(0.03, 0.34 * (1 - Math.abs(side)) - side * 0.95 + (side < 0 ? 0 : 0), 0);
-        own.scale.setScalar(page.pressed === book ? 0.97 : 1);
-        book.material.uniforms.light.value = 1 - Math.abs(side) * 0.3; book.material.uniforms.shine.value = 0.9 - away * 0.8;
-        own.renderOrder = -Math.abs(away);
-      }
-      const hue = hues.get(middle);
-      if (hue) goal.copy(page.dark ? hue.main : hue.light);
-      const k = page.still ? 1 : 1 - Math.exp(-5 * passed);
-      tone.lerp(goal, k); glow.userData.u.tone.value.set(tone.r, tone.g, tone.b); glow.userData.u.clear.value = page.dark ? 0.62 : 0.8;
-      glow.position.set(page.width / 2, -(lead + tall * 0.45) + Math.max(0, place) * 0.5, -230);
-      works ||= Math.abs(tone.r - goal.r) + Math.abs(tone.g - goal.g) + Math.abs(tone.b - goal.b) > 0.006;
-      return works;
+  let place = 0;
+  const height = Math.round(Math.min(page.height * 0.74, 700)), hit = (x, y) => y > place && y < place + height;
+  return hero(page, body, items, {
+    picture: (item) => item.poster, hazy: true, tap: (item) => go(item, false),
+    write(item, words, at) {
+      at.button(say.go, () => go(item, true), "book");
+      const long = Math.min(at.room, 220);
+      put(words, box(page, long, 4, { radius: 2, color: paint.ink, clear: 0.22 }), at.left, at.y - 8, 2);
+      put(words, box(page, Math.max(4, long * clamp(item.progress)), 4, { radius: 2, color: look.accent }), at.left, at.y - 8, 3);
+      at.y -= 20;
+      const about = [item.author, item.place].filter(Boolean).join(" · ");
+      if (about) at.over(page.text(about, { size: 15, weight: 550, color: paint.soft, width: at.room }), 5);
+      at.over(page.text(item.name, { size: 30, weight: 800, color: paint.ink, width: at.room, lines: 2 }));
     },
-  };
+    stands({ at, group }, passed, top) {
+      place = top;
+      items.forEach((item, i) => {
+        const away = i - at;
+        if (Math.abs(away) > 1.6) { if (books.has(i)) { discard(page, books.get(i).own); books.delete(i); } return; }
+        if (!books.has(i)) books.set(i, make(group, i));
+        const { own, book } = books.get(i), side = clamp(away, -1, 1);
+        if (book.parent !== own) return;
+        // The next one looks in from the side; a push turns them past each other. Scrolled away they lean back.
+        own.position.set(page.width / 2 + away * (page.width * 0.5 + wide * 0.3), -middle + Math.min(0, top) * 0.18, -Math.abs(side) * 90);
+        book.rotation.set(0.1 + (page.still ? 0 : clamp(-top / height) * -0.5), 0.52 - side * 1.05, 0);
+        own.scale.setScalar(page.pressed === book ? 0.97 : 1);
+        book.material.uniforms.light.value = 1 - Math.abs(side) * 0.35; book.material.uniforms.shine.value = 0.9 - away * 0.8 + top / height;
+      });
+      return false;
+    },
+  });
 }

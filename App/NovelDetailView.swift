@@ -344,7 +344,7 @@ struct NovelDetailView: View {
 
     /// The page as a layout project's scene, but for saying what couldn't load.
     private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
-        LayoutWhole(page: .book, gives: failure != nil && chapters.isEmpty, title: layoutTitle, items: layoutChapters, wide: wide, more: { layoutRows(from: $0) }, open: { if readable.indices.contains($0) { openChapter(readable[$0].index) } },
+        LayoutWhole(page: .book, gives: failure != nil && chapters.isEmpty, book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, wide: wide, more: { layoutRows(from: $0) }, open: { if readable.indices.contains($0) { openChapter(readable[$0].index) } },
                     does: ["read": { if !chapters.isEmpty { readOn() } }, "favorite": shelve, "source": changeSource,
                            "contents": { if !chapters.isEmpty { openRoute?(Route { AnyView(NovelTOCView(book: original, chapters: chapters)) }) } }], standard: page)
     }

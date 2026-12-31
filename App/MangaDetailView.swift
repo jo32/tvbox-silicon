@@ -14,6 +14,17 @@ struct MangaReading: Identifiable {
     var id: String { comic.identity }
 }
 
+extension MangaReading {
+    /// Where reading goes on in `comic`, or its start.
+    @MainActor init(_ details: MangaDetails, of comic: MangaComic) {
+        // Progress is recorded under the merged comic the reader opened, so look there first; and when a
+        // source hands back new chapter ids, fall back to the saved chapter index instead of starting over.
+        let named = details.comic.merged(comic), store = MangaStore.shared, progress = store.progress(named) ?? store.progress(comic)
+        let index = progress.flatMap { progress in details.chapters.firstIndex { $0.id == progress.chapterID } ?? (details.chapters.indices.contains(progress.chapterIndex) ? progress.chapterIndex : nil) }
+        self.init(comic: named, chapters: details.chapters, chapter: index ?? 0, page: index == nil ? 0 : progress?.page ?? 0, part: index == nil ? nil : progress?.part, groupEnds: details.groupEnds)
+    }
+}
+
 /// A comic's page: cover, details, tags, chapters, and the Read / Continue button.
 struct MangaDetailView: View {
     /// The heart is springing, just after a tap saved the comic.
@@ -933,7 +944,7 @@ struct MangaDetailView: View {
     /// The page as a layout project's scene, but for choosing chapters and for saying what couldn't load.
     private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
         #if os(iOS)
-        LayoutWhole(page: .comic, gives: selection != nil || (failure != nil && details == nil), title: layoutTitle, items: layoutChapters, related: layoutRelated, wide: wide, more: { layoutRows(from: $0) },
+        LayoutWhole(page: .comic, gives: selection != nil || (failure != nil && details == nil), book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, related: layoutRelated, wide: wide, more: { layoutRows(from: $0) },
                     open: { if chapters.indices.contains($0) { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) } },
                     does: ["read": { if details != nil { readOn() } }, "favorite": { if !store.isFavorite(comic) { celebrating = true }; store.toggleFavorite(current) }, "select": { if details != nil { withAnimation(.smooth) { selection = [] } } }], standard: page)
         #else

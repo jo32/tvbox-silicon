@@ -29,10 +29,10 @@ export default (page) => {
   const list = column(page, { back: () => `#${top.getHexString()}` });
   const HERO = () => page.safe.top + Math.min(400, page.height * 0.42);
 
-  let mine = null, key = "", came = page.saved.came ? 1 : 0, turn = page.saved.came ? REST : REST + 4.2, speed = 0, held = null, opening = -1, open = 0, asked = false, hue = null, wide = false;
+  let mine = null, key = "", came = page.saved.came || page.data.held ? 1 : 0, turn = page.saved.came || page.data.held ? REST : REST + 4.2, speed = 0, held = null, opening = -1, open = 0, asked = false, hue = null, wide = false;
   let items = [], asking = false, whole = page.saved.whole === true;
   // Asked for before its chapters are there, the book stays ajar, its leaves moving, and opens once they are. Another tap shuts it.
-  let waiting = 0;
+  let waiting = 0, left = false;
   const known = () => Math.max(page.data.title?.count ?? 0, items.length);
   const read = () => {
     if (opening >= 0) return;
@@ -111,10 +111,10 @@ export default (page) => {
     return { height, free() { discard(page, group); }, update(place, near, y) { from = place; group.position.y = -y; touch.position.set(page.width / 2, -height / 2, 0); touch.scale.set(page.width, height, 1); return false; } };
   }
   function heading(body, title, { width, left, tone, comic, ready }) {
-    const c = paint(), say = words(page), name = page.text(title.name, { size: 27, weight: 800, color: c.ink, width, lines: 3, align: "center" }), facts = [title.status, title.source].filter(Boolean).join("  ·  ");
-    let y = 0; const parts = [[name, 0]]; y += name.userData.height + 4;
-    if (title.author) { const by = page.text(title.author, { size: 15.5, weight: 550, color: c.soft, width, lines: 1, align: "center" }); parts.push([by, y]); y += by.userData.height + 2; }
-    if (facts) { const by = page.text(facts, { size: 13, weight: 500, color: c.soft, width, align: "center" }); parts.push([by, y]); y += by.userData.height + 2; }
+    const c = paint(), say = words(page), align = page.width < 700 ? "left" : "center", name = page.text(title.name, { size: 30, weight: 800, color: c.ink, width, lines: 3, align }), facts = [title.status, title.source].filter(Boolean).join("  ·  ");
+    let y = 0; const parts = [[name, 0]]; y += name.userData.height + 5;
+    if (title.author) { const by = page.text(title.author, { size: 15.5, weight: 550, color: c.soft, width, lines: 1, align }); parts.push([by, y]); y += by.userData.height + 2; }
+    if (facts) { const by = page.text(facts, { size: 13.5, weight: 500, color: c.soft, width, align }); parts.push([by, y]); y += by.userData.height + 2; }
     y += 14;
     const buttons = y; y += 54 + 22;
     return fixed(page, body, y, (group, pressed) => {
@@ -202,6 +202,9 @@ export default (page) => {
       if (settled) { turn = goal; speed = 0; page.saved.came = true; }
       came = ease(came, 1, 5, seconds);
       if (opening >= 0) {
+        // Under the reader it stays open, and shuts when that is gone.
+        if (asked && page.data.away) { left = true; return flat; }
+        if (left) { left = false; opening = 9; }
         opening += seconds / (still ? 0.2 : OPENING); open = clamp(opening);
         if (opening >= 0.84 && !asked) { asked = true; page.run("read"); }
         // Shut again when the reader has gone, or never came.

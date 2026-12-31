@@ -8,7 +8,7 @@ import { colors, look } from "./look.js";
 // `back()`: the colour things fade into under the bar.
 export function column(page, { back = () => page.scene.background ? `#${page.scene.background.getHexString()}` : colors(page).back } = {}) {
   const body = new Group();
-  let blocks = [], edge = null, drawn = "";
+  let blocks = [], gone = [], edge = null, drawn = "";
   page.scene.add(body);
   const own = {
     // Moves all of it down, out of the way.
@@ -17,7 +17,8 @@ export function column(page, { back = () => page.scene.background ? `#${page.sce
     set(list, foot = 24) {
       const before = new Map(blocks.map((block) => [block.key, block]));
       blocks = list.map(({ key, make }) => { const known = before.get(key); before.delete(key); return known ?? { key, ...make(body) }; });
-      for (const gone of before.values()) gone.free();
+      // What gives way is let go of once the new is there: a picture on both stays, and nothing blinks.
+      gone.push(...before.values());
       const height = blocks.reduce((sum, block) => sum + block.height, 0);
       page.scroll.max = Math.max(0, height + page.safe.bottom + foot - page.height);
     },
@@ -27,24 +28,26 @@ export function column(page, { back = () => page.scene.background ? `#${page.sce
       if (look !== drawn) {
         drawn = look;
         if (edge) discard(page, edge);
-        edge = put(page.scene, shade(page, page.width, page.safe.top + 16, tone, true), 0, 0, 60);
+        edge = put(page.scene, shade(page, page.width, page.safe.top + 20, tone, true), 0, 0, 60);
       }
       edge.material.opacity = Math.max(0, Math.min(1, (at - 60) / 120));
       let y = 0, works = false;
       body.position.y = at - own.shift;
-      budget.left = 2;
+      const swaps = gone.length > 0;
+      budget.left = swaps ? 40 : 2; budget.swaps = swaps;
       for (const block of blocks) {
         const top = y - at;
         works = block.update(top, top < height * 1.5 && top + block.height > -height * 0.5, y, passed) || works;
         y += block.height;
       }
-      return run(passed) || works;
+      for (const block of gone.splice(0)) block.free();
+      return run(passed) || works || swaps;
     },
   };
   return own;
 }
 // Cards made in one frame, those not seen yet: a fast throw stays smooth.
-export const budget = { left: 2 };
+export const budget = { left: 2, swaps: false };
 
 // A finger on it presses a card in.
 export function press(page, card, passed) {
@@ -109,7 +112,7 @@ export function row(page, body, { key, title, items: given, width, height, gap =
           if (!still) page.onTap(card, () => { page.haptic(); page.open(item); }, { label: label(item) });
           group.add(card); cards.set(i, card);
           // They rise in when the page opens, not while it is thrown.
-          if (Math.abs(page.scroll.speed) + Math.abs(rail.speed) < 200 && seen) animate(page, 0.4, (k) => { made.userData.rise = (1 - k) * 22; fade(made, k); });
+          if (Math.abs(page.scroll.speed) + Math.abs(rail.speed) < 200 && seen && !budget.swaps) animate(page, 0.4, (k) => { made.userData.rise = (1 - k) * 22; fade(made, k); });
         }
         // Toward the sides a card turns in and steps back a little; the light on it goes the other way.
         const x = look.side + i * (width + gap) + width / 2 - rail.at, side = Math.max(-1, Math.min(1, (x - page.width / 2) / (page.width / 2))), bent = page.still ? 0 : side ** 3;
@@ -134,7 +137,7 @@ export function fixed(page, body, height, draw, tell = () => {}) {
     update(place, near, y, passed) {
       tell(place);
       if (!near) { free(); return false; }
-      if (!group) { group = new Group(); body.add(group); draw(group, buttons); const made = group; animate(page, 0.4, (k) => fade(made, k)); }
+      if (!group) { group = new Group(); body.add(group); draw(group, buttons); const made = group; if (!budget.swaps) animate(page, 0.4, (k) => fade(made, k)); }
       group.position.y = -y;
       return buttons.map((button) => press(page, button, passed)).some(Boolean);
     },

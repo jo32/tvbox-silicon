@@ -10,6 +10,10 @@ enum NovelShelfKeys {
 struct NovelBookshelfView: View {
     @Binding var reading: NovelReading?
     let browse: () -> Void
+    #if os(iOS)
+    @State private var bookZoom = CoverZoom()
+    @Environment(\.openedCover) private var openedCover
+    #endif
     @State private var store = NovelStore.shared
     @StoredSetting(NovelShelfKeys.style) private var style = MangaShelfStyle.covers
     @StoredSetting(NovelShelfKeys.category) private var category = NovelBookshelf.Category.all
@@ -25,7 +29,7 @@ struct NovelBookshelfView: View {
         let shelf = NovelBookshelf.entries(kept, category: category, sort: sort)
         #if os(iOS)
         LayoutShelf(page: .books, volumes: LayoutBoard.draws(.books) ? shelf.map(layoutVolume) : [], filter: category == .all ? nil : category.title,
-                    does: ["browse": browse, "all": { self.category = .all }, "refresh": { Task { await store.refreshShelf() } }]) { stage(shelf, category) }
+                    does: ["browse": browse, "all": { self.category = .all }, "refresh": { Task { await store.refreshShelf() } }], book: bookZoom, away: reading != nil) { stage(shelf, category) }
         #else
         stage(shelf, category)
         #endif
@@ -34,8 +38,8 @@ struct NovelBookshelfView: View {
     private func layoutVolume(_ entry: NovelLibrary.ShelfBook) -> PageData.Volume {
         let volume = entry.volume, request = entry.displayBook.coverRequest
         return .init(id: entry.id, name: ContentText.display(volume.title), author: ContentText.display(volume.detail), poster: request?.url, headers: request?.headers ?? [:], read: volume.read, total: volume.total, progress: volume.fraction,
-                     fresh: volume.newChapters, started: volume.started, place: ContentText.display(volume.chapter), audio: volume.isAudio, open: { showDetails(entry) },
-                     resume: { Task { if let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil { reading = next } } })
+                     fresh: volume.newChapters, started: volume.started, place: ContentText.display(volume.chapter), audio: volume.isAudio, open: { LayoutBoard.handOver { showDetails(entry) } },
+                     resume: { openedCover?.zoom = bookZoom; Task { if let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil { reading = next } } })
     }
     #endif
     private func stage(_ shelf: [NovelLibrary.ShelfBook], _ category: NovelBookshelf.Category) -> some View {

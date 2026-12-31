@@ -15,7 +15,7 @@ void main(){ vec2 p = (q - .5) * room; float up = p.y / size.y * 2., l = -size.x
   vec2 u = from + (p / size) * part; vec3 c = mix(tone, texture2D(map, clamp(u, .002, .998)).rgb, has); float grey = dot(c, vec3(.3, .59, .11));
   vec2 dots = mat2(.7071, -.7071, .7071, .7071) * p / 3.1; float ink = smoothstep(-.12, .12, length(fract(dots) - .5) - sqrt(max(0., 1. - grey * 1.25)) * .62);
   c = mix(c, mix(vec3(.13, .12, .14), vec3(.86, .84, .8), ink) * .62, read);
-  c *= mix(.2, 1., smoothstep(-.52, .16, p.y / size.y)); c = mix(edge, c, 1. - smoothstep(-line - .6, -line + .4, d)); gl_FragColor = vec4(c * lit, alpha); }`;
+  c *= mix(.08, 1., smoothstep(-.42, .3, p.y / size.y)); c = mix(edge, c, 1. - smoothstep(-line - .6, -line + .4, d)); gl_FragColor = vec4(c * lit, alpha); }`;
 
 export function panels(page, body, { at, cut, r }, items, poster) {
   const paint = colors(page), group = new Group(), room = page.width - look.side * 2; let cards = null, freed = [], born = 0;
@@ -34,7 +34,7 @@ export function panels(page, body, { at, cut, r }, items, poster) {
         u.map.value = picture; u.part.value.set(zoom, high); u.from.value.set(zoom / 2 + (1 - zoom) * other, high / 2 + (1 - high) * (0.12 + any * 0.8)); u.has.value = 1;
       }));
       const inner = new Group(); inner.position.set(-wide / 2, PANEL / 2, 0); own.add(inner);
-      const name = page.text(item.name, { size: 13.5, weight: 800, color: "#ffffff", width: wide - 26, lines: 2 });
+      const name = page.text(item.name, { size: 17, weight: 800, color: "#ffffff", width: wide - 26, lines: 2 });
       put(inner, name, 12, PANEL - 9 - name.userData.height, 3);
       own.position.set(left + wide / 2, -PANEL / 2, 0);
       group.add(own);

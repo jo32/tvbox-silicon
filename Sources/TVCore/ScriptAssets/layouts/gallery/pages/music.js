@@ -1,15 +1,15 @@
 import { Color, Group } from "three";
-import { column, fixed, press, row } from "../shared/column.js";
+import { column, fixed, row } from "../shared/column.js";
 import { disc, pill, place as set } from "../shared/controls.js";
 import { box, cover, discard, lens, put } from "../shared/draw.js";
+import { hero } from "../shared/hero.js";
 import { icon } from "../shared/icons.js";
 import { colors, look } from "../shared/look.js";
 import { clamp, ease } from "../shared/room.js";
 import { sleeve, vinyl } from "../shared/sleeve.js";
-import { spot } from "../shared/volume.js";
 import { clock, words } from "../shared/words.js";
 
-// The Music tab. What plays on top, its record half out of the sleeve; the library; then a crate of sleeves to leaf through, records,
+// The Music tab. On top what plays, then songs to put on, each before its own cover; the library; then a crate of sleeves to leaf through, records,
 // songs to tap, whatever the lists are.
 export default (page) => {
   const list = column(page);
@@ -17,7 +17,8 @@ export default (page) => {
   function data() {
     const { lists = [], library = [], song, source, loading } = page.data, paint = colors(page), style = `${page.dark}|${page.width}|${page.height}|${page.safe.top}`;
     page.scene.background = new Color(paint.back);
-    const blocks = [song ? { key: `song|${style}|${song.name}|${song.artist}|${song.poster}`, make: (body) => playing(page, body, song) } : { key: `top|${style}`, make: (body) => fixed(page, body, page.safe.top + 6, () => {}) }];
+    const songs = featured(song, lists);
+    const blocks = [songs.length ? { key: `songs|${style}|${songs.map(({ name, artist, poster }) => name + artist + poster)}`, make: (body) => playing(page, body, songs, !!song) } : { key: `top|${style}`, make: (body) => fixed(page, body, page.safe.top + 6, () => {}) }];
     if (library.length) blocks.push({ key: `library|${style}|${library.map(({ name, count }) => name + count)}`, make: (body) => places(page, body, library) });
     let crates = 0, named = false;
     for (const one of lists) {
@@ -37,38 +38,58 @@ export default (page) => {
   return { data, resize: data, update: (seconds) => list.update(seconds) };
 };
 
-// What plays: a finger on it opens the player.
-function playing(page, body, song) {
-  const paint = colors(page), say = words(page), group = new Group(), size = Math.min(210, page.width * 0.5), lead = page.safe.top + 18, height = lead + size + 142;
-  const light = spot(page.width * 2, height * 1.3, "#000000", 0), own = new Group(), disc_ = vinyl(page, song.poster, size * 0.94, (made) => { const c = page.dark ? made.main : made.light; light.userData.u.tone.value.set(c.r, c.g, c.b); light.userData.u.clear.value = page.dark ? 0.6 : 0.75; page.wake(); }), card = sleeve(page, song, size, { mirror: page.dark ? 0.3 : 0.2 });
-  light.position.set(page.width / 2, -(lead + size * 0.5), -260);
-  own.position.set(page.width / 2 - size * 0.2, -(lead + size / 2), 0); disc_.position.z = -4; own.add(disc_, card);
-  body.add(group); group.add(light, own);
-  const room = page.width - look.side * 2, y = lead + size + 26, texts = room - 70;
-  put(group, page.text(song.name, { size: 23, weight: 800, color: paint.ink, width: texts }), look.side, y);
-  put(group, page.text([song.artist, song.album].filter(Boolean).join("  ·  ") || " ", { size: 14.5, weight: 550, color: paint.soft, width: texts }), look.side, y + 32);
-  page.onTap(card, () => { page.haptic(); page.open("player"); }, { label: `${say.listening}, ${song.name}, ${song.artist}` });
-  let button = null, on = null, out = page.data.playing ? 1 : 0.35, spin = 0;
-  return {
-    height,
-    free() { discard(page, group); },
-    update(place, near, top, passed) {
-      group.visible = near;
-      if (!near) return false;
-      const { playing, still } = { playing: page.data.playing, still: page.still };
-      group.position.y = -top;
-      if (on !== playing) { on = playing; if (button) discard(page, button); button = set(group, disc(page, playing ? "pause" : "play", playing ? "Pause" : "Play", () => page.open("resume"), { size: 56, color: page.dark ? "#ffffff" : "#15161a", ink: page.dark ? "#15161a" : "#ffffff" }), page.width - look.side - 56, y); }
-      const before = out; out = still ? (playing ? 1 : 0.35) : ease(out, playing ? 1 : 0.35, 4, passed);
-      spin = ease(spin, playing && !still ? 1 : 0, 2.4, passed);
-      disc_.userData.u.turn.value -= spin * passed * 2.1;
-      disc_.position.x = size * 0.5 * out; card.position.x = -size * 0.04 * out;
-      own.rotation.y = still ? 0.12 : 0.2 + clamp(place / page.height, -1, 1) * 0.5; own.rotation.x = still ? 0 : clamp(-place / page.height) * -0.5;
-      card.userData.card.material.uniforms.shine.value = 0.4 - (place / page.height) * 1.6;
-      own.scale.setScalar(page.pressed === card ? 0.97 : 1); light.position.y = -(lead + size * 0.5) + Math.min(0, place) * 0.35;
-      const seen = place + height > page.safe.top;
-      return press(page, button, passed) || before !== out || (seen && spin > 0.002);
+// What plays, then the songs of the lists, those with a picture, each once.
+function featured(song, lists) {
+  const known = new Set(), out = [];
+  for (const one of [song, ...lists.filter(({ kind }) => kind === "songs" || kind === "recent").flatMap(({ items }) => items)]) {
+    const name = one && `${one.name}|${one.artist}`;
+    if (!one || known.has(name) || (one !== song && !one.poster) || out.length >= 8) continue;
+    known.add(name); out.push(one);
+  }
+  return out;
+}
+// A sleeve before its own picture, large and out of focus; the record of what plays is out and turns.
+function playing(page, body, songs, first) {
+  const paint = colors(page), say = words(page), size = Math.min(236, page.width * 0.54, page.height * 0.3), middle = page.safe.top + 16 + size / 2, cards = new Map(), height = Math.round(Math.min(page.height * 0.74, 700));
+  const current = (song) => first && song === songs[0], open = (song) => page.open(current(song) ? "player" : song);
+  let on = null, out = page.data.playing ? 1 : 0.35, spin = 0, place = 0;
+  const hit = (x, y) => y > place && y < place + height;
+  function make(group, i) {
+    const song = songs[i], own = new Group(), record = vinyl(page, song.poster, size * 0.94), card = sleeve(page, song, size, { mirror: page.dark ? 0.26 : 0.18 });
+    record.position.z = -4; own.add(record, card); group.add(own);
+    page.onTap(card, () => { const rail = page.rail("hero", hit); if (i !== Math.round(rail.at / page.width)) return rail.to(i * page.width); page.haptic(); open(song); }, { label: `${current(song) ? `${say.listening}, ` : ""}${song.name}, ${song.artist}` });
+    return { own, record, card };
+  }
+  return hero(page, body, songs, {
+    picture: (song) => song.poster, hazy: true, tap: open,
+    write(song, words, at) {
+      const now = current(song), plays = now && page.data.playing;
+      at.button(plays ? say.pause : say.play, () => page.open(now ? "resume" : song), plays ? "pause" : "play");
+      at.over(page.text([song.artist, song.album].filter(Boolean).join(" · ") || " ", { size: 15, weight: 550, color: paint.soft, width: at.room }), 5);
+      at.over(page.text(song.name, { size: 32, weight: 800, color: paint.ink, width: at.room, lines: 2 }), 6);
+      if (now) at.over(page.text(say.listening, { size: 13, weight: 750, color: look.accent }));
     },
-  };
+    stands({ at, group, slides }, passed, top) {
+      place = top;
+      const { still } = page, plays = first && !!page.data.playing;
+      if (on !== plays) { if (on !== null && slides.has(0)) { discard(page, slides.get(0)); slides.delete(0); } on = plays; }
+      const goal = plays ? 1 : 0.35, before = out; out = still ? goal : ease(out, goal, 4, passed);
+      spin = ease(spin, plays && !still ? 1 : 0, 2.4, passed);
+      songs.forEach((song, i) => {
+        const away = i - at;
+        if (Math.abs(away) > 1.6) { if (cards.has(i)) { discard(page, cards.get(i).own); cards.delete(i); } return; }
+        if (!cards.has(i)) cards.set(i, make(group, i));
+        const { own, record, card } = cards.get(i), side = clamp(away, -1, 1), slid = current(song) ? out : 0.35;
+        if (current(song)) record.userData.u.turn.value -= spin * passed * 2.1;
+        record.position.x = size * 0.5 * slid; card.position.x = -size * 0.04 * slid;
+        own.position.set(page.width / 2 - size * 0.2 * slid + away * (page.width * 0.5 + size * 0.36), -middle + Math.min(0, top) * 0.18, -Math.abs(side) * 110);
+        own.rotation.set(still ? 0 : clamp(-top / height) * -0.5, 0.16 - side * 0.9, 0);
+        own.scale.setScalar(page.pressed === card ? 0.97 : 1);
+        const u = card.userData.card.material.uniforms; u.light.value = 1.04 - Math.abs(side) * 0.3; u.shine.value = 0.5 - away * 0.9 + top / height;
+      });
+      return before !== out || (at < 1 && top + height > page.safe.top && spin > 0.002);
+    },
+  });
 }
 
 const TINTS = { recentlyPlayed: "#6c6cf5", liked: "#ff4d63", likedCollections: "#ff9a3c", likedArtists: "#28b8ae", playlists: "#27b4e8", podcasts: "#e8506e", radio: "#ff8a3c", audiobooks: "#a667f0", videos: "#f0569b", cached: "#3cbf6c", server: "#4a8cf5", local: "#4a8cf5" };
@@ -125,7 +146,7 @@ function tracks(page, body, list) {
 
 // A crate to leaf through: the sleeve in the middle faces you over a floor that shines.
 function crate(page, body, list) {
-  const paint = colors(page), { items, title } = list, group = new Group(), size = Math.min(220, page.width * 0.52), STEP = size * 0.62, HEAD = 48, height = HEAD + size + 112 + look.space, cards = new Map();
+  const paint = colors(page), { items, title } = list, group = new Group(), size = Math.min(220, page.width * 0.52), STEP = size * 0.62, HEAD = 48, height = HEAD + size + 96 + look.space, cards = new Map();
   let top = 0, shown = -1, label = null, head = null;
   const rail = page.rail(list.id, (x, y) => y > top + HEAD * 0.5 && y < top + height - look.space);
   rail.step = STEP; rail.far = 8; rail.max = (items.length - 1) * STEP;
@@ -160,7 +181,7 @@ function crate(page, body, list) {
         shown = middle; if (label) discard(page, label);
         label = new Group(); group.add(label);
         const room = page.width - 70, under = HEAD + size + 40;
-        put(label, page.text(items[middle].name, { size: 17.5, weight: 750, color: paint.ink, width: room, align: "center" }), 35, under, 3);
+        put(label, page.text(items[middle].name, { size: 18, weight: 750, color: paint.ink, width: room, align: "center" }), 35, under, 3);
         put(label, page.text(items[middle].artist || `${middle + 1} / ${items.length}`, { size: 13.5, weight: 500, color: paint.soft, width: room, align: "center" }), 35, under + 25, 3);
       }
       return false;
