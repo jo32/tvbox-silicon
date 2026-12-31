@@ -66,6 +66,7 @@ struct PageScene: UIViewRepresentable {
                 }
             }
             addSubview(film)
+            addGestureRecognizer(sideways)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
@@ -168,6 +169,33 @@ struct PageScene: UIViewRepresentable {
 
         // MARK: Fingers
 
+        /// A finger that moves sideways turns what the script drew. iOS 26 also goes back when it moves right anywhere on a page,
+        /// so swiping through books left the page; from the left edge it still goes back.
+        private lazy var sideways: Sideways = {
+            let pan = Sideways(target: nil, action: nil)
+            pan.cancelsTouchesInView = false; pan.delegate = pan
+            return pan
+        }()
+        private final class Sideways: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+            private static let edge: CGFloat = 24
+            override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+                super.touchesBegan(touches, with: event)
+                if let window = view?.window, let place = touches.first?.location(in: window) {
+                    let fromBack = view?.effectiveUserInterfaceLayoutDirection == .rightToLeft ? window.bounds.width - place.x : place.x
+                    if fromBack < Self.edge { state = .failed }
+                }
+            }
+            func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+                let speed = velocity(in: view)
+                return abs(speed.x) > abs(speed.y)
+            }
+            func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+                guard #available(iOS 26.0, *) else { return false }
+                return sequence(first: view as UIResponder?, next: { $0?.next }).contains { responder in
+                    ((responder as? UIViewController)?.navigationController ?? responder as? UINavigationController)?.interactiveContentPopGestureRecognizer === other
+                }
+            }
+        }
         private func send(_ name: String, _ touches: Set<UITouch>) {
             guard let place = touches.first?.location(in: self) else { return }
             send([name: .array([.number(place.x), .number(place.y)]), "time": .number((touches.first?.timestamp ?? 0) * 1000)])

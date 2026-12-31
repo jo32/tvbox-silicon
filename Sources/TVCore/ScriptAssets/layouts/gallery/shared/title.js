@@ -31,10 +31,23 @@ export default (page) => {
 
   let mine = null, key = "", came = page.saved.came ? 1 : 0, turn = page.saved.came ? REST : REST + 4.2, speed = 0, held = null, opening = -1, open = 0, asked = false, hue = null, wide = false;
   let items = [], asking = false, whole = page.saved.whole === true;
-  const read = () => { if (opening < 0) { opening = 0; page.haptic(); page.wake(); } };
+  // Asked for before its chapters are there, the book stays ajar, its leaves moving, and opens once they are. Another tap shuts it.
+  let waiting = 0;
+  const known = () => Math.max(page.data.title?.count ?? 0, items.length);
+  const read = () => {
+    if (opening >= 0) return;
+    page.haptic();
+    if (known()) opening = open; else { waiting = waiting ? 0 : 0.001; data(); }
+    page.wake();
+  };
   const rail = page.rail("turn", (x, y) => y < HERO() - page.scroll.at); rail.max = 1; rail.step = 1;
   const target = new Vector3();
 
+  let coming = null;
+  function change(own, hues) {
+    if (mine !== own) { if (mine) discard(page, mine.group); mine = own; coming = null; scene.add(own.group); }
+    dress(hues);
+  }
   function dress(made) {
     hue = made; const { dark } = page;
     wash.value.copy(made.main).lerp(dark ? made.deep : made.light, dark ? 0.62 : 0.5);
@@ -49,17 +62,20 @@ export default (page) => {
     wide = !!page.data.wide;
     const now = `${title.name}|${title.poster}|${title.author}|${dark}`;
     if (title.name && now !== key) {
-      key = now; hue = null;
-      if (mine) discard(page, mine.group);
-      mine = book(page, title, { soft: comic, thick: comic ? 0.17 : 0.34, dress: (made) => { if (key === now) dress(made); } });
-      scene.add(mine.group);
-      return;
+      key = now;
+      // What is known of it may change while it stands there: the one before stays until the new one has its picture.
+      const seen = []; let made = null;
+      made = book(page, title, { soft: comic, thick: comic ? 0.17 : 0.34, dress: (hues) => { seen.push(hues); if (made && key === now) change(made, hues); } });
+      if (coming) discard(page, coming.own.group);
+      coming = null;
+      if (mine && seen.length < 2) coming = { own: made, hues: seen[0], late: 0 }; else { change(made, seen.at(-1)); return; }
     }
     if (items.length <= first.length || items[0]?.name !== first[0]?.name) items = [...first]; else first.forEach((one, i) => { items[i] = one; });
     const width = Math.min(page.width - look.side * 2, 640), left = (page.width - width) / 2, tone = hue ? `#${hue.main.getHexString()}` : look.accent, style = `${dark}|${page.width}|${page.height}|${page.safe.top}|${tone}`, count = Math.max(title.count ?? 0, items.length);
+    if (waiting && count) { waiting = 0; opening = open; }
     const blocks = [
       { key: `hero|${style}`, make: (body) => hero(body) },
-      { key: `name|${style}|${title.name}|${title.author}|${title.place}|${title.status}|${title.rating}|${title.source}|${title.saved}|${count > 0}`, make: (body) => heading(body, title, { width, left, tone, comic, ready: count > 0 }) },
+      { key: `name|${style}|${title.name}|${title.author}|${title.place}|${title.status}|${title.rating}|${title.source}|${title.saved}|${count > 0}|${waiting > 0}`, make: (body) => heading(body, title, { width, left, tone, comic, ready: count > 0 }) },
     ];
     if (title.overview) blocks.push({ key: `about|${style}|${whole}|${title.overview.length}|${title.tags}`, make: (body) => about(body, title, width, left) });
     if (count) {
@@ -73,6 +89,7 @@ export default (page) => {
       else blocks.push({ key: `toc|${style}|${from}|${place}|${items.slice(from, from + shown).map(({ name }) => name)}`, make: (body) => contents(body, items.slice(from, from + shown), from, count, width, left, tone) });
       blocks.push({ key: "gap", make: (body) => fixed(page, body, 26, () => {}) });
     }
+    else blocks.push({ key: `soon|${style}`, make: (body) => soon(body, width, left) });
     if (related.length) blocks.push({ key: `related|${style}|${related.map(({ id }) => id)}`, make: (body) => row(page, body, { key: "related", title: say.related, items: related, ...mini(page) }) });
     list.set(blocks, 30);
     more(count);
@@ -104,12 +121,18 @@ export default (page) => {
       for (const [shape, at] of parts) put(group, shape, left, at);
       const signs = comic ? [[title.saved ? "liked" : "heart", say.saved, () => page.run("favorite"), title.saved], ["save", say.select, () => page.run("select")]] : [[title.saved ? "added" : "add", say.shelf, () => page.run("favorite"), title.saved], ["list", say.contents, () => page.run("contents")], ["swap", say.source, () => page.run("source")]];
       const room = Math.min(width, 460), x = (page.width - room) / 2, long = room - signs.length * 62, color = page.dark ? lift(tone) : tone;
-      const go = pill(page, title.place ? say.go : say.read, read, { sign: title.kind === "audiobook" ? "play" : "book", sub: title.place, width: long, height: 54, color, size: 17 });
-      if (!ready) go.traverse((one) => { if (one.material?.uniforms?.clear) one.material.uniforms.clear.value *= 0.5; });
+      const go = pill(page, waiting ? say.wait : title.place ? say.go : say.read, read, { sign: title.kind === "audiobook" ? "play" : "book", sub: title.place, width: long, height: 54, color, size: 17 });
+      if (!ready && !waiting) go.traverse((one) => { if (one.material?.uniforms?.clear) one.material.uniforms.clear.value *= 0.5; });
       pressed.push(set(group, go, x, buttons));
       signs.forEach(([sign, label, action, on], i) => pressed.push(set(group, disc(page, sign, label, action, { size: 54, color: page.dark ? "#ffffff24" : "#ffffffb0", ink: on ? "#ff4d63" : c.ink }), x + long + 8 + i * 62, buttons)));
     });
   }
+  // Where the chapters will be.
+  const soon = (body, width, left) => fixed(page, body, 54 + 5 * 46 + 40, (group) => {
+    put(group, page.text(words(page).chapters, { size: 23, weight: 800, color: paint().soft }), look.side, 6);
+    put(group, plate(width, 5 * 46 + 14), left, 54, 1);
+    for (let i = 0; i < 5; i++) put(group, box(page, (width - 60) * [0.62, 0.8, 0.5, 0.72, 0.58][i], 12, { radius: 6, color: page.dark ? "#ffffff" : "#000000", clear: 0.09 }), left + 22, 54 + 24 + i * 46, 2);
+  });
   const lift = (hex) => { const one = new Color(hex), hsl = {}; one.getHSL(hsl); return `#${one.setHSL(hsl.h, hsl.s, Math.max(0.5, hsl.l)).getHexString()}`; };
   function about(body, title, width, left) {
     const c = paint(), say = words(page), inner = width - 36, text = page.text(title.overview, { size: 15, weight: 450, color: page.dark ? "#ffffffd8" : "#2a2620", width: inner, lines: whole ? 60 : 4 }), tags = [];
@@ -168,6 +191,7 @@ export default (page) => {
     update(seconds) {
       const flat = list.update(seconds);
       if (!mine) return flat;
+      if (coming && (coming.late += seconds) > 3) change(coming.own, coming.hues);
       const { still, finger } = page, goal = REST + Math.round((turn - REST) / (Math.PI * 2)) * Math.PI * 2, height = HERO(), up = clamp((page.safe.top * 0 - from) / height, 0, 1);
       if (finger && rail.held) { if (held !== null) { speed = (finger.x - held) * 0.011 / Math.max(seconds, 0.004); turn += (finger.x - held) * 0.011; } held = finger.x; }
       else {
@@ -182,6 +206,9 @@ export default (page) => {
         if (opening >= 0.84 && !asked) { asked = true; page.run("read"); }
         // Shut again when the reader has gone, or never came.
         if (opening > 2.4) { opening = -1; asked = false; }
+      } else if (waiting) {
+        waiting += seconds; open = ease(open, still ? 0.15 : 0.2 + Math.sin(waiting * 2.6) * 0.07, 5, seconds);
+        if (waiting > 30) { waiting = 0; data(); }
       } else open = still ? 0 : clamp(open - seconds * 1.4);
       // From wherever the page is, the book comes to the middle and in.
       const o = smooth(open), space = { x: 0, y: mix(from + page.safe.top + 6, page.height * 0.16, o), width: page.width, height: mix(height - page.safe.top - 34, page.height * 0.62, o) };
@@ -194,7 +221,7 @@ export default (page) => {
       target.set(0, -0.06, 0);
       const into = smooth((open - 0.55) / 0.45);
       view.at(target, 0, mix(0.1, 0.16, o), mix(2.2, 3.2, o) * (1 - into * 0.55), mix(2.5, 2.95, o) * (1 - into * 0.55), space);
-      return flat || !settled || came < 1 || opening >= 0 || open > 0;
+      return flat || !settled || came < 1 || !!coming || opening >= 0 || waiting > 0 || open > 0;
     },
   };
 };

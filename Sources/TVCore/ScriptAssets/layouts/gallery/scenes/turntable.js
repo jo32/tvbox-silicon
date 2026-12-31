@@ -54,17 +54,16 @@ export default (page) => {
 
   // Puts a record where it is: `flight` from the stand (0) to the turntable (1), `aside` from its place (0) to out of sight (1 or -1).
   function put(own, aside, seen) {
-    const { group, dim, under, floor } = own.record, stands = 1 - part(flight, 0.04, 0.3), shown = seen && Math.abs(aside) < 0.98;
+    const { group, dim, under } = own.record, stands = 1 - part(flight, 0.04, 0.3), shown = seen && Math.abs(aside) < 0.98;
     own.stand.group.visible = shown && stands > 0.001;
     own.stand.group.position.x = aside * APART + pull * stands;
     own.stand.lit = 1; own.stand.light = stands * (1 - part(Math.abs(aside), 0.3, 0.9));
-    // A low arc with one turn: it stays under the words. Aside from the turntable it is lifted over the edge.
-    const go = smooth(flight), air = Math.sin(Math.PI * flight), lifted = flight > 0.5 ? Math.min(1, Math.abs(aside) * 5) * 0.5 : 0;
+    // Up out of the slot first, then a low arc with one turn: it stays under the words. Aside from the turntable it is lifted over the edge.
+    const go = smooth(part(flight, 0.1, 1)), out = smooth(part(flight, 0, 0.16)) * (1 - smooth(part(flight, 0.3, 0.8))) * 0.3, air = Math.sin(Math.PI * flight), lifted = flight > 0.5 ? Math.min(1, Math.abs(aside) * 5) * 0.5 : 0;
     group.visible = shown;
-    group.position.set(aside * APART + pull * mix(1, 0.6, go), mix(1.1, 0.052, go) + air * 0.22 + lifted, -air * 0.5);
+    group.position.set(aside * APART + pull * mix(1, 0.6, go), mix(1.1, 0.052, go) + air * 0.14 + out + lifted, -Math.sin(Math.PI * go) * 0.5);
     turn.setFromAxisAngle(UP, go * Math.PI * 2 - pull * 0.12 * (1 - go)); lean.setFromAxisAngle(ACROSS, (-Math.PI / 2) * go + (lifted ? 0.3 * Math.abs(aside) : 0));
     group.quaternion.copy(turn).multiply(lean);
-    floor.value = flight < 0.02 ? 0.3 : -99;
     under.value = stands * 0.75;
     dim.value = 1 - 0.9 * part(Math.abs(aside), 0.5, 0.95);
   }

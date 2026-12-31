@@ -110,12 +110,12 @@ export function book(page, { name, author, poster, overview }, { soft = false, t
     open(k) {
       if (k > 0 && !made) fill(picture);
       const ease = (v) => { const x = Math.min(1, Math.max(0, v)); return x * x * (3 - 2 * x); }, lid = ease(k / 0.55);
-      hinge.rotation.y = -lid * 3.02;
+      hinge.rotation.y = -lid * 3.17;
       leaves.forEach(({ leaf, turn, bend }, i) => {
         const from = 0.1 + i * 0.07, t = ease((k - from) / 0.36);
         leaf.visible = k > 0.03;
         leaf.position.z = d / 2 + 0.004 + (leaves.length - i) * 0.002;
-        turn.value = t * (3.0 - i * 0.022); bend.value = Math.sin(t * Math.PI) * (i % 2 ? 0.95 : 0.7) + 0.02;
+        turn.value = t * (3.09 - i * 0.012); bend.value = Math.sin(t * Math.PI) * (i % 2 ? 0.95 : 0.7) + 0.02;
       });
     },
   };
