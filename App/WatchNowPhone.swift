@@ -230,7 +230,7 @@ struct WatchNowPhonePage: View {
             if !comics.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.mangaRecent.title, action: { openSection(.manga) }) {
                     ForEach(Array(comics.prefix(20))) { progress in
-                        RouteLink { MangaDetailView(comic: progress.comic) } label: {
+                        RouteLink { MangaDetailView(comic: progress.comic, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: progress.comic.title, detail: MangaProgressText.short(progress), poster: nil, comic: progress.comic)
                         }
                         .tmdbCardButton()
@@ -243,7 +243,7 @@ struct WatchNowPhonePage: View {
             if !novels.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.novelRecent.title, action: { openSection(.novels) }) {
                     ForEach(Array(novels.prefix(20))) { entry in
-                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                        RouteLink { NovelDetailView(book: entry.book, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: entry.book.name, detail: NovelProgressText.short(entry), poster: nil, book: entry.book)
                         }
                         .tmdbCardButton()
@@ -256,7 +256,7 @@ struct WatchNowPhonePage: View {
             if !comics.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.mangaFavorites.title, action: { openSection(.manga) }) {
                     ForEach(Array(comics.prefix(20))) { favorite in
-                        RouteLink { MangaDetailView(comic: favorite.comic) } label: {
+                        RouteLink { MangaDetailView(comic: favorite.comic, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: nil, comic: favorite.comic)
                         }
                         .tmdbCardButton()
@@ -269,7 +269,7 @@ struct WatchNowPhonePage: View {
             if !novels.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.novelFavorites.title, action: { openSection(.novels) }) {
                     ForEach(Array(novels.prefix(20))) { entry in
-                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                        RouteLink { NovelDetailView(book: entry.book, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: entry.book.name, detail: entry.book.author, poster: nil, book: entry.book)
                         }
                         .tmdbCardButton()
