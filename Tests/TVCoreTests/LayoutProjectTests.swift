@@ -90,6 +90,24 @@ import Testing
         #expect(again.project == nil && left == ["layouts.json"])
     }
 
+    /// The app's own pages as a project: what everybody's first change starts from has to hold together, every page of it.
+    @Test func theStandardProjectWorks() async throws {
+        let standard = try #require(LayoutProject.standard)
+        #expect(standard.pages.count == LayoutProject.Page.allCases.count && standard.pages.values.filter(\.standard).count == standard.pages.count - 1)
+        _ = try await PlayerLayoutScript.check(standard)
+        // A page of the app's own still has to leave a way to play.
+        await #expect(throws: PlayerLayoutError.noEpisodes) { _ = try await PlayerLayoutScript.check(standard.with("pages/watch.js", "export default () => Section('heading')")) }
+    }
+
+    /// What is published is what others get: every file under the name it is checked by, and a player layout of one file as a project.
+    @Test func aLayoutIsPublishedWhole() throws {
+        var listing = LayoutStore.Listing(); listing.title = "Mine"; listing.shots = [(.player, Data([0xFF, 0xD8, 0xFF]))]
+        let (body, files) = try LayoutStore.parcel(LayoutProject(player: PlayerLayoutLibrary.template), local: "one", listing)
+        let said = try #require(JSONDecoder().decode(JSONValue.self, from: body).object), source = try JSONDecoder().decode(LayoutStore.Source.self, from: Data(#require(said["source"]?.string).utf8))
+        #expect(try LayoutProject(files: source.files).pages.keys.map(\.self) == [.player] && files.count == 1)
+        #expect(files.allSatisfy { $0.key.prefix(64) == PluginChecksum.sha256($0.value) } && said["shots"]?.array?.first?.object?["name"]?.string == files.keys.first)
+    }
+
     @MainActor @Test func aDamagedLayoutListIsSetAside() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))

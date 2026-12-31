@@ -119,7 +119,7 @@ In order, as in SwiftUI: `.padding(8).glass()` has glass around the padding.
 - `.scale(1.2)`: any view or part larger or smaller as a whole, with the room it takes. For parts with a `size`, that one is sharper.
 - `.background("#0008", 12)` (a colour or gradient and its corners, or a view), `.overlay(view)`, `.glass()`, `.glass(12)`,
   `.glass({ radius: 12, style: "clear", tint: "#ff5a5f55" })`. With Classic controls there is no glass.
-- `.font(14, "semibold")`, `.color("#fff")`, `.shadow(4)`
+- `.font(14, "semibold")` (a third word sets the design: `serif`, `rounded`, `monospaced`), `.color("#fff")`, `.shadow(4)`
 - `.onTap(fn)`, `.onLongPress(fn)`, `.onDrag(player.scrub)` or `.onDrag(fraction => …)`, called when the finger lifts
 - `.hidesWhileScrubbing()`: makes way while the seek bar is held.
 - `.animation("spring")` or `.animation(0.3)`: moves to its next place instead of jumping.

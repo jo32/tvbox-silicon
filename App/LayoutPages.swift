@@ -10,7 +10,7 @@ struct LayoutPage<Standard: View>: View {
     private var library: PlayerLayoutLibrary { .shared }
 
     var body: some View {
-        if let project = library.project, let entry = project.pages[page], library.pageFailures[page] == nil, entry.draw == .views || RecapFilmView.isAvailable {
+        if let project = library.project, let entry = project.pages[page], library.pageFailures[page] == nil, !entry.standard, entry.draw == .views || RecapFilmView.isAvailable {
             LayoutPageScreen(page: page, project: project, entry: entry).id(library.revision)
         } else { standard() }
     }
@@ -140,12 +140,17 @@ struct LayoutBoard: View {
         UIView.animate(withDuration: seconds, animations: { view.alpha = 0 }, completion: { _ in view.removeFromSuperview() })
     }
 
-    /// The page of the project in use that can be drawn here and now.
+    /// The page of the project in use that can be drawn here and now; not one that keeps the app's own (`LayoutSections`).
     static func entry(_ page: LayoutProject.Page) -> (LayoutProject, LayoutProject.Entry)? {
-        guard let project = PlayerLayoutLibrary.shared.drawn(page), let entry = project.pages[page], entry.draw == .views || RecapFilmView.isAvailable else { return nil }
+        guard let project = PlayerLayoutLibrary.shared.drawn(page), let entry = project.pages[page], !entry.standard, entry.draw == .views || RecapFilmView.isAvailable else { return nil }
         return (project, entry)
     }
     static func draws(_ page: LayoutProject.Page) -> Bool { entry(page) != nil }
+}
+
+extension PlayerLayoutLibrary {
+    /// The project in use, when its own views take the place of this page's.
+    func redraws(_ page: LayoutProject.Page) -> LayoutProject? { drawing(page).flatMap { $0.pages[page]?.standard == true ? nil : $0 } }
 }
 
 /// The cover of a book in the light of its colours, about where a scene has the book.
@@ -176,7 +181,7 @@ private struct LayoutCover: View {
 struct StandardLayoutButton: View {
     let page: LayoutProject.Page
     var body: some View {
-        if LayoutBoard.draws(page) {
+        if LayoutBoard.draws(page) || LayoutSections<EmptyView>.arranges(page) {
             Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }.accessibilityIdentifier("layout.standard")
         }
     }
@@ -205,7 +210,7 @@ struct LayoutShelf<Standard: View>: View {
             LayoutBoard(page: page, project: project, entry: entry, data: data, book: book).id(PlayerLayoutLibrary.shared.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.does = does }
                 .onChange(of: Shown(volumes: volumes, filter: filter, away: away), initial: true) { _, now in data.does = does; data.shelf(now.volumes, filter: now.filter, away: now.away) }
-        } else { standard() }
+        } else { LayoutSections(page: page, sections: ["shelf"], fills: true, part: { name, _ in name == "shelf" ? AnyView(standard()) : nil }, standard: standard) }
     }
 }
 
@@ -269,12 +274,51 @@ struct LayoutDetail<Standard: View>: View {
     }
 
     var body: some View {
-        if let project = library.drawing(page) {
+        if let project = library.redraws(page) {
             LayoutBlocks(page: page, project: project, data: data, runner: runner, stage: stage.file(project, page) == nil ? nil : stage, part: part)
                 .modifier(LayoutScene(project: project, page: page, data: data, stage: stage))
                 .id(library.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); data.read = read }
                 .onChange(of: content((page == .album || page == .artist) && store.music.isPlaying), initial: true) { _, now in data.show(now.title, items: now.items, wide: now.wide, playing: now.playing, open: open) }
+        } else { standard() }
+    }
+}
+
+/// The sections of the app's own page where a project's script puts them (`"base": "standard"`), else as they are: `standard`.
+/// The page around them stays the app's, so a script that changes nothing leaves the page as it was.
+struct LayoutSections<Standard: View>: View {
+    private struct Shown: Equatable { let sections: [String], eager: Int?, wide: Bool, panel: String?, title: PageData.Title? }
+    let page: LayoutProject.Page
+    private let shown: Shown
+    private let fills: Bool
+    private let part: (String, CGFloat?) -> AnyView?
+    private let standard: () -> Standard
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @State private var data: PageData
+    @State private var runner = LayoutRunner(remembers: true)
+    private var library: PlayerLayoutLibrary { .shared }
+
+    /// `sections`: those there are now, in the page's order. `eager`: how many of them are laid out at once.
+    init(page: LayoutProject.Page, sections: [String] = [], eager: Int? = nil, wide: Bool = false, panel: String? = nil, fills: Bool = false, title: PageData.Title? = nil,
+         part: @escaping (String, CGFloat?) -> AnyView?, @ViewBuilder standard: @escaping () -> Standard) {
+        self.page = page; self.fills = fills; self.part = part; self.standard = standard
+        shown = Shown(sections: sections, eager: eager, wide: wide, panel: panel, title: title)
+        _data = State(initialValue: PageData(page))
+    }
+    static func arranges(_ page: LayoutProject.Page) -> Bool { PlayerLayoutLibrary.shared.drawing(page)?.pages[page]?.standard == true }
+
+    var body: some View {
+        if let project = library.drawing(page), project.pages[page]?.standard == true {
+            LayoutBlocks(page: page, project: project, data: data, runner: runner, fills: fills, eager: true, part: part)
+                .modifier(LayoutPageFeed(page: page, data: data))
+                .id(library.revision)
+                .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); if page == .watchNow { data.watchNow() } }
+                .onChange(of: store.continueWatching.map(\.updatedAt)) { if page == .watchNow { data.watchNow() } }
+                .onChange(of: shown, initial: true) { _, now in
+                    data.arrange(now.sections, eager: now.eager, wide: now.wide, panel: now.panel)
+                    if let title = now.title { data.show(title, wide: now.wide) }
+                }
         } else { standard() }
     }
 }
@@ -325,7 +369,7 @@ private struct LayoutScene: ViewModifier {
     let project: LayoutProject, page: LayoutProject.Page, data: PageData, stage: LayoutStage
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        let scene = stage.file(project, page), dark = scene != nil && project.pages[page]?.dark == true
+        let scene = stage.file(project, page), dark = project.pages[page]?.isDark(scene: scene != nil) == true
         content
             .background(alignment: .top) {
                 if let scene {
@@ -334,7 +378,7 @@ private struct LayoutScene: ViewModifier {
                         if dark { Color.black.padding(-1500) }
                         LayoutSceneGround(project: project, page: page, file: scene, data: data, stage: stage)
                     }
-                }
+                } else if dark, page.isAboutOne { Color.black.padding(-1500) }
             }
             .environment(\.colorScheme, dark ? .dark : scheme)
             .barsColorScheme(dark ? .dark : nil)
@@ -349,13 +393,15 @@ private struct LayoutScene: ViewModifier {
 
 /// Runs a page's script and draws the views it answers with. It runs when the data changes, an answer comes or something
 /// is touched, never for a frame.
-private struct LayoutBlocks: View {
+struct LayoutBlocks: View {
     let page: LayoutProject.Page
     let project: LayoutProject
     let data: PageData
     let runner: LayoutRunner
     /// Takes the whole screen and doesn't scroll.
     var fills = false
+    /// All of its views are laid out at once, as the app's own page does; not only those near the screen.
+    var eager = false
     /// The outermost view's background is behind the whole page, which draws it (`background`).
     var ownsPage = false
     /// The 3D scene behind it, while there is one.
@@ -372,10 +418,12 @@ private struct LayoutBlocks: View {
     var body: some View {
         Group {
             if let view = runner.answer?.view {
-                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills, ownsPage: ownsPage, draw: .init(part: part, call: runner.call, named: data.named, project: project, stage: stage))
+                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills && !eager, ownsPage: ownsPage || page.isAboutOne || page.isAboutTitle, draw: .init(part: part, call: runner.call, named: data.named, project: project, stage: stage))
             } else { Color.clear.frame(height: 1) }
         }
         .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
+        // On a page whose ground is the app's: over all of it, or from its picture's top down.
+        .background { if !ownsPage, page.isAboutOne || page.isAboutTitle { Self.background(runner, data, project).padding(page.isAboutTitle ? [.horizontal, .bottom] : .all, -1500) } }
         .onAppear { runner.dark = scheme == .dark; runner.scene = stage != nil; runner.start(project, page, data) }
         .onChange(of: stage != nil) { _, there in runner.scene = there; runner.update() }
         .onChange(of: scheme) { runner.dark = scheme == .dark; runner.update() }
@@ -384,7 +432,7 @@ private struct LayoutBlocks: View {
     }
 }
 
-@MainActor @Observable private final class LayoutRunner {
+@MainActor @Observable final class LayoutRunner {
     private(set) var answer: PlayerLayoutScript.Answer?
     @ObservationIgnored private var script: PlayerLayoutScript?
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -395,9 +443,17 @@ private struct LayoutBlocks: View {
     @ObservationIgnored private var stale = true
     @ObservationIgnored var dark = false
     @ObservationIgnored var scene = false
+    /// A page that opens again shows what its script answered last until it has answered anew, so the app's own page doesn't blink.
+    @ObservationIgnored private let remembers: Bool
+    private static var kept: [LayoutProject.Page: (revision: Int, answer: PlayerLayoutScript.Answer)] = [:]
+    /// A picture of a layout being made: what goes wrong there is no fault of the page in use.
+    @ObservationIgnored private let failed: ((String) -> Void)?
+    @ObservationIgnored private let answered: () -> Void
+    init(remembers: Bool = false, failed: ((String) -> Void)? = nil, answered: @escaping () -> Void = {}) { self.remembers = remembers; self.failed = failed; self.answered = answered }
 
     func start(_ project: LayoutProject, _ page: LayoutProject.Page, _ data: PageData) {
         self.data = data; self.page = page
+        if remembers, answer == nil, let last = Self.kept[page], last.revision == PlayerLayoutLibrary.shared.revision { answer = last.answer }
         guard script == nil, work == nil else { return advance() }
         work = Task { [weak self] in
             do {
@@ -427,7 +483,10 @@ private struct LayoutBlocks: View {
                 let answer = try await next(script)
                 guard let self else { return }
                 self.work = nil
-                if answer.view != self.answer?.view { withAnimation(.smooth(duration: 0.25)) { self.answer = answer } } else { self.answer = answer }
+                // The first answer is the page opening, which nothing has to come in over.
+                if self.answer != nil, answer.view != self.answer?.view { withAnimation(.smooth(duration: 0.25)) { self.answer = answer } } else { self.answer = answer }
+                self.answered()
+                if self.remembers { Self.kept[self.page] = (PlayerLayoutLibrary.shared.revision, answer) }
                 for command in answer.commands { data.run(command) }
                 for ask in answer.asks { self.find(ask, data) }
                 self.advance()
@@ -447,7 +506,7 @@ private struct LayoutBlocks: View {
             self.advance()
         }
     }
-    private func fail(_ error: Error) { PlayerLayoutLibrary.shared.failed(page, error.localizedDescription) }
+    private func fail(_ error: Error) { if let failed { failed(error.localizedDescription) } else { PlayerLayoutLibrary.shared.failed(page, error.localizedDescription) } }
 }
 
 /// A view of a script's answer, with the first `level` of its modifiers around it.
@@ -504,7 +563,7 @@ private struct LayoutNodeView: View {
     @ViewBuilder private var bare: some View {
         let options = node.options, gap = length(options["spacing"]) ?? 8, align = Self.alignment(options["align"]?.string)
         switch node.kind {
-        case .v: if root { LazyVStack(alignment: align.horizontal, spacing: gap) { children } } else { VStack(alignment: align.horizontal, spacing: gap) { children } }
+        case .v: if root || options["lazy"] == .bool(true) { LazyVStack(alignment: align.horizontal, spacing: gap) { children } } else { VStack(alignment: align.horizontal, spacing: gap) { children } }
         case .h: HStack(alignment: align.vertical, spacing: gap) { children }
         case .z: ZStack(alignment: align) { children }
         case .fits: ViewThatFits(in: .horizontal) { children }
@@ -514,7 +573,7 @@ private struct LayoutNodeView: View {
         case .spacer: Spacer(minLength: 0)
         case .text:
             let font = options["font"]?.object
-            Text(options["text"]?.string ?? "").contentTransition(.identity).font(Font(UIFont.systemFont(ofSize: min(200, max(6, length(font?["size"]) ?? 15)), weight: UIFont.Weight(layout: font?["weight"]?.string))))
+            Text(options["text"]?.string ?? "").contentTransition(.identity).font(Font(Self.font(min(200, max(6, length(font?["size"]) ?? 15)), UIFont.Weight(layout: font?["weight"]?.string), font?["design"]?.string)))
                 .foregroundStyle(Self.color(options["color"]?.string) ?? .primary).lineLimit(options["lines"]?.int).multilineTextAlignment(options["align"]?.string == "center" ? .center : .leading)
         case .icon:
             Image(systemName: options["name"]?.string ?? "questionmark").font(.system(size: min(200, max(6, length(options["size"]) ?? 17)), weight: .semibold))
@@ -539,11 +598,16 @@ private struct LayoutNodeView: View {
         // A ratio of nil would be the shape's ideal size, a square.
         return Group { if options["circle"] == nil { drawn } else { drawn.aspectRatio(1, contentMode: .fit) } }
     }
+    private static func font(_ size: CGFloat, _ weight: UIFont.Weight, _ design: String?) -> UIFont {
+        let plain = UIFont.systemFont(ofSize: size, weight: weight)
+        let kind: UIFontDescriptor.SystemDesign? = switch design { case "serif": .serif; case "rounded": .rounded; case "monospaced": .monospaced; default: nil }
+        return kind.flatMap { plain.fontDescriptor.withDesign($0) }.map { UIFont(descriptor: $0, size: size) } ?? plain
+    }
     private func cover(_ options: [String: JSONValue]) -> some View {
-        let address = options["address"]?.string ?? "", found = URL(string: address).flatMap(draw.named.find)
+        let blur = min(80, length(options["blur"]) ?? 0), address = options["address"]?.string ?? "", found = URL(string: address).flatMap(draw.named.find)
         return Color.clear.aspectRatio(min(10, max(0.1, length(options["ratio"]) ?? 1)), contentMode: .fit)
             .overlay {
-                if let data = draw.project.assets[address] { LayoutPicture(data: data) } else { PosterImage(url: found?.url, headers: found?.headers ?? [:]) }
+                if let data = draw.project.assets[address] { LayoutPicture(data: data) } else { PosterImage(url: found?.url, headers: found?.headers ?? [:]).blur(radius: blur, opaque: blur > 0) }
             }
             .clipShape(RoundedRectangle(cornerRadius: length(options["radius"]) ?? 0, style: .continuous))
     }

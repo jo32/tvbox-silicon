@@ -135,7 +135,7 @@ public final class PlayerLayoutScript: @unchecked Sendable {
                     "tags": .array([.string("Drama")]), "read": .bool(true), "current": .bool(true)]) { $1 }
         let one = panel == nil ? bare : .object(full), items = JSONValue.array(panel == nil ? [] : [one, one])
         return .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"),
-                        "title": one, "items": items, "song": one, "upNext": items, "panel": panel.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null,
+                        "sections": .array(panel == nil ? [] : ["hero", "trending", "shelf"].map(JSONValue.string)), "eager": .number(1), "title": one, "items": items, "song": one, "upNext": items, "panel": panel.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null,
                         "playing": .bool(panel != nil), "busy": .bool(panel == nil), "sideways": .bool(panel == "queue"), "wide": .bool(panel == "lyrics"), "order": .string("inOrder"), "repeats": .bool(false), "podcast": .bool(false)])
     }
 
@@ -239,8 +239,8 @@ public final class PlayerLayoutScript: @unchecked Sendable {
 
     private func read(_ value: JSONValue) throws(PlayerLayoutError) -> Answer {
         guard let object = value.object, let view = object["view"].flatMap({ PlayerLayoutNode($0) }) else { throw .unreadable }
-        let needs = page.needs
-        if !needs.isEmpty, !needs.contains(where: view.parts.contains) {
+        let needs = page.needs, placed = view.parts
+        if !needs.isEmpty, !needs.contains(where: placed.contains), !page.needsSections.contains(where: placed.contains) {
             switch page { case .player: throw .noBack; case .detail, .watch: throw .noEpisodes; default: throw .lacks(needs.joined(separator: ", ")) }
         }
         let commands = (object["commands"]?.array ?? []).prefix(20).compactMap { item -> Command? in
@@ -274,6 +274,15 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public var address: URL?
     /// The pages a project draws; nil is a player layout of one file.
     public var pages: [String]?
+    /// The layout of the store it is, and which version (`LayoutStore`). Updated from there.
+    public var store: String?
+    public var storeVersion: Int?
+    /// Its pictures there.
+    public var shots: [LayoutStore.Shot]?
+    /// The layout of the store the viewer made this one from, which is said when they publish it.
+    public var copyOf: String?
+    /// Written, pasted or opened here, so it can be changed; one from elsewhere would lose the change with its next update.
+    public var isOwn: Bool { address == nil && store == nil }
 }
 
 /// The player layouts added by address or made here (Sources › Layouts), and the one in use. The scripts are kept, so the
@@ -314,9 +323,9 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         // instead of a checkmark beside a layout that silently isn't in use.
         if chosen != nil, project == nil { failure = PlayerLayoutError.unreadable.errorDescription }
         #if DEBUG
-        // `-qaLayoutProject <folder>`: that project, whatever is chosen.
+        // `-qaLayoutProject <folder>`: that project, whatever is chosen; `standard` is the app's own pages as one.
         if let path = UserDefaults.standard.string(forKey: "qaLayoutProject") {
-            do { project = try LayoutProject(folder: URL(filePath: path)); failure = nil } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
+            do { project = path == "standard" ? .standard : try LayoutProject(folder: URL(filePath: path)); failure = nil } catch { NSLog("LayoutProject: %@", error.localizedDescription) }
         }
         #endif
     }
@@ -383,14 +392,15 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
 
     /// Fetches the layout again. The kept one stays when that fails.
     public func update(_ id: String) async throws {
-        guard let address = items.first(where: { $0.id == id })?.address else { return }
-        _ = try await download(address, id: id)
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        if let store = item.store { try await install(LayoutStore.layout(store)) } else if let address = item.address { _ = try await download(address, id: id) } else { return }
         if chosen == id { restart() }
     }
 
     /// Auto Update Subscriptions and Update All, for the layouts.
     func refreshAll(_ mode: SubscriptionAutoUpdate) async -> [SourceRefresh.Failure] {
         var failures: [SourceRefresh.Failure] = []
+        failures += await refreshStore(mode)
         for item in items {
             guard let address = item.address, SourceRefresh.due(mode, address: address, defaults: defaults, key: Self.checkedKey(item.id), installed: .distantPast) else { continue }
             guard !Task.isCancelled else { break }
@@ -405,6 +415,36 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
             }
         }
         return failures
+    }
+    /// Those of the store: one question for all, then only what changed.
+    private func refreshStore(_ mode: SubscriptionAutoUpdate) async -> [SourceRefresh.Failure] {
+        let due = items.filter { item in item.store.map { SourceRefresh.due(mode, address: AccountService.address.appending(path: $0), defaults: defaults, key: Self.checkedKey(item.id), installed: .distantPast) } ?? false }
+        // One taken out of the store stays here as it is. No network is no news either: the next round asks again.
+        guard !due.isEmpty, let versions = try? await LayoutStore.versions(due.compactMap(\.store)) else { return [] }
+        var failures: [SourceRefresh.Failure] = []
+        for item in due {
+            guard !Task.isCancelled else { break }
+            do {
+                if let now = item.store.flatMap({ versions[$0] }), now != item.storeVersion { try await update(item.id) }
+                defaults.set(Date(), forKey: Self.checkedKey(item.id))
+            } catch { if let failed = SourceRefresh.failure(.playerLayout, item: item.id, name: item.name, error) { failures.append(failed) } }
+        }
+        return failures
+    }
+    /// Takes a layout of the store in, or its newer version. It isn't put in use.
+    @discardableResult public func install(_ layout: LayoutStore.Layout) async throws -> Item {
+        let project = try await LayoutStore.project(layout)
+        _ = try await PlayerLayoutScript.check(project)
+        let old = items.first { $0.store == layout.id }, id = old?.id ?? UUID().uuidString
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try write(project, id)
+        put(Item(id: id, name: layout.name, note: old?.note, author: layout.person?.name ?? "", version: String(layout.version), address: nil, pages: Self.pages(project), store: layout.id, storeVersion: layout.version, shots: layout.shots))
+        return items.first { $0.id == id }!
+    }
+    public func item(store id: String) -> Item? { items.first { $0.store == id } }
+    private func put(_ item: Item) {
+        if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
+        save()
     }
     private nonisolated static func checkedKey(_ id: String) -> String { "player.layout.checked." + id }
 
@@ -440,10 +480,10 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         guard text.utf8.count <= PlayerLayoutScript.largest else { throw PlayerLayoutError.large }
         return try await keep(LayoutProject(player: text), as: id, named: fallback)
     }
-    @discardableResult public func keep(_ project: LayoutProject, as id: String? = nil, named fallback: String? = nil) async throws -> Item {
+    @discardableResult public func keep(_ project: LayoutProject, as id: String? = nil, named fallback: String? = nil, from origin: String? = nil) async throws -> Item {
         let info = try await PlayerLayoutScript.check(project)
         let old = items.first { $0.id == id }
-        let id = old?.address != nil ? UUID().uuidString : id ?? UUID().uuidString
+        let id = old?.isOwn == false ? UUID().uuidString : id ?? UUID().uuidString
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let before = self.project(of: id)?.files, before != project.files {
             try JSONEncoder().encode(([before] + versions(of: id)).prefix(Self.versionsKept).map { $0 }).write(to: past(id), options: .atomic)
@@ -451,9 +491,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         try write(project, id)
         let name = [info.name, fallback ?? ""].first { !$0.isEmpty } ?? L10n.text("My Layout")
         let item = Item(id: id, name: free(name, for: id), note: old?.id == id ? old?.note : nil,
-                        author: info.author, version: info.version, address: nil, pages: Self.pages(project))
-        if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
-        save()
+                        author: info.author, version: info.version, address: nil, pages: Self.pages(project), copyOf: origin ?? old?.copyOf ?? old?.store)
+        put(item)
         if chosen == id { restart() }
         return item
     }
@@ -516,8 +555,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
                         author: info.author, version: info.version, address: address, pages: Self.pages(project))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try write(project, id)
-        if let index = items.firstIndex(where: { $0.id == id }) { items[index] = item } else { items.append(item) }
-        save()
+        put(item)
         return item
     }
 

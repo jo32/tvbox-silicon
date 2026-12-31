@@ -44,7 +44,8 @@ public struct PlayerLayoutNode: Sendable, Equatable {
         self.modifiers = modifiers
     }
 
-    public var part: String? { kind == .part ? options["name"]?.string : nil }
+    /// `Section("trending")` is a part too: the app's own page has it.
+    public var part: String? { kind == .part ? options["section"]?.string ?? options["name"]?.string : nil }
     /// Every part of the player it places.
     public var parts: Set<String> {
         children.reduce(into: Set([part].compactMap { $0 })) { $0.formUnion($1.parts) }

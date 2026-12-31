@@ -480,55 +480,20 @@ struct DiscoverView: View {
                             if waiting {
                                 ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                             }
-                            // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
-                            // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
-                            if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
-                            DiscoverRows {
-                                // The sources the viewer added (#10953).
-                                if !waiting { DiscoverSourceRows() }
-                                ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
-                                    DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }
+                            #if os(iOS)
+                            let names = (heroFirst ? ["hero"] : []) + (waiting ? [] : ["sources"]) + sections.dropFirst(heroFirst ? 1 : 0).map(\.rawValue) + ["foot"]
+                            LayoutSections(page: .explore, sections: names, wide: leads, part: { name, _ in
+                                switch name {
+                                case "sources": waiting ? nil : AnyView(DiscoverSourceRows())
+                                case "foot": AnyView(VStack(alignment: .leading, spacing: 30) { foot(waiting: waiting) })
+                                default: DiscoverSection(rawValue: name).map { section in AnyView(DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }) }
                                 }
-                                if !model.failures.isEmpty || model.collectionsFailed {
-                                    Button { Task { await model.load() } } label: {
-                                        Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                            #if !os(tvOS)
-                                            .font(.subheadline).frame(maxWidth: .infinity).padding()
-                                            #endif
-                                    }
-                                    #if os(tvOS)
-                                    .controlButton().frame(maxWidth: .infinity)
-                                    #else
-                                    .buttonStyle(.plain)
-                                    #endif
-                                    .accessibilityIdentifier("discover.retry")
-                                }
-                                if !model.loading, model.loaded, model.empty {
-                                    EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
-                                                 // The failure row above already offers a retry.
-                                                 action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
-                                }
-                                if !waiting {
-                                    Button { editing = true } label: {
-                                        Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
-                                            #if !os(tvOS)
-                                            .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
-                                            #endif
-                                    }
-                                    // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
-                                    #if os(tvOS)
-                                    .controlButton()
-                                    #else
-                                    .buttonStyle(.plain)
-                                    #endif
-                                    .frame(maxWidth: .infinity).padding(.top, 10)
-                                    HStack(spacing: 8) {
-                                        TMDBBadge()
-                                        Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
-                                }
+                            }) {
+                                rows(sections, heroFirst: heroFirst, waiting: waiting, width: proxy.size.width, words: words, leads: leads)
                             }
+                            #else
+                            rows(sections, heroFirst: heroFirst, waiting: waiting, width: proxy.size.width, words: words, leads: leads)
+                            #endif
                         }
                     }
                     .padding(.bottom, 28)
@@ -709,6 +674,64 @@ struct DiscoverView: View {
                     .navigationTitle(L10n.text("Edit Layout"))
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
+        }
+    }
+
+    /// The hero and the shelves, one under the other.
+    @ViewBuilder private func rows(_ sections: [DiscoverSection], heroFirst: Bool, waiting: Bool, width: CGFloat, words: CGFloat, leads: Bool) -> some View {
+        // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
+        // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
+        if heroFirst { sectionView(.hero, width: width, words: words, leads: leads) }
+        DiscoverRows {
+            // The sources the viewer added (#10953).
+            if !waiting { DiscoverSourceRows() }
+            ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
+                DiscoverScope { sectionView(section, width: width, words: words, leads: leads) }
+            }
+            foot(waiting: waiting)
+        }
+    }
+
+    /// What didn't load, Edit Layout and TMDB's note, under the shelves.
+    @ViewBuilder private func foot(waiting: Bool) -> some View {
+        if !model.failures.isEmpty || model.collectionsFailed {
+            Button { Task { await model.load() } } label: {
+                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                    #if !os(tvOS)
+                    .font(.subheadline).frame(maxWidth: .infinity).padding()
+                    #endif
+            }
+            #if os(tvOS)
+            .controlButton().frame(maxWidth: .infinity)
+            #else
+            .buttonStyle(.plain)
+            #endif
+            .accessibilityIdentifier("discover.retry")
+        }
+        if !model.loading, model.loaded, model.empty {
+            EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
+                         // The failure row above already offers a retry.
+                         action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
+        }
+        if !waiting {
+            Button { editing = true } label: {
+                Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
+                    #if !os(tvOS)
+                    .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
+                    #endif
+            }
+            // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
+            #if os(tvOS)
+            .controlButton()
+            #else
+            .buttonStyle(.plain)
+            #endif
+            .frame(maxWidth: .infinity).padding(.top, 10)
+            HStack(spacing: 8) {
+                TMDBBadge()
+                Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
         }
     }
 

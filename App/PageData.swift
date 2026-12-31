@@ -226,8 +226,43 @@ import TVCore
                                                        "genres": .string("Drama"), "episode": .string("Episode \($0)"), "source": .string("A Source"), "progress": .number(0.4), "position": .number(600), "duration": .number(1500), "poster": .null, "backdrop": .null]) }
         set(["lists": .array((page == .explore ? ["featured", "trending"] : ["continue", "favorites"]).map { list($0, "A List", titles) })])
     }
+    @ObservationIgnored private var samples: LayoutSamples?
+    /// The samples a layout's pictures are full of (`LayoutPreview`), which also answer what its script asks.
+    func dress(_ samples: LayoutSamples) {
+        self.samples = samples
+        arrange(LayoutSampleParts.sections(page), eager: nil, wide: false, panel: nil)
+        let films = samples.titles, titles = films.map(item), film = films.first, song = samples.songs.first, book = samples.books.first
+        func turned(_ by: Int) -> [JSONValue] { titles.isEmpty ? [] : Array(titles[(by % titles.count)...] + titles[..<(by % titles.count)]) }
+        switch page {
+        case .player: player(.init(), visible: true)
+        case .explore:
+            set(["lists": .array([list("featured", DiscoverSection.hero.title, turned(0)), list("trending", DiscoverSection.trending.title, turned(3)), list("nowPlaying", DiscoverSection.nowPlaying.title, turned(5)), list("topMovies", DiscoverSection.rankings.title, turned(1)), list("upcoming", DiscoverSection.upcoming.title, turned(7))])])
+        case .watchNow:
+            let watched = turned(1).enumerated().map { index, one in JSONValue.object((one.object ?? [:]).merging(["episode": .string(L10n.text("Episode %lld", index + 1)), "source": .string(""), "progress": .number(0.2 + Double(index % 5) * 0.15), "position": .number(600), "duration": .number(1500)]) { $1 }) }
+            set(["lists": .array([list("continue", L10n.text("Continue Watching"), Array(watched.prefix(6))), list("favorites", L10n.text("Favorites"), turned(4))])])
+        case .detail, .watch:
+            show(.init(name: film?.displayName ?? "", overview: film?.displayOverview ?? LayoutSamples.overview, kind: "movie", genres: film?.genreNames ?? "", year: film?.year, rating: film?.rating, minutes: 15, poster: film?.poster, backdrop: film?.backdrop))
+        case .album: show(.init(name: song?.name ?? "", kind: "album", year: 2026, poster: song?.cover, author: song?.author ?? "", count: 8), items: samples.rows(), playing: true)
+        case .artist: show(.init(name: song?.author ?? "", kind: "artist", poster: song?.cover, count: 48), items: samples.rows(), playing: true)
+        case .book, .comic: show(.init(name: book?.name ?? "", overview: LayoutSamples.overview, kind: page.rawValue, poster: book?.cover, author: book?.author ?? "", count: 24, place: L10n.text("Chapter %lld", 4), saved: true), items: LayoutSamples.chapters(), related: Array(samples.volumes.dropFirst()))
+        case .comics, .books: shelf(samples.volumes, filter: nil)
+        case .musicPlayer: play(.init(song: samples.rows()[0], upNext: Array(samples.rows().dropFirst()), first: 1, playing: true))
+        case .music:
+            func shelf(_ id: String, _ title: String, _ kind: String, _ from: Int) -> Shelf { .init(id: id, title: title, kind: kind, items: Array(samples.rows().dropFirst(from) + samples.rows().prefix(from)), open: { _ in }, all: {}) }
+            music([shelf("songs", L10n.text("Popular Songs on Yingxia"), "songs", 1), shelf("albums", L10n.text("Popular Albums on Yingxia"), "albums", 3), shelf("charts", L10n.text("Top Charts"), "charts", 5)],
+                  places: [.init(id: "liked", name: L10n.text("Liked Songs"), symbol: "liked", count: 48, open: {}), .init(id: "playlists", name: L10n.text("Playlists"), symbol: "playlists", count: 6, open: {})], now: samples.rows()[0], playing: true, source: "", loading: false)
+        }
+    }
+    /// The sections the app's own page would show now, in its order; the first `eager` of them it lays out at once.
+    @ObservationIgnored private var arranged: [String: JSONValue] = [:]
+    @ObservationIgnored private var fields: [String: JSONValue] = [:]
+    func arrange(_ sections: [String], eager: Int?, wide: Bool, panel: String?) {
+        arranged = ["sections": .array(sections.map(JSONValue.string)), "eager": .number(Double(eager ?? sections.count)), "wide": .bool(wide), "panel": panel.map(JSONValue.string) ?? .null]
+        set(fields)
+    }
     private func set(_ fields: [String: JSONValue]) {
-        let next = JSONValue.object(fields.merging(["page": .string(page.rawValue), "language": .string(TMDBMatch.language)]) { $1 })
+        self.fields = fields
+        let next = JSONValue.object(fields.merging(arranged) { $1 }.merging(["page": .string(page.rawValue), "language": .string(TMDBMatch.language)]) { $1 })
         if next != value { value = next }
     }
 
@@ -235,6 +270,10 @@ import TVCore
 
     func answer(_ name: String, _ options: [String: JSONValue]) async throws -> JSONValue {
         let page = min(50, max(1, options["page"]?.int ?? 1))
+        if let samples, name != "page.items" {
+            let by = samples.titles.isEmpty ? 0 : (options["list"]?.string?.count ?? 0) % samples.titles.count
+            return .object(["items": .array((samples.titles.dropFirst(by) + samples.titles.prefix(by)).map(item)), "page": .number(1), "pages": .number(1)])
+        }
         switch name {
         case "explore.list":
             let asked = options["list"]?.string ?? ""

@@ -49,19 +49,22 @@ struct WatchNowPhonePage: View {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
                     // scrolled back into view.
                     VStack(alignment: .leading, spacing: 30) {
-                        if showHero {
-                            WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
-                        }
-                        // A holiday's greeting and picks lead the rows while it lasts.
-                        FestivalShelf()
                         let jump = { (id: String) in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         // In the viewer's order, with the sources they added (#3808).
                         let rows = store.watchNowRows(config, shown: sections), laidOut = Self.laidOut(rows)
-                        ForEach(rows.prefix(laidOut)) { row($0, jump: jump) }
-                        LazyVStack(alignment: .leading, spacing: 30) {
-                            ForEach(rows.dropFirst(laidOut)) { row($0, jump: jump) }
-                            WatchNowEditButton().padding(.top, 24)
-                        }
+                        #if os(iOS)
+                        let first = (showHero ? ["hero"] : []) + ["festival"]
+                        LayoutSections(page: .watchNow, sections: first + rows.map(\.id) + ["edit"], eager: first.count + laidOut, wide: leads, part: { name, _ in
+                            switch name {
+                            case "hero": showHero ? AnyView(heroView(entries, width: proxy.size.width, words: words, leads: leads)) : nil
+                            case "festival": AnyView(FestivalShelf())
+                            case "edit": AnyView(WatchNowEditButton().padding(.top, 24))
+                            default: rows.first { $0.id == name }.map { AnyView(row($0, jump: jump)) }
+                            }
+                        }) { lines(entries, rows, laidOut: laidOut, showHero: showHero, width: proxy.size.width, words: words, leads: leads, jump: jump) }
+                        #else
+                        lines(entries, rows, laidOut: laidOut, showHero: showHero, width: proxy.size.width, words: words, leads: leads, jump: jump)
+                        #endif
                     }
                     .padding(.top, showHero ? 0 : 8)
                     .padding(.bottom, 28)
@@ -162,6 +165,21 @@ struct WatchNowPhonePage: View {
         let added = rows.firstIndex { if case .section = $0 { false } else { true } } ?? rows.count
         let picks = rows.firstIndex { if case .section(.recommendations) = $0 { true } else { false } }
         return max(added, picks.map { $0 + 1 } ?? 0)
+    }
+
+    private func heroView(_ entries: [PlaybackHistoryEntry], width: CGFloat, words: CGFloat, leads: Bool) -> some View {
+        WatchNowPhoneHero(entries: entries, state: hero, width: width, height: words, leads: leads, usesPosterTint: usesPosterTint)
+    }
+    /// The hero and the rows, one under the other.
+    @ViewBuilder private func lines(_ entries: [PlaybackHistoryEntry], _ rows: [WatchNowRow], laidOut: Int, showHero: Bool, width: CGFloat, words: CGFloat, leads: Bool, jump: @escaping (String) -> Void) -> some View {
+        if showHero { heroView(entries, width: width, words: words, leads: leads) }
+        // A holiday's greeting and picks lead the rows while it lasts.
+        FestivalShelf()
+        ForEach(rows.prefix(laidOut)) { row($0, jump: jump) }
+        LazyVStack(alignment: .leading, spacing: 30) {
+            ForEach(rows.dropFirst(laidOut)) { row($0, jump: jump) }
+            WatchNowEditButton().padding(.top, 24)
+        }
     }
 
     @ViewBuilder private func row(_ row: WatchNowRow, jump: @escaping (String) -> Void) -> some View {

@@ -387,6 +387,12 @@ import TVCore
 
     // Recaps shared as web pages (Recap.swift).
     func recaps() async throws -> [Recap.Page] { try await withSession(busy: false) { try await Recap.mine(token: $0) } }
+    func myLayouts() async throws -> LayoutStore.Mine { try await withSession(busy: false) { try await LayoutStore.mine(token: $0) } }
+    func publishLayout(_ project: LayoutProject, local: String, _ listing: LayoutStore.Listing) async throws -> LayoutStore.Layout { try await withSession(busy: false) { try await LayoutStore.publish(project, local: local, listing, token: $0) } }
+    func removeLayout(_ id: String) async throws { try await withSession(busy: false) { try await LayoutStore.remove(id, token: $0) } }
+    func likeLayout(_ id: String, _ on: Bool) async throws { try await withSession(busy: false) { try await LayoutStore.like(id, on, token: $0) } }
+    func usedLayout(_ id: String) async throws { try await withSession(busy: false) { try await LayoutStore.used(id, token: $0) } }
+    func reportLayout(_ id: String, _ reason: String) async throws { try await withSession(busy: false) { try await LayoutStore.report(id, reason, token: $0) } }
     func shareRecap(_ body: Recap.Body) async throws -> Recap.Page { try await withSession(busy: false) { try await Recap.share(body, token: $0) } }
     func removeRecap(_ id: String) async throws { try await withSession(busy: false) { try await Recap.remove(id, token: $0) } }
 

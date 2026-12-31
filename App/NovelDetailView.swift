@@ -261,9 +261,14 @@ struct NovelDetailView: View {
             let width = geometry.size.width, wide = BookPage.isWide(width)
             wholePage(wide: wide) { ScrollView {
                 #if os(iOS)
-                if failure != nil, PlayerLayoutLibrary.shared.drawing(.book) != nil { status.padding(.horizontal, DiscoverLayout.gutter) }
+                if failure != nil, PlayerLayoutLibrary.shared.redraws(.book) != nil { status.padding(.horizontal, DiscoverLayout.gutter) }
                 LayoutDetail(page: .book, title: layoutTitle, items: layoutChapters, wide: wide, open: { openChapter(readable[$0].index) }, read: { if !chapters.isEmpty { readOn() } },
-                             part: { layoutPart($0, size: $1, width: width) }) { blocks(geometry.size) }
+                             part: { layoutPart($0, size: $1, width: width) }) {
+                                 if LayoutSections<EmptyView>.arranges(.book) {
+                                     LayoutSections(page: .book, wide: wide, title: layoutTitle, part: { layoutSection($0, geometry.size) ?? layoutPart($0, size: $1, width: width) }) { EmptyView() }
+                                         .padding(.bottom, 56).modifier(ShelfFlight(cover: heroCover, flight: flight, landed: land))
+                                 } else { blocks(geometry.size) }
+                             }
                 #else
                 blocks(geometry.size)
                 #endif
@@ -296,28 +301,49 @@ struct NovelDetailView: View {
     private func blocks(_ size: CGSize) -> some View {
         let width = size.width, wide = BookPage.isWide(width)
         return VStack(alignment: .leading, spacing: wide ? 36 : 26) {
-            if wide {
-                BookPageHero(page: size, facts: factTable) { volume(width: $0) } words: {
-                    heading(wide: true, standing: !BookPage.hasFacts(size, factTable))
-                    actionRow.frame(maxWidth: 460).padding(.top, 22)
-                    about(wide: true).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
-                }
-                VStack(alignment: .leading, spacing: 18) {
-                    status
-                    if !chapters.isEmpty { chapterGrid }
-                }
-                .padding(.horizontal, BookPage.margin(width))
-            } else {
-                tallHero(width: width)
-                VStack(alignment: .leading, spacing: 18) { status; rows }
-                    .padding(.horizontal, DiscoverLayout.gutter)
-                    .frame(maxWidth: Layout.maxWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-            }
+            if wide { wideHero(size) } else { tallHero(width: width) }
+            chapterBlock(width)
         }
         .padding(.bottom, 56)
         .modifier(ShelfFlight(cover: heroCover, flight: flight, landed: land))
     }
+
+    private func wideHero(_ size: CGSize) -> some View {
+        BookPageHero(page: size, facts: factTable) { volume(width: $0) } words: {
+            heading(wide: true, standing: !BookPage.hasFacts(size, factTable))
+            actionRow.frame(maxWidth: 460).padding(.top, 22)
+            about(wide: true).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
+        }
+    }
+    @ViewBuilder private func chapterBlock(_ width: CGFloat) -> some View {
+        if BookPage.isWide(width) {
+            VStack(alignment: .leading, spacing: 18) {
+                status
+                if !chapters.isEmpty { chapterGrid }
+            }
+            .padding(.horizontal, BookPage.margin(width))
+        } else {
+            VStack(alignment: .leading, spacing: 18) { status; rows }
+                .padding(.horizontal, DiscoverLayout.gutter)
+                .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+    }
+    #if os(iOS)
+    /// The sections of the page as it is, for a script whose base is standard.
+    private func layoutSection(_ name: String, _ size: CGSize) -> AnyView? {
+        let width = size.width, gutter = DiscoverLayout.gutter
+        switch name {
+        case "top": return BookPage.isWide(width) ? AnyView(wideHero(size)) : AnyView(tallHero(width: width))
+        case "book": return AnyView(tallBook(width).padding(.horizontal, gutter))
+        case "heading": return AnyView(heading(wide: false, standing: true).padding(.horizontal, gutter))
+        case "actions": return AnyView(actionRow.padding(.top, 18).padding(.horizontal, gutter))
+        case "about": return AnyView(about(wide: false).padding(.top, 20).padding(.horizontal, gutter))
+        case "chapters": return AnyView(chapterBlock(width))
+        default: return nil
+        }
+    }
+    #endif
 
     /// The book is on the shelf from the tap on; the button says so when its cover gets there.
     private func shelve() {
@@ -325,7 +351,7 @@ struct NovelDetailView: View {
         if adds, !reduceMotion {
             #if os(iOS)
             // A layout project draws the page's parts itself, so there is no way from one to the other.
-            if PlayerLayoutLibrary.shared.drawing(.book) != nil { toggleShelf(); return land() }
+            if PlayerLayoutLibrary.shared.redraws(.book) != nil { toggleShelf(); return land() }
             #endif
             toggleShelf()
             flight = landings + 1
@@ -411,9 +437,12 @@ struct NovelDetailView: View {
             .simultaneousGesture(TapGesture().onEnded { if !chapters.isEmpty { readOn() } })
     }
 
+    private func tallBook(_ width: CGFloat) -> some View {
+        volume(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+    }
     private func tallHero(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            volume(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+            tallBook(width)
             heading(wide: false, standing: true)
             actionRow.padding(.top, 18)
             about(wide: false).padding(.top, 20)

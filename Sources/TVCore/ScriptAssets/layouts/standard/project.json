@@ -1,0 +1,20 @@
+{
+  "name": "Standard",
+  "author": "",
+  "version": "1",
+  "pages": {
+    "player": "pages/player.js",
+    "watch-now": { "file": "pages/watch-now.js", "base": "standard" },
+    "explore": { "file": "pages/explore.js", "base": "standard" },
+    "detail": { "file": "pages/detail.js", "base": "standard" },
+    "watch": { "file": "pages/watch.js", "base": "standard" },
+    "music": { "file": "pages/music.js", "base": "standard" },
+    "album": { "file": "pages/album.js", "base": "standard" },
+    "artist": { "file": "pages/artist.js", "base": "standard" },
+    "music-player": { "file": "pages/music-player.js", "base": "standard" },
+    "comics": { "file": "pages/comics.js", "base": "standard" },
+    "comic": { "file": "pages/comic.js", "base": "standard" },
+    "books": { "file": "pages/books.js", "base": "standard" },
+    "book": { "file": "pages/book.js", "base": "standard" }
+  }
+}

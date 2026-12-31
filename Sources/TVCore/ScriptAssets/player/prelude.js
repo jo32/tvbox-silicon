@@ -73,7 +73,7 @@
     offset(x, y = 0) { return this.with("offset", { x: x instanceof Live ? x : number(x, "offset()"), y: number(y, "offset()") }); }
     opacity(value) { return this.with("opacity", number(value, "opacity()")); }
     background(fill, radius) { return this.with("background", { view: fill instanceof View ? fill : Rectangle().fill(fill).cornerRadius(radius ?? 0) }); }
-    overlay(view) { return this.with("overlay", { view }); }
+    overlay(view) { if (!view) return this; return this.with("overlay", { view }); }
     /// The player's glass behind it: `glass()`, `glass(12)` for its corners, `glass({ radius, style: "clear", tint: "#ff5a5f55" })`,
     /// or `glass(false)` for none. A part that comes with glass of its own keeps that one, or has yours in its place.
     glass(value = true) {
@@ -93,7 +93,7 @@
     cornerRadius(value) { this.o.radius = number(value, "cornerRadius()"); return this; }
     shadow(radius = 4, color = "#00000099") { this.o.shadow = { radius: number(radius, "shadow()"), color }; return this; }
     color(value) { this.o.color = value; return this; }
-    font(size, weight) { this.o.font = { size: number(size, "font()"), weight: weight || "regular" }; return this; }
+    font(size, weight, design) { this.o.font = { size: number(size, "font()"), weight: weight || "regular", ...(design ? { design: String(design) } : {}) }; return this; }
     /// One of the player's own parts without its glass, as `glass(false)`.
     plain() { this.o.plain = true; return this; }
     /// Keeps the part's room while the video doesn't offer it.
@@ -149,7 +149,7 @@
     Rail: stack("rail"),
     /// A cover of an item of the data, or its wide picture with `{ wide: true }`. It fills the width it gets.
     Cover: (item, options) => new View("cover", { address: String((options?.wide ? item?.backdrop || item?.poster : item?.poster) || ""),
-      ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()") }),
+      ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()"), blur: number(options?.blur ?? 0, "Cover()") }),
   });
   /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
   views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });
@@ -157,6 +157,8 @@
     "SceneSpace", "Format", "Artwork", "Songs", "Albums", "About", "Book", "Contents", "Chapters", "Bookmarks", "Source",
     "Scrubber", "Transport", "Options", "Lyrics", "LyricLine", "Queue", "Menu", "Previous", "Shuffle", "Repeat"])
     views[name] = options => new View("part", { ...(options || {}), name });
+  /// A section of the app's own page, on a page whose base is standard: `Section("trending")`.
+  views.Section = section => new View("part", { name: "Section", section: String(section) });
   for (const [name, make] of Object.entries(views)) Object.defineProperty(globalThis, name, { value: make });
 
   // A value kept from one run to the next, by the order of the calls.

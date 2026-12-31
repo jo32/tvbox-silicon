@@ -23,8 +23,22 @@ public struct LayoutProject: Equatable, Sendable {
             case .musicPlayer: ["Transport", "PlayPause"]
             }
         }
+        /// The sections of the app's own page that have those parts in them (`Entry.standard`).
+        var needsSections: [String] {
+            switch self {
+            case .player, .watchNow, .explore, .music, .comics, .books: []
+            case .detail, .watch: ["episodes"]
+            case .album, .artist: ["header", "songs"]
+            case .book, .comic: ["top", "actions", "chapters"]
+            case .musicPlayer: ["controls"]
+            }
+        }
         /// What can draw all of it. Every page can also have a 3D scene with its views (`Entry.scene`): the other pages hold what only
         /// the app has, the video, the episodes, the lyrics, which no scene can.
+        /// About one title, album or book, on a ground the app draws.
+        public var isAboutOne: Bool { switch self { case .album, .artist, .book, .comic: true; default: false } }
+        /// About a video, with its picture or its player on top.
+        public var isAboutTitle: Bool { self == .detail || self == .watch }
         public var draws: [Draw] { switch self { case .player, .detail, .watch, .album, .artist, .musicPlayer: [.views]; default: [.views, .scene] } }
     }
     /// Views the app draws natively, or a 3D scene (three.js, drawn by ThreeRT).
@@ -35,7 +49,12 @@ public struct LayoutProject: Equatable, Sendable {
         public var scene: String?
         /// The page is dark in the light appearance too.
         public var dark = false
+        /// The app's own page stays, with its bars, its background and what it does; the script puts its sections in order,
+        /// leaves some out and puts views of its own between them.
+        public var standard = false
         /// What ThreeRT runs for the page.
+        /// Dark in the light appearance too. Without the scene it was made for, such a page is as light as the app's.
+        public func isDark(scene drawn: Bool) -> Bool { dark && (drawn || scene == nil) }
         public var drawnInSpace: String? { draw == .scene ? file : scene }
     }
     public struct Problem: LocalizedError, Equatable {
@@ -88,7 +107,12 @@ public struct LayoutProject: Equatable, Sendable {
                 guard draw == .views else { throw Problem(L10n.text("project.json: the page “%@” can't be drawn as “%@”.", name, "scene")) }
                 guard files[behind] != nil else { throw Problem(L10n.text("project.json: the file of the page “%@” isn't there.", name)) }
             }
-            pages[page] = Entry(file: file, draw: draw, scene: behind, dark: value.object?["dark"] == .bool(true))
+            // { "file": "explore.js", "base": "standard" }: the app's own page, its sections where the script puts them.
+            let base = value.object?["base"]?.string
+            guard base == nil || base == "standard" && draw == .views && behind == nil && page != .player else {
+                throw Problem(L10n.text("project.json: the page “%@” can't be drawn as “%@”.", name, base ?? ""))
+            }
+            pages[page] = Entry(file: file, draw: draw, scene: behind, dark: value.object?["dark"] == .bool(true), standard: base != nil)
         }
         guard !pages.isEmpty else { throw Problem(L10n.text("project.json names no pages.")) }
     }
@@ -135,7 +159,13 @@ public struct LayoutProject: Equatable, Sendable {
     /// More than the player layout of one file.
     public var isFolder: Bool { files[Self.manifest] != nil }
 
-    /// The app's own example, to start from.
+    /// The app's own pages and player as they are, to change a little of.
+    public static var standard: LayoutProject? {
+        guard let root = ScriptAssets.root, var (files, assets) = try? read(root.appending(path: "layouts/standard", directoryHint: .isDirectory)) else { return nil }
+        files["pages/player.js"] = PlayerLayoutLibrary.template
+        return try? LayoutProject(files: files, assets: assets)
+    }
+    /// The app's own example in 3D.
     public static var example: LayoutProject? { ScriptAssets.root.flatMap { try? LayoutProject(folder: $0.appending(path: "layouts/gallery", directoryHint: .isDirectory)) } }
     /// How projects are written.
     public static var guide: String { ScriptAssets.bundled("assets://layouts/guide.md") ?? "" }
@@ -153,15 +183,19 @@ public struct LayoutProject: Equatable, Sendable {
     // MARK: Keeping
 
     public init(folder: URL) throws {
+        let (files, assets) = try Self.read(folder)
+        try self.init(files: files, assets: assets)
+    }
+    private static func read(_ folder: URL) throws -> ([String: String], [String: Data]) {
         let base = folder.standardizedFileURL.path(percentEncoded: false)
         var files: [String: String] = [:], assets: [String: Data] = [:]
         for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) ?? .init() {
             guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
             let path = String(url.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            guard Self.wanted(path) else { continue }
-            if Self.pictures.contains(Self.kind(path)) { assets[path] = try Data(contentsOf: url) } else { files[path] = try String(contentsOf: url, encoding: .utf8) }
+            guard wanted(path) else { continue }
+            if pictures.contains(kind(path)) { assets[path] = try Data(contentsOf: url) } else { files[path] = try String(contentsOf: url, encoding: .utf8) }
         }
-        try self.init(files: files, assets: assets)
+        return (files, assets)
     }
 
     /// Written beside the one there and then put in its place, so that a stop in the middle leaves the old one.

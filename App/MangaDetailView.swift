@@ -906,9 +906,12 @@ struct MangaDetailView: View {
             wholePage(wide: wide) { ScrollViewReader { reader in
                 ScrollView {
                     #if os(iOS)
-                    if failure != nil, details == nil, PlayerLayoutLibrary.shared.drawing(.comic) != nil { chapterPart(wide: false, columns: 1).padding(.horizontal, DiscoverLayout.gutter) }
+                    if failure != nil, details == nil, PlayerLayoutLibrary.shared.redraws(.comic) != nil { chapterPart(wide: false, columns: 1).padding(.horizontal, DiscoverLayout.gutter) }
                     LayoutDetail(page: .comic, title: layoutTitle, items: layoutChapters, wide: wide, open: { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) }, read: { if details != nil { readOn() } },
-                                 part: { layoutPart($0, size: $1, width: width, reader: reader) }) { blocks(geometry.size, reader) }
+                                 part: { layoutPart($0, size: $1, width: width, reader: reader) }) {
+                                     LayoutSections(page: .comic, wide: wide, title: layoutTitle, part: { layoutSection($0, geometry.size, reader) ?? layoutPart($0, size: $1, width: width, reader: reader) }) { blocks(geometry.size, reader) }
+                                         .padding(.bottom, LayoutSections<EmptyView>.arranges(.comic) ? 56 : 0)
+                                 }
                     #else
                     blocks(geometry.size, reader)
                     #endif
@@ -955,24 +958,8 @@ struct MangaDetailView: View {
     private func blocks(_ size: CGSize, _ reader: ScrollViewProxy) -> some View {
         let width = size.width, wide = BookPage.isWide(width)
         return VStack(alignment: .leading, spacing: wide ? 40 : 26) {
-            if wide {
-                BookPageHero(page: size, facts: factTable) { book(width: $0) } words: {
-                    let table = BookPage.hasFacts(size, factTable)
-                    heading(wide: true, standing: !table)
-                    actionRow(reader).frame(maxWidth: 460).padding(.top, 22)
-                    about(wide: true, stats: !table).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
-                }
-                VStack(alignment: .leading, spacing: 30) {
-                    chapterPart(wide: true, columns: max(2, min(5, Int((width - BookPage.margin(width) * 2) / 270))))
-                }
-                .padding(.horizontal, BookPage.margin(width))
-            } else {
-                tallHero(width: width, reader: reader)
-                chapterPart(wide: false, columns: 1)
-                    .padding(.horizontal, DiscoverLayout.gutter)
-                    .frame(maxWidth: Layout.maxWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-            }
+            if wide { wideHero(size, reader) } else { tallHero(width: width, reader: reader) }
+            chapterBlock(width)
             if let details, !details.recommend.isEmpty {
                 MangaShelfRow(title: L10n.text("Related"), comics: details.recommend, gutter: BookPage.margin(width))
             }
@@ -980,8 +967,43 @@ struct MangaDetailView: View {
         // Clear of the tab bar and the mini player at the end.
         .padding(.bottom, 56)
     }
+    private func wideHero(_ size: CGSize, _ reader: ScrollViewProxy) -> some View {
+        BookPageHero(page: size, facts: factTable) { book(width: $0) } words: {
+            let table = BookPage.hasFacts(size, factTable)
+            heading(wide: true, standing: !table)
+            actionRow(reader).frame(maxWidth: 460).padding(.top, 22)
+            about(wide: true, stats: !table).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
+        }
+    }
+    @ViewBuilder private func chapterBlock(_ width: CGFloat) -> some View {
+        if BookPage.isWide(width) {
+            VStack(alignment: .leading, spacing: 30) {
+                chapterPart(wide: true, columns: max(2, min(5, Int((width - BookPage.margin(width) * 2) / 270))))
+            }
+            .padding(.horizontal, BookPage.margin(width))
+        } else {
+            chapterPart(wide: false, columns: 1)
+                .padding(.horizontal, DiscoverLayout.gutter)
+                .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+    }
 
     #if os(iOS)
+    /// The sections of the page as it is, for a script whose base is standard.
+    private func layoutSection(_ name: String, _ size: CGSize, _ reader: ScrollViewProxy) -> AnyView? {
+        let width = size.width, gutter = DiscoverLayout.gutter
+        switch name {
+        case "top": return AnyView(BookPage.isWide(width) ? AnyView(wideHero(size, reader)) : AnyView(tallHero(width: width, reader: reader)))
+        case "book": return AnyView(tallBook(width).padding(.horizontal, gutter))
+        case "heading": return AnyView(heading(wide: false, standing: true).padding(.horizontal, gutter))
+        case "actions": return AnyView(actionRow(reader).padding(.top, 18).padding(.horizontal, gutter))
+        case "about": return AnyView(about(wide: false, stats: true).padding(.top, 20).padding(.horizontal, gutter))
+        case "chapters": return AnyView(chapterBlock(width))
+        case "related": return details.flatMap { $0.recommend.isEmpty ? nil : AnyView(MangaShelfRow(title: L10n.text("Related"), comics: $0.recommend, gutter: BookPage.margin(width))) }
+        default: return nil
+        }
+    }
     // MARK: Layout projects (ScriptAssets/layouts/guide.md)
 
     private var layoutTitle: PageData.Title {
@@ -1067,9 +1089,12 @@ struct MangaDetailView: View {
             .simultaneousGesture(TapGesture().onEnded { if details != nil { readOn() } })
     }
 
+    private func tallBook(_ width: CGFloat) -> some View {
+        book(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+    }
     private func tallHero(width: CGFloat, reader: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            book(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+            tallBook(width)
             heading(wide: false, standing: true)
             actionRow(reader).padding(.top, 18)
             about(wide: false, stats: true).padding(.top, 20)

@@ -6679,7 +6679,9 @@ struct VideoDetailView: View {
                     if !splitsPage { watchEpisodes }
                 }
             } else {
-                LayoutDetail(page: .watch, title: layoutTitle, part: { name, _ in layoutPart(name) }) { watchBlocks }
+                LayoutDetail(page: .watch, title: layoutTitle, part: { name, _ in layoutPart(name) }) {
+                    LayoutSections(page: .watch, title: layoutTitle, part: { name, _ in layoutSection(name) ?? layoutPart(name) }) { watchBlocks }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -6723,6 +6725,20 @@ struct VideoDetailView: View {
         return .init(name: shownTitle(video.name), overview: detail.map(synopsisText) ?? "", genres: tmdb.details?.genres.joined(separator: " / ") ?? "", source: SourceLabel(client.site.name).text,
                      year: tmdb.details?.year ?? video.year.flatMap(Int.init), rating: tmdb.details?.rating, minutes: tmdb.details?.runtime.map { Double($0) },
                      poster: tmdb.details?.poster ?? video.poster, backdrop: tmdb.details?.backdrop)
+    }
+    /// The sections of the page as it is, for a script whose base is standard.
+    private func layoutSection(_ name: String) -> AnyView? {
+        switch name {
+        case "heading": AnyView(watchHeading)
+        case "extras": AnyView(sourceExtras)
+        case "actions": layoutPart("Actions")
+        case "banner": AnyView(playbackBanner)
+        case "tmdb": AnyView(tmdbStatus)
+        case "overview": detail.map { AnyView(watchSynopsis($0)) }
+        case "episodes": layoutPart("Episodes")
+        case "related": detail == nil ? nil : AnyView(tmdbExtras.padding(.top, 6))
+        default: nil
+        }
     }
     /// The page's blocks by the names a script has for them; they stand inside the page's margins.
     private func layoutPart(_ name: String) -> AnyView? {

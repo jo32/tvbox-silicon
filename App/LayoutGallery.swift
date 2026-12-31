@@ -1,0 +1,614 @@
+#if os(iOS)
+import SwiftUI
+import TVCore
+
+/// What the pages about layouts can do with one, and the sheets that takes. One for each page (`.layoutDesk`).
+@MainActor @Observable final class LayoutDesk {
+    var script: PlayerLayoutDraft?
+    var project: LayoutProjectDraft?
+    var publishing: PlayerLayoutLibrary.Item?
+    var naming: PlayerLayoutLibrary.Item?
+    var picking = false
+    var signingIn = false
+    var copying: LayoutPick?
+    var failure: String?
+    /// What is being fetched, by `LayoutPick.id`.
+    private(set) var busy: String?
+
+    func run(_ id: String, _ work: @escaping @MainActor () async throws -> Void) {
+        guard busy == nil else { return }
+        busy = id; failure = nil
+        Task {
+            do { try await work() } catch is CancellationError {} catch { failure = error.localizedDescription }
+            busy = nil
+        }
+    }
+    func use(_ pick: LayoutPick) { run(pick.id) { try await LayoutShop.use(pick); UISelectionFeedbackGenerator().selectionChanged() } }
+    func update(_ item: PlayerLayoutLibrary.Item) {
+        run(item.id) {
+            do { try await PlayerLayoutLibrary.shared.update(item.id) }
+            catch { throw TVError.unsupported(L10n.text("%@ could not be refreshed; its last copy stays in use.", item.displayName) + " " + error.localizedDescription) }
+        }
+    }
+    /// One of the viewer's own.
+    func edit(_ item: PlayerLayoutLibrary.Item) {
+        // One whose files can't be read says so, instead of opening an empty editor whose Save would write over what is still there.
+        guard let existing = PlayerLayoutLibrary.shared.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+        if existing.isFolder { project = LayoutProjectDraft(id: item.id, project: existing) } else { script = PlayerLayoutDraft(id: item.id, text: existing.files["player.js"] ?? "") }
+    }
+    /// Makes the viewer's own from it, puts it in use and opens it.
+    func copy(_ pick: LayoutPick, named name: String) { run(pick.id) { self.edit(try await LayoutShop.copy(pick, named: name)) } }
+    func publish(_ item: PlayerLayoutLibrary.Item) { signedIn { self.publishing = item } }
+    /// Does it now, or shows where to sign in. Right after a launch the account may not be known yet.
+    func signedIn(_ then: @escaping @MainActor () -> Void) {
+        if AccountStore.shared.signedIn { return then() }
+        Task { await AccountStore.shared.refresh(); if AccountStore.shared.signedIn { then() } else { signingIn = true } }
+    }
+    func takeDown(_ layout: LayoutStore.Layout) { run(layout.id) { try await AccountStore.shared.removeLayout(layout.id); await LayoutShop.shared.changed() } }
+}
+
+extension View {
+    func layoutDesk(_ desk: LayoutDesk) -> some View { modifier(LayoutDeskSheets(desk: desk)) }
+}
+private struct LayoutDeskSheets: ViewModifier {
+    @Bindable var desk: LayoutDesk
+    @State private var name = ""
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $desk.script) { PlayerLayoutEditor(draft: $0) }
+            .sheet(item: $desk.project) { LayoutProjectEditor(draft: $0) }
+            .sheet(item: $desk.publishing) { LayoutPublishView(item: $0) }
+            .sheet(isPresented: $desk.picking) { LayoutPicker { pick, name in desk.copy(pick, named: name) } }
+            .sheet(isPresented: $desk.signingIn) {
+                NavigationStack { AccountView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { desk.signingIn = false } } } }
+            }
+            .alert(L10n.text("Rename"), isPresented: Binding(get: { desk.naming != nil }, set: { if !$0 { desk.naming = nil } }), presenting: desk.naming) { item in
+                TextField(L10n.text("Name"), text: $name, prompt: Text(item.name))
+                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text("Save")) { PlayerLayoutLibrary.shared.note(item.id, name) }
+            }
+            .alert(L10n.text("Copy & Edit"), isPresented: Binding(get: { desk.copying != nil }, set: { if !$0 { desk.copying = nil } }), presenting: desk.copying) { pick in
+                TextField(L10n.text("Name"), text: $name)
+                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text("Create")) { desk.copy(pick, named: name.isEmpty ? pick.name : name) }
+            } message: { _ in Text(L10n.text("This makes a layout of your own that starts out the same.")) }
+            .onChange(of: desk.naming) { _, item in if let item { name = item.note ?? "" } }
+            .onChange(of: desk.copying) { _, pick in if let pick { name = L10n.text("My %@", pick.name) } }
+    }
+}
+
+/// The menu of a layout: everything that isn't a button of its own.
+struct LayoutMenu: View {
+    let pick: LayoutPick
+    let desk: LayoutDesk
+    var body: some View {
+        let item = pick.item
+        if let item, item.isOwn {
+            Button { desk.edit(item) } label: { Label(L10n.text("Edit"), menuIcon: "square.and.pencil") }
+        }
+        if pick.copies { Button { desk.copying = pick } label: { Label(L10n.text("Copy & Edit"), menuIcon: "doc.on.doc") } }
+        if let item {
+            Button { desk.naming = item } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
+            if item.isOwn {
+                Button { desk.publish(item) } label: { Label(L10n.text(LayoutShop.shared.published(item) == nil ? "Publish to the Store" : "Update in the Store"), menuIcon: "square.and.arrow.up") }
+                if let layout = LayoutShop.shared.published(item) { Button(role: .destructive) { desk.takeDown(layout) } label: { Label(L10n.text("Take Down from the Store"), menuIcon: "xmark") } }
+            } else {
+                Button { desk.update(item) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
+            }
+            if let address = item.address { Button { UIPasteboard.general.string = address.absoluteString } label: { Label(L10n.text("Copy Address"), menuIcon: "link") } }
+            Button(role: .destructive) { PlayerLayoutLibrary.shared.remove(item.id) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
+        }
+    }
+}
+
+/// The pages of a layout to swipe through, in phones, over their own light.
+struct LayoutStage3: View {
+    let pick: LayoutPick
+    let phone: CGFloat
+    @Binding var shown: LayoutProject.Page?
+    var glow: (URL?) -> Void
+    var body: some View {
+        LayoutPictures(pick: pick) { pictures in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 18) {
+                    ForEach(pictures, id: \.page) { one in
+                        VStack(spacing: 12) {
+                            LayoutPhone(url: one.url, page: one.page, width: one.page == .player ? phone * 0.7 : phone, failure: one.failure)
+                                .shadow(color: .black.opacity(0.35), radius: 22, y: 14)
+                                .frame(height: LayoutPhone.height(phone) * 1.03)
+                            Text(PlayerLayoutsView.name(one.page)).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+                        }
+                        .scrollTransition(.interactive, axis: .horizontal) { view, phase in view.scaleEffect(1 - abs(phase.value) * 0.08).opacity(1 - abs(phase.value) * 0.3) }
+                        .id(one.page)
+                    }
+                }.scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, 24, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
+            .scrollPosition(id: $shown, anchor: .leading)
+            .frame(height: LayoutPhone.height(phone) * 1.03 + 34)
+            .onChange(of: (pictures.first { $0.page == shown } ?? pictures.first)?.url, initial: true) { _, url in if let url { glow(url) } }
+        }
+    }
+}
+
+/// The light behind the top of a page about one layout: it changes with the page that is shown and runs out into the app's own ground.
+struct LayoutLight: View {
+    let url: URL?
+    let height: CGFloat
+    var body: some View {
+        ZStack { Color(white: 0.16); LayoutGlow(url: url).id(url).transition(.opacity) }
+            .animation(.smooth(duration: 0.6), value: url)
+            .overlay { LinearGradient(colors: [.black.opacity(0.3), .black.opacity(0.12), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom) }
+            .frame(height: height)
+            .mask { LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.86), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// How far the picture at the top of a page has gone under the bar.
+enum LayoutTop { case rest, under, past }
+struct LayoutPast: ViewModifier {
+    @Binding var past: LayoutTop
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: LayoutTop.self) { room in let place = room.frame(in: .scrollView); return place.maxY < 110 ? .past : place.minY < -24 ? .under : .rest } action: { now in withAnimation(.easeOut(duration: 0.2)) { past = now } }
+    }
+}
+/// The bar over it: nothing of its own while the picture is under it.
+struct LayoutBar: ViewModifier {
+    let past: LayoutTop
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let base = content.barsColorScheme(past == .past ? scheme : .dark)
+        if #available(iOS 26, *) { base.scrollEdgeEffectStyle(.soft, for: .top).scrollEdgeEffectHidden(past == .rest, for: .top) } else { base.toolbarBackground(past == .rest ? .hidden : .automatic, for: .navigationBar) }
+    }
+}
+
+/// The layout in use, at the top of the page.
+struct LayoutHero: View {
+    let pick: LayoutPick
+    let desk: LayoutDesk
+    let width: CGFloat
+    let top: CGFloat
+    @State private var shown: LayoutProject.Page?
+    @State private var url: URL?
+    @State private var tall: CGFloat = 700
+    private var wide: Bool { width > 700 }
+    var body: some View {
+        let stage = LayoutStage3(pick: pick, phone: wide ? 230 : min(width * 0.54, 230), shown: $shown) { url = $0 }
+        Group {
+            if wide { HStack(alignment: .center, spacing: 24) { words.frame(width: min(width * 0.36, 380)).padding(.leading, 28); stage.clipped() } }
+            else { VStack(alignment: .leading, spacing: 24) { words.padding(.horizontal, 24); stage } }
+        }
+        .padding(.top, top + 12).padding(.bottom, 28)
+        .environment(\.colorScheme, .dark)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+        .background(alignment: .bottom) { LayoutLight(url: url, height: tall + 500) }
+        .onChange(of: pick.id) { shown = nil }
+    }
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.text("In Use")).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
+            Text(pick.name).font(.system(size: 40, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6).foregroundStyle(.white)
+            Text(pick.author).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+            HStack(spacing: 10) {
+                if let item = pick.item, item.isOwn {
+                    Button(L10n.text("Edit")) { desk.edit(item) }.buttonStyle(LayoutButtonStyle())
+                    Button(L10n.text(LayoutShop.shared.published(item) == nil ? "Publish" : "Update in Store")) { desk.publish(item) }.buttonStyle(LayoutButtonStyle(prominent: false))
+                } else if pick.copies {
+                    Button(L10n.text("Customize")) { desk.copying = pick }.buttonStyle(LayoutButtonStyle())
+                }
+                if pick.item != nil {
+                    Menu { LayoutMenu(pick: pick, desk: desk) } label: { Image(systemName: "ellipsis").font(.headline).foregroundStyle(.white).frame(width: 48, height: 48).background(.white.opacity(0.2), in: Circle()) }
+                        .accessibilityLabel(L10n.text("More"))
+                }
+                if desk.busy == pick.id { ProgressView().tint(.white) }
+            }.padding(.top, 12)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One of Yingxia's themes across the page: three of its pages stand beside its name.
+struct LayoutThemeCard: View {
+    let pick: LayoutPick
+    var body: some View {
+        LayoutPictures(pick: pick, most: 3) { pictures in
+            let upright = pictures.filter { $0.page != .player }
+            ZStack(alignment: .bottomLeading) {
+                LayoutGlow(url: upright.first?.url)
+                GeometryReader { room in
+                    let phone = room.size.width * 0.44
+                    ZStack {
+                        ForEach(Array(upright.enumerated().reversed()), id: \.offset) { index, one in
+                            LayoutPhone(url: one.url, page: one.page, width: index == 0 ? phone : phone * 0.84, failure: one.failure)
+                                .rotationEffect(.degrees([0, -8, 8][index]), anchor: .bottom)
+                                .offset(x: [0, -phone * 0.72, phone * 0.72][index], y: index == 0 ? 0 : phone * 0.24)
+                                .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
+                        }
+                    }.frame(width: room.size.width).offset(y: 26).accessibilityHidden(true)
+                }
+                LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.78), location: 0.82)], startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(pick.name).font(.system(size: 28, weight: .bold))
+                    Text(pick.about).font(.subheadline).opacity(0.85).lineLimit(2)
+                }.foregroundStyle(.white).padding(20)
+            }
+        }
+        .frame(height: 430).clipShape(.rect(cornerRadius: 30, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1) }
+        .overlay(alignment: .topTrailing) { if pick.inUse { LayoutBadge(text: L10n.text("In Use"), symbol: "checkmark").padding(14) } }
+        .contentShape(.rect).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A layout's own page: all of its screens to swipe through before it is put in use.
+struct LayoutDetailPage: View {
+    let first: LayoutPick
+    @State private var fresh: LayoutStore.Layout?
+    @State private var desk = LayoutDesk()
+    @State private var shown: LayoutProject.Page?
+    @State private var url: URL?
+    @State private var width: CGFloat = 0
+    @State private var tall: CGFloat = 760
+    @State private var past = LayoutTop.rest
+    @State private var reporting = false
+    @State private var reported = false
+    @Environment(\.dismiss) private var dismiss
+    init(_ pick: LayoutPick) { first = pick }
+    private var pick: LayoutPick { fresh.map(LayoutPick.store) ?? first }
+    private var layout: LayoutStore.Layout? { if case .store(let layout) = pick { layout } else { nil } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 26) {
+                    head.padding(.horizontal, 24)
+                    LayoutStage3(pick: pick, phone: min(max(width * 0.58, 180), 270), shown: $shown) { url = $0 }
+                }
+                .padding(.top, 12).padding(.bottom, 40)
+                .environment(\.colorScheme, .dark)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+                .background(alignment: .bottom) { LayoutLight(url: url, height: tall + 500) }
+                .modifier(LayoutPast(past: $past))
+                facts.padding(.horizontal, 24)
+            }
+            .padding(.bottom, 40)
+        }
+        .background { Backdrop() }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .modifier(LayoutBar(past: past))
+        .navigationTitle(past == .past ? pick.name : "").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if pick.item != nil || layout?.person != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        LayoutMenu(pick: pick, desk: desk)
+                        if layout?.person != nil, layout?.local == nil { Button { desk.signedIn { reporting = true } } label: { Label(L10n.text("Report"), menuIcon: "flag") } }
+                    } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
+                }
+            }
+        }
+        .layoutDesk(desk)
+        .confirmationDialog(L10n.text("What is wrong with this layout?"), isPresented: $reporting, titleVisibility: .visible) {
+            ForEach(["It doesn't work", "It copies someone else's work", "It shows something offensive"], id: \.self) { reason in
+                Button(L10n.text(reason)) { if let layout { desk.run(layout.id) { try await AccountStore.shared.reportLayout(layout.id, reason); reported = true } } }
+            }
+        }
+        .alert(L10n.text("Thank you. We'll look at it."), isPresented: $reported) { Button(L10n.text("OK")) {} }
+        .task(id: pick.inUse) { if let layout, let now = try? await LayoutStore.layout(layout.id) { fresh = now } }
+        // A layout only kept here is gone once it is removed.
+        .onChange(of: PlayerLayoutLibrary.shared.items) { if case .mine = first, pick.item == nil { dismiss() } }
+    }
+
+    private var head: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(pick.name).font(.system(size: 36, weight: .bold)).foregroundStyle(.white)
+            if let person = layout?.person, let id = person.id {
+                RouteLink { LayoutStorePage(title: person.shownName, by: id) } label: {
+                    HStack(spacing: 8) { AudienceAvatar(person: person, size: 26); Text(person.shownName).font(.subheadline.weight(.semibold)); Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.6) }.foregroundStyle(.white)
+                }.buttonStyle(.plain)
+            } else { Text(pick.author).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)) }
+            HStack(spacing: 10) {
+                Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUse { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUse ? "In Use" : "Use")) }.frame(minWidth: 70) }
+                    .buttonStyle(LayoutButtonStyle()).disabled(pick.inUse && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
+                if let item = pick.item, item.isOwn { Button(L10n.text("Edit")) { desk.edit(item) }.buttonStyle(LayoutButtonStyle(prominent: false)) }
+                else if pick.copies { Button(L10n.text("Copy & Edit")) { desk.copying = pick }.buttonStyle(LayoutButtonStyle(prominent: false)) }
+                if let layout, layout.local == nil { heart(layout) }
+            }.padding(.top, 8)
+            if let failure = desk.failure { Text(failure).font(.footnote).foregroundStyle(.white).padding(12).background(Brand.rose.opacity(0.75), in: .rect(cornerRadius: 14)).textSelection(.enabled) }
+        }.frame(maxWidth: 620, alignment: .leading)
+    }
+    private func heart(_ layout: LayoutStore.Layout) -> some View {
+        let on = LayoutShop.shared.liked.contains(layout.id)
+        return Button {
+            desk.signedIn { Task { do { try await LayoutShop.shared.like(layout.id, !on) } catch { desk.failure = error.localizedDescription } } }
+        } label: {
+            Image(systemName: on ? "heart.fill" : "heart").font(.headline).foregroundStyle(on ? Brand.rose : .white).frame(width: 48, height: 48).background(.white.opacity(0.2), in: Circle()).symbolEffect(.bounce, value: on)
+        }.buttonStyle(.plain).accessibilityLabel(L10n.text("Like")).accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private var facts: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            if !pick.about.isEmpty { Text(pick.about).font(.title3).fixedSize(horizontal: false, vertical: true) }
+            if let layout {
+                HStack(spacing: 0) {
+                    if layout.uses > 0 { fact(layout.uses.formatted(.number.notation(.compactName)), L10n.text("People Use It")) }
+                    if layout.likes > 0 { fact(layout.likes.formatted(.number.notation(.compactName)), L10n.text("Likes")) }
+                    fact("\(layout.version)", L10n.text("Version"))
+                    fact(Date(timeIntervalSince1970: layout.updated > 1e11 ? layout.updated / 1000 : layout.updated).formatted(.dateTime.month(.abbreviated).day()), L10n.text("Updated"))
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L10n.text("Pages It Changes")).font(.title3.weight(.bold))
+                Text(pick.pages.map(PlayerLayoutsView.name).joined(separator: " · ")).foregroundStyle(.secondary)
+                if let origin = layout?.copyOf { Text(L10n.text("Made from “%@”", origin.title)).foregroundStyle(.secondary) }
+            }
+            if let history = layout?.history, history.contains(where: { !$0.notes.isEmpty }) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(L10n.text("What's New")).font(.title3.weight(.bold))
+                    ForEach(history.filter { !$0.notes.isEmpty }.prefix(6), id: \.version) { one in
+                        VStack(alignment: .leading, spacing: 3) { Text(L10n.text("Version %lld", one.version)).font(.subheadline.weight(.semibold)); Text(one.notes).font(.subheadline).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        }.frame(maxWidth: 620, alignment: .leading)
+    }
+    private func fact(_ value: String, _ name: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) { Text(value).font(.title3.weight(.bold)).monospacedDigit(); Text(name).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+    }
+}
+
+/// The store, or what one person published there.
+struct LayoutStorePage: View {
+    var title: String?
+    var by: String?
+    var kind: LayoutStore.Kind? = .store
+    @State var sort = LayoutStore.Sort.popular
+    @State private var page: LayoutProject.Page?
+    @State private var query = ""
+    @State private var layouts: [LayoutStore.Layout] = []
+    @State private var next: Int?
+    @State private var loading = true
+    @State private var failure: String?
+    @State private var tries = 0
+    private struct Ask: Hashable { let sort: LayoutStore.Sort, page: LayoutProject.Page?, query: String, tries: Int }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if by == nil {
+                    ChipRow {
+                        HStack(spacing: 8) {
+                            chip(L10n.text("All"), nil)
+                            ForEach(LayoutShots.order, id: \.self) { chip(PlayerLayoutsView.name($0), $0) }
+                        }.padding(.horizontal, 20)
+                    }
+                }
+                if layouts.isEmpty {
+                    if loading { ProgressView().frame(maxWidth: .infinity, minHeight: 300) }
+                    else if let failure { EmptyResults(symbol: "wifi.exclamationmark", title: L10n.text("The store can't be reached"), message: failure) { Button(L10n.text("Try Again")) { tries += 1 }.controlButton() } }
+                    else { EmptyResults(symbol: "square.stack", title: L10n.text("No layouts here yet"), message: L10n.text("Make one and publish it: it could be the first."), hasActions: false) { EmptyView() } }
+                } else {
+                    LayoutGrid(layouts: layouts) { if $0.id == layouts.last?.id { more() } }.padding(.horizontal, 20)
+                    if next != nil { ProgressView().frame(maxWidth: .infinity) }
+                }
+            }.padding(.vertical, 12)
+        }
+        .background { Backdrop() }
+        .navigationTitle(title ?? L10n.text("Layout Store")).navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $query, prompt: L10n.text("Search Layouts"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu { Picker(L10n.text("Sort"), selection: $sort) { Text(L10n.text("Popular")).tag(LayoutStore.Sort.popular); Text(L10n.text("New")).tag(LayoutStore.Sort.new); Text(L10n.text("Featured")).tag(LayoutStore.Sort.featured) } } label: { Label(L10n.text("Sort"), systemImage: "arrow.up.arrow.down") }
+            }
+        }
+        .task(id: Ask(sort: sort, page: page, query: query, tries: tries)) {
+            if !query.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
+            guard !Task.isCancelled else { return }
+            loading = true; failure = nil
+            do {
+                let found = try await LayoutStore.list(kind, sort: sort, page: page, by: by, query: query.trimmingCharacters(in: .whitespaces))
+                withAnimation(.smooth(duration: 0.3)) { layouts = found.layouts; next = found.next }
+            } catch is CancellationError { return } catch { layouts = []; failure = error.localizedDescription }
+            loading = false
+        }
+    }
+    private func chip(_ name: String, _ value: LayoutProject.Page?) -> some View {
+        Button { page = value } label: { Text(name).font(.subheadline.weight(.medium)).foregroundStyle(page == value ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(.primary)).padding(.horizontal, 14).frame(height: 36).background(page == value ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule()) }
+            .buttonStyle(.plain).accessibilityAddTraits(page == value ? .isSelected : [])
+    }
+    private func more() {
+        guard let from = next, !loading else { return }
+        loading = true
+        Task {
+            let asked = Ask(sort: sort, page: page, query: query, tries: tries)
+            let found = try? await LayoutStore.list(kind, sort: sort, page: page, by: by, query: query.trimmingCharacters(in: .whitespaces), offset: from)
+            // Another list was asked for meanwhile.
+            guard asked == Ask(sort: sort, page: page, query: query, tries: tries) else { return }
+            if let found { layouts += found.layouts.filter { one in !layouts.contains { $0.id == one.id } } }
+            next = found?.next; loading = false
+        }
+    }
+}
+
+struct LayoutGrid: View {
+    let layouts: [LayoutStore.Layout]
+    var appeared: (LayoutStore.Layout) -> Void = { _ in }
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 260), spacing: 14, alignment: .top)], spacing: 24) {
+            ForEach(layouts) { layout in
+                RouteLink { LayoutDetailPage(.store(layout)) } label: { LayoutCard(pick: .store(layout)) }.buttonStyle(.plain).onAppear { appeared(layout) }
+            }
+        }
+    }
+}
+
+/// New Project: which layout it starts from.
+struct LayoutPicker: View {
+    let create: (LayoutPick, String) -> Void
+    @State private var picked = LayoutPick.standard
+    @State private var name = ""
+    @State private var found: [LayoutStore.Layout] = []
+    @State private var query = ""
+    @FocusState private var typing: Bool
+    @Environment(\.dismiss) private var dismiss
+    private var shop: LayoutShop { .shared }
+    private var own: [LayoutPick] { PlayerLayoutLibrary.shared.items.filter { $0.isOwn || $0.store == nil }.map(LayoutPick.mine) }
+    private var store: [LayoutStore.Layout] { (query.isEmpty ? shop.popular + shop.fresh.filter { one in !shop.popular.contains { $0.id == one.id } } : found).filter(\.copies) }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 30) {
+                    if query.isEmpty {
+                        shelf(L10n.text("From Yingxia"), [.standard] + (shop.themes.isEmpty ? [.example] : shop.themes.filter(\.copies).map(LayoutPick.store)))
+                        if !own.isEmpty { shelf(L10n.text("My Layouts"), own) }
+                    }
+                    if !store.isEmpty { shelf(L10n.text("From the Store"), store.map(LayoutPick.store)) }
+                    else if !query.isEmpty { EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Results"), hasActions: false) { EmptyView() } }
+                }.padding(20)
+            }
+            .background { Backdrop() }
+            .navigationTitle(L10n.text("Choose a Template")).navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, prompt: L10n.text("Search Layouts"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack(spacing: 10) {
+                    TextField(L10n.text("Name"), text: $name, prompt: Text(L10n.text("My %@", picked.name))).focused($typing).submitLabel(.done)
+                        .padding(.horizontal, 18).frame(height: 48).background(.primary.opacity(0.08), in: Capsule())
+                    Button { let chosen = name.trimmingCharacters(in: .whitespaces); dismiss(); create(picked, chosen.isEmpty ? L10n.text("My %@", picked.name) : chosen) } label: {
+                        Text(L10n.text("Create")).font(.headline).foregroundStyle(Brand.onAccent).padding(.horizontal, 24).frame(height: 48).background(Brand.accent, in: Capsule())
+                    }.buttonStyle(.plain).accessibilityIdentifier("playerLayouts.create")
+                }.padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+            }
+        }
+        .task { await shop.load() }
+        .task(id: query) {
+            guard !query.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let list = try? await LayoutStore.list(.store, query: query) else { return }
+            found = list.layouts
+        }
+    }
+    private func shelf(_ title: String, _ picks: [LayoutPick]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.title2.weight(.bold))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 14, alignment: .top)], spacing: 22) {
+                ForEach(picks) { pick in
+                    Button { withAnimation(.snappy(duration: 0.25)) { picked = pick } } label: {
+                        LayoutCard(pick: pick, height: 236)
+                            .overlay(alignment: .top) { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Brand.accent, lineWidth: 4).frame(height: 236).opacity(picked.id == pick.id ? 1 : 0) }
+                            .overlay(alignment: .topLeading) { if picked.id == pick.id { Image(systemName: "checkmark.circle.fill").font(.title2).symbolRenderingMode(.palette).foregroundStyle(Brand.onAccent, Brand.accent).padding(12).transition(.scale.combined(with: .opacity)) } }
+                    }.buttonStyle(.plain).accessibilityAddTraits(picked.id == pick.id ? .isSelected : [])
+                }
+            }
+        }
+    }
+}
+
+/// What others see of a layout someone publishes, or publishes again.
+struct LayoutPublishView: View {
+    let item: PlayerLayoutLibrary.Item
+    @State private var title = ""
+    @State private var summary = ""
+    @State private var notes = ""
+    @State private var tags: Set<String> = []
+    @State private var copies = true
+    @State private var cover: LayoutProject.Page?
+    @State private var project: LayoutProject?
+    @State private var taking = true
+    @State private var sending = false
+    @State private var failure: String?
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+    private static let tags = ["3d", "minimal", "dark", "light", "colorful", "compact", "magazine", "retro"]
+    static func tagName(_ tag: String) -> String {
+        switch tag { case "3d": "3D"; case "minimal": L10n.text("Minimal"); case "dark": L10n.text("Dark"); case "light": L10n.text("Light"); case "colorful": L10n.text("Colorful"); case "compact": L10n.text("Compact"); case "magazine": L10n.text("Magazine"); case "retro": L10n.text("Retro"); default: tag }
+    }
+    private var known: LayoutStore.Layout? { LayoutShop.shared.published(item) }
+    private var key: String? { project.map { LayoutShots.key($0, dark: scheme == .dark) } }
+    private var shots: [LayoutProject.Page: URL] { key.flatMap { LayoutShots.shared.taken[$0] } ?? [:] }
+    private var problems: [LayoutProject.Page: String] { key.flatMap { LayoutShots.shared.failures[$0] } ?? [:] }
+    private var pages: [LayoutProject.Page] { project.map(LayoutShots.pages) ?? [] }
+    private var ready: Bool { !taking && !sending && !shots.isEmpty && !title.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 14) {
+                            ForEach(pages, id: \.self) { page in
+                                Button { cover = page } label: {
+                                    VStack(spacing: 8) {
+                                        LayoutPhone(url: shots[page], page: page, width: page == .player ? 92 : 124, failure: problems[page]).frame(height: LayoutPhone.height(124) * 1.04)
+                                        Label(cover == page ? L10n.text("Cover") : PlayerLayoutsView.name(page), systemImage: "checkmark.circle.fill").labelStyle(CoverLabel(on: cover == page)).font(.caption.weight(.medium))
+                                    }
+                                }.buttonStyle(.plain).disabled(shots[page] == nil)
+                            }
+                        }.padding(.horizontal, 16).padding(.vertical, 8)
+                    }.scrollIndicators(.hidden).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                } footer: {
+                    Text(problems.isEmpty ? L10n.text("The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover.") : L10n.text("A page that doesn't work here has no picture. Fix it before you publish."))
+                }
+                Section {
+                    TextField(L10n.text("Name"), text: $title)
+                    TextField(L10n.text("What is it like?"), text: $summary, axis: .vertical).lineLimit(3...6)
+                    if known != nil { TextField(L10n.text("What's new in this version?"), text: $notes, axis: .vertical).lineLimit(2...5) }
+                }
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 8)], spacing: 8) {
+                        ForEach(Self.tags, id: \.self) { tag in
+                            let on = tags.contains(tag)
+                            Button { if on { tags.remove(tag) } else if tags.count < 5 { tags.insert(tag) } } label: { Text(Self.tagName(tag)).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(on ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity).frame(height: 36).background(on ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule()) }
+                                .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                    }.padding(.vertical, 4)
+                } header: { Text(L10n.text("Tags")) }
+                Section { Toggle(L10n.text("Let others make their own from it"), isOn: $copies) } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L10n.text("Everyone can see it, with your name and picture. It is checked first, which takes up to a minute."))
+                        if let failure { Text(failure).foregroundStyle(Brand.rose).textSelection(.enabled).accessibilityIdentifier("playerLayouts.failure") }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(L10n.text(known == nil ? "Publish Layout" : "Update in the Store")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(sending) }
+                ToolbarItem(placement: .confirmationAction) { if sending { ProgressView() } else { Button(L10n.text("Publish"), action: send).disabled(!ready).accessibilityIdentifier("playerLayouts.publish") } }
+            }
+        }
+        .interactiveDismissDisabled(sending)
+        .task {
+            title = known?.name ?? item.displayName; summary = known?.about ?? ""; tags = Set(known?.tags ?? []); copies = known?.copies ?? true
+            guard let project = PlayerLayoutLibrary.shared.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
+            self.project = project
+            let taken = await LayoutShots.shared.take(project, dark: scheme == .dark, store: store)
+            cover = cover ?? pages.first { taken[$0] != nil }
+            taking = false
+        }
+    }
+    private struct CoverLabel: LabelStyle {
+        let on: Bool
+        func makeBody(configuration: Configuration) -> some View { HStack(spacing: 4) { if on { configuration.icon.foregroundStyle(Brand.accent) }; configuration.title.foregroundStyle(on ? .primary : .secondary) } }
+    }
+    private func send() {
+        guard let project else { return }
+        sending = true; failure = nil
+        var listing = LayoutStore.Listing()
+        listing.title = title.trimmingCharacters(in: .whitespaces); listing.summary = summary; listing.notes = notes; listing.tags = tags.sorted(); listing.copies = copies; listing.copyOf = item.copyOf
+        let order = pages.filter { $0 == cover } + pages.filter { $0 != cover }
+        listing.shots = order.compactMap { page in shots[page].flatMap { try? Data(contentsOf: $0) }.map { (page, $0) } }
+        Task {
+            do {
+                _ = try await AccountStore.shared.publishLayout(project, local: item.id, listing)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                dismiss()
+                await LayoutShop.shared.changed()
+            } catch { failure = error.localizedDescription }
+            sending = false
+        }
+    }
+}
+#endif
