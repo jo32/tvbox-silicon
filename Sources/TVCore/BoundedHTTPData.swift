@@ -10,10 +10,11 @@ enum BoundedHTTPData {
 
     /// `validate` sees the response before its body, so a refused request reports its status, not its size.
     static func load(_ request: URLRequest, session: URLSession, maximumBytes: Int,
+                     delegate: (any URLSessionTaskDelegate)? = nil,
                      validate: ((URLResponse) throws -> Void)? = nil) async throws -> (Data, URLResponse) {
         try Task.checkCancellation()
         let limit = max(0, maximumBytes)
-        let (bytes, response) = try await session.httpBytes(for: request)
+        let (bytes, response) = try await session.httpBytes(for: request, delegate: delegate)
         // Also cancel on a rejected header or an early exit, before draining the response.
         defer { bytes.task.cancel() }
         try validate?(response)
