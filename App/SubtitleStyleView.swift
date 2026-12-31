@@ -364,6 +364,9 @@ private struct FormSubtitleStylePage: View {
             SubtitleAdjustmentRow(title: L10n.text("Opacity"), value: $style.opacity, range: 0...1, step: 0.05,
                                   standard: 1, identifier: "subtitles.style.opacity", adjusting: $adjusting,
                                   format: { $0.formatted(.percent.precision(.fractionLength(0))) })
+            Toggle(L10n.text("Place in Black Bars"), isOn: $style.usesScreenMargins)
+                .settingsSwitch()
+                .accessibilityIdentifier("subtitles.style.screenMargins")
             Toggle(L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                 .settingsSwitch()
                 .accessibilityIdentifier("subtitles.style.pgsAspect")
@@ -601,6 +604,7 @@ private struct TVSubtitleStylePage: View {
                                                 step: 0.05, standard: 1, format: { $0.formatted(.percent.precision(.fractionLength(0))) })
                         }
                         TVSettingsToggle(title: L10n.text("Override ASS Style"), isOn: $style.overridesASS)
+                        TVSettingsToggle(title: L10n.text("Place in Black Bars"), isOn: $style.usesScreenMargins)
                         TVSettingsToggle(title: L10n.text("PGS Aspect Ratio Correction"), isOn: $style.correctsPGSAspectRatio)
                         TVSettingsLink(title: L10n.text("Font"), value: SubtitleFonts.title(style.font)) { TVSubtitleFontPage(style: $style) }
                         TVSettingsToggle(title: L10n.text("Bold"), isOn: $style.bold)

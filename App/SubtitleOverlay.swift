@@ -557,9 +557,10 @@ struct SubtitleOverlay: View {
             let video = cues.videoRect(in: proxy.size, fills: fills, stretches: stretches, aspectRatio: aspectRatio)
             let shown = keepsFitSize ? shownRect(in: bounds, fit: fit, video: video) : nil
             let textPicture = !keepsFitSize && (fills || stretches) ? bounds : fit
+            let primaryShown = cues.style.usesScreenMargins ? bounds : shown
             if !cues.native, cues.styled.isActive {
                 StyledSubtitleCanvas(styled: cues.styled, picture: keepsFitSize ? fit : video, visible: bounds,
-                                     style: cues.style, video: cues.pictureSize, shown: shown)
+                                     style: cues.style, video: cues.pictureSize, shown: primaryShown)
             }
             // Following the primary (#10246), the secondary's plain lines stack right beside them at the
             // primary's place: above a primary in the lower half, below one in the upper half. Alone, they
@@ -583,24 +584,25 @@ struct SubtitleOverlay: View {
                             if !secondary.lines.isEmpty { second }
                         }
                     }
-                    .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                    .subtitlePlacement(style, in: primaryShown ?? textPicture, width: textPicture.width * style.width)
                 }
             } else {
                 if !cues.native, !cues.lines.isEmpty {
                     let style = cues.style.effectiveTextStyle
                     SubtitleLines(lines: cues.lines, style: style, letters: max(12, textPicture.height * style.size / 100))
-                        .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                        .subtitlePlacement(style, in: primaryShown ?? textPicture, width: textPicture.width * style.width)
                 }
                 if !cues.native, let secondary = cues.secondary {
                     let style = secondary.style.clamped
+                    let secondaryShown = style.usesScreenMargins ? bounds : shown
                     if secondary.styled.isActive {
                         StyledSubtitleCanvas(styled: secondary.styled, picture: textPicture, visible: bounds,
-                                             style: style, video: cues.pictureSize, anchorsToStyle: true, shown: shown)
+                                             style: style, video: cues.pictureSize, anchorsToStyle: true, shown: secondaryShown)
                     }
                     if !secondary.lines.isEmpty {
                         let textStyle = style.effectiveTextStyle
                         SubtitleLines(lines: secondary.lines, style: textStyle, letters: max(12, textPicture.height * textStyle.size / 100))
-                            .subtitlePlacement(style, in: shown ?? textPicture, width: textPicture.width * style.width)
+                            .subtitlePlacement(style, in: secondaryShown ?? textPicture, width: textPicture.width * style.width)
                     }
                 }
             }
