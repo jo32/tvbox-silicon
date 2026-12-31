@@ -3913,14 +3913,16 @@ private struct DesktopPlaybackView: View {
             }
             .allowsHitTesting(false)
             VStack(spacing: 0) {
-                topRow
+                // Opacity and hit testing alone leave the Mac's current tooltip over the picture. Remove the
+                // buttons with their help, but keep the logo and seek bar (whose disappearance releases a drag).
+                if showsChrome { topRow }
                 Spacer(minLength: 0)
                 if showsTransport {
                     infoRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing)
                     bottomRow.padding(.horizontal, 16).padding(.bottom, 14)
                 }
             }
-            if showsTransport { centerRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing) }
+            if showsChrome && showsTransport { centerRow.opacity(scrubbing ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbing) }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
@@ -4053,7 +4055,11 @@ private struct DesktopPlaybackView: View {
 
     /// At the right of the time: the volume, then Previous, the speed, Episodes and Next in one capsule (Previous and Next
     /// at its two ends, as on iPhone, #1113), and Full Screen on its own.
-    private var accessory: some View {
+    @ViewBuilder private var accessory: some View {
+        if showsChrome { accessoryButtons }
+    }
+
+    private var accessoryButtons: some View {
         let previous = store.step(back: true, from: channel, session: session)
         let next = store.step(back: false, from: channel, session: session)
         let episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
