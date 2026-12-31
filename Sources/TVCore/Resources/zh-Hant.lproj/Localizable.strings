@@ -5806,3 +5806,4 @@
 "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所選漫畫的每一章都會加入快取佇列；已經快取的章節會略過。";
 "%lld comics queued for caching." = "%lld 部漫畫已加入快取佇列。";
 "%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫畫沒能加入快取佇列。請檢查它們的來源後重試。";
+"Translate Danmaku" = "翻譯彈幕";

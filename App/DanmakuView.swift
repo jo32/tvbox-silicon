@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import Observation
 import Combine
 import CoreText
 import TVCore
@@ -16,6 +17,9 @@ struct DanmakuOverlay: View {
     /// nil then (Apple TV's stand-in aside), so the comments follow the engine's clock, not the player's.
     var engine: MPVPlayback? = nil
     @State private var jumps = 0
+    /// Translate Danmaku (#10827): the comments through the subtitle translator, ahead of the playhead.
+    @AppStorage(DanmakuTranslation.key) private var translatesDanmaku = false
+    @State private var translation = DanmakuTranslationState()
     /// The clock runs: paused or waiting for the download, the comments stand still and nothing needs drawing again.
     @State private var running = true
     @State private var engineClock = DanmakuEngineClock()
@@ -26,8 +30,14 @@ struct DanmakuOverlay: View {
         return running
     }
 
+    /// The comments drawn: translated where the translator has reached, else as they came.
+    private var shownComments: [Danmaku] { translation.shown ?? comments }
+    private var shownRevision: String { "\(revision)|translate:\(translation.generation)" }
+
     var body: some View {
         drawing
+            .task(id: translatesDanmaku) { await translateComments() }
+            .onChange(of: comments.count) { translation.comments = comments }
             .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.timeJumpedNotification)) { notification in
                 guard let item = notification.object as? AVPlayerItem, item === player.currentItem else { return }
                 jumps += 1
@@ -43,7 +53,7 @@ struct DanmakuOverlay: View {
         #if os(tvOS)
         // The stand-in item keeps the layers' stage on the engine's time, so Apple TV draws as it always has.
         if !Self.drawsCanvas {
-            DanmakuLayers(player: player, comments: comments, opacity: opacity, revision: revision, jumps: jumps, running: clockRunning)
+            DanmakuLayers(player: player, comments: shownComments, opacity: opacity, revision: shownRevision, jumps: jumps, running: clockRunning)
                 .allowsHitTesting(false).accessibilityHidden(true)
         } else {
             canvas
@@ -52,7 +62,7 @@ struct DanmakuOverlay: View {
         // The layers' stage keeps the player item's time, and there is no item while an engine plays: the canvas
         // follows the engine's clock instead (#7156).
         if engine == nil && !Self.drawsCanvas {
-            DanmakuLayers(player: player, comments: comments, opacity: opacity, revision: revision, jumps: jumps, running: clockRunning)
+            DanmakuLayers(player: player, comments: shownComments, opacity: opacity, revision: shownRevision, jumps: jumps, running: clockRunning)
                 .allowsHitTesting(false).accessibilityHidden(true)
         } else {
             canvas
@@ -64,15 +74,50 @@ struct DanmakuOverlay: View {
 
     private var canvas: some View {
         if let engine {
-            DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: clockRunning,
+            DanmakuCanvas(comments: shownComments, revision: shownRevision, opacity: opacity, jumps: jumps, running: clockRunning,
                           clockAt: { [engineClock] host in engineClock.time(of: engine, at: host) },
                           rate: { engine.paused || engine.buffering ? 0 : Double(engine.speed) }) {
                 engineClock.time(of: engine, at: CACurrentMediaTime())
             }
         } else {
-            DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: clockRunning,
+            DanmakuCanvas(comments: shownComments, revision: shownRevision, opacity: opacity, jumps: jumps, running: clockRunning,
                           clockAt: { [player] host in Self.time(of: player, at: host) },
                           rate: { [player] in Double(player.rate) }) { player.currentTime().seconds }
+        }
+    }
+
+    /// Translates the comments as they play, while Translate Danmaku is on and a translation engine runs here
+    /// (`AssistantSubtitles`): the same translator, batches and memory as subtitles. The playhead is read twice
+    /// a second — the translator's own look interval — only while this overlay is on screen; nothing runs in
+    /// the background. A batch that arrives replaces only comments still to come (`DanmakuTranslation.applied`).
+    @MainActor private func translateComments() async {
+        translation.comments = comments
+        guard translatesDanmaku, AssistantSubtitles.isAvailable,
+              let translator = AssistantSubtitles.translator(title: nil, cues: { [translation] from, to in
+                  DanmakuTranslation.cues(translation.comments, from: from, to: to)
+              }) else {
+            translation.shown = nil
+            return
+        }
+        translation.dirty = true
+        translator.linesChanged = { [translation] in translation.dirty = true }
+        defer { translator.stop(); translation.shown = nil }
+        while !Task.isCancelled {
+            let now = engine?.position ?? player.currentTime().seconds
+            if now.isFinite {
+                translator.advance(to: Int64(max(0, now) * 1_000_000))
+                if translation.dirty {
+                    translation.dirty = false
+                    let originals = translation.comments
+                    let shown = DanmakuTranslation.applied(originals, translated: translator.lines(originals.map(\.text)),
+                                                           after: now + 1)
+                    if shown != translation.shown {
+                        translation.shown = shown
+                        translation.generation += 1
+                    }
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(500))
         }
     }
 
@@ -91,6 +136,15 @@ struct DanmakuOverlay: View {
         let time = CMSyncConvertTime(CMTime(seconds: host, preferredTimescale: 1_000_000_000), from: CMClockGetHostTimeClock(), to: timebase)
         return time.isNumeric ? time.seconds : player.currentTime().seconds
     }
+}
+
+/// What Translate Danmaku keeps between the overlay's redraws: the comments as they came (a live track grows),
+/// the ones drawn, and whether a batch has arrived since they were last put in.
+@MainActor @Observable final class DanmakuTranslationState {
+    var comments: [Danmaku] = []
+    var shown: [Danmaku]?
+    var generation = 0
+    @ObservationIgnored var dirty = false
 }
 
 /// The engine's clock for the comments (#7156): `MPVPlayback.position` is sampled four times a second, so between
@@ -436,6 +490,7 @@ struct DanmakuDisplaySettings: View {
     @AppStorage(DanmakuArea.key) private var area = DanmakuArea.standard
     @AppStorage(DanmakuStyle.fontSizeKey) private var fontSize = DanmakuStyle.standardFontSize
     @AppStorage(DanmakuStyle.opacityKey) private var opacity = DanmakuStyle.standardOpacity
+    @AppStorage(DanmakuTranslation.key) private var translatesDanmaku = false
 
     var body: some View {
         Picker(selection: $area) {
@@ -445,6 +500,10 @@ struct DanmakuDisplaySettings: View {
         .accessibilityIdentifier("danmaku.area")
         DanmakuTextStylePickers(fontSize: $fontSize, opacity: $opacity)
         DanmakuMotionPickers()
+        if AssistantSubtitles.isAvailable {
+            Toggle(L10n.text("Translate Danmaku"), isOn: $translatesDanmaku).settingsSwitch()
+                .accessibilityIdentifier("danmaku.translate")
+        }
     }
 }
 

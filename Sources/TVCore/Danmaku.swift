@@ -655,3 +655,34 @@ public struct DanmakuLayout {
         }
     }
 }
+
+/// Danmaku through the subtitle translation pipeline (#10827): a comment is a cue at its moment, so the
+/// translator that translates subtitles as they play (`LiveSubtitleTranslator`, on the device or with the
+/// assistant) translates comments ahead of the playhead the same way, with the same memory of lines already
+/// translated. Only comments still to come are replaced: one already on screen keeps its words, so a batch
+/// arriving never clears or replays what is showing.
+public enum DanmakuTranslation {
+    /// Translate Danmaku in the player's danmaku settings, off unless turned on.
+    public static let key = "danmaku.translate"
+
+    /// The comments starting between two times (microseconds, the translator's clock), as cues. A comment
+    /// shows for a few seconds; five is what the translator needs to keep it in the batch it belongs to.
+    public static func cues(_ comments: [Danmaku], from: Int64, to: Int64) -> [SubtitleDocument.Cue] {
+        comments.compactMap { comment in
+            let start = Int64(comment.time * 1_000_000)
+            guard start >= from, start <= to, !comment.text.isEmpty else { return nil }
+            return SubtitleDocument.Cue(start: start, end: start + 5_000_000, text: comment.text)
+        }
+    }
+
+    /// `comments` with their translations (`translated`, one for each, in order) put in — only for comments
+    /// starting after `time` seconds, so what is already on screen is never rewritten under the viewer.
+    public static func applied(_ comments: [Danmaku], translated: [String], after time: Double) -> [Danmaku] {
+        guard translated.count == comments.count else { return comments }
+        return zip(comments, translated).map { comment, text in
+            guard comment.time > time, text != comment.text else { return comment }
+            return Danmaku(time: comment.time, position: comment.position, color: comment.color,
+                           scale: comment.scale, text: text, viewer: comment.viewer)
+        }
+    }
+}

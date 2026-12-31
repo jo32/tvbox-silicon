@@ -138,4 +138,21 @@ struct DanmakuSettingsTests {
         #expect(DanmakuFilter.isPattern("/b/") && !DanmakuFilter.isPattern("//") && !DanmakuFilter.isPattern("a/"))
     }
 
+    @Test func translationCuesAndApplication() {
+        let comments = [
+            Danmaku(time: 1, position: .scroll, text: "one"),
+            Danmaku(time: 10, position: .top, color: 0xFF0000, text: "two"),
+            Danmaku(time: 20, position: .scroll, text: ""),
+        ]
+        // Only the window's comments, in the translator's microseconds; empty ones are not sent.
+        let cues = DanmakuTranslation.cues(comments, from: 5_000_000, to: 30_000_000)
+        #expect(cues.map(\.text) == ["two"])
+        #expect(cues.first?.start == 10_000_000)
+        // What is already on screen keeps its words; what is still to come is replaced, look and all.
+        let shown = DanmakuTranslation.applied(comments, translated: ["一", "二", ""], after: 5)
+        #expect(shown.map(\.text) == ["one", "二", ""])
+        #expect(shown[1].position == .top && shown[1].color == 0xFF0000)
+        // A mismatched answer changes nothing.
+        #expect(DanmakuTranslation.applied(comments, translated: ["一"], after: 0) == comments)
+    }
 }
