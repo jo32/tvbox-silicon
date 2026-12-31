@@ -208,6 +208,8 @@ public struct Account: Codable, Sendable, Equatable {
 
     /// How others see the person in a title's audience (yingxia-accounts src/social.ts); nil from a server from before.
     public var social: Social?
+    /// Whether the server lets the person choose their name (`AccountService.setName`); nil from a server from before.
+    public var renames: Bool?
 
     public struct Social: Codable, Sendable, Equatable {
         /// Their public profile's ID (`Audience.profile`, `Audience.shareURL(person:)`); it never reveals the account. Nil
@@ -292,6 +294,8 @@ public enum AccountService {
         case testFlight(String, left: Int? = nil, changeFrom: Double? = nil)
         /// A recommendation's note refused, with the server's reason (`note_too_long`, `note_link`).
         case note(String)
+        /// A name refused, with the server's reason (`bad_name`, `name_too_long`, `name_refused`).
+        case name(String)
 
         public var errorDescription: String? {
             switch self {
@@ -350,6 +354,12 @@ public enum AccountService {
                 case "note_link": L10n.text("Notes can't have links or web addresses.")
                 default: L10n.text("Couldn't save this recommendation.")
                 }
+            case .name(let reason):
+                switch reason {
+                case "name_too_long": L10n.text("The name is too long. Keep it under %lld characters.", AccountService.nameLimit)
+                case "name_refused": L10n.text("This name isn't allowed. Choose another.")
+                default: L10n.text("Enter a name with letters or numbers.")
+                }
             }
         }
     }
@@ -395,6 +405,7 @@ public enum AccountService {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
         case 200..<300: return (data, status)
+        case 400 where path == "v1/me/name": throw Failure.name((try? JSONDecoder().decode(ErrorBody.self, from: data))?.error ?? "")
         case 401: throw Failure.signedOut
         case 409 where (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error == "identity_taken": throw Failure.identityTaken
         case 410: throw Failure.expired
@@ -564,6 +575,14 @@ public enum AccountService {
     /// Shares what the person watches in titles' audiences, or stops (which also forgets what was shared).
     public static func setSharing(_ sharing: Bool, token: String) async throws -> Account {
         let (data, _) = try await call("v1/me/sharing", json: try JSONEncoder().encode(["sharing": sharing]), token: token)
+        return try JSONDecoder().decode(SupporterBody.self, from: data).account
+    }
+
+    /// The most characters a name may have (yingxia-accounts src/name.ts).
+    public static let nameLimit = 24
+    /// Changes the name others see; signing in with Apple or Telegram again keeps it.
+    public static func setName(_ name: String, token: String) async throws -> Account {
+        let (data, _) = try await call("v1/me/name", body: ["name": name], token: token)
         return try JSONDecoder().decode(SupporterBody.self, from: data).account
     }
 

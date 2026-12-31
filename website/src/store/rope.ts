@@ -31,16 +31,18 @@ export class Rope {
         }
       }
     }
+    const ago = STEP - this.left;
     for (let i = 0; i < POINTS; i++) {
-      this.points[i].set(at[i * 3], at[i * 3 + 1], at[i * 3 + 2], 0);
+      // As far back as the time left over, so that it moves evenly on any screen.
+      this.points[i].set(at[i * 3] - speed[i * 3] * ago, at[i * 3 + 1] - speed[i * 3 + 1] * ago, at[i * 3 + 2] - speed[i * 3 + 2] * ago, 0);
       most = Math.max(most, Math.abs(speed[i * 3]) + Math.abs(speed[i * 3 + 1]), (Math.abs(at[i * 3]) + Math.abs(at[i * 3 + 1])) * 2);
     }
-    if (!held && most < 0.004) { at.fill(0); speed.fill(0); return false; }
+    if (!held && most < 0.004) { at.fill(0); speed.fill(0); for (const p of this.points) p.set(0, 0, 0, 0); return false; }
     return true;
   }
   find(place: number, to: Vector3) {
-    const u = Math.min(POINTS - 1.001, Math.max(0, (place - FIRST) / GAP)), i = Math.floor(u), t = u - i, { at } = this;
-    return to.set(at[i * 3] * (1 - t) + at[i * 3 + 3] * t, at[i * 3 + 1] * (1 - t) + at[i * 3 + 4] * t, at[i * 3 + 2] * (1 - t) + at[i * 3 + 5] * t);
+    const u = Math.min(POINTS - 1.001, Math.max(0, (place - FIRST) / GAP)), i = Math.floor(u), t = u - i, a = this.points[i], b = this.points[i + 1];
+    return to.set(a.x * (1 - t) + b.x * t, a.y * (1 - t) + b.y * t, a.z * (1 - t) + b.z * t);
   }
   /// Plucked at a place.
   pluck(place: number, x: number, y: number) {

@@ -13,6 +13,22 @@ public struct MangaShelfState: Equatable, Sendable {
                 read: MangaLibrary.ReadChapters = .init(), updates: MangaUpdates = .init()) {
         self.favorites = favorites; self.history = history; self.bookmarks = bookmarks; self.read = read; self.updates = updates
     }
+
+    /// Taking comics off the shelf (#10742): the favorite, where reading stopped, its bookmarks and read
+    /// marks, and its new-chapter counts go together, as removing each by hand would. Cached chapters are
+    /// not the shelf's to delete, so they stay. Says which lists changed, so only those are saved.
+    @discardableResult public mutating func remove(_ ids: Set<String>) -> (favorites: Bool, history: Bool, bookmarks: Bool) {
+        let changed = (favorites: favorites.contains { ids.contains($0.id) },
+                       history: history.contains { ids.contains($0.id) },
+                       bookmarks: bookmarks.contains { ids.contains($0.comic.identity) })
+        guard changed.favorites || changed.history || changed.bookmarks else { return changed }
+        favorites.removeAll { ids.contains($0.id) }
+        history.removeAll { ids.contains($0.id) }
+        bookmarks.removeAll { ids.contains($0.comic.identity) }
+        for id in ids { read.forget(id) }
+        updates.keep(Set(favorites.map(\.id)))
+        return changed
+    }
 }
 
 /// Where the comic shelf is saved: rows of a `UserDatabase` (the main profile's: the shelf is the app's, not a

@@ -39,8 +39,19 @@ extension MusicTrack {
 public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var stream: URL
+    /// What its playlist says about it: the group it is listed in, its logo and the headers its stream needs. A station
+    /// added by its own address has none, as every station saved before playlists.
+    public var group: String?
+    public var logo: URL?
+    public var headers: [String: String]?
     public var id: String { stream.absoluteString }
-    public init(name: String, stream: URL) { self.name = name; self.stream = stream }
+    public init(name: String, stream: URL, group: String? = nil, logo: URL? = nil, headers: [String: String]? = nil) {
+        self.name = name; self.stream = stream; self.group = group; self.logo = logo; self.headers = headers
+    }
+    init(_ channel: Channel) {
+        self.init(name: channel.name, stream: channel.url, group: channel.group.isEmpty ? nil : channel.group,
+                  logo: channel.logo, headers: channel.headers.isEmpty ? nil : channel.headers)
+    }
 
     /// A station from what the listener typed: the address must be a web stream, and an unnamed
     /// station takes its host's name. Nil for anything else, so a typo adds nothing.
@@ -56,7 +67,7 @@ public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
     /// address. The context's source key is what `Store` resolves and records by.
     public var track: MusicTrack {
         let context = PlaybackHistoryContext(origin: stream, sourceKey: Self.sourceKey, sourceName: "Radio",
-                                             videoID: stream.absoluteString, videoName: name, poster: nil,
+                                             videoID: stream.absoluteString, videoName: name, poster: logo,
                                              episodeID: stream.absoluteString, episodeName: name, episodeFlag: "")
         var track = MusicTrack(source: context, address: stream.absoluteString)
         track.artists = [L10n.text("Radio")]
@@ -79,20 +90,304 @@ public struct RadioStation: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// The listener's stations, for the Radio page and its count in Music's library.
+// MARK: Radio playlists
+
+extension RadioStation {
+    /// The stations of an M3U whose every entry is marked `radio="true"`; nil for anything else. A list with TV channels
+    /// in it stays a live playlist, so adding it never loses a channel.
+    static func marked(in data: Data, origin: URL, headers: [String: String] = [:]) -> [RadioStation]? {
+        // Only an M3U can carry the mark; a large JSON document isn't read as lines to find that out.
+        guard data.prefix(1024).contains(UInt8(ascii: "#")) else { return nil }
+        let text = Playlist.text(data)
+        guard text.prefix(1024).contains("#EXT") else { return nil }
+        var radio = Set<String>()
+        guard let channels = try? Playlist.parse(text, origin: origin, headers: headers, radio: &radio),
+              !channels.isEmpty, channels.allSatisfy({ radio.contains($0.id) }) else { return nil }
+        return channels.map(RadioStation.init)
+    }
+
+    /// The stations of a list someone adds as radio: the marked ones when it marks any, else all of them, as most radio
+    /// lists mark nothing. Nil for an HLS stream's own playlist, which is one station, and for text that is no list.
+    static func listed(in data: Data, origin: URL, headers: [String: String] = [:]) -> [RadioStation]? {
+        let text = Playlist.text(data)
+        guard !text.contains("#EXT-X-") else { return nil }
+        var radio = Set<String>()
+        guard let channels = try? Playlist.parse(text, origin: origin, headers: headers, radio: &radio), !channels.isEmpty else { return nil }
+        return (radio.isEmpty ? channels : channels.filter { radio.contains($0.id) }).map(RadioStation.init)
+    }
+}
+
+/// A radio playlist the listener added, fetched again from its address. Its stations are kept apart (`RadioStations`).
+public struct RadioPlaylist: Codable, Hashable, Sendable, Identifiable {
+    public var address: URL
+    public var name: String
+    public var fetched: Date?
+    public var id: String { address.absoluteString }
+    public var title: String { name.isEmpty ? address.host() ?? address.absoluteString : name }
+    static let storageKey = "radio.playlists"
+}
+
+/// Stations under one heading of the Radio page.
+public struct RadioSection: Hashable, Sendable, Identifiable {
+    public var title: String
+    public var stations: [RadioStation]
+    public var id: String { title }
+}
+
+/// The listener's stations, for the Radio page and its count in Music's library: the ones added one by one, and those of
+/// the playlists they added. Playlists' stations are in a file: a list can hold thousands, and Apple TV ends an app whose
+/// defaults pass 1 MB.
 @MainActor @Observable public final class RadioStations {
     public static let shared = RadioStations()
-    public private(set) var all: [RadioStation]
+    /// Added one by one.
+    public private(set) var own: [RadioStation]
+    public private(set) var playlists: [RadioPlaylist]
+    /// The stations picked out for quick playing (#10893), in the listener's own order (#10891). Kept as
+    /// whole stations, not addresses into a playlist: a favorite stays playable when its playlist is
+    /// refreshed, renamed or let go, and leaves only when it is unfavorited.
+    public private(set) var favorites: [RadioStation]
+    static let favoritesKey = "radio.favorites"
+    /// By playlist address.
+    private var held: [String: [RadioStation]]
+    /// Every station once: a stream in two lists shows where it is first.
+    public private(set) var all: [RadioStation] = []
+    /// Playlists being fetched, and those whose last fetch failed; their stations stay.
+    public private(set) var refreshing: Set<String> = []
+    public private(set) var failed: Set<String> = []
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let file: URL
+    /// How old a playlist may be before the Radio page fetches it again.
+    static let staleAfter: TimeInterval = 24 * 60 * 60
 
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults; all = RadioStation.load(from: defaults) }
+    public init(defaults: UserDefaults = .standard, file: URL? = nil) {
+        self.defaults = defaults
+        let file = file ?? URL.keptFiles.appending(path: "radio-playlists.json")
+        self.file = file
+        own = RadioStation.load(from: defaults)
+        let saved = defaults.data(forKey: RadioPlaylist.storageKey).flatMap { try? JSONDecoder().decode([RadioPlaylist].self, from: $0) } ?? []
+        playlists = saved
+        favorites = defaults.data(forKey: Self.favoritesKey)
+            .flatMap { try? JSONDecoder().decode([RadioStation].self, from: $0) } ?? []
+        held = saved.isEmpty ? [:] : (try? JSONDecoder().decode([String: [RadioStation]].self, from: Data(contentsOf: file))) ?? [:]
+        collect()
+    }
 
-    public func add(_ station: RadioStation) { keep(RadioStation.adding(station, to: all)) }
-    public func remove(_ station: RadioStation) { keep(all.filter { $0.stream != station.stream }) }
-    private func keep(_ stations: [RadioStation]) {
-        guard stations != all else { return }
-        all = stations
-        RadioStation.save(stations, to: defaults)
+    public func add(_ station: RadioStation) {
+        let next = RadioStation.adding(station, to: own)
+        guard next != own else { return }
+        own = next
+        RadioStation.save(own, to: defaults)
+        collect()
+    }
+
+    public func remove(_ station: RadioStation) {
+        guard own.contains(where: { $0.stream == station.stream }) else { return }
+        own.removeAll { $0.stream == station.stream }
+        RadioStation.save(own, to: defaults)
+        collect()
+    }
+
+    public func station(_ stream: URL) -> RadioStation? { all.first { $0.stream == stream } }
+
+    public func isFavorite(_ station: RadioStation) -> Bool { favorites.contains { $0.stream == station.stream } }
+
+    /// Picks a station out, at the end of the favorites, or puts it back. The snapshot is refreshed on
+    /// the way in, so a renamed station is favorited under its current name.
+    public func toggleFavorite(_ station: RadioStation) {
+        if isFavorite(station) { favorites.removeAll { $0.stream == station.stream } }
+        else { favorites.append(station) }
+        saveFavorites()
+    }
+
+    /// The favorites in a new order, as Arrange Favorites leaves them: unknown streams are dropped and
+    /// any favorite the order forgot keeps its place at the end, so arranging never loses one.
+    public func arrangeFavorites(as streams: [String]) {
+        favorites = Self.arranged(favorites, as: streams) { $0.stream.absoluteString }
+        saveFavorites()
+    }
+
+    /// The playlists in a new order (#10891): the Radio page's sections follow it. Same keeping rule
+    /// as `arrangeFavorites`.
+    public func arrangePlaylists(as addresses: [String]) {
+        playlists = Self.arranged(playlists, as: addresses) { $0.address.absoluteString }
+        savePlaylists()
+    }
+
+    /// The stations added one by one in a new order (#10891), as My Stations lists them.
+    public func arrangeOwn(as streams: [String]) {
+        own = Self.arranged(own, as: streams) { $0.stream.absoluteString }
+        RadioStation.save(own, to: defaults)
+        collect()
+    }
+
+    private static func arranged<T>(_ items: [T], as keys: [String], by key: (T) -> String) -> [T] {
+        var byKey: [String: T] = [:]
+        for item in items where byKey[key(item)] == nil { byKey[key(item)] = item }
+        var seen = Set<String>(), ordered: [T] = []
+        for k in keys where seen.insert(k).inserted { if let item = byKey[k] { ordered.append(item) } }
+        return ordered + items.filter { !seen.contains(key($0)) }
+    }
+
+    private func saveFavorites() {
+        defaults.set(try? JSONEncoder().encode(favorites), forKey: Self.favoritesKey)
+    }
+
+    public func count(of playlist: RadioPlaylist) -> Int { held[playlist.id]?.count ?? 0 }
+
+    /// Whether `station` was added by itself, so it can be removed by itself.
+    public func isOwn(_ station: RadioStation) -> Bool { own.contains { $0.stream == station.stream } }
+
+    /// Keeps a playlist's stations, in its place when it is already here. An empty `name` leaves the name it has.
+    public func keep(_ stations: [RadioStation], from address: URL, name: String? = nil) {
+        var playlist = playlists.first { $0.address == address } ?? RadioPlaylist(address: address, name: "")
+        if let name, !name.isEmpty { playlist.name = name }
+        playlist.fetched = Date()
+        if let index = playlists.firstIndex(where: { $0.address == address }) { playlists[index] = playlist } else { playlists.append(playlist) }
+        held[playlist.id] = stations
+        failed.remove(playlist.id)
+        savePlaylists()
+    }
+
+    public func remove(_ playlist: RadioPlaylist) {
+        playlists.removeAll { $0.id == playlist.id }
+        held[playlist.id] = nil
+        failed.remove(playlist.id)
+        savePlaylists()
+    }
+
+    /// What someone added on the Radio page turned out to be.
+    public enum Added: Equatable, Sendable { case station(RadioStation), playlist(Int) }
+
+    /// Adds the address typed: a playlist when it answers with one, else a station. An address that doesn't answer is
+    /// added as a station too, as before playlists, unless its name says it is a list.
+    public func add(name: String, address: String, http: HTTPClient = HTTPClient()) async throws -> Added {
+        guard var station = RadioStation.make(name: name, address: address) else {
+            throw TVError.unsupported(L10n.text("That isn't a web stream address."))
+        }
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (url, headers) = Subscription.headerSuffix(station.stream)
+        var found: [RadioStation]?
+        do {
+            if let (data, origin) = try await http.listText(url, headers: headers) {
+                found = RadioStation.listed(in: data, origin: origin, headers: headers)
+            }
+        } catch {
+            if Task.isCancelled || ["m3u", "txt"].contains(url.pathExtension.lowercased()) { throw error }
+        }
+        try Task.checkCancellation()
+        if let found, found.count > 1 {
+            keep(found, from: station.stream, name: typed)
+            return .playlist(found.count)
+        }
+        // A list of one is that station's `.m3u` file: its stream, under the name typed or else the file's.
+        if let one = found?.first { station = RadioStation(name: typed.isEmpty ? one.name : typed, stream: one.stream, logo: one.logo, headers: one.headers) }
+        else if !headers.isEmpty { station.stream = url; station.headers = headers }
+        add(station)
+        return .station(station)
+    }
+
+    /// Fetches a playlist again. When it can't, or the address no longer holds one, its stations stay.
+    public func refresh(_ playlist: RadioPlaylist, http: HTTPClient = HTTPClient()) async {
+        guard refreshing.insert(playlist.id).inserted else { return }
+        defer { refreshing.remove(playlist.id) }
+        do {
+            let (url, headers) = Subscription.headerSuffix(playlist.address)
+            guard let (data, origin) = try await http.listText(url, headers: headers),
+                  let stations = RadioStation.listed(in: data, origin: origin, headers: headers) else { throw TVError.emptyPlaylist }
+            // Unsubscribed while it was on its way: it doesn't come back.
+            guard playlists.contains(where: { $0.id == playlist.id }) else { return }
+            keep(stations, from: playlist.address)
+        } catch {
+            if !Task.isCancelled, playlists.contains(where: { $0.id == playlist.id }) { failed.insert(playlist.id) }
+        }
+    }
+
+    /// Every playlist, or the ones a day old or without their stations (Apple TV can clear them).
+    public func refreshAll(staleOnly: Bool = false, http: HTTPClient = HTTPClient()) async {
+        for playlist in playlists {
+            if staleOnly, held[playlist.id] != nil, let fetched = playlist.fetched, Date().timeIntervalSince(fetched) < Self.staleAfter { continue }
+            if Task.isCancelled { return }
+            await refresh(playlist, http: http)
+        }
+    }
+
+    /// The page's sections: the favorites first (#10893), then stations added one by one, then each playlist's
+    /// groups in its own order. Playlists that share a group's name share its section; a station in no group is
+    /// under its playlist's name. A favorite also stays in its own section: the favorites are a shortcut to it,
+    /// not a move, so they don't mark a station as shown.
+    public func sections(matching query: String = "") -> [RadioSection] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var order: [String] = [], groups: [String: [RadioStation]] = [:], seen = Set<URL>()
+        let picked = favorites.filter {
+            needle.isEmpty || $0.name.localizedCaseInsensitiveContains(needle)
+                || L10n.text("Favorites").localizedCaseInsensitiveContains(needle)
+        }
+        if !picked.isEmpty {
+            order.append(L10n.text("Favorites"))
+            groups[L10n.text("Favorites")] = picked
+        }
+        func take(_ stations: [RadioStation], under title: (RadioStation) -> String) {
+            for station in stations where seen.insert(station.stream).inserted {
+                let title = title(station)
+                guard needle.isEmpty || station.name.localizedCaseInsensitiveContains(needle) || title.localizedCaseInsensitiveContains(needle) else { continue }
+                if groups[title] == nil { order.append(title) }
+                groups[title, default: []].append(station)
+            }
+        }
+        take(own) { _ in L10n.text("My Stations") }
+        for playlist in playlists {
+            let stations = held[playlist.id] ?? []
+            // A name someone gave a playlist stands for its one group (#10894); several groups keep theirs.
+            let isOneGroup = !playlist.name.isEmpty && Set(stations.map(\.group)).count == 1
+            take(stations) { isOneGroup ? playlist.title : $0.group ?? playlist.title }
+        }
+        return order.map { RadioSection(title: $0, stations: groups[$0] ?? []) }
+    }
+
+    private func collect() {
+        var seen = Set<URL>()
+        all = (own + playlists.flatMap { held[$0.id] ?? [] }).filter { seen.insert($0.stream).inserted }
+    }
+
+    private func savePlaylists() {
+        defaults.set(try? JSONEncoder().encode(playlists), forKey: RadioPlaylist.storageKey)
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(held).write(to: file, options: .atomic)
+        } catch { Diagnostics.shared.record(.error, "radio", "playlists not saved: \(error)") }
+        collect()
+    }
+}
+
+extension HTTPClient {
+    /// What an address answers when it is text, or nil when it is sound: a station's stream never ends, so it is let go
+    /// after its headers or its first bytes.
+    func listText(_ url: URL, headers: [String: String] = [:]) async throws -> (Data, URL)? {
+        try await mirrors.fetch(url, timeout: 15) { [session] address, timeout -> (Data, URL)? in
+            let mirrored = address != url
+            var request = URLRequest(url: HostRedirects.shared.rewrite(address), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+            request.setValue(Self.subscriptionUserAgent, forHTTPHeaderField: "User-Agent")
+            for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+            let (bytes, response) = try await session.httpBytes(for: request)
+            defer { bytes.task.cancel() }
+            guard let http = response as? HTTPURLResponse else { throw TVError.invalidConfiguration }
+            guard (200..<300).contains(http.statusCode) else { throw TVError.http(http.statusCode) }
+            let kind = http.mimeType?.lowercased() ?? ""
+            if kind.hasPrefix("audio/") || kind.hasPrefix("video/"), !kind.contains("mpegurl") { return nil }
+            var data = Data()
+            for try await byte in bytes {
+                // Text has no zero byte, and a list opens with one of these; anything else that goes on is a stream.
+                if byte == 0 { return nil }
+                data.append(byte)
+                if data.count == 2048, !Self.opensList(data) { return nil }
+                if data.count > 20_000_000 { throw TVError.unsupported(L10n.text("The playlist exceeds 20 MB. Use a smaller subscription.")) }
+            }
+            return (data, mirrored ? url : response.url ?? url)
+        }
+    }
+    private static func opensList(_ data: Data) -> Bool {
+        let text = String(decoding: data, as: UTF8.self)
+        return text.contains("#EXT") || text.contains("#genre#") || text.contains("://")
     }
 }
 

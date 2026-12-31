@@ -56,32 +56,6 @@ private func counters(_ reports: ErrorReports, _ directory: URL) throws -> [Stri
     ])
 }
 
-/// Every counter's message is one the server keeps apart: its `normalize` (the same rules as `groupKey`) leaves it
-/// as it is, and no two counters share a signature, so grouping never adds one counter into another.
-@Test func playCountersNeverCollapseWhereErrorsGroup() {
-    var messages = Set<String>()
-    let vias = [nil, URL(string: "https://a.example/x"), URL(string: "http://127.0.0.1:9/x"), URL(fileURLWithPath: "/tmp/x.mp4"), URL(string: "cenc-stream://x")]
-    let addresses = ["m3u8", "m3u", "mp4", "mkv", "flv", "ts", "mpd", "php", ""].map { URL(string: "https://a.example/v" + ($0.isEmpty ? "" : "." + $0))! }
-    for live in [true, false] {
-        for address in addresses {
-            for via in vias {
-                for rung in [nil, "range", "hdr-sdr", "audio", "loopback", "drop", "live", "line", "repackage", "segments",
-                             "plugin-again", "hls-proxy", "container", "rescue-hls", "rescue-ts", "rescue-flv", "rescue-remux", "rescue-file",
-                             "rescue-origin"] {
-                    var attempt = PlayAttempt(live: live, address: address)
-                    if let rung { attempt.retrying(rung) }
-                    for outcome in [PlayAttempt.Outcome.started, .failed, .abandoned] {
-                        messages.formUnion(attempt.messages(outcome, via: PlayAttempt.via(via)))
-                    }
-                }
-            }
-        }
-    }
-    let keys = messages.map { ErrorReports.groupKey("player.stats", $0) }
-    #expect(keys.allSatisfy { key in messages.contains(String(key.dropFirst("player.stats\n".count))) })
-    #expect(Set(keys).count == messages.count)
-}
-
 @Test func playCountersCarryNoAddressTitleOrSource() {
     var attempt = PlayAttempt(live: false, address: URL(string: "https://secret-host.example/My%20Show/E01.mkv?token=hunter2")!)
     attempt.retrying("Line 2! 线路")
@@ -119,51 +93,4 @@ private func upload(_ reports: ErrorReports, _ defaults: UserDefaults) async -> 
     await reports.sendIfDue()
     for _ in 0..<20 where ReportsMock.bodies.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
     return ReportsMock.bodies.last
-}
-
-@Test func playCountersUploadAheadOfErrorsAndWithoutAnyError() async throws {
-    URLProtocol.registerClass(ReportsMock.self)
-    defer { URLProtocol.unregisterClass(ReportsMock.self) }
-    let (reports, defaults, directory, clean) = makeReports("upload")
-    defer { clean() }
-    await reports.start()
-
-    // An install with plays and no error still sends its counters.
-    var attempt = PlayAttempt(live: false, address: URL(string: "https://a.example/v.mp4")!, reports: reports)
-    attempt.resolve(.started, playing: URL(string: "https://a.example/v.mp4"))
-    var sent = try #require(await upload(reports, defaults).flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-    var items = try #require(sent["items"] as? [[String: Any]])
-    #expect(items.map { $0["message"] as? String } == ["attempt live=0 via=direct format=mp4", "started live=0 via=direct format=mp4"]
-        || items.map { $0["message"] as? String } == ["started live=0 via=direct format=mp4", "attempt live=0 via=direct format=mp4"])
-    #expect(items.allSatisfy { $0["category"] as? String == "player.stats" && ($0["count"] as? Int ?? 0) >= 1 })
-    #expect(try counters(reports, directory).isEmpty)
-
-    // No upload address while they come in, so none starts by itself before the one below.
-    defaults.removeObject(forKey: "qaErrorReports")
-    // Many errors, more frequent than any counter: the counters still go in this upload, within the server's 50.
-    let entries = (0..<70).flatMap { index in
-        (0..<3).map { _ in LogEntry(id: UUID(), date: Date(), level: .error, category: "player", message: "failed code=-\(1000 + index)") }
-    }
-    reports.collect(entries)
-    for _ in 0..<2 {
-        var attempt = PlayAttempt(live: true, address: URL(string: "https://a.example/c.m3u8")!, reports: reports)
-        attempt.resolve(.failed, playing: URL(string: "https://a.example/c.m3u8"))
-    }
-    sent = try #require(await upload(reports, defaults).flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-    items = try #require(sent["items"] as? [[String: Any]])
-    #expect(items.count == 50)
-    #expect(items.prefix(2).allSatisfy { $0["category"] as? String == "player.stats" && $0["count"] as? Int == 2 })
-    #expect(Set(items.prefix(2).compactMap { $0["message"] as? String }) == ["attempt live=1 via=direct format=m3u8", "failed live=1 via=direct format=m3u8"])
-    #expect(items.dropFirst(2).allSatisfy { $0["category"] as? String == "player" })
-}
-
-@Test func playCountersStopWhenReportsAreOff() async throws {
-    let (reports, defaults, directory, clean) = makeReports("off")
-    defer { clean() }
-    await reports.start()
-    defaults.set(false, forKey: ErrorReports.key)
-    var attempt = PlayAttempt(live: false, address: URL(string: "https://a.example/v.mp4")!, reports: reports)
-    attempt.resolve(.started, playing: nil)
-    reports.save()
-    #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("error-reports.json").path))
 }

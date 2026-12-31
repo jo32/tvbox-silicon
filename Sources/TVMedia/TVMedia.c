@@ -362,7 +362,7 @@ static void rewind_input(AVFormatContext *format, int64_t first) {
 }
 
 static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFunction interrupted, int64_t size, int prepare,
-                            char *error, int errorSize) {
+                            int fullProbe, char *error, int errorSize) {
     TVMInput *input = av_mallocz(sizeof(TVMInput));
     if (!input) { fail(error, errorSize, AVERROR(ENOMEM), "open"); return NULL; }
     input->context = context; input->read = read; input->interrupted = interrupted; input->size = size;
@@ -382,9 +382,16 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
     format->flags |= AVFMT_FLAG_CUSTOM_IO | AVFMT_FLAG_GENPTS;
     format->interrupt_callback.callback = input_interrupt;
     format->interrupt_callback.opaque = input;
-    // Enough to learn every stream's parameters without reading far into a remote file.
-    format->probesize = 4 << 20;
-    format->max_analyze_duration = 2 * AV_TIME_BASE;
+    if (fullProbe && size > 0) {
+        // The whole segment is already in memory: let FFmpeg scan past 4 MiB / 2 s if a track's first packet sits late
+        // in a high-bitrate segment (`avformat_find_stream_info` still stops as soon as every stream is known).
+        format->probesize = size > (4 << 20) ? size : (4 << 20);
+        format->max_analyze_duration = 0;
+    } else {
+        // Enough to learn every stream's parameters without reading far into a remote file.
+        format->probesize = 4 << 20;
+        format->max_analyze_duration = 2 * AV_TIME_BASE;
+    }
     int status = avformat_open_input(&format, NULL, NULL, NULL);
     if (status < 0) { tvm_close(input); fail(error, errorSize, status, "open"); return NULL; }
     input->format = format;
@@ -414,7 +421,12 @@ static TVMInput *open_input(void *context, TVMReadFunction read, TVMInterruptFun
 
 TVMInput *tvm_open(void *context, TVMReadFunction read, TVMInterruptFunction interrupted, int64_t size,
                    char *error, int errorSize) {
-    return open_input(context, read, interrupted, size, 1, error, errorSize);
+    return open_input(context, read, interrupted, size, 1, 0, error, errorSize);
+}
+
+TVMInput *tvm_open_segment(void *context, TVMReadFunction read, TVMInterruptFunction interrupted, int64_t size,
+                           char *error, int errorSize) {
+    return open_input(context, read, interrupted, size, 1, 1, error, errorSize);
 }
 
 void tvm_close(TVMInput *input) {
@@ -934,17 +946,9 @@ static int dovi_mapping(const AVFrame *frame, int profile5, TVMReshaping *out) {
     }
     for (int i = 0; i < 3; i++) out->offset[i] = av_q2d(color->ycc_to_rgb_offset[i]);
     for (int i = 0; i < 9; i++) out->toLMS[i] = av_q2d(color->ycc_to_rgb_matrix[i]);
-    // Dolby's LMS is BT.2020-referred Hunt-Pointer-Estevez LMS after the RPU's own matrix; this is its way back to RGB.
-    static const double hpe[9] = {3.064396767855625, -2.165961226711146, 0.1015574148869036,
-                                  -0.65613130540261551, 1.7855694129834121, -0.12943951030147041,
-                                  0.017360633500538487, -0.047244531564539943, 1.0298894699757705};
-    for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) {
-            double sum = 0;
-            for (int k = 0; k < 3; k++) sum += hpe[i * 3 + k] * av_q2d(color->rgb_to_lms_matrix[k * 3 + j]);
-            out->toRGB[i * 3 + j] = (float)sum;
-        }
-    }
+    float lms[9];
+    for (int i = 0; i < 9; i++) lms[i] = (float)av_q2d(color->rgb_to_lms_matrix[i]);
+    tvm_dovi_to_rgb(lms, out->toRGB);
     return 1;
 }
 
@@ -2495,7 +2499,7 @@ int tvm_rewrap(TVMInput *input, const int *streams, int count, int dolbyVision, 
                TVMTextFunction text, TVMProgressFunction progress, char *error, int errorSize) {
     // A reader of its own from the very start: going back to the first keyframe, as the input did, would leave out
     // the sound and subtitles before it (a picture often starts seconds after them).
-    TVMInput *reader = open_input(input->context, input->read, input->interrupted, input->size, 0, error, errorSize);
+    TVMInput *reader = open_input(input->context, input->read, input->interrupted, input->size, 0, 0, error, errorSize);
     if (!reader) return AVERROR(EIO);
     if (reader->format->nb_streams != input->format->nb_streams) {
         tvm_close(reader);

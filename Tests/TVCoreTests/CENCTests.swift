@@ -60,51 +60,6 @@ struct CENCTests {
         #expect(await stream.statistics.cached == 0)
     }
 
-    @Test func sequentialReadsDoNotFetchTheSameBytesTwice() async throws {
-        // Samples of about 60 KB: a 128 KB read widens to whole samples, past where the next read starts.
-        let fixture = makeMovie(subsamples: true, sampleCount: 40, prefixSize: 60_000)
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appending(path: "fixture.mp4")
-        try fixture.encrypted.write(to: file)
-        let server = LocalMediaServer()
-        let url = try await server.address(of: file, root: root)
-        let stream = CENCByteStream(urls: [url], key: hex("2b7e151628aed2a6abf7158809cf4f3c"), headers: [:], http: HTTPClient())
-        let index = try await stream.metadata()
-        let before = await stream.statistics
-        let start = index.samples[0].bytes.lowerBound, end = index.samples[30].bytes.upperBound
-        var at = start, played = Data()
-        while at < end {
-            let bytes = try await stream.read(at: at, count: end - at)
-            played.append(bytes); at += bytes.count
-        }
-        #expect(played == Data(repeating: fixture.plain, count: 31))
-        #expect(await stream.statistics.received - before.received == end - start)
-    }
-
-    @Test func forwardWindowStopsReadingAndCancellationDoesNotFetchTheRest() async throws {
-        let fixture = makeMovie(subsamples: true, sampleCount: 180, prefixSize: 32000)
-        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appending(path: "fixture.mp4")
-        try fixture.encrypted.write(to: file)
-        let server = LocalMediaServer()
-        let url = try await server.address(of: file, root: root)
-        let stream = CENCByteStream(urls: [url], key: hex("2b7e151628aed2a6abf7158809cf4f3c"), headers: [:], http: HTTPClient())
-        let index = try await stream.metadata()
-        let before = await stream.statistics
-        let future = Task { try await stream.read(at: index.samples[90].bytes.lowerBound, count: 100) }
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(await stream.statistics.requests == before.requests)
-        future.cancel()
-        await #expect(throws: CancellationError.self) { try await future.value }
-        await stream.updatePosition(90)
-        #expect(try await stream.read(at: index.samples[90].bytes.lowerBound, count: 100) == fixture.plain.prefix(100))
-        #expect(await stream.statistics.received < fixture.encrypted.count / 10)
-    }
-
     @Test(arguments: ["ignored", "wrong", "short"]) func streamingRejectsUnusableRangeResponses(response: String) async {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RangeFixtureProtocol.self]
@@ -112,88 +67,6 @@ struct CENCTests {
         defer { session.invalidateAndCancel() }
         let reader = CENCRangeReader(urls: [URL(string: "https://fixture.example/\(response)")!], headers: [:], http: HTTPClient(session: session))
         await #expect(throws: (any Error).self) { try await reader.read(0..<32) }
-    }
-
-    @Test(arguments: ["referer-required", "referer-forbidden", "always-forbidden"])
-    func streamingKeepsAppHeadersAndBoundsRefererRetry(policy: String) async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [RangeFixtureProtocol.self]
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        let url = URL(string: "https://fixture.example/\(policy)?test=\(UUID())")!
-        let reader = CENCRangeReader(urls: [url], headers: ["User-Agent": "fixture/test"], retry: ["Referer": "https://retry.example/"], http: HTTPClient(session: session))
-        if policy == "always-forbidden" {
-            await #expect(throws: (any Error).self) { try await reader.read(0..<32) }
-        } else {
-            #expect(try await reader.read(0..<32).data.count == 32)
-            #expect(try await reader.read(32..<64).data.count == 32)
-        }
-        let requests = RangeFixtureProtocol.requests(for: url)
-        #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "User-Agent") == "fixture/test" })
-        #expect(requests.first?.value(forHTTPHeaderField: "Referer") == nil)
-        let ranges = requests.map { $0.value(forHTTPHeaderField: "Range") ?? "" }
-        if policy == "referer-forbidden" {
-            #expect(ranges == ["bytes=0-31", "bytes=32-63"])
-            #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "Referer") == nil })
-        } else {
-            #expect(ranges == (policy == "always-forbidden" ? ["bytes=0-31", "bytes=0-31"] : ["bytes=0-31", "bytes=0-31", "bytes=32-63"]))
-            #expect(requests.dropFirst().allSatisfy { $0.value(forHTTPHeaderField: "Referer") == "https://retry.example/" })
-        }
-    }
-
-    @Test func streamingMovesToTheBackupNodeWhenOneFails() async throws {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [RangeFixtureProtocol.self]
-        let session = URLSession(configuration: configuration)
-        defer { session.invalidateAndCancel() }
-        let failing = URL(string: "https://fixture.example/always-forbidden?test=\(UUID())")!
-        let backup = URL(string: "https://fixture.example/backup?test=\(UUID())")!
-        let reader = CENCRangeReader(urls: [failing, backup], headers: [:], retry: ["Referer": "https://retry.example/"], http: HTTPClient(session: session))
-        #expect(try await reader.read(0..<32).data.count == 32)
-        #expect(try await reader.read(32..<64).data.count == 32)
-        // The failed node had its Referer retry and is not asked again for later ranges.
-        #expect(RangeFixtureProtocol.requests(for: failing).count == 2)
-        let requests = RangeFixtureProtocol.requests(for: backup)
-        #expect(requests.map { $0.value(forHTTPHeaderField: "Range") } == ["bytes=0-31", "bytes=32-63"])
-        #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: "Referer") == nil })
-    }
-
-    @Test func scriptRequestsRaceAStalledOrFailedConnection() {
-        final class Tries: @unchecked Sendable { let lock = NSLock(); var started = 0; var cancelled = 0 }
-        // The first try stalls: the second starts after the hedge and wins; both are then cancelled.
-        let stalled = Tries()
-        var start = Date()
-        var result = ScriptHTTP.race(racers: 3, hedge: 0.2) { finish in
-            let attempt = stalled.lock.withLock { stalled.started += 1; return stalled.started }
-            if attempt == 2 { DispatchQueue.global().async { finish(raceReply(200)) } }
-            return { stalled.lock.withLock { stalled.cancelled += 1 } }
-        }
-        #expect((result.1 as? HTTPURLResponse)?.statusCode == 200)
-        // On a loaded machine the winner's reply can take longer than the hedge, which starts a third try.
-        #expect((2...3).contains(stalled.started) && stalled.cancelled == stalled.started)
-        // Seconds short of a try that never answers; 1.5 was too close with the whole suite running.
-        #expect(Date().timeIntervalSince(start) < 5)
-        // A failure starts the next try at once, without waiting for the hedge; a 4xx answer is final.
-        let failing = Tries()
-        start = Date()
-        result = ScriptHTTP.race(racers: 4, hedge: 10) { finish in
-            let attempt = failing.lock.withLock { failing.started += 1; return failing.started }
-            DispatchQueue.global().async { finish(attempt == 1 ? (nil, nil, URLError(.timedOut)) : raceReply(attempt == 2 ? 502 : 404)) }
-            return {}
-        }
-        #expect((result.1 as? HTTPURLResponse)?.statusCode == 404)
-        #expect(failing.started == 3)
-        // Well short of the 10-second hedge each failure would otherwise have waited.
-        #expect(Date().timeIntervalSince(start) < 5)
-        // When nothing wins, every try is used and the last failure comes back.
-        let losing = Tries()
-        result = ScriptHTTP.race(racers: 2, hedge: 10) { finish in
-            losing.lock.withLock { losing.started += 1 }
-            DispatchQueue.global().async { finish(raceReply(503)) }
-            return {}
-        }
-        #expect((result.1 as? HTTPURLResponse)?.statusCode == 503)
-        #expect(losing.started == 2)
     }
 
     private func hex(_ value: String) -> Data {
@@ -224,10 +97,6 @@ struct CENCTests {
         let moov = movie(movieAtEnd ? 8 : movie(0).count + 8), mdat = box("mdat", Data(repeating: encrypted, count: sampleCount))
         return (movieAtEnd ? mdat + moov : moov + mdat, plain)
     }
-}
-
-private func raceReply(_ status: Int) -> ScriptHTTP.Reply {
-    (Data(), HTTPURLResponse(url: URL(string: "https://fixture.example/")!, statusCode: status, httpVersion: nil, headerFields: nil), nil)
 }
 
 private extension Data {

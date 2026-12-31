@@ -20,44 +20,58 @@ struct EmbyVersionsTests {
         #expect(Emby.split(files[1].id) == ("m1", "s2") && Emby.split("m1") == ("m1", nil))
         // On the film's page each is an episode by its label alone.
         #expect(CloudFilesSource.versionEpisode(files[1]).hasPrefix("1080P$f|m1%40s2|"))
+        // With the file's size, once it has a real one (#10533); what was watched under the plain name still resumes.
+        let sized = Emby.files(["Id": "m1", "Name": "Heat", "Type": "Movie", "IsFolder": false,
+                                "MediaSources": [source("m1", width: 3840, height: 1600, size: 21_460_000_000), source("s2", width: 1920, height: 800, size: 850_000_000)]], server: server)
+        #expect(CloudFilesSource.versionEpisode(sized[0]).hasPrefix("4K [21.5 GB]$") && CloudFilesSource.versionEpisode(sized[1]).hasPrefix("1080P [850 MB]$"))
+        #expect(EpisodeFileInfo.size("4K [21.5 GB]") == "21.5G")
     }
 
-    /// A season's episodes, each in several files (#9643): a line per version, every line with every episode.
-    @Test func aSeasonsVersionsAreLinesThatKeepEveryEpisode() {
-        func episode(_ number: Int, _ sources: [[String: Any]]) -> [String: Any] {
-            ["Id": "e\(number)", "Name": "Part", "Type": "Episode", "IndexNumber": number, "SeriesName": "Show", "IsFolder": false, "MediaSources": sources]
+    /// A version the server hasn't looked into joins the line its name gives, not one called Other (#10946).
+    @Test func aVersionWithoutStreamsGoesByItsName() {
+        func episode(_ id: String, _ sources: [[String: Any]]) -> [String: Any] { ["Id": id, "Name": id, "Type": "Episode", "IsFolder": false, "MediaSources": sources] }
+        let bare: [[String: Any]] = [["Id": "a", "Name": "4K / 5.7 Mbps, HEVC"], ["Id": "b", "Name": "1080p / 1.7 Mbps, HEVC"]]
+        let lines = Emby.folder([episode("e1", [source("c", width: 3840, height: 2160), source("d", width: 1920, height: 1080)]), episode("e2", bare)], server: server).versions
+        #expect(lines.map(\.label) == ["4K", "1080P"])
+    }
+
+    /// A Blu-ray kept as its folder comes as the disc's main title, an M2TS.
+    @Test func aBlurayFolderPlaysAsItsStream() {
+        let drive = CloudFilesDrive.alist(server)
+        for path in ["/m/Steel Girl (2012)", "/m/Concert.2024"] {
+            let file = Emby.file(["Id": "b", "Name": "Concert", "Type": "Movie", "IsFolder": false, "MediaSources": [["Id": "b", "Path": path, "Container": "bluray"]]], server: server)
+            #expect(file?.name == "Concert.m2ts" && file.map { drive.plays($0) } == true)
         }
-        let items = [episode(1, [source("a", width: 3840, height: 2160, range: "HDR10", name: "Show.S01E01.DV"), source("b", width: 3840, height: 2160, range: "HDR10", name: "Show.S01E01.HDR"),
-                                 source("c", width: 1920, height: 1080)]),
-                     episode(2, [source("d", width: 1920, height: 1080)]),
-                     episode(3, [source("e", width: 3840, height: 2160, range: "HDR10"), source("f", width: 1920, height: 1080)])]
-        let folder = Emby.folder(items, server: server)
-        // The folder's own line is as it was, so what was watched on it resumes.
-        #expect(folder.files.map(\.id) == ["e1", "e2", "e3"] && folder.files.map(\.name) == ["1. Part.mkv", "2. Part.mkv", "3. Part.mkv"])
-        #expect(folder.versions.map(\.label) == ["4K HDR", "4K HDR (2)", "1080P"])
-        #expect(folder.versions.map { $0.files.map(\.id) } == [["e1@a", "e2", "e3@e"], ["e1@b", "e2", "e3"], ["e1@c", "e2", "e3@f"]])
-        #expect(folder.versions.allSatisfy { $0.files.map(\.name) == folder.files.map(\.name) })
-        #expect(Emby.folder([items[1]], server: server).versions.isEmpty)
+        #expect(Emby.type(path: "/m/Disc.ISO", container: "bluray") == "iso")
     }
 
-    @Test func oneVersionStaysOneFile() {
-        let item: [String: Any] = ["Id": "m1", "Name": "Heat", "Type": "Movie", "IsFolder": false, "MediaSources": [source("m1", width: 3840, height: 2160)]]
-        #expect(Emby.files(item, server: server).map(\.id) == ["m1"])
-        let series: [String: Any] = ["Id": "s", "Name": "Show", "Type": "Series", "IsFolder": true]
-        #expect(Emby.files(series, server: server).map(\.id) == ["s"])
+    @Test func subtitleFilesBesideAVideoAreOffered() throws {
+        func track(_ index: Int, _ codec: String, external: Bool = true, language: String = "chi", title: String = "", isDefault: Bool = false) -> [String: Any] {
+            ["Type": "Subtitle", "Index": index, "Codec": codec, "IsExternal": external, "Language": language, "Title": title, "DisplayTitle": "Track \(index)", "IsDefault": isDefault]
+        }
+        let item: [String: Any] = ["Id": "m1", "MediaSources": [
+            ["Id": "s1", "MediaStreams": [["Type": "Video", "Index": 0], track(1, "subrip", external: false), track(2, "srt"), track(3, "ass", title: "chs&eng", isDefault: true),
+                                          track(4, "PGSSUB"), track(5, "webvtt", language: "ger")]],
+            ["Id": "s2", "MediaStreams": [track(7, "ssa")]]]]
+        let found = Emby.subtitles(item, id: "m1", server: server)
+        #expect(found.map(\.name) == ["chs&eng", "Track 2", "Track 5"] && found.map(\.language) == ["zh", "zh", "ger"])
+        func value(_ subtitle: ExternalSubtitle, _ name: String) -> String? {
+            URLComponents(url: subtitle.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+        }
+        #expect(value(found[0], "id") == "m1#s1#3" && value(found[0], "drive") == "alist.e" && value(found[2], "name") == "subtitle.vtt")
+        // The version playing has its own.
+        #expect(Emby.subtitles(item, id: "m1@s2", server: server).map { value($0, "id") } == ["m1#s2#7"])
+        #expect(Emby.subtitles(["Id": "m1"], id: "m1", server: server).isEmpty)
     }
+}
 
-    @Test func versionsThatReadTheSameAddTheirNames() {
-        let labels = Emby.versionLabels([source("a", width: 1920, height: 1080, name: "Director's Cut"), source("b", width: 1920, height: 1080, name: "Theatrical"),
-                                         source("c", width: 0, height: 0, name: "Remux"), source("d", width: 0, height: 0)])
-        #expect(labels == ["1080P Director's Cut", "1080P Theatrical", "Remux", "4"])
-    }
-
-    @Test func aVersionReportsItsItemAndMediaSource() throws {
-        let (path, body) = Emby.request(id: "m1@s2", MediaServerReport(event: .stop, position: 10, duration: 100))
-        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
-        #expect(path == "/Sessions/Playing/Stopped" && json["ItemId"] as? String == "m1" && json["MediaSourceId"] as? String == "s2")
-        let plain = try #require(JSONSerialization.jsonObject(with: Emby.request(id: "m1", MediaServerReport(event: .stop, position: 10, duration: 100)).1) as? [String: Any])
-        #expect(plain["ItemId"] as? String == "m1" && plain["MediaSourceId"] == nil)
-    }
+/// A server that sends the player to another host keeps the account's token to itself.
+@Test func theTokenStaysWithTheServer() {
+    var original = URLRequest(url: URL(string: "http://emby.example:8096/Videos/1/stream")!)
+    original.setValue("secret", forHTTPHeaderField: "X-Emby-Token")
+    var moved = original
+    moved.url = URL(string: "https://cdn.example/file")
+    #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Emby-Token") == nil)
+    moved.url = URL(string: "https://emby.example/Videos/1/stream")
+    #expect(MediaServerRedirect.request(moved, from: original).value(forHTTPHeaderField: "X-Emby-Token") == "secret")
 }

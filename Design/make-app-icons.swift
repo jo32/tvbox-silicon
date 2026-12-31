@@ -139,8 +139,27 @@ func coverRims(_ image: CGImage, top: Int, bottom: Int) -> CGImage {
     return context.makeImage()!
 }
 
-func iosIconSet(_ image: CGImage, at folder: URL) {
+/// The app's own icon keeps its 1024 px picture, which App Store Connect asks for. Alternate icons have only the sizes iPhone
+/// and iPad draw: Xcode stores a 1024 px picture twice, once per device, and 22 icons were 82 MB of the app.
+let iosSizes: [(points: Double, scales: [Int])] = [
+    (20, [2, 3]), (29, [2, 3]), (38, [2, 3]), (40, [2, 3]), (60, [2, 3]), (64, [2, 3]), (68, [2]), (76, [2]), (83.5, [2]),
+]
+
+func iosIconSet(_ image: CGImage, at folder: URL, alternate: Bool) {
     if manager.fileExists(atPath: folder.path) { try! manager.removeItem(at: folder) }
+    if alternate {
+        var images: [[String: Any]] = []
+        for (points, scales) in iosSizes {
+            for scale in scales {
+                let pixels = Int((points * Double(scale)).rounded()), file = "AppIcon-\(pixels).png"
+                write(scaled(image, to: pixels), to: folder.appendingPathComponent(file))
+                let size = points == points.rounded() ? String(Int(points)) : String(points)
+                images.append(["filename": file, "idiom": "universal", "platform": "ios", "scale": "\(scale)x", "size": "\(size)x\(size)"])
+            }
+        }
+        writeJSON(["images": images, "info": ["author": "xcode", "version": 1]], to: folder.appendingPathComponent("Contents.json"))
+        return
+    }
     write(scaled(image, to: 1024), to: folder.appendingPathComponent("AppIcon.png"))
     writeJSON([
         "images": [["filename": "AppIcon.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"]],
@@ -165,7 +184,8 @@ func make(_ master: CGImage, name: String) {
     guard master.width == 1024, master.height == 1024 else { fatalError("\(name) is not 1024 × 1024") }
     let master = clippedRims[name].map { coverRims(master, top: $0.top, bottom: $0.bottom) } ?? master
     let set = name == primary ? "AppIcon" : "AppIcon-\(name)"
-    iosIconSet(master, at: iosCatalog.appendingPathComponent("\(set).appiconset"))
+    // Black Gold is the Yingxia Pro app's own icon.
+    iosIconSet(master, at: iosCatalog.appendingPathComponent("\(set).appiconset"), alternate: set != "AppIcon" && set != "AppIcon-BlackGold")
     artSet(master, name: name)
     if name == primary {
         let plate = macPlate(master)
@@ -202,5 +222,5 @@ if let delivery = options["--pro"] {
 }
 
 // The icon before MediaPocketPurple: artwork from its iOS set, which this script leaves alone.
-artSet(load(iosCatalog.appendingPathComponent("AppIcon-Classic.appiconset/AppIcon.png")), name: "Classic")
+artSet(load(URL(fileURLWithPath: "Design/AppIcon-Classic.png")), name: "Classic")
 print("Classic → AppIconArt-Classic")

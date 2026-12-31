@@ -18,12 +18,27 @@ public enum NovelListening {
 
     /// The music player's queue for a book from a chapter: the chapters around it, as many as a listening source's.
     public static func queue(book: NovelBook, chapters: [NovelChapter], from index: Int) -> MusicQueue {
-        let line = chapters.filter { !$0.isVolume }
-        let start = line.firstIndex { $0.index >= index } ?? 0
+        var line = chapters.filter { !$0.isVolume }
+        let chosen = line.first { $0.index >= index }
+        if newestFirst(line) { line.reverse() }
+        let start = line.firstIndex { $0.index == chosen?.index } ?? 0
         let limit = AudioSources.queueLimit
         let first = max(0, min(start - limit / 10, line.count - limit))
         let tracks = line[first..<min(line.count, first + limit)].map { track(Item(book: book, chapter: $0, count: chapters.count)) }
         return MusicQueue(tracks: tracks, start: start - first, source: book.name)
+    }
+
+    /// The source lists its last chapter first, as some listening sites do: played as listed, the next chapter was the
+    /// one before (#10969). By the numbers in the titles, which nearly all have to count down.
+    static func newestFirst(_ line: [NovelChapter]) -> Bool {
+        // "《X》第1496-1500集", "1174 Name", "第十二章".
+        let numbers = line.compactMap { chapter in
+            (chapter.title.firstMatch(of: /第\s*([0-9]{1,6})/) ?? chapter.title.firstMatch(of: /^\s*([0-9]{1,6})/)).flatMap { Int($0.1) }
+                ?? NovelChapterMatch.chapterNumber(chapter.title)
+        }
+        guard numbers.count > 2, numbers.count * 2 > line.count else { return false }
+        let steps = zip(numbers, numbers.dropFirst())
+        return steps.filter { $0 > $1 }.count * 10 >= (numbers.count - 1) * 9
     }
 
     static func track(_ item: Item) -> MusicTrack {
