@@ -777,12 +777,14 @@ struct TabBarEditorPage: View {
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     /// The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
-    /// (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
-    /// Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+    /// (in More when it is on Watch Now, so it can be dragged into the bar); where it is dropped sets
+    /// Holiday Page. Left where it was in More, a Watch Now row stays as it was. Off, it is not in the editor
+    /// at all (#11431): Holiday Page, or its switch in Hide or Show Sections, brings it back.
     private func phoneArrangement(from stored: String) -> PhoneTabs {
         var initial = Festivals.shared.placing(
             PhoneTabs(stored: stored).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
-        if Festivals.shared.current != nil, !store.hiddenSections.contains(.festival),
+        if Festivals.shared.current != nil, Festivals.shared.placement != .off,
+           !store.hiddenSections.contains(.festival),
            !initial.bar.contains(.festival), !initial.more.contains(.festival) {
             initial.more.append(.festival)
         }
