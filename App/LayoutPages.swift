@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import SwiftUI
 import TVCore
 
@@ -439,6 +440,8 @@ struct LayoutBlocks: View {
     @ObservationIgnored private var waiting: [(PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer] = []
     @ObservationIgnored private var asking: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var data: PageData?
+    @ObservationIgnored private var assets: [String: Data] = [:]
+    @ObservationIgnored private var sound: AVAudioPlayer?
     @ObservationIgnored private var page = LayoutProject.Page.explore
     @ObservationIgnored private var stale = true
     @ObservationIgnored var dark = false
@@ -452,7 +455,7 @@ struct LayoutBlocks: View {
     init(remembers: Bool = false, failed: ((String) -> Void)? = nil, answered: @escaping () -> Void = {}) { self.remembers = remembers; self.failed = failed; self.answered = answered }
 
     func start(_ project: LayoutProject, _ page: LayoutProject.Page, _ data: PageData) {
-        self.data = data; self.page = page
+        self.data = data; self.page = page; assets = project.assets
         if remembers, answer == nil, let last = Self.kept[page], last.revision == PlayerLayoutLibrary.shared.revision { answer = last.answer }
         guard script == nil, work == nil else { return advance() }
         work = Task { [weak self] in
@@ -462,7 +465,7 @@ struct LayoutBlocks: View {
             } catch { self?.fail(error) }
         }
     }
-    func pause() { asking.values.forEach { $0.cancel() }; asking = [:] }
+    func pause() { asking.values.forEach { $0.cancel() }; asking = [:]; sound?.stop(); sound = nil }
     func update() { stale = true; advance() }
     func call(_ handler: Int) {
         let run = answer?.run ?? 0
@@ -487,11 +490,18 @@ struct LayoutBlocks: View {
                 if self.answer != nil, answer.view != self.answer?.view { withAnimation(.smooth(duration: 0.25)) { self.answer = answer } } else { self.answer = answer }
                 self.answered()
                 if self.remembers { Self.kept[self.page] = (PlayerLayoutLibrary.shared.revision, answer) }
-                for command in answer.commands { data.run(command) }
+                for command in answer.commands { if command.name == "sound" { self.play(command.text ?? "") } else { data.run(command) } }
                 for ask in answer.asks { self.find(ask, data) }
                 self.advance()
             } catch { self?.fail(error) }
         }
+    }
+    /// A short sound of the project, asked for by a touch: one at a time, no longer than a UI sound, and the
+    /// silent switch is respected. An unknown path, or one that isn't a sound, does nothing.
+    private func play(_ path: String) {
+        guard let data = assets[path], let player = try? AVAudioPlayer(data: data), player.duration <= 30 else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
+        sound?.stop(); sound = player; player.play()
     }
     private func find(_ ask: PlayerLayoutScript.Ask, _ data: PageData) {
         asking[ask.key] = Task { [weak self] in

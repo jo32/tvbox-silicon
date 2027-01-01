@@ -65,6 +65,20 @@ import Testing
         await #expect(throws: PlayerLayoutError.self) { _ = try await PlayerLayoutScript.load(project) }
     }
 
+    @Test func aPageCanAskForItsOwnSound() async throws {
+        // A sound of the project is an asset like a picture; other kinds still refuse.
+        let project = try LayoutProject(files: ["project.json": #"{"pages":{"explore":"explore.js"}}"#, "explore.js": """
+            export default ({ page }) => { page.sound('sounds/drawn.m4a'); return Button('tap', () => page.sound('sounds/tap.m4a')); };
+            """], assets: ["sounds/tap.m4a": Data([1, 2, 3])])
+        #expect(project.assets["sounds/tap.m4a"] == Data([1, 2, 3]))
+        #expect(throws: LayoutProject.Problem.self) { try LayoutProject(files: Self.files, assets: ["sounds/tap.flac": Data()]) }
+        let script = try await PlayerLayoutScript.load(project, page: .explore)
+        // Asked while drawing, it is cleared with the rest: only a touch asks.
+        let drawn = try await script.render(page: .object([:]))
+        #expect(drawn.commands.isEmpty)
+        #expect(try await script.call(0, of: drawn.run).commands == [.init(name: "sound", value: nil, text: "sounds/tap.m4a")])
+    }
+
     @MainActor @Test func theLibraryKeepsProjects() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))

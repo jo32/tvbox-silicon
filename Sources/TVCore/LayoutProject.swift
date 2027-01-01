@@ -64,7 +64,7 @@ public struct LayoutProject: Equatable, Sendable {
     }
 
     public static let manifest = "project.json"
-    static let code: Set = ["js", "mjs", "json", "txt", "md"], pictures: Set = ["png", "jpg", "jpeg", "webp"]
+    static let code: Set = ["js", "mjs", "json", "txt", "md"], pictures: Set = ["png", "jpg", "jpeg", "webp"], sounds: Set = ["m4a", "mp3", "wav"]
     static let mostFiles = 200, mostCode = 2 << 20, mostPictures = 10 << 20
 
     public private(set) var files: [String: String]
@@ -82,7 +82,7 @@ public struct LayoutProject: Equatable, Sendable {
         for name in Array(files.keys) + Array(assets.keys) { try Self.check(name) }
         guard files.count + assets.count <= Self.mostFiles else { throw Problem(L10n.text("A layout project can have at most %d files.", Self.mostFiles)) }
         guard files.values.reduce(0, { $0 + $1.utf8.count }) <= Self.mostCode, assets.values.reduce(0, { $0 + $1.count }) <= Self.mostPictures else {
-            throw Problem(L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most."))
+            throw Problem(L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures and sounds at most."))
         }
         self.files = files; self.assets = assets
         guard let text = files[Self.manifest] else { throw Problem(L10n.text("The layout project has no project.json.")) }
@@ -137,7 +137,7 @@ public struct LayoutProject: Equatable, Sendable {
             guard whole else { return }
             count += 1
             let path = String(name.dropFirst(folder.count))
-            if Self.pictures.contains(Self.kind(path)) { assets[path] = bytes }
+            if Self.pictures.contains(Self.kind(path)) || Self.sounds.contains(Self.kind(path)) { assets[path] = bytes }
             else if let text = String(data: bytes, encoding: .utf8) { files[path] = text }
         }
         guard !tooMany else { throw Problem(L10n.text("A layout project can have at most %d files.", Self.mostFiles)) }
@@ -147,13 +147,13 @@ public struct LayoutProject: Equatable, Sendable {
     private static func kind(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
     /// Not what a computer adds by itself.
     private static func wanted(_ name: String) -> Bool {
-        !name.hasPrefix("__MACOSX/") && !name.split(separator: "/").contains { $0.hasPrefix(".") } && (code.contains(kind(name)) || pictures.contains(kind(name)))
+        !name.hasPrefix("__MACOSX/") && !name.split(separator: "/").contains { $0.hasPrefix(".") } && (code.contains(kind(name)) || pictures.contains(kind(name)) || sounds.contains(kind(name)))
     }
     /// A plain path inside the project.
     static func check(_ path: String) throws {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard path.count <= 120, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }), path.unicodeScalars.allSatisfy({ $0.value >= 32 && $0 != "\\" && $0 != ":" }),
-              code.contains(kind(path)) || pictures.contains(kind(path)) else { throw Problem(L10n.text("“%@” can't be a file of a layout project.", path)) }
+              code.contains(kind(path)) || pictures.contains(kind(path)) || sounds.contains(kind(path)) else { throw Problem(L10n.text("“%@” can't be a file of a layout project.", path)) }
     }
 
     /// More than the player layout of one file.
@@ -193,7 +193,7 @@ public struct LayoutProject: Equatable, Sendable {
             guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
             let path = String(url.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             guard wanted(path) else { continue }
-            if pictures.contains(kind(path)) { assets[path] = try Data(contentsOf: url) } else { files[path] = try String(contentsOf: url, encoding: .utf8) }
+            if pictures.contains(kind(path)) || sounds.contains(kind(path)) { assets[path] = try Data(contentsOf: url) } else { files[path] = try String(contentsOf: url, encoding: .utf8) }
         }
         return (files, assets)
     }

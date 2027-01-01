@@ -208,6 +208,8 @@
 
   // What a page can do besides `open`: the music, and what the music player shows in the cover's place.
   const does = { open, load, seek: seconds => run("seek", number(seconds, "seek()")),
+    // A short sound of the project itself, from a touch: asked while drawing it is cleared with the rest.
+    sound: path => { commands.push({ name: "sound", text: String(path ?? "") }); },
     show: panel => { commands.push({ name: "show", text: panel ? String(panel) : "" }); } };
   for (const name of ["playPause", "next", "previous", "shuffle", "repeat", "close"]) does[name] = () => run(name);
 

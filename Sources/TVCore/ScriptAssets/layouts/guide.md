@@ -14,6 +14,7 @@ pages/watch-now.js
 pages/detail.js
 shared/look.js          whatever the pages import from each other
 pictures/shelf.webp     png, jpg or webp
+sounds/tap.m4a          m4a, mp3 or wav, for page.sound
 ```
 
 ```json
@@ -50,7 +51,7 @@ where the table says so; the other pages hold what only the app has, such as the
 
 Scripts are ES modules. They import only files of the project, by relative path (`import { look } from "../shared/look.js"`,
 also `.json`), and a scene also `three`, `three/tsl` and a few addons. Files can't import each other in a circle. At most 200 files, 2 MB
-of code and 10 MB of pictures; an empty file in a zip is left out.
+of code and 10 MB of pictures and sounds; an empty file in a zip is left out.
 
 ## The data
 
@@ -154,7 +155,7 @@ of the player, `Shade`, `onDrag` and `animation`. More here:
 - `Cover(item, { wide, ratio, radius, blur })` fills the width it gets; `blur` in points, for a cover as light behind others. `Picture("pictures/shelf.webp", { ratio, radius })`.
 - A width in percent is of the page. Text takes `{ lines, align: "center" }`, and `.font(32, "bold", "serif")` also `rounded` and `monospaced`. Colours also `primary`, `secondary`, `accent`;
   the first two follow the appearance, and `page.dark` says which it is.
-- `background` on the outermost view is behind the whole page; on `detail` and `watch` it begins where the picture or the video ends. `page.open("search")` opens the search.
+- `background` on the outermost view is behind the whole page; on `detail` and `watch` it begins where the picture or the video ends. `page.open("search")` opens the search. `page.sound("sounds/tap.m4a")` in a touch handler plays that sound of the project once (at most 30 seconds, one at a time, silent switch respected, stops when the page goes); called while drawing it does nothing.
 
 `detail` and `watch` place the page's own blocks, which work as they always do. One there is nothing for takes no room.
 `Episodes()` has to be there: it is how the video is played.
