@@ -2358,6 +2358,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // added by hand is refreshed in place, never duplicated.
         var routed: Set<String> = []
         for (entry, result) in results {
+            // The list may have changed while the fetch ran: a subscription removed meanwhile must not
+            // have its copy written back (an orphan no row names), nor its new kind routed into another
+            // library, nor a failure recorded against it. The directory case below already rechecked.
+            guard subscriptions.contains(where: { $0.address == entry.address }) else { continue }
             let url = try? WebAddress.resolve(entry.address)
             let name = entry.name.isEmpty ? nil : entry.name
             switch result {
