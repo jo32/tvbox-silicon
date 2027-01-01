@@ -5696,6 +5696,7 @@
 "“%@” can't be a file of a layout project." = "“%@” can't be a file of a layout project.";
 "The page has no Episodes, so nothing could be played." = "The page has no Episodes, so nothing could be played.";
 "Use Standard Layout" = "Use Standard Layout";
+"Use This Layout" = "Use This Layout";
 "New Project" = "New Project";
 "Add File" = "Add File";
 "Copy Page Guide" = "Copy Page Guide";

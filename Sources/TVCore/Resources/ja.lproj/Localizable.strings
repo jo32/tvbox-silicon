@@ -5693,6 +5693,7 @@
 "“%@” can't be a file of a layout project." = "「%@」はレイアウトプロジェクトのファイルにできません。";
 "The page has no Episodes, so nothing could be played." = "ページに Episodes がないため、何も再生できません。";
 "Use Standard Layout" = "標準のレイアウトを使用";
+"Use This Layout" = "このレイアウトを使用";
 "New Project" = "新規プロジェクト";
 "Add File" = "ファイルを追加";
 "Copy Page Guide" = "ページのガイドをコピー";

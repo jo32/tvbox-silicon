@@ -17,6 +17,9 @@ enum LayoutPick: Hashable, Identifiable {
     }
     @MainActor var name: String { switch self { case .standard: L10n.text("Standard"); case .example: LayoutProject.example?.info.name ?? ""; case .mine(let item): (self.item ?? item).displayName; case .store(let layout): layout.name } }
     @MainActor var inUse: Bool { self == .standard ? PlayerLayoutLibrary.shared.chosen == nil : item.map { $0.id == PlayerLayoutLibrary.shared.chosen } ?? false }
+    /// In use on every page it draws. With a page put back to standard, Use stays available: it is the only way back for
+    /// pages whose own menu has none, as Watch Now and Discover (#11666).
+    @MainActor var inUseWhole: Bool { inUse && (self == .standard || PlayerLayoutLibrary.shared.standardPages.isEmpty) }
     var about: String {
         switch self {
         case .standard: L10n.text("Yingxia's own pages. Start here to change just a little.")

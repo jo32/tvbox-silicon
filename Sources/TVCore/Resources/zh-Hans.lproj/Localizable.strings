@@ -5696,6 +5696,7 @@
 "“%@” can't be a file of a layout project." = "“%@”不能作为布局项目的文件。";
 "The page has no Episodes, so nothing could be played." = "页面里没有 Episodes，无法播放任何内容。";
 "Use Standard Layout" = "使用标准布局";
+"Use This Layout" = "使用此布局";
 "New Project" = "新建项目";
 "Add File" = "添加文件";
 "Copy Page Guide" = "复制页面指南";
