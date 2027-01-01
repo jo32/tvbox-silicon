@@ -22,6 +22,21 @@ public struct MusicQueue: Codable, Equatable, Sendable {
         self.playlistID = playlistID
     }
 
+    private enum CodingKeys: String, CodingKey { case tracks, index, source, collection, playlistID }
+
+    /// A saved queue read back: `index` is clamped as `init(tracks:start:)` clamps it, so a damaged
+    /// or hand-edited save (index past the end, negative, `Int.max`) cannot reach `hasNext` /
+    /// `insertNext`, where `index + 1` would overflow, or leave `current` nil mid-queue.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        tracks = try values.decode([MusicTrack].self, forKey: .tracks)
+        let saved = try values.decode(Int.self, forKey: .index)
+        index = tracks.isEmpty ? 0 : min(max(0, saved), tracks.count - 1)
+        source = try values.decodeIfPresent(String.self, forKey: .source)
+        collection = try values.decodeIfPresent(MusicCollection.self, forKey: .collection)
+        playlistID = try values.decodeIfPresent(String.self, forKey: .playlistID)
+    }
+
     /// The playlist a queue plays, as Go to Playlist opens it.
     public enum Origin: Equatable, Sendable {
         case playlist(String), collection(MusicCollection)

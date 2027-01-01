@@ -385,3 +385,140 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
 }
+
+/// A mirror that sends part of a file and then drops, and one that sends it whole.
+private final class PartialMirrorProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if request.url!.host() == "partial.example.com" {
+            client?.urlProtocol(self, didLoad: Data("PART".utf8))
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        } else {
+            client?.urlProtocol(self, didLoad: Data("WHOLE".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+    override func stopLoading() {}
+}
+
+/// HLS segments as a host serves them here: whole, unless the address says otherwise.
+private final class SegmentProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let ranged = request.value(forHTTPHeaderField: "Range") != nil
+        let response = HTTPURLResponse(url: request.url!, statusCode: ranged ? 206 : 200,
+                                       httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        let body: String
+        switch request.url!.lastPathComponent {
+        case "seg0.ts": body = "AAAA"
+        case "seg1.ts": body = "BBBB"
+        case "empty.ts": body = ""
+        default: body = "XXXX"
+        }
+        if !body.isEmpty { client?.urlProtocol(self, didLoad: Data(body.utf8)) }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// A non-ranged file whose first mirror drops mid-body is restarted into an empty file, not appended
+/// behind the part already written: the saved file is the whole file once, never part + whole.
+@Test func aDroppedMirrorRestartsANonRangedFileInsteadOfAppending() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "transfer-restart-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [PartialMirrorProtocol.self]
+    let transfer = Transfer(folder: folder, meter: DownloadMeter(), session: URLSession(configuration: configuration),
+                            resolve: { throw CancellationError() }, note: { _ in })
+    let target = folder.appending(path: "media.part")
+    FileManager.default.createFile(atPath: target.path, contents: nil)
+    let writer = try FileWriter(target)
+    _ = try await transfer.get([URL(string: "https://partial.example.com/file.mp4")!,
+                                URL(string: "https://whole.example.com/file.mp4")!],
+                               headers: [:], sink: { data in try writer.append(data) },
+                               restart: { try writer.truncate(0) })
+    try writer.close()
+    #expect(try Data(contentsOf: target) == Data("WHOLE".utf8))
+    #expect(transfer.meter.received == 5)
+}
+
+private func segmentTransfer(in folder: URL, parts: [TransferPlan.Part]) throws -> Transfer {
+    try FileManager.default.createDirectory(at: folder.appending(path: "parts"), withIntermediateDirectories: true)
+    let plan = TransferPlan(kind: .hls, headers: [:], parts: parts, playlist: "#EXTM3U\n")
+    try JSONEncoder().encode(plan).write(to: folder.appending(path: "plan.json"))
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [SegmentProtocol.self]
+    return Transfer(folder: folder, meter: DownloadMeter(), session: URLSession(configuration: configuration),
+                    resolve: { throw CancellationError() }, note: { _ in })
+}
+
+/// A part already on disk counts as done only when it can be whole: an empty file and a file shorter
+/// than its byte range are fetched again, a whole one is left as it is.
+@Test func emptyOrShortHLSPartsAreFetchedAgain() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "transfer-parts-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let parts = [TransferPlan.Part(url: URL(string: "https://example.com/seg0.ts")!, range: nil,
+                                   name: "parts/00000.ts", transportStream: true),
+                 TransferPlan.Part(url: URL(string: "https://example.com/seg1.ts")!, range: 0...3,
+                                   name: "parts/00001.ts", transportStream: false),
+                 TransferPlan.Part(url: URL(string: "https://example.com/seg2.ts")!, range: nil,
+                                   name: "parts/00002.ts", transportStream: true)]
+    let transfer = try segmentTransfer(in: folder, parts: parts)
+    try Data().write(to: folder.appending(path: "parts/00000.ts"))
+    try Data("BB".utf8).write(to: folder.appending(path: "parts/00001.ts"))
+    try Data("CCCC".utf8).write(to: folder.appending(path: "parts/00002.ts"))
+    #expect(try await transfer.run() == "index.m3u8")
+    #expect(try Data(contentsOf: folder.appending(path: "parts/00000.ts")) == Data("AAAA".utf8))
+    #expect(try Data(contentsOf: folder.appending(path: "parts/00001.ts")) == Data("BBBB".utf8))
+    #expect(try Data(contentsOf: folder.appending(path: "parts/00002.ts")) == Data("CCCC".utf8))
+}
+
+/// An empty answer is not a segment: the download fails instead of finishing with a hole in it,
+/// and nothing is saved under the part's name.
+@Test func anEmptyHLSAnswerIsNotSavedAsASegment() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "transfer-empty-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let part = TransferPlan.Part(url: URL(string: "https://example.com/empty.ts")!, range: nil,
+                                 name: "parts/00000.ts", transportStream: true)
+    let transfer = try segmentTransfer(in: folder, parts: [part])
+    await #expect(throws: TransferError.incomplete) { try await transfer.run() }
+    #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "parts/00000.ts").path))
+}
+
+/// Automatic cleanup counts a finished download's age from when it finished, not from when it was
+/// queued: one that waited a month and finished yesterday stays, one finished past the age goes,
+/// and one finished before that time was kept counts from queueing, as before.
+@MainActor @Test func automaticCleanupCountsFromFinishingNotQueueing() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-prune-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func daysAgo(_ days: Double) -> Date { now.addingTimeInterval(-days * 86_400) }
+    func item(_ id: String, created: Date, status: DownloadItem.Status, finished: Date?) -> DownloadItem {
+        let episode = Episode(id: id, name: "Episode \(id)", address: "https://example.com/\(id).mp4", flag: "line")
+        return DownloadItem(id: id, title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: created,
+                            status: status, media: status == .completed ? "media.mp4" : nil, finished: finished)
+    }
+    let items = [item("queued-long", created: daysAgo(30), status: .completed, finished: daysAgo(1)),
+                 item("finished-old", created: daysAgo(30), status: .completed, finished: daysAgo(10)),
+                 item("legacy", created: daysAgo(30), status: .completed, finished: nil),
+                 item("paused-old", created: daysAgo(30), status: .paused, finished: nil),
+                 item("recent", created: daysAgo(1), status: .completed, finished: daysAgo(1))]
+    for item in items where item.status == .completed {
+        try FileManager.default.createDirectory(at: root.appending(path: item.id), withIntermediateDirectories: true)
+        try Data("mp4".utf8).write(to: root.appending(path: item.id).appending(path: "media.mp4"))
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "downloads.json"))
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    defaults.set(7, forKey: DownloadLibrary.autoDeleteKey)
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    #expect(library.pruneOld(now: now) == 2)
+    #expect(Set(library.items.map(\.id)) == ["queued-long", "paused-old", "recent"])
+}

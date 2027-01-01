@@ -251,3 +251,36 @@ private func item(_ id: String, _ title: String, day: Int) -> FeedDocument.Item 
     #expect(!library.move(URL(string: "https://missing.example.com/feed")!, by: -1))
     #expect(FeedLibrary(root: root).subscriptions.map(\.title) == ["One", "Other", "Three", "Two"])
 }
+
+/// A damaged full copy (`Articles/`) doesn't take the listing copy (`Lists/`) with it: marking an
+/// article read, or refreshing, writes back the articles the listing still holds, and the damaged
+/// bytes are kept beside themselves instead of being overwritten.
+@Test func damagedArticlesCacheDoesNotWipeTheListing() throws {
+    let (library, root) = temporaryLibrary()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let address = URL(string: "https://feeds.example.com/thepaper")!
+    library.add(address, document: FeedDocument(title: "Example Daily",
+                                                items: [item("1", "One", day: 1), item("2", "Two", day: 2)]))
+    let articlesFolder = root.appendingPathComponent("Articles", isDirectory: true)
+    func damageArticles() throws -> Data {
+        let name = try #require(FileManager.default.contentsOfDirectory(atPath: articlesFolder.path)
+            .first { $0.hasSuffix(".json") })
+        let damaged = Data("{\"items\":".utf8)
+        try damaged.write(to: articlesFolder.appendingPathComponent(name))
+        return damaged
+    }
+
+    let damaged = try damageArticles()
+    library.setRead(true, feed: address, item: "1")
+    #expect(library.articles(in: address).map(\.item.id) == ["2", "1"])
+    #expect(library.articles(in: address).map(\.read) == [false, true])
+    let kept = try FileManager.default.contentsOfDirectory(atPath: articlesFolder.path)
+    let copy = try #require(kept.first { $0.contains(".json.corrupt-") })
+    #expect(try Data(contentsOf: articlesFolder.appendingPathComponent(copy)) == damaged)
+
+    // A refresh merging into a damaged full copy keeps the older articles too.
+    _ = try damageArticles()
+    library.add(address, document: FeedDocument(title: "Example Daily", items: [item("3", "Three", day: 3)]))
+    #expect(library.articles(in: address).map(\.item.id) == ["3", "2", "1"])
+    #expect(FeedLibrary(root: root).articles(in: address).map(\.read) == [false, false, true])
+}
