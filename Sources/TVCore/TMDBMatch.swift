@@ -703,10 +703,11 @@ public actor TMDBMatchStore {
             }
             choicesDatabase = current
             if current !== held {
+                let snapshot = choices
                 current.writeLater { db in
                     try UserDatabase.importOnce("tmdbChoices", db) {}
                     try db.execute("DELETE FROM tmdb_choices")
-                    for (key, choice) in choices {
+                    for (key, choice) in snapshot {
                         try db.execute("INSERT OR REPLACE INTO tmdb_choices(key, choice) VALUES (?, ?)",
                                        [.text(key), .blob(try JSONEncoder().encode(choice))])
                     }
