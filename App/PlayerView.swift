@@ -5723,6 +5723,7 @@ struct ReplayProgressBar: View {
         let audio = tracks.first { $0.assetTrack?.mediaType == .audio }
         let picture = await formats.describe(video?.assetTrack)
         let sound = await formats.describe(audio?.assetTrack)
+        let drawn = await DrawnFrames.rate(video.map { [$0] } ?? [])
         guard !Task.isCancelled, session.player.currentItem === item else { return nil }
         var next = PlaybackInfo()
         let size = item.presentationSize
@@ -5739,7 +5740,7 @@ struct ReplayProgressBar: View {
         // The track's own rate; the measured one (a stream that declares none) wanders around it. A streamed MP4 can
         // declare about 1 fps (a 4K drama showed "1FPS"): no video plays that slowly, so then the measured one.
         let held = measuredRate?.item == ObjectIdentifier(item) ? measuredRate?.rate : nil
-        let measured = PlaybackInfo.steadyFrameRate(measured: Double(video?.currentVideoFrameRate ?? 0), held: held)
+        let measured = PlaybackInfo.steadyFrameRate(measured: drawn, held: held)
         measuredRate = (ObjectIdentifier(item), measured)
         let declaredRate = picture?.frameRate.flatMap { $0 >= 5 ? $0 : nil }
         next.frameRate = declaredRate ?? measured

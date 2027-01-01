@@ -61,7 +61,7 @@ Both kinds get what the page shows. An item's `id` is only for `page.open`, and 
 // explore and watch-now
 { language: "en-US", lists: [{ id: "trending", title: "Trending This Week", items: [item, …] }] }
 // detail and watch
-{ title: { name, overview, kind, genres, source, year, rating, minutes, poster, backdrop } }
+{ title: { id (detail only), name, overview, kind, genres, source, year, rating, minutes, poster, backdrop } }
 // album, artist, book, comic
 { language, wide, title: { name, author, kind, overview, genres, tags, source, year, rating, count, status, place, poster }, items: [song or chapter, …] }
 // music: `kind` of a list is songs, albums, playlists, charts or recent; `song` plays now, or did last
@@ -89,17 +89,66 @@ Watch Now's lists are `continue` and `favorites`. Explore's have the names of `e
 missing, and any value but `id` and `name` can be `null`**: right after a launch nothing has loaded. The page is told when
 that changes.
 
-More can be asked for:
+More can be asked for, **on every page but the player**: with `page.load(question, options)` in views, `page.fetch` in a scene.
 
-| Question | Options | Answer |
+| About titles and people (TMDB) | Options | Answer |
 |---|---|---|
 | `explore.list` | `list` (`trending`, `nowPlaying`, `topMovies`…; a wrong one's error names them all), `page` | `items`, `page`, `pages` |
-| `explore.search` | `query`, `kind`, `page` | `items`, `page` |
-| `watch.history` | `limit` (200 at most) | `items` |
-| `watch.favorites` | `limit` | `items` |
+| `explore.search` | `query`, `kind` (`movie` or `tv`), `page` | `items`, `page`, `pages` |
+| `explore.filter` | `kind`, `genres` (`["comedy", "crime"]`; a wrong one's error names them all), `language` (`ja`), `from` and `to` (years), `minMinutes`, `maxMinutes`, `sort` (`popular`, `rating`, `newest`), `page` | `items`, `page`, `pages` |
+| `explore.title` | `id`: of an item, or `page.title.id` on `detail`, or `title/movie:603` | the item, with `genreList, originalName, tagline, minutes, date, votes, countries, networks, status, logo, studios, stills, cast, crew, seasons, related` |
+| `explore.season` | `id`, `season`: one of the numbers in `seasons` | `name, overview, poster`, and episodes in `items`: `number, name, overview, date, minutes, rating, poster` |
+| `explore.people` | `query`, or nothing for who is popular | people in `items`: `id, name, role, poster` |
+| `explore.person` | `id`: of someone in `cast`, `crew` or `explore.people` | `name, role, overview, birthday, birthplace, poster`, and their titles in `items`, with `role` |
+
+| About this device | Options | Answer |
+|---|---|---|
+| `watch.continue`, `watch.history`, `watch.favorites` | `limit` | `items` |
+| `watch.following` | `limit` | the series followed, as items of Explore |
+| `live.recent`, `live.favorites` | `limit` | channels: `id, name, group, poster` |
+| `downloads.list` | `limit` | `items`: `id, name, episode, status` (`completed`, `downloading`, `paused`, `failed`…)`, progress, size` (bytes)`, poster` |
+| `music.now` | `limit` | `song` (or null), `playing`, `duration`, `saved`, and what comes next in `items` |
+| `music.recent`, `music.liked` | `limit` | songs |
+| `music.playlists` | `limit` | `items`: `id, name, count, poster` |
+| `music.playlist` | `id`: of a playlist | `name`, `count`, songs |
+| `books.shelf`, `comics.shelf` | `limit` | books as on a shelf, those read last first |
+| `item.saved` | `id` | `saved`: whether a title is followed or on the list, or a song liked |
+| `app.sections` | | the app's sections that are there now: `id, name, icon` (a symbol); `page.open` goes to one |
+
+| Others | Options | Answer |
+|---|---|---|
+| `music.search` | `query`, `kind` (`songs`, `artists`, `albums`, `playlists`) | songs, or `id, name, artist, kind, count, year, poster` |
 | `page.items` | `from`: more than the first 300 chapters, on `book` and `comic` | `items` |
 
-There is no other way out: no network, files, accounts or addresses.
+`limit` is 50 unless given, 300 at most. Answers about this device **stay true**: the page runs again when a song changes, a title is followed or a download
+moves on. Ask only for what the page shows. A section the viewer doesn't have (no sources for Manga, say) answers with no items.
+
+```js
+// Watch Now with what plays and who is in the last film
+const { song, playing } = page.load("music.now") ?? {};
+const about = page.load("explore.title", { id: "title/movie:603" });
+...
+song && HStack(Cover(song, { ratio: 1, radius: 8 }).width(48), Text(song.name), Button(playing ? "pause.fill" : "play.fill", page.playPause)),
+about && Rail(about.cast.map(one => VStack(Cover(one, { ratio: 1, radius: 50 }), Text(one.name, { lines: 1 })).width(90).onTap(() => page.open(one)))),
+```
+
+There is no other way out: no network, files, accounts or addresses. What a page knows stays on the device.
+
+### What a page can do
+
+| | |
+|---|---|
+| `page.open(item)` | its page, a person's, a channel, a section of the app (`page.open("section/music")`; the names are in `app.sections`) |
+| `page.play(item)` | at once, where `open` shows a page first: what was watched goes on, a playlist plays, a book is read on. Otherwise as `open` |
+| `page.favorite(item)` | follows a series, puts a film on the list, likes a song; again takes it back. `item.saved` says which |
+| `page.playPause()`, `next()`, `previous()`, `shuffle()`, `repeat()`, `seek(seconds)` | the music, on every page. In a scene `page.run(name, value)` |
+| `page.haptic()` | a light tap under the finger |
+| `page.save(name, value)` | (views) keeps a choice for all pages of the layout and after a restart: `page.saved.name`. JSON, 20 KB in all; null lets go of it |
+| `page.reload(question, options)` | (views) asks again, from a touch or `onAppear`, not while drawing; the last answer stays until the new one comes |
+| `page.follow(question, options, action)` | (scenes) as `fetch`, and `action` is called again when the answer changes. It gives a function that ends it |
+
+**Only a touch can open, play or change something.** Asked for while drawing, or by a scene nobody touched in the last 5 seconds, it is left out.
+`page.version` is 2 where all of this is there, and missing in an older app.
 
 `away` is true on a shelf, a book and a comic while a reader is open over the page: nobody sees it then, so nothing needs to move. `held` is true on a
 book and a comic opened from a shelf whose book already stands in the page's place (`shared/shelf.js`), so that it needn't come in again.
@@ -152,6 +201,12 @@ of the player, `Shade`, `onDrag` and `animation`. More here:
 
 - `Rail(…)` scrolls sideways. `{ spacing, inset }`; `inset` (20) is the room at its ends.
 - `Cover(item, { wide, ratio, radius, blur })` fills the width it gets; `blur` in points, for a cover as light behind others. `Picture("pictures/shelf.webp", { ratio, radius })`.
+- `Grid({ columns: 3, spacing: 12 }, …)`, or `{ min: 110 }` for as many as fit: rows and columns. `Pages({ inset: 20 }, …)`: one view at a time, a swipe apart.
+- `Progress(0.4, { width: 4, color, track })` is a bar, with `ring: true` a ring. `Gradient("#000", "#fff", { to: "trailing" })`, or `{ radial: true }`.
+- `TextField(text, text => { … }, { prompt })`, `Toggle("Large covers", page.saved.large, on => page.save("large", on))`, `Slider(value, value => { … }, { from, to, label })`,
+  and a menu: `Choices("ellipsis", [{ name: "Newest", icon: "clock", on: true, action: () => { … } }], { label })`; instead of a symbol it takes a view.
+- `.shadow(radius, color)`, `.rotation(degrees)`, `.blur(radius)`, `.clip(radius)` and `.ratio(1.5)` are for any view.
+- `.onAppear(() => pages.set(pages.value + 1))` is called when the view comes on screen: put it on the last one of a long list to ask for more. It can change `state`, nothing else.
 - A width in percent is of the page. Text takes `{ lines, align: "center" }`, and `.font(32, "bold", "serif")` also `rounded` and `monospaced`. Colours also `primary`, `secondary`, `accent`;
   the first two follow the appearance, and `page.dark` says which it is.
 - `background` on the outermost view is behind the whole page; on `detail` and `watch` it begins where the picture or the video ends. `page.open("search")` opens the search.
@@ -269,7 +324,7 @@ the safe area changed, `resize(width, height)`. One unit is one point at z = 0, 
 | `canvas(width, height)`, `texture(canvas)` | something to draw on in 2D, and that as a texture |
 | `room(blur)` | soft light all around, for glass and metal: `scene.environment = page.room(0.03)` |
 | `onTap(object, action, { label })` | `label` is what VoiceOver says, words or a function that gives them; always give one |
-| `open(item)`, `haptic()` | |
+| `open(item)`, `play(item)`, `favorite(item)`, `haptic()`, `follow(…)` | "What a page can do", above |
 | `run(name, value)`, `place`, `finger`, `moment` | with views, above |
 | `remove(object)` | takes it away and frees its memory; use it instead of `scene.remove` |
 

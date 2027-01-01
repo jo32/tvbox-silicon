@@ -65,6 +65,37 @@ import Testing
         await #expect(throws: PlayerLayoutError.self) { _ = try await PlayerLayoutScript.load(project) }
     }
 
+    /// What is typed or seen reaches the script, what it keeps is there at once, and nothing happens to the app without a touch.
+    @Test func aPageTakesInputAndKeepsNotes() async throws {
+        let project = try LayoutProject(files: ["project.json": #"{"pages":{"explore":"explore.js"}}"#, "explore.js": """
+            export default ({ page, state }) => {
+              const words = state(''), many = state(1), songs = page.load('music.liked');
+              page.reload('music.liked');
+              return VStack(
+                TextField(words.value, text => { words.value = text; }, { prompt: 'Find' }),
+                Toggle('Big', page.saved.big, on => page.save('big', on)),
+                Grid({ columns: 2 }, Array.from({ length: many.value }, (_, i) => Text(i).onAppear(() => { many.value = 3; page.play('a'); }))),
+                Choices('ellipsis', [{ name: 'New', action: () => { page.play({ id: 'x/1' }); page.favorite('x/1'); page.run('refresh'); page.reload('music.liked'); } }]),
+                Rectangle().fill(Gradient('#000', '#fff', { to: 'trailing' })).rotation(8).clip(4).shadow(9), Progress(songs ? songs.items.length : 7, { ring: true }));
+            };
+            """])
+        let script = try await PlayerLayoutScript.load(project, page: .explore)
+        let first = try await script.render(page: .object([:])), ask = try #require(first.asks.first)
+        #expect(first.view.children.map(\.kind) == [.field, .toggle, .grid, .choices, .shape, .progress])
+        #expect(first.view.children[4].options["fill"]?.object?["to"] == .string("trailing") && first.view.children[4].modifiers.map(\.name) == ["rotation", "clip", "shadow"] && first.view.children[5].options["value"] == .number(1))
+        // Asked again while drawing, each answer would ask for the next.
+        #expect(try await script.render(page: .object([:])).asks.isEmpty)
+        let typed = try await script.call(0, input: .string("\"文"), of: first.run)
+        #expect(typed.view.children[0].options["text"] == .string("\"文"))
+        let kept = try await script.call(1, input: .bool(true), of: typed.run)
+        #expect(kept.commands == [.init(name: "save", value: nil, text: #"{"big":true}"#)] && kept.view.children[1].options["on"] == .bool(true))
+        let seen = try await script.call(2, of: kept.run).quiet
+        #expect(seen.view.children[2].children.count == 3 && seen.commands.isEmpty)
+        let action = try #require(seen.view.children[3].options["items"]?.array?.first?.object?["action"]?.int)
+        let chosen = try await script.call(action, of: seen.run)
+        #expect(chosen.commands == [.init(name: "play", value: nil, text: "x/1"), .init(name: "favorite", value: nil, text: "x/1"), .init(name: "refresh", value: nil)] && chosen.asks == [ask])
+    }
+
     @MainActor @Test func theLibraryKeepsProjects() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))

@@ -7,6 +7,7 @@ import Foundation
 /// - `yingxia://play?url=<http(s) address>`: plays the address, as Settings › Play a URL does.
 /// - `yingxia://continue`: carries on with the latest title in Playback History.
 /// - `yingxia://continue-reading`: carries on with the book or comic read most recently (#8377).
+/// - `yingxia://layout/<id>`: a layout's page in the Layout Store, which its web page `/l/<id>` opens.
 ///
 /// Every part is checked here, so a link from anywhere can't reach more than these: text is trimmed and capped, a
 /// play link must be http or https with a host (never a file or another scheme). Anything else is nil and is left
@@ -19,6 +20,8 @@ public enum AppLink: Equatable, Sendable {
     case continueReading
     /// A Watch Together room, by its code (`yingxia://watch/K7PQ2M9X`).
     case watch(String)
+    /// A layout of the Layout Store, by its id.
+    case layout(String)
 
     public static let scheme = "yingxia"
     /// Longer than any title or key a person types; past it the link is refused rather than cut.
@@ -54,9 +57,26 @@ public enum AppLink: Equatable, Sendable {
         case "watch":
             guard path.count == 1, let code = WatchRoom.code(in: path[0]) else { return nil }
             self = .watch(code)
+        case "layout":
+            guard path.count == 1, let id = Self.layoutID(path[0]) else { return nil }
+            self = .layout(id)
         default:
             return nil
         }
+    }
+
+    /// The layout someone pasted the link of, the web page's or the app's own; nil for any other text.
+    public static func layout(in text: String) -> String? {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        if case .layout(let id)? = AppLink(url: url) { return id }
+        let path = url.path(percentEncoded: false).split(separator: "/").map(String.init)
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host()?.lowercased() == Audience.website.host(), path.count == 2, path[0] == "l" else { return nil }
+        return layoutID(path[1])
+    }
+    /// `l-` and 16 hexadecimal digits; a web address leaves the `l-` out.
+    private static func layoutID(_ text: String) -> String? {
+        let digits = text.hasPrefix("l-") ? String(text.dropFirst(2)) : text
+        return digits.count == 16 && digits.allSatisfy { "0123456789abcdef".contains($0) } ? "l-" + digits : nil
     }
 
     /// A web page of Yingxia's own: a Watch Together invitation, a shared recommendation, profile or playlist, or the
@@ -87,6 +107,9 @@ public enum AppLink: Equatable, Sendable {
         case let .watch(code):
             components.host = "watch"
             components.path = "/" + code
+        case let .layout(id):
+            components.host = "layout"
+            components.path = "/" + id
         }
         return components.url!
     }

@@ -4,7 +4,7 @@ import Foundation
 /// A view of a player layout as its script returned it (ScriptAssets/player/prelude.js): what it is, its options, what was
 /// done to it in order, and what it holds.
 public struct PlayerLayoutNode: Sendable, Equatable {
-    public enum Kind: String, Sendable { case v, h, z, fits, spacer, text, icon, shape, shade, button, part, rail, cover }
+    public enum Kind: String, Sendable { case v, h, z, fits, spacer, text, icon, shape, shade, button, part, rail, cover, grid, pages, progress, field, toggle, slider, choices }
     public struct Modifier: Sendable, Equatable {
         public let name: String
         public let value: JSONValue
@@ -161,7 +161,7 @@ public struct PlayerLayoutEngine {
         case .part, .text, .icon: return host.size(of: node, width: width, height: height)
         case .shape: return CGSize(width: width ?? 10, height: height ?? 10)
         // Only the app's pages have them (App/LayoutViewsPage.swift).
-        case .rail, .cover: return nil
+        case .rail, .cover, .grid, .pages, .progress, .field, .toggle, .slider, .choices: return nil
         case .spacer, .shade: return .zero
         case .button: return node.children.first.flatMap { size($0, $0.modifiers.count, width, height) }
         case .fits: return fitting(node, width).flatMap { size($0, $0.modifiers.count, width, height) }
@@ -334,7 +334,7 @@ public struct PlayerLayoutEngine {
             PlayerLayoutItem(id: node.id, content: content, frame: rect, options: node.options, opacity: context.opacity, scrubs: context.scrubs, motion: context.motion)
         }
         switch node.kind {
-        case .spacer, .rail, .cover: break
+        case .spacer, .rail, .cover, .grid, .pages, .progress, .field, .toggle, .slider, .choices: break
         case .part: result.items.append(item(.part(node.part ?? "")))
         case .text: result.items.append(item(.text))
         case .icon: result.items.append(item(.icon))

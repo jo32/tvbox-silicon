@@ -629,14 +629,28 @@ import CoreAudio
         pictureReadiness.displayChanged(ready)
         if ready { revealPictureIfReady() }
     }
-    private func revealPictureIfReady() {
+    /// `drawing`: frames of this item are known to be drawn.
+    private func revealPictureIfReady(drawing: Bool = false) {
         guard let item, player.currentItem === item else { return }
-        let hasFrameRate = item.tracks.contains { $0.assetTrack?.mediaType == .video && $0.isEnabled && $0.currentVideoFrameRate > 0 }
-        guard pictureReadiness.shouldReveal(itemReady: item.status == .readyToPlay,
-                                            pendingResume: pendingResume != nil || restoringPosition,
-                                            checkingPicture: checkingPicture,
-                                            repackagingSegments: repackagingSegments,
-                                            hasVideoFrameRate: hasFrameRate) else { return }
+        func reveals(drawing: Bool) -> Bool {
+            pictureReadiness.shouldReveal(itemReady: item.status == .readyToPlay,
+                                          pendingResume: pendingResume != nil || restoringPosition,
+                                          checkingPicture: checkingPicture,
+                                          repackagingSegments: repackagingSegments,
+                                          hasVideoFrameRate: drawing)
+        }
+        guard reveals(drawing: drawing) else {
+            // Only the frames are missing: they are counted away from the main thread (`DrawnFrames`), then asked again.
+            guard !drawing, countingFrames != ObjectIdentifier(item), reveals(drawing: true) else { return }
+            countingFrames = ObjectIdentifier(item)
+            Task { [weak self] in
+                let rate = await DrawnFrames.rate(item)
+                guard let self else { return }
+                if countingFrames == ObjectIdentifier(item) { countingFrames = nil }
+                if rate > 0, self.item === item { revealPictureIfReady(drawing: true) }
+            }
+            return
+        }
         noteLivePlay(.picture)
         showPicture(delay: 0, frame: true)
     }
@@ -1053,6 +1067,8 @@ import CoreAudio
     @ObservationIgnored private var requiredRate = RequiredRate()
     /// The playing item's access and error logs for the once-a-second sample, read off the main thread (#6517).
     @ObservationIgnored private let itemLogs = ItemLogReader()
+    /// The item whose drawn frames `revealPictureIfReady` is asking for.
+    @ObservationIgnored private var countingFrames: ObjectIdentifier?
     /// How fast the opening video comes in, and whether this item was asked for the short buffer it then starts on.
     @ObservationIgnored private var openingStart = OpeningStart()
     @ObservationIgnored private var openingBuffer = false
@@ -3667,15 +3683,19 @@ import CoreAudio
                 let video = item.tracks.filter { $0.assetTrack?.mediaType == .video }
                 // Only frames drawn end the check (#585): a layer can report itself ready for an HEVC-in-TS picture
                 // that never draws, and stopping here would leave that stream black with sound (#2032).
-                if video.contains(where: { $0.isEnabled && $0.currentVideoFrameRate > 0 }) {
+                let rate = await DrawnFrames.rate(video)
+                guard self.generation == active, self.item === item else {
+                    decision("abandoned stage=frames tick=\(tick)")
+                    return
+                }
+                if rate > 0 {
                     // Frames are drawn: a black screen from here is the reveal or display layer, not the stream.
                     // shows=false with checking=true names the gate still holding the waiting screen up.
-                    let rate = video.map(\.currentVideoFrameRate).max() ?? 0
-                    decision("frames tick=\(tick) rate=\(String(format: "%.1f", Double(rate))) "
+                    decision("frames tick=\(tick) rate=\(String(format: "%.1f", rate)) "
                         + "shows=\(self.showsPicture) checking=\(self.checkingPicture) "
                         + "external=\(self.player.isExternalPlaybackActive) front=\(Self.inFront)")
                     self.checkingSegmentsActive = false
-                    self.revealPictureIfReady()
+                    self.revealPictureIfReady(drawing: true)
                     return
                 }
                 // The rate counts frames drawn, so it reads 0 too for a picture nothing draws (a hidden or minimized
@@ -3910,7 +3930,9 @@ import CoreAudio
                 guard let self, !Task.isCancelled, self.generation == active, self.item === item, self.player.currentItem === item else { return }
                 // Only frames drawn count, as in `checkSegmentedPicture`: a layer can call itself ready for a picture it
                 // never draws (#2032).
-                if !ignoresFrames, item.tracks.contains(where: { $0.assetTrack?.mediaType == .video && $0.isEnabled && $0.currentVideoFrameRate > 0 }) {
+                let drawn = ignoresFrames ? 0 : await DrawnFrames.rate(item)
+                guard !Task.isCancelled, self.generation == active, self.item === item, self.player.currentItem === item else { return }
+                if drawn > 0 {
                     Diagnostics.shared.record(.info, "player", "repackaged picture draws after=\(String(format: "%.1f", dark))s")
                     return
                 }
@@ -5881,6 +5903,25 @@ enum AudioOutput {
         })
     }
     #endif
+}
+
+/// The frames a second an item draws, asked away from the main thread: `currentVideoFrameRate` waits on the item's own
+/// queue, as `accessLog()` does, and held the app for two seconds while a stream was opening (hang report 9c72941655cb).
+@MainActor enum DrawnFrames {
+    /// 0 while no enabled picture track draws.
+    static func rate(_ item: AVPlayerItem) async -> Double {
+        await rate(item.tracks.filter { $0.assetTrack?.mediaType == .video })
+    }
+    static func rate(_ video: [AVPlayerItemTrack]) async -> Double {
+        let enabled = video.filter(\.isEnabled)
+        guard !enabled.isEmpty else { return 0 }
+        nonisolated(unsafe) let tracks = enabled
+        return await withCheckedContinuation { answer in
+            DispatchQueue.global(qos: .userInitiated).async {
+                answer.resume(returning: tracks.map { Double($0.currentVideoFrameRate) }.max() ?? 0)
+            }
+        }
+    }
 }
 
 /// An `AVPlayerItem`'s access and error logs, read on a background queue. Both calls wait on the item's own queue, and

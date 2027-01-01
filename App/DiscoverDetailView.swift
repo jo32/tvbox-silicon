@@ -502,7 +502,7 @@ struct DiscoverDetailView: View {
     // MARK: Layout projects (ScriptAssets/layouts/guide.md)
 
     private var layoutTitle: PageData.Title {
-        .init(name: ContentText.display(details?.name ?? item.name), overview: overview, kind: item.mediaType.rawValue, genres: details?.genres.joined(separator: " / ") ?? item.genreNames,
+        .init(id: "title/" + item.key, name: ContentText.display(details?.name ?? item.name), overview: overview, kind: item.mediaType.rawValue, genres: details?.genres.joined(separator: " / ") ?? item.genreNames,
               year: details?.year ?? item.year, rating: details?.rating ?? item.rating, minutes: details?.runtime.map { Double($0) }, poster: existingCover, backdrop: details?.backdrop ?? item.backdrop)
     }
     /// The sections of the page as it is, for a script whose base is standard.

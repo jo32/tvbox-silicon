@@ -5716,7 +5716,7 @@
 "Music Player" = "Music Player";
 "Title Page" = "Title Page";
 "The page “%@” shows the standard layout. %@" = "The page “%@” shows the standard layout. %@";
-"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows.";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere.";
 "The layout's script failed: %@" = "The layout's script failed: %@";
 "The layout's script took too long." = "The layout's script took too long.";
 "The layout has no Back button." = "The layout has no Back button.";
@@ -5957,5 +5957,6 @@
 "Sample titles. Scroll and tap as in the app." = "Sample titles. Scroll and tap as in the app.";
 "Duplicate Project" = "Duplicate Project";
 "Added to My Layouts" = "Added to My Layouts";
+"It's in the store now" = "It's in the store now";
 "Published by Me" = "Published by Me";
 "Hidden: only you can see it in the store now." = "Hidden: only you can see it in the store now.";

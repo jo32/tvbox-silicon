@@ -34,7 +34,7 @@ import TVCore
     }
 
     /// TMDB's genre ids for films and for shows (shows have no horror, romance or thriller of their own).
-    private static let genres: [String: (movie: Int?, tv: Int?)] = [
+    static let genres: [String: (movie: Int?, tv: Int?)] = [
         "action": (28, 10759), "adventure": (12, 10759), "animation": (16, 16), "comedy": (35, 35), "crime": (80, 80),
         "documentary": (99, 99), "drama": (18, 18), "family": (10751, 10751), "fantasy": (14, 10765), "history": (36, nil),
         "horror": (27, nil), "kids": (nil, 10762), "mystery": (9648, 9648), "reality": (nil, 10764), "romance": (10749, nil),

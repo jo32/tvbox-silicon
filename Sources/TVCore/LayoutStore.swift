@@ -37,6 +37,8 @@ public enum LayoutStore {
         private var said: Words? { words[LayoutStore.language] ?? (LayoutStore.language.hasPrefix("zh") ? words["zh-Hans"] : nil) }
         public var name: String { said?.title.flatMap { $0.isEmpty ? nil : $0 } ?? title }
         public var about: String { said?.summary.flatMap { $0.isEmpty ? nil : $0 } ?? summary }
+        /// Its web page, for others: it shows the pictures and opens the layout in the app.
+        public var link: URL { LayoutStore.link(id) }
         public var drawn: [LayoutProject.Page] { pages.compactMap(LayoutProject.Page.init) }
     }
     public struct List: Codable, Sendable { public let layouts: [Layout]; public let next: Int? }
@@ -78,6 +80,7 @@ public enum LayoutStore {
         // A server that has no store yet knows no such address.
         do { return try await answer("v1/layouts", items: items) } catch Failure.refused { throw AccountService.Failure.unavailable }
     }
+    public static func link(_ id: String) -> URL { Audience.website.appending(path: "l/" + (id.hasPrefix("l-") ? String(id.dropFirst(2)) : id)) }
     public static func layout(_ id: String) async throws -> Layout { try await answer("v1/layouts/\(id)") }
     static func versions(_ ids: [String]) async throws -> [String: Int] {
         struct Body: Decodable { let versions: [String: Int] }
