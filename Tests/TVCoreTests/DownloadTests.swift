@@ -385,3 +385,56 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
 }
+
+/// Removing a song that is still downloading waits for its transfer to unwind before the last
+/// sweep, as removing an episode does (#11055): files the cancelled transfer writes after the
+/// folder was moved aside do not stay behind as an orphan, and a folder outside the index is
+/// swept at the next launch.
+@MainActor @Test func removingADownloadingSongLeavesNoOrphanFolder() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "music-removed-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = MusicDownloadLibrary(root: root)
+    let song = MusicTrack(platform: .qq, songID: "gone", title: "Gone", artists: ["A"])
+    var started = false
+    library.resolver = { _ in
+        started = true
+        // Slow to answer, and slower to notice it was cancelled: the folder is written into
+        // after `remove` has already moved it aside.
+        try? await Task.sleep(for: .milliseconds(300))
+        let folder = root.appending(path: song.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data("late".utf8).write(to: folder.appending(path: "media.mp3"))
+        throw CancellationError()
+    }
+    library.download([song])
+    for _ in 0..<200 where !started { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(started)
+    library.remove([song.id])
+    #expect(library.items.isEmpty)
+    let folder = root.appending(path: song.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+    func leftovers() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Removed").path).count) ?? 0 }
+    for _ in 0..<200 where FileManager.default.fileExists(atPath: folder.path) || leftovers() > 0 {
+        try await Task.sleep(for: .milliseconds(25))
+    }
+    #expect(!FileManager.default.fileExists(atPath: folder.path))
+    #expect(leftovers() == 0)
+
+    // A folder no song in the index owns (a crash's, an older build's) goes at the next launch;
+    // a kept song's folder stays.
+    let kept = MusicTrack(platform: .qq, songID: "kept", title: "Kept", artists: ["A"])
+    let orphan = root.appending(path: "qq%3Aorphan")
+    try FileManager.default.createDirectory(at: orphan, withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: orphan.appending(path: "media.mp3"))
+    let keptFolder = root.appending(path: kept.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+    try FileManager.default.createDirectory(at: keptFolder, withIntermediateDirectories: true)
+    try Data("fLaC".utf8).write(to: keptFolder.appending(path: "audio.flac"))
+    try JSONEncoder().encode([MusicDownload(track: kept, created: Date(), status: .completed, media: "audio.flac")])
+        .write(to: root.appending(path: "music-downloads.json"))
+    // The index rows the first library saved are the readable index here; write the kept song
+    // through it by downloading nothing: a fresh library on the JSON alone would need the rows gone.
+    let relaunched = MusicDownloadLibrary(root: root)
+    #expect(!FileManager.default.fileExists(atPath: orphan.path))
+    for _ in 0..<200 where leftovers() > 0 { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(leftovers() == 0)
+    _ = relaunched
+}
