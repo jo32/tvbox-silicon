@@ -86,10 +86,17 @@ private func song(_ title: String, _ id: String) -> MusicTrack {
     let playlists = MusicPlaylists(defaults: defaults, compresses: false)
     #expect(playlists.playlist("p")?.tracks == [a, b, c])
     #expect(playlists.playlist("p")?.tracks(in: .added) == [c, b, a])
+    // Oldest first (#11756) reads the same undated songs in the order they were added.
+    #expect(playlists.playlist("p")?.tracks(in: .addedOldest) == [a, b, c])
     // Their own order stays; a song added now goes on top (#7862).
     playlists.add([d], to: "p")
     #expect(playlists.playlist("p")?.tracks == [d, a, b, c])
     #expect(playlists.playlist("p")?.tracks(in: .added) == [d, c, b, a])
+    // The undated songs came before the dated one, so oldest first keeps them ahead of it.
+    #expect(playlists.playlist("p")?.tracks(in: .addedOldest) == [a, b, c, d])
+    // Liked Songs offer the same two directions (#11756): newest first as liked, oldest first read back.
+    #expect(MusicLikedArrangement.groups([d, c, b, a], order: .added).first?.tracks == [d, c, b, a])
+    #expect(MusicLikedArrangement.groups([d, c, b, a], order: .addedOldest).first?.tracks == [a, b, c, d])
 }
 
 /// #6236: the dates travel with iCloud sync; a device from before dates sends none, and the dates here stay.

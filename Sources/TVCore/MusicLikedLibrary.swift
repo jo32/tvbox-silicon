@@ -20,14 +20,15 @@ public struct MusicLikedArtist: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
-/// How Liked Songs are ordered (#5536): as they were liked, newest first, or by title, artist or album, the last two
-/// under a heading for each artist or album.
+/// How Liked Songs are ordered (#5536): as they were liked, newest or oldest first (#11756, as a playlist's page
+/// offers), or by title, artist or album, the last two under a heading for each artist or album.
 public enum MusicLikedOrder: String, CaseIterable, Codable, Sendable {
-    case added, title, artist, album
+    case added, addedOldest, title, artist, album
 
     public var name: String {
         switch self {
-        case .added: L10n.text("Date Added")
+        case .added: L10n.text("Date Added") + " · " + L10n.text("Newest First")
+        case .addedOldest: L10n.text("Date Added") + " · " + L10n.text("Oldest First")
         case .title: L10n.text("Title")
         case .artist: L10n.text("Artist")
         case .album: L10n.text("Album")
@@ -36,7 +37,7 @@ public enum MusicLikedOrder: String, CaseIterable, Codable, Sendable {
 
     public var symbol: String {
         switch self {
-        case .added: "calendar"
+        case .added, .addedOldest: "calendar"
         case .title: "textformat"
         case .artist: "music.mic"
         case .album: "square.stack"
@@ -65,8 +66,10 @@ public enum MusicLikedArrangement {
     public static func groups(_ tracks: [MusicTrack], order: MusicLikedOrder, artist: String? = nil) -> [MusicLikedGroup] {
         let shown = artist.map { wanted in tracks.filter { $0.artists.contains { MusicLikedArtist.key($0) == wanted } } } ?? tracks
         switch order {
-        case .added:
-            return shown.isEmpty ? [] : [MusicLikedGroup(id: "all", title: nil, tracks: shown)]
+        case .added, .addedOldest:
+            // Liked songs arrive newest first, so oldest first is the same list read back.
+            let listed = order == .added ? shown : Array(shown.reversed())
+            return shown.isEmpty ? [] : [MusicLikedGroup(id: "all", title: nil, tracks: listed)]
         case .title:
             return shown.isEmpty ? [] : [MusicLikedGroup(id: "all", title: nil, tracks: sorted(shown, by: \.title))]
         case .artist:
