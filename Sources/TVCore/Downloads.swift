@@ -527,16 +527,19 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         schedule()
     }
 
-    /// Deletes the finished downloads older than `autoDeleteDays`, through the same `remove` a row's Delete uses.
-    /// A download still running, paused or failed is left alone: it is work in hand, not a cache. Returns how many
-    /// went, for the tests and for the note a page may show.
+    /// Deletes the finished downloads kept longer than `autoDeleteDays` since they finished, through the same
+    /// `remove` a row's Delete uses. The age counts from finishing, not from queueing: one that waited or was
+    /// paused for most of that time and has only just finished is not deleted at once. A download finished
+    /// before that time was kept counts from when it was queued. A download still running, paused or failed
+    /// is left alone: it is work in hand, not a cache. Returns how many went, for the tests and for the note
+    /// a page may show.
     @discardableResult
     public func pruneOld(now: Date = Date()) -> Int {
         loadIfNeeded()
         let days = autoDeleteDays
         guard days > 0 else { return 0 }
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
-        let ids = items.filter { $0.status == .completed && $0.created < cutoff }.map(\.id)
+        let ids = items.filter { $0.status == .completed && ($0.finished ?? $0.created) < cutoff }.map(\.id)
         guard !ids.isEmpty else { return 0 }
         remove(ids)
         return ids.count
