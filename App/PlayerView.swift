@@ -3722,6 +3722,11 @@ private struct DesktopPlaybackView: View {
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @State private var fullScreen = false
+    /// The time and battery are kept in the top-left corner, so the speed line goes under them there
+    /// instead of staying top-right, as on iPhone (#11832).
+    private var speedUnderStatusOnLeft: Bool {
+        fullScreen && showsStatus && alwaysShowsStatus && statusOnTopLeft && !showsChrome && !pip.active
+    }
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
@@ -3855,14 +3860,15 @@ private struct DesktopPlaybackView: View {
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
                 .animation(.smooth(duration: 0.25), value: session.playerNotice)
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
-                // With the controls hidden and Always Show keeping the time and battery in that corner, it sits under
-                // them instead of on them, as on iPhone (#7944).
+                // With the controls hidden and Always Show keeping the time and battery in a corner, it sits under
+                // them on that side instead of on them, as on iPhone (#7944, #11832).
                 if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
                                               controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
-                        .padding(.trailing, 16)
-                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !statusOnTopLeft && !pip.active) ? 60 : 16)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(speedUnderStatusOnLeft ? .leading : .trailing, 16)
+                        .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: speedUnderStatusOnLeft ? .topLeading : .topTrailing)
                         .animation(.easeOut(duration: 0.2), value: showsChrome)
                 }
                 // Over the picture, clear of the subtitles at the bottom, which the viewer watches while syncing.
