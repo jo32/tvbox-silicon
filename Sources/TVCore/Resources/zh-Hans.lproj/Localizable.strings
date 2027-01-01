@@ -5851,3 +5851,11 @@
 "Removed" = "已移除";
 "Still in Playback History" = "仍在播放历史中";
 "Remove from Continue Watching" = "从继续观看移除";
+
+"Updated the existing subscription. Sources: %lld · Live playlists: %lld" = "已更新已有订阅。站源：%lld · 直播列表：%lld";
+
+"Updated the existing radio playlist (%lld stations). Listen in Music › Radio." = "已更新已有电台列表（%lld 个电台）。在音乐 › 电台收听。";
+
+"Updated the existing Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "已更新已有 Venera 漫画源列表（%lld 个源）。在漫画源里选择要安装的。";
+
+"Updated the existing Legado book source list (%lld sources). Search and read in Novels." = "已更新已有 Legado 书源列表（%lld 个源）。在小说里搜索阅读。";

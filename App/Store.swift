@@ -1775,25 +1775,40 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 }
                 keepImported(selected, title: title, url: url, group: group)
             case .directory(let entries):
-                let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
+                let added = entries.filter { entry in !subscriptions.contains { $0.isSameSubscription(as: entry.address) } }
                 subscriptions += added
                 notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
             case .radioPlaylist(let stations):
                 // Kept with Music › Radio, which refreshes it; the address as typed, since a redirect may move.
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                let known = RadioStations.shared.playlists.contains {
+                    SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(url)
+                }
                 RadioStations.shared.keep(stations, from: url, name: title)
-                notice = L10n.text("Added a radio playlist (%lld stations). Listen in Music › Radio.", stations.count)
+                notice = known
+                    ? L10n.text("Updated the existing radio playlist (%lld stations). Listen in Music › Radio.", stations.count)
+                    : L10n.text("Added a radio playlist (%lld stations). Listen in Music › Radio.", stations.count)
             case .comicSources(let count):
                 // Comic source lists feed Manga (and show it); they are listed under Subscriptions too.
                 // The name typed for it is kept, as a book source list's is (#3501).
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                let known = MangaStore.shared.repositories.contains {
+                    SubscriptionAddress.canonicalKey($0) == SubscriptionAddress.canonicalKey(url)
+                }
                 MangaStore.shared.addRepository(url, name: title)
-                notice = L10n.text("Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.", count)
+                notice = known
+                    ? L10n.text("Updated the existing Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.", count)
+                    : L10n.text("Added a Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.", count)
             case .novelSources(let count, let data):
                 // Book source lists feed Novels (and show it); they are listed under Subscriptions too.
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
+                let known = NovelStore.shared.lists.contains {
+                    SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(url)
+                }
                 try NovelStore.shared.addList(url, data: data, name: title)
-                notice = L10n.text("Added a Legado book source list (%lld sources). Search and read in Novels.", count)
+                notice = known
+                    ? L10n.text("Updated the existing Legado book source list (%lld sources). Search and read in Novels.", count)
+                    : L10n.text("Added a Legado book source list (%lld sources). Search and read in Novels.", count)
             case .novelIndex(let offers):
                 // A page of lists (or a Legado subscription source that opens one): Book Sources offers them one by one.
                 NovelStore.shared.offer(offers)
@@ -1867,15 +1882,30 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Keeps an imported subscription (#3216): adds or turns on its entry, files it into `group`, remembers its address
     /// and says how many sources and live playlists came in.
     private func keepImported(_ value: Subscription, title: String, url: URL, group: String?) {
-        let entry = SubscriptionEntry.newlyAdded(address: url.absoluteString, name: title)
-        if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
-            subscriptions[index].enabled = true
-            if !title.isEmpty { subscriptions[index].name = title }
-        } else { subscriptions.append(entry) }
+        // An address already kept — spelled another way, or the address its copy redirected to —
+        // is updated in place: its entry, name (unless this import typed one), note, switches and
+        // place in the list stay, and the fresh copy replaces the saved one. Only a new address
+        // adds an entry, so importing the same subscription twice never lists it twice.
+        let known = subscriptions.firstIndex {
+            $0.isSameSubscription(as: url.absoluteString)
+                || documents[$0.address].map { SubscriptionAddress.canonicalKey($0.origin) } == SubscriptionAddress.canonicalKey(url)
+                || documents[$0.address].map { SubscriptionAddress.canonicalKey($0.origin) } == SubscriptionAddress.canonicalKey(value.origin)
+        }
+        let entry: SubscriptionEntry
+        if let known {
+            subscriptions[known].enabled = true
+            if !title.isEmpty { subscriptions[known].name = title }
+            entry = subscriptions[known]
+        } else {
+            entry = SubscriptionEntry.newlyAdded(address: url.absoluteString, name: title)
+            subscriptions.append(entry)
+        }
         keep(value, for: entry)
         if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
-        if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
-        notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+        if persistsChanges { defaults.set(entry.address, forKey: "subscriptionAddress") }
+        notice = known == nil
+            ? L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+            : L10n.text("Updated the existing subscription. Sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
     }
 
     /// The held subscription `presenter`'s review shows now, if any (#3216).

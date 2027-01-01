@@ -5853,3 +5853,11 @@
 "Removed" = "Removed";
 "Still in Playback History" = "Still in Playback History";
 "Remove from Continue Watching" = "Remove from Continue Watching";
+
+"Updated the existing subscription. Sources: %lld · Live playlists: %lld" = "Updated the existing subscription. Sources: %lld · Live playlists: %lld";
+
+"Updated the existing radio playlist (%lld stations). Listen in Music › Radio." = "Updated the existing radio playlist (%lld stations). Listen in Music › Radio.";
+
+"Updated the existing Venera comic source list (%lld sources). Choose the ones to install in Comic Sources." = "Updated the existing Venera comic source list (%lld sources). Choose the ones to install in Comic Sources.";
+
+"Updated the existing Legado book source list (%lld sources). Search and read in Novels." = "Updated the existing Legado book source list (%lld sources). Search and read in Novels.";
