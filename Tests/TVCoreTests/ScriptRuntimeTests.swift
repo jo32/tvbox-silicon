@@ -321,6 +321,46 @@ final class CookieEchoServer: @unchecked Sendable {
     await runtime.forgetAll()
 }
 
+/// A search left while the site answers takes the promise it shared with it. The next page opened only waits for that
+/// promise, so it is asked again of a fresh session instead of failing; a call that sent a request first is not.
+@Test func aCallThatOnlyWaitedForACancelledOneIsAskedAgain() async throws {
+    let server = try await CookieEchoServer.start()
+    defer { server.stop() }
+    let name = "shared-\(UUID().uuidString).js", file = ImportedFiles.directory.appendingPathComponent(name)
+    try FileManager.default.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try Data("""
+    let login;
+    const slow = wait => login ??= new Promise(resolve => setTimeout(resolve, wait));
+    export default {
+        async search() { await slow(30000); return { list: [] }; },
+        async home() { await slow(0); return { list: [] }; },
+        async detail() { req('\(server.url.absoluteString)'); await slow(0); return { list: [] }; }
+    };
+    """.utf8).write(to: file)
+    let script = ImportedFiles.address(named: name)
+    let site = Site(key: "shared", name: "Shared", type: 3, api: script.absoluteString, raw: [:])
+    let runtime = ScriptRuntime()
+    @Sendable func request(_ params: [String: String]) async throws -> [String: JSONValue] {
+        try await runtime.request(site: site, scriptURL: script, params: params, http: HTTPClient(), origin: script.deletingLastPathComponent())
+    }
+    func leaveASearch() async throws {
+        let search = Task { try await request(["wd": "query"]) }
+        try await Task.sleep(for: .milliseconds(600))
+        search.cancel()
+        _ = try? await search.value
+    }
+    try await leaveASearch()
+    async let one = request([:]), two = request([:])
+    let lists = try await [one, two].map { $0["list"]?.array?.count }
+    #expect(lists == [0, 0])
+    await runtime.forgetAll()
+    try await leaveASearch()
+    await #expect(throws: TVError.self) { try await request(["ids": "1"]) }
+    #expect(try await request([:])["list"]?.array?.isEmpty == true)
+    await runtime.forgetAll()
+}
+
 /// Sources written for Node call `crypto.createHash`: "crypto is not defined" stopped one on 45 devices. CryptoJS takes
 /// its random numbers from the same global, and a password given to it needs them.
 @Test func scriptsHaveNodesHashesAndRandomNumbers() async throws {
