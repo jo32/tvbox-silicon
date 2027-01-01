@@ -96,6 +96,8 @@ final class MPVPlayback {
     @ObservationIgnored private let opened = Date()
     @ObservationIgnored private var ended = false
     @ObservationIgnored private var seekStarted: Date?
+    /// Frames mpv dropped, as the clock last read it: `stop` must not wait for the core.
+    @ObservationIgnored private var dropped: Int64 = -1
     /// Settings › Subtitle Style changing while the file plays (`applySubtitleStyle`).
     @ObservationIgnored private var styleObserver: NSObjectProtocol?
     @ObservationIgnored private var aether: AetherBridging?
@@ -193,14 +195,24 @@ final class MPVPlayback {
                 ticks += 1
                 // Not before the first frame: a read waits for mpv's core, which may be waiting for the main thread.
                 if self.started, let player = self.player {
-                    if let time = player.double("time-pos"), time.isFinite {
-                        if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                    // Keep the rest on the existing quarter-second cadence, even while subtitle clocks run at 20 Hz.
+                    let full = !fast || ticks % 5 == 0
+                    let sought = self.seekStarted
+                    let now = await player.read { player in
+                        (time: player.double("time-pos"), cache: full ? player.string("demuxer-cache-state") : nil,
+                         dropped: full ? player.int("frame-drop-count") : nil)
+                    }
+                    // Stopped, or another file, while waiting for the answer.
+                    guard !Task.isCancelled, self.player === player else { return }
+                    // A seek that began or ended meanwhile: this is the time before it.
+                    if let time = now.time, time.isFinite, self.seekStarted == sought {
+                        if full { self.position = max(0, time) }
                         self.subtitleClock?(max(0, time))
                     }
-                    // Keep this on the existing quarter-second cadence, even while subtitle clocks run at 20 Hz.
-                    if !fast || ticks % 5 == 0 {
+                    if full {
+                        if let dropped = now.dropped { self.dropped = dropped }
                         // Set only when it changed: an @Observable property notifies on every set, equal or not.
-                        let ranges = PlaybackBuffer.mpvRanges(player.string("demuxer-cache-state"), duration: self.duration)
+                        let ranges = PlaybackBuffer.mpvRanges(now.cache, duration: self.duration)
                         if ranges != self.bufferedRanges { self.bufferedRanges = ranges }
                     }
                 }
@@ -219,13 +231,17 @@ final class MPVPlayback {
     private func sampleSync() {
         guard started, !paused, Date().timeIntervalSince(syncSampled) >= 60 else { return }
         syncSampled = Date()
-        func seconds(_ value: Double?) -> String { value.map { String(format: "%.3f", $0) } ?? "-" }
         if let player {
-            Diagnostics.shared.record(.info, "player", "sync sample engine=mpv at=\(Int(position))s "
-                + "avsync=\(seconds(player.double("avsync"))) total-avsync-change=\(seconds(player.double("total-avsync-change"))) "
-                + "dropped=\(player.int("frame-drop-count") ?? -1) decoder-dropped=\(player.int("decoder-frame-drop-count") ?? -1) "
-                + "delayed=\(player.int("vo-delayed-frame-count") ?? -1) mistimed=\(player.int("mistimed-frame-count") ?? -1) "
-                + "speed=\(speed) buffering=\(buffering)")
+            let heading = "sync sample engine=mpv at=\(Int(position))s ", state = "speed=\(speed) buffering=\(buffering)"
+            Task {
+                let counts = await player.read { player in
+                    func seconds(_ name: String) -> String { player.double(name).map { String(format: "%.3f", $0) } ?? "-" }
+                    return "avsync=\(seconds("avsync")) total-avsync-change=\(seconds("total-avsync-change")) "
+                        + "dropped=\(player.int("frame-drop-count") ?? -1) decoder-dropped=\(player.int("decoder-frame-drop-count") ?? -1) "
+                        + "delayed=\(player.int("vo-delayed-frame-count") ?? -1) mistimed=\(player.int("mistimed-frame-count") ?? -1) "
+                }
+                Diagnostics.shared.record(.info, "player", heading + counts + state)
+            }
         } else if aether != nil {
             Diagnostics.shared.record(.info, "player", "sync sample engine=aether at=\(Int(position))s "
                 + "speed=\(speed) buffering=\(buffering)")
@@ -272,7 +288,7 @@ final class MPVPlayback {
             aetherSource?.close(); aetherSource = nil
         }
         if let player {
-            Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(started ? player.int("frame-drop-count") ?? -1 : -1)")
+            Diagnostics.shared.record(.info, "mpv", "stop at=\(Int(position))s dropped=\(dropped)")
             player.stop()
             self.player = nil
         }
@@ -458,8 +474,11 @@ final class MPVPlayback {
             // The line's start as mpv shows it, less the delay: its own time. Read only once the first frame is out.
             guard started else { return }
             let line = text ?? ""
-            let shown = line.isEmpty ? player.double("time-pos") : player.double("sub-start") ?? player.double("time-pos")
-            if let shown, shown.isFinite { heard.record(line, at: shown - subtitleDelay) }
+            Task { [weak self] in
+                let shown = await player.read { player in line.isEmpty ? player.double("time-pos") : player.double("sub-start") ?? player.double("time-pos") }
+                guard let self, self.player === player, let shown, shown.isFinite else { return }
+                self.heard.record(line, at: shown - self.subtitleDelay)
+            }
         case .text:
             break
         case .endFile(let reason, let error):

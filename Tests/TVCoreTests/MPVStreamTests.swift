@@ -59,9 +59,11 @@ import Testing
         player.seek(2.5, relative: false)
         try await frames(2, events)
         #expect(events.snapshot.restarts >= 2)
-        #expect((player.double("time-pos") ?? 0) >= 2.4)
+        #expect(await player.read { $0.double("time-pos") ?? 0 } >= 2.4)
         #expect(HLSUpstream.sent(id) > 0)
         player.stop()
+        // A read after the stop waits its turn behind the core's end and finds nothing (5e342a3e6a8e).
+        #expect(await player.read { $0.double("time-pos") } == nil)
         await proxy.stop()
     }
 }
