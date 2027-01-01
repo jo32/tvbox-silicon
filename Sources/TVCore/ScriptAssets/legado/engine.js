@@ -327,7 +327,7 @@ function makeSource(json) {
     return Object.assign(Object.create({
         // Rhino reads a Java getter as a property too: `source.key + '/search'`.
         key, tag: json.bookSourceName ?? key,
-        getKey() { return key; }, getTag() { return json.bookSourceName ?? key; },
+        getKey() { return key; }, getSource() { return this; }, getTag() { return json.bookSourceName ?? key; },
         put(k, v) { store.set('v', k, v); return v; }, get(k) { return store.get('v', k); },
         getVariable() { return store.get('sourceVariable', 'v'); }, putVariable(v) { if (v == null) store.remove('sourceVariable', 'v'); else store.set('sourceVariable', 'v', v); },
         setVariable(v) { this.putVariable(v); },
@@ -434,8 +434,15 @@ class Chapter extends RuleData {
 const stringMap = map => Object.fromEntries(Object.entries(map ?? {}).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]));
 
 // --- Responses -------------------------------------------------------------------------------
+/// A response's headers as OkHttp's Headers and Jsoup's map both have them: `headers().get('Set-Cookie')`, any case.
+function headersView(headers) {
+    const view = mapView(headers), at = k => view[String(k)] ?? view[String(k).toLowerCase()] ?? null;
+    const methods = { get: at, containsKey: k => at(k) != null, names: () => Object.keys(view), values: k => k === undefined ? Object.values(view) : at(k) == null ? [] : [at(k)] };
+    for (const [k, value] of Object.entries(methods)) Object.defineProperty(view, k, { value, enumerable: false, configurable: true, writable: true });
+    return view;
+}
 class StrResponse {
-    constructor(url, body, code = 200, headers = {}, message = '') { this._url = url; this._body = body; this._code = code; this._headers = headers; this._message = message; }
+    constructor(url, body, code = 200, headers = {}, message = '') { this._url = url; this._body = body; this._code = code; this._headers = headersView(headers); this._message = message; }
     body() { return this._body; } code() { return this._code; } url() { return this._url; } message() { return this._message; }
     headers() { return this._headers; } header(name) { return this._headers[String(name).toLowerCase()] ?? null; }
     isSuccessful() { return this._code >= 200 && this._code < 300; }
@@ -589,6 +596,8 @@ function fetchResponse(request) {
             if (isDataUrl(url)) {
                 const m = /^data:([^,]*?)(;base64)?,([\s\S]*)$/i.exec(url);
                 const text = m ? (m[2] ? decodeBase64(m[3], request.charset) : decodeURIComponent(m[3])) : '';
+                // With a `type` the script gets the bytes as hex, here too: it calls java.hexDecodeToString(result).
+                if (request.type) return new StrResponse(url, hexFromBytes(m?.[2] ? bytesFromBase64(m[3]) : encodeText(text)), 200, {});
                 return new StrResponse(url, text, 200, {});
             }
             const answer = sendHTTP({ url, method: request.method, headers, body, passesChecks: true });
@@ -634,6 +643,14 @@ function performChecked(request, context = {}) {
     if (!S.loginCheckJs) return response;
     const an = new Analyzer({ ruleData: context.ruleData ?? context.book, chapter: context.chapter });
     an.baseUrl = request.url;
+    // `java` is the request itself there (AnalyzeUrl): a check signs in or gets a cookie, then sends the request again.
+    let current = request;
+    an.ruleUrl = request.ruleUrl; an.headerMap = mapView(request.headers);
+    an.initUrl = () => {
+        current = buildRequest(request.ruleUrl, { baseUrl: request.url, ruleData: context.ruleData ?? context.book, chapter: context.chapter });
+        an.headerMap = mapView(current.headers);
+    };
+    an.getStrResponse = () => perform({ ...current, headers: { ...an.headerMap } });
     const checked = an.evalJS(S.loginCheckJs, response);
     return checked instanceof StrResponse ? checked : response;
 }
@@ -2073,6 +2090,10 @@ const javaClasses = {
     'javax.crypto.Cipher': { ENCRYPT_MODE: 1, DECRYPT_MODE: 2, getInstance: t => cipher(String(t)) },
     // Rhino lets scripts call Java constructors without `new`.
     'javax.crypto.spec.SecretKeySpec': function (key, algorithm) { const keyBytes = toBytes(key); return { keyBytes, algorithm, getEncoded: () => keyBytes, getAlgorithm: () => algorithm }; },
+    // DES keys made the long way: a key spec, then a factory. Java takes the first 8 (DES) or 24 (DESede) bytes.
+    'javax.crypto.spec.DESKeySpec': function (key) { const keyBytes = toBytes(key).slice(0, 8); return { keyBytes, getKey: () => keyBytes }; },
+    'javax.crypto.spec.DESedeKeySpec': function (key) { const keyBytes = toBytes(key).slice(0, 24); return { keyBytes, getKey: () => keyBytes }; },
+    'javax.crypto.SecretKeyFactory': { getInstance: algorithm => ({ generateSecret: spec => ({ keyBytes: spec.keyBytes, algorithm, getEncoded: () => spec.keyBytes, getAlgorithm: () => algorithm }) }) },
     'javax.crypto.spec.IvParameterSpec': function (iv) { const ivBytes = toBytes(iv); return { ivBytes, getIV: () => ivBytes }; },
     'javax.crypto.Mac': { getInstance: a => mac(String(a)) },
     'java.security.MessageDigest': { getInstance: a => messageDigest(String(a)) },
@@ -2349,7 +2370,15 @@ function resetSourceState() {
     for (const name of Object.getOwnPropertyNames(globalThis)) if (!baselineGlobals.has(name)) { try { delete globalThis[name]; } catch { } }
 }
 /// What Rhino parses and QuickJS doesn't: destructured arrow parameters without parentheses.
-const rhinoSyntax = code => code.includes('=>') ? code.replace(/(^|[(,=:\s])(\[[\w\s,$]*\]|\{[\w\s,$:]*\})\s*=>/g, '$1($2)=>') : code;
+/// Rhino also skips invisible format characters (a zero-width space copied into `getSource()`), which QuickJS rejects.
+const formatCharacters = /[\u00AD\u200B\u200E\u200F\u2060]/g;
+function withoutFormatCharacters(code) {
+    if (code.search(formatCharacters) < 0) return code;
+    // Only from code that doesn't parse: a working script may look for these characters.
+    try { new Function(code); return code; } catch { return code.replace(formatCharacters, ''); }
+}
+const rhinoSyntax = text => arrowParameters(withoutFormatCharacters(text));
+const arrowParameters = code => code.includes('=>') ? code.replace(/(^|[(,=:\s])(\[[\w\s,$]*\]|\{[\w\s,$:]*\})\s*=>/g, '$1($2)=>') : code;
 /// Rhino runs jsLib as a script whose top-level `let`/`const` are shared; an indirect eval would keep them to itself.
 const globalScript = code => rhinoSyntax(String(code)).replace(/^(let|const)(\s+[A-Za-z_$])/gm, 'var$2');
 function load(text) {

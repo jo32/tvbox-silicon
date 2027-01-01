@@ -1442,7 +1442,7 @@ private struct MacSidebar: View {
         }
         .scrollIndicators(.never)
         .onChange(of: store.section == .settings) { settingsCollapsed = false }
-        .modifier(MacSidebarEdges())
+        .modifier(MacSidebarEdges(section: store.section))
         .padding(.bottom, SidebarStatus.height)
         .overlay(alignment: .bottom) { SidebarStatus() }
         .background { ThemedSidebarFill() }
@@ -1461,6 +1461,7 @@ private struct MacSidebar: View {
 }
 
 private struct MacSidebarEdges: ViewModifier {
+    let section: AppSection
     /// How much of the list is still below, up to the taller fade: the last row is clear once it is in.
     @State private var below: CGFloat = 0
 
@@ -1469,6 +1470,10 @@ private struct MacSidebarEdges: ViewModifier {
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 min(44, max(0, (geometry.contentSize.height - geometry.visibleRect.maxY).rounded()))
             } action: { _, left in below = left }
+            // For "the sidebar jumps in Music and Settings" (#11732, macOS 15): the space above the list should never change.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top.rounded() } action: { old, new in
+                Diagnostics.shared.record(.info, "nav", "sidebar top \(Int(old)) -> \(Int(new)) section=\(section)")
+            }
             // Keep rows below the window controls and fade them out above the version (#10022).
             .mask {
                 VStack(spacing: 0) {

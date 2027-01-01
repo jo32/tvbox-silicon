@@ -2600,7 +2600,7 @@
 "Feedback Sent" = "보낸 피드백";
 "+%lld each, up to %lld a day · %lld counted" = "개당 +%lld, 하루 최대 %lld개 · %lld개 인정됨";
 "Feedback Adopted" = "채택된 피드백";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "버그 수정 +%lld · 아이디어 +%lld · %lld개 인정됨";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "버그 수정 +%lld, 아이디어 +%lld · 수정 %lld개 · 채택 %lld개";
 "Fixed" = "수정됨";
 "Merged Pull Requests" = "병합된 풀 리퀘스트";
 "+%lld each, less for easy ones · %lld merged" = "개당 +%lld, 간단한 것은 더 적음 · %lld개 병합됨";
