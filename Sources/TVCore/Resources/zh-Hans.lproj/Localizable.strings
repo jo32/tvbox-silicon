@@ -5912,3 +5912,5 @@
 "Yingxia's own pages. Start here to change just a little." = "映匣自带的页面。只想改一点点，就从这里开始。";
 "You have 50 layouts in the store. Take one down first." = "你在商店里已有 50 个布局，请先下架一个。";
 "This address didn't return a feed or program guide that can be read." = "此地址返回的内容不是可读取的订阅或节目单。";
+"This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "本机：%lld 个订阅（开启 %lld 个）· %lld 个源 · %lld 个直播列表。如果另一台设备数字不同，说明那边有订阅未开启、未加载或尚未同步。";
+"Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "以下订阅在本机尚未加载，其源在这里缺失：%@。";

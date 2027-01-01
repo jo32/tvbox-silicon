@@ -7442,6 +7442,18 @@ struct ICloudSyncSection: View {
         #else
         var lines = [SettingsNote.iCloud]
         #endif
+        // What this device has, to compare with the same page on another device (#11530): the same
+        // account showed 278 sources on a phone and 283 on a Mac, with nothing saying why. The source
+        // count is the library's own (browsable, hidden left out), so the two pages count alike.
+        let on = store.subscriptions.filter(\.enabled)
+        let sources = store.subscription.map { store.orderedSites($0).count } ?? 0
+        lines.append(L10n.text("This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet.",
+                               store.subscriptions.count, on.count, sources, store.allLiveSources.count))
+        let notLoaded = on.filter { store.documents[$0.address] == nil }
+        if !notLoaded.isEmpty {
+            lines.append(L10n.text("Subscriptions that haven't loaded on this device, so their sources are missing here: %@.",
+                                   notLoaded.map(\.title).joined(separator: ", ")))
+        }
         if syncsWithICloud, let status = store.cloudSync?.status {
             if status.unavailable {
                 lines.append(L10n.text("iCloud isn't available on this device. Sign in to iCloud in the system settings, then try Sync Now again."))
