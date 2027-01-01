@@ -385,3 +385,43 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
 }
+
+/// A mirror that sends part of a file and then drops, and one that sends it whole.
+private final class PartialMirrorProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if request.url!.host() == "partial.example.com" {
+            client?.urlProtocol(self, didLoad: Data("PART".utf8))
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        } else {
+            client?.urlProtocol(self, didLoad: Data("WHOLE".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+    override func stopLoading() {}
+}
+
+/// A non-ranged file whose first mirror drops mid-body is restarted into an empty file, not appended
+/// behind the part already written: the saved file is the whole file once, never part + whole.
+@Test func aDroppedMirrorRestartsANonRangedFileInsteadOfAppending() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "transfer-restart-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [PartialMirrorProtocol.self]
+    let transfer = Transfer(folder: folder, meter: DownloadMeter(), session: URLSession(configuration: configuration),
+                            resolve: { throw CancellationError() }, note: { _ in })
+    let target = folder.appending(path: "media.part")
+    FileManager.default.createFile(atPath: target.path, contents: nil)
+    let writer = try FileWriter(target)
+    _ = try await transfer.get([URL(string: "https://partial.example.com/file.mp4")!,
+                                URL(string: "https://whole.example.com/file.mp4")!],
+                               headers: [:], sink: { data in try writer.append(data) },
+                               restart: { try writer.truncate(0) })
+    try writer.close()
+    #expect(try Data(contentsOf: target) == Data("WHOLE".utf8))
+    #expect(transfer.meter.received == 5)
+}
