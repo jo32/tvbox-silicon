@@ -1141,7 +1141,7 @@ struct MusicSettingsView: View {
     #endif
 
     private static var qualityNote: String {
-        L10n.text("Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
+        L10n.text("Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
     }
 
     /// Cycles one per-place quality through Follow Default and every choice, for Apple TV's one-press rows (#8155).

@@ -3536,6 +3536,7 @@ struct PictureGestures: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: PictureGestures?
         private var start = CGPoint.zero
+        private var down = CGPoint.zero
         private var slide = Slide.seek
         private var pinchedAt = CGPoint.zero
 
@@ -3589,6 +3590,13 @@ struct PictureGestures: UIViewRepresentable {
             }
         }
 
+        /// Where the finger came down. By the time a pan begins it has moved on, a quick one well out of the edge's zone:
+        /// a swipe in from the edge then sought, or changed the live channel, instead of leaving the player (#11725).
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if recognizer is UIPanGestureRecognizer, recognizer.numberOfTouches == 0 { down = touch.location(in: recognizer.view) }
+            return true
+        }
+
         /// Sideways anywhere; up or down only away from the edges that Notification Center, Control Center and the
         /// Home indicator use.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -3598,7 +3606,7 @@ struct PictureGestures: UIViewRepresentable {
             let location = pan.location(in: view)
             if abs(velocity.x) > abs(velocity.y) {
                 if parent?.edgeBack != nil,
-                   PictureEdgeBack.begins(fromX: location.x, velocityX: velocity.x) {
+                   PictureEdgeBack.begins(fromX: down.x, velocityX: velocity.x) {
                     slide = .back
                     return true
                 }

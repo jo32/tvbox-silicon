@@ -50,6 +50,12 @@ import Foundation
 
     /// Whether the kept file is good enough for `preference`.
     private static func serves(_ entry: Entry, _ preference: MusicQualityPreference, now: Date = Date()) -> Bool {
+        // A copy below Hi-Res doesn't stand in for Hi-Res first (#10530) unless the channels had
+        // nothing better lately, as a lossy copy stands in for lossless.
+        if preference == .hiResPreferred, !entry.probe.format.isHiRes {
+            guard let found = entry.bestLossy else { return false }
+            return now.timeIntervalSince(found) < bestLossyLasts
+        }
         guard preference.wantsLossless, !entry.probe.format.isLossless else { return true }
         guard preference == .losslessPreferred, let found = entry.bestLossy else { return false }
         return now.timeIntervalSince(found) < bestLossyLasts
@@ -125,15 +131,19 @@ import Foundation
     public func keep(_ selection: MusicPlaybackSelection) {
         changed?()
         let track = selection.track, id = track.id
-        // The channels had nothing better again: the copy already here stands in for lossless from now.
-        let bestLossy = selection.degraded && !selection.stream.url.isFileURL ? Date() : nil
-        if let bestLossy, let entry = entries[id], !entry.probe.format.isLossless {
+        // The channels had nothing better again: the copy already here stands in for lossless (or
+        // for Hi-Res, #10530) from now.
+        let belowHiRes = selection.preference == .hiResPreferred && !selection.probe.format.isHiRes
+        let bestLossy = (selection.degraded || belowHiRes) && !selection.stream.url.isFileURL ? Date() : nil
+        if let bestLossy, let entry = entries[id],
+           selection.degraded && !entry.probe.format.isLossless || belowHiRes && !entry.probe.format.isHiRes {
             entries[id]?.bestLossy = bestLossy
             save()
         }
         guard megabytes > 0, !track.isOwn, track.source == nil, job?.id != id,
               let fileExtension = selection.precacheExtension,
-              entries[id] == nil || selection.probe.format.isLossless && entries[id]?.probe.format.isLossless == false,
+              entries[id] == nil || selection.probe.format.isLossless && entries[id]?.probe.format.isLossless == false
+                || selection.probe.format.isHiRes && entries[id]?.probe.format.isHiRes == false,
               MusicDownloadLibrary.shared.item(for: track)?.status != .completed else { return }
         job?.task.cancel()
         let request = Self.request(for: selection.stream)

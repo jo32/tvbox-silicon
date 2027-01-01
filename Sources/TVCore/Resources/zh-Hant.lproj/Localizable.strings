@@ -989,6 +989,7 @@
 "Demo" = "小樣";
 "Other Version" = "其他版本";
 "Unknown format" = "未知格式";
+"Hi-Res first" = "Hi-Res 優先";
 "Lossless first" = "無損優先";
 "Lossless only" = "僅無損";
 "High (320 kbps)" = "高（320 kbps）";
@@ -2245,7 +2246,7 @@
 "%@ before the end" = "結束前 %@";
 "Clear Intro and Outro" = "清除片頭片尾時間";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "無損優先會在所有管道都沒有無損音訊時，播放最佳的有損音訊並標明音質。僅限無損則會停止播放。";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "「Hi-Res 優先」會先讓提供 24-bit 或 48 kHz 以上無損的管道提供 Hi-Res，沒有時再用無損。「無損優先」在沒有管道提供無損音訊時，會播放最佳的有損版本並標明音質；「僅無損」則停止播放。";
 
 "The video servers could not be reached. Try again later." = "無法連線影片伺服器，請稍後再試。";
 
@@ -5911,3 +5912,5 @@
 "Yingxia's own pages. Start here to change just a little." = "映匣自帶的頁面。只想改一點點，就從這裡開始。";
 "You have 50 layouts in the store. Take one down first." = "你在商店裡已有 50 個版面，請先下架一個。";
 "This address didn't return a feed or program guide that can be read." = "此位址傳回的內容不是可讀取的訂閱或節目表。";
+"This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "本機：%lld 個訂閱（開啟 %lld 個）· %lld 個來源 · %lld 個直播清單。如果另一台裝置數字不同，表示那邊有訂閱未開啟、未載入或尚未同步。";
+"Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "以下訂閱在本機尚未載入，其來源在這裡缺失：%@。";

@@ -52,15 +52,30 @@ public enum BufferAhead {
     }
 
     /// The limit unless another is chosen. Apple TV has little storage and no way to see what fills it, so it gets
-    /// the least.
+    /// the least; iOS follows the room the phone has left (#11531).
     public static var standardDiskCap: Int64 {
         #if os(tvOS)
         return 768 << 20
         #elseif os(macOS)
         return 4 << 30
         #else
-        return 2 << 30
+        return capAtLaunch
         #endif
+    }
+
+    #if os(iOS)
+    /// Read once: asked for each buffer and each time Settings draws, and the buffers themselves change the room left.
+    private static let capAtLaunch = standardDiskCap(freeSpace: BufferAheadDisk.room())
+    #endif
+
+    /// The iOS limit by the room left on the disk: a phone short on storage gets a smaller default than the
+    /// full 2 GB, one with room to spare keeps it, and an unreadable volume takes the middle tier. Only the
+    /// default follows the room; a limit the viewer chose themselves stands (`diskCap(for:)`).
+    static func standardDiskCap(freeSpace: Int64?) -> Int64 {
+        guard let freeSpace else { return 1 << 30 }
+        if freeSpace >= (32 << 30) { return 2 << 30 }
+        if freeSpace >= (12 << 30) { return 1 << 30 }
+        return 512 << 20
     }
 
     /// A buffer never leaves less than this free on the disk.

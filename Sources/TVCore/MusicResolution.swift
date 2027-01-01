@@ -568,7 +568,10 @@ public struct MusicResolver: Sendable {
         // Lossless Only still takes only lossless.
         func wanted(_ found: Found) -> Bool {
             let lossless = found.probe.format.isLossless
-            let kind = preference.wantsLossless ? lossless || (preference == .losslessPreferred && lossyFirst.contains(found.candidate.provider)) : !lossless
+            // Hi-Res first settles only on Hi-Res (#10530): a CD lossless answer doesn't stop the
+            // channels below it being asked, and the best found plays when none has Hi-Res.
+            let kind = preference == .hiResPreferred ? found.probe.format.isHiRes
+                : preference.wantsLossless ? lossless || (preference == .losslessPreferred && lossyFirst.contains(found.candidate.provider)) : !lossless
             return kind && found.probe.completeness == .complete
         }
         queue = sorted(queue)
@@ -751,7 +754,7 @@ public struct MusicResolver: Sendable {
     private static func usable(_ found: [Found], for preference: MusicQualityPreference) -> [Found] {
         switch preference {
         case .losslessOnly: return found.filter(\.probe.format.isLossless)
-        case .losslessPreferred: return found
+        case .hiResPreferred, .losslessPreferred: return found
         case .high, .standard:
             let lossy = found.filter { !$0.probe.format.isLossless }
             return lossy.isEmpty ? found : lossy
@@ -787,7 +790,7 @@ public struct MusicResolver: Sendable {
             let format = found.probe.format
             let complete = found.probe.completeness == .complete ? 0 : 1
             switch preference {
-            case .losslessPreferred, .losslessOnly:
+            case .hiResPreferred, .losslessPreferred, .losslessOnly:
                 return [complete, format.isLossless ? 0 : 1,
                         -(format.bitDepth ?? 0), -(format.sampleRate ?? 0), -(format.bitrate ?? 0), found.order]
             case .high:
