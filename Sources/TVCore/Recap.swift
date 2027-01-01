@@ -314,10 +314,13 @@ public actor RecapTitles {
                 if let details = answer?.details, details.id == id, details.mediaType == type { return Self.title(details) }
                 return await details(type, id)
             }
-            if let answer {
-                guard answer.status == .matched, let details = answer.details else { return nil }
+            if let answer, answer.status == .matched, let details = answer.details {
                 return Self.title(details)
             }
+            // A kept answer that matched nothing (ambiguous, or not found from the source's own
+            // listing) used to end it here, so a title the exact-name search below would have
+            // found never reached Most Watched (#11646). It falls through to that search, as a
+            // title with no kept answer always did.
             // Short dramas, uploads and audio aren't on TMDB; one there may only share the name.
             if TMDBMatch.skipsSource(key: String(key.prefix { $0 != "|" }), api: "") { return nil }
         }
@@ -334,13 +337,21 @@ public actor RecapTitles {
         return title
     }
 
+    /// The name a logged title is searched by: its own, without the season a source listed it
+    /// under ("X 第五季" is the work X on TMDB, which the exact-name match below never found).
+    static func searchName(_ title: String) -> String {
+        let core = SeasonTitles.parse(title).core.trimmingCharacters(in: .whitespaces)
+        return core.isEmpty ? title : core
+    }
+
     private func search(_ item: YearLog.Item) async -> Recap.Title? {
-        let year = item.detail.flatMap { Int($0.prefix(4)) }, key = "q|\(item.title)|\(year ?? 0)"
+        let name = Self.searchName(item.title)
+        let year = item.detail.flatMap { Int($0.prefix(4)) }, key = "q|\(name)|\(year ?? 0)"
         if let known = searched[key] { return known }
         guard searched.count(where: { $0.key.hasPrefix("q|") }) < Self.searchLimit else { return nil }
         searched[key] = .some(nil)
-        guard let results = try? await TMDBMatch.search(item.title) else { searched[key] = nil; return nil }
-        let title = Self.only(results, named: item.title, year: year).map { Recap.Title(work: $0.key, name: $0.name, poster: $0.poster, backdrop: $0.backdrop) }
+        guard let results = try? await TMDBMatch.search(name) else { searched[key] = nil; return nil }
+        let title = Self.only(results, named: name, year: year).map { Recap.Title(work: $0.key, name: $0.name, poster: $0.poster, backdrop: $0.backdrop) }
         searched[key] = title
         return title
     }
