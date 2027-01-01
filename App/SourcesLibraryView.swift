@@ -321,6 +321,10 @@ struct SourcesLibraryView: View {
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
+    /// The platform accounts (Bilibili, Douyin) take room on the overview for viewers who never sign in to
+    /// them (#10986): folded away from the section's header, leaving the heading to bring them back.
+    @StoredSetting(Self.hideAccountsKey) private var hidesAccounts = false
+    static let hideAccountsKey = "sources.hideAccounts"
     @State private var removing: SubscriptionEntry?
     #if !os(tvOS)
     /// The subscriptions chosen while the section is selecting, to turn on, off or remove together (#6827, #7048); nil
@@ -1631,14 +1635,27 @@ struct SourcesLibraryView: View {
     #endif
 
     private var accountSection: some View {
-        LibrarySection(id: "accounts", title: L10n.text("Accounts"), count: platformAccounts.filter(\.signedIn).count,
-                       countLabel: L10n.text("%lld signed in", platformAccounts.filter(\.signedIn).count),
-                       footer: L10n.text("Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality.")) {
-            LibraryGrid(minimum: LibraryMetrics.tileMin) {
-                ForEach(platformAccounts) { account in
-                    RouteLink { account.page } label: { AccountTile(account: account) }
-                        .tileButton()
-                        .accessibilityIdentifier("sources.account." + account.id)
+        // Folded only on the overview (#10986): the Accounts filter and the section's own page are where a
+        // viewer went to sign in, and Apple TV has no header buttons to unfold it with.
+        #if os(tvOS)
+        let folded = false
+        #else
+        let folded = hidesAccounts && page == nil && filter == .all
+        #endif
+        return LibrarySection(id: "accounts", title: L10n.text("Accounts"), count: platformAccounts.filter(\.signedIn).count,
+                              countLabel: L10n.text("%lld signed in", platformAccounts.filter(\.signedIn).count),
+                              headerButtons: page == nil && filter == .all
+                                  ? [.init(title: L10n.text(folded ? "Show" : "Hide"), id: "sources.accounts.toggle") {
+                                      withAnimation(.smooth(duration: 0.25)) { hidesAccounts.toggle() }
+                                  }] : [],
+                              footer: folded ? nil : L10n.text("Sign in to the platforms whose videos and live rooms you watch, for your follows and higher quality.")) {
+            if !folded {
+                LibraryGrid(minimum: LibraryMetrics.tileMin) {
+                    ForEach(platformAccounts) { account in
+                        RouteLink { account.page } label: { AccountTile(account: account) }
+                            .tileButton()
+                            .accessibilityIdentifier("sources.account." + account.id)
+                    }
                 }
             }
         }
