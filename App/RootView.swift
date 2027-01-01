@@ -755,7 +755,7 @@ struct RootView: View {
                 #endif
                 moreStack.path = path
             })) {
-                content(.more).blendingTabBar().routeDestinations()
+                content(.more).blendingTabBar().keepsTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { section in
                         content(section).tvDefaultControls().blendingTabBar().environment(\.coverZoomSpace, covers).onAppear {
@@ -1906,7 +1906,7 @@ private struct RouteStack<Root: View>: View {
         self.root = root()
     }
     var body: some View {
-        NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
+        NavigationStack(path: $stack.path) { root.blendingTabBar().keepsTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
             .environment(\.swapRoute, stack.swapper)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
@@ -2055,6 +2055,9 @@ private struct PhoneRouteDestinations: ViewModifier {
                 .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
                 .grows(from: route.cover).environment(\.coverZoomSpace, covers)
+                // A page swapped for another of its kind (`swapRoute`) is a new page: without this it kept the old one's
+                // state, so a related video changed the comments and left the first video playing (#11655).
+                .id(route.id)
         }
     }
 }
@@ -2072,11 +2075,13 @@ private struct MacRouteDestinations: ViewModifier {
             let _ = route.cover?.prepare(route.id)
             route.build().musicBar().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id).assistantPushedPage()
                 .macPage(from: route.cover)
+                .id(route.id) // As on the phone: a swapped page starts afresh (#11655).
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
             route.build().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id)
                 .modifier(TVEmptyPageBack()).onAppear { ScreenTrail.page(route.name) }
+                .id(route.id) // As on the phone: a swapped page starts afresh (#11655).
         }
         #endif
     }

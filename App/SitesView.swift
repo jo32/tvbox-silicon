@@ -8323,7 +8323,7 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             }
         }
 
-        private static func restoreBarIfNeeded(tabs: UITabBarController?, stack: UINavigationController?, page: UIViewController?) {
+        fileprivate static func restoreBarIfNeeded(tabs: UITabBarController?, stack: UINavigationController?, page: UIViewController?) {
             guard let tabs, let stack, let page, stack.viewIfLoaded?.window != nil,
                   stack.topViewController === page, !holdsBar(page) else { return }
             if let coordinator = stack.transitionCoordinator {
@@ -8401,7 +8401,39 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
         }
     }
 }
+
+/// At a tab's first page: the tab bar is there whenever that page is. A watch page that closed while another tab was on
+/// screen could leave its hide behind, as `showBarLeftHidden` only looks at a stack that is on screen: back on the tab, its
+/// first page stood without the bar and there was no way to another tab (#11642).
+struct KeepTabBarAtRoot: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+            for wait in [0.1, 0.5, 1.0, 1.8] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                    guard let self, self.viewIfLoaded?.window != nil, let stack = self.navigationController, stack.viewControllers.count == 1 else { return }
+                    HoldTabBarHidden.Controller.restoreBarIfNeeded(tabs: self.tabBarController, stack: stack, page: stack.topViewController)
+                }
+            }
+        }
+    }
+}
 #endif
+
+extension View {
+    /// The first page of a tab's stack (`KeepTabBarAtRoot`).
+    @ViewBuilder func keepsTabBar() -> some View {
+        #if os(iOS)
+        background { KeepTabBarAtRoot().frame(width: 0, height: 0).accessibilityHidden(true) }
+        #else
+        self
+        #endif
+    }
+}
 
 extension PlaybackHistoryEntry {
     /// The watched title as a list card, to open its page with.

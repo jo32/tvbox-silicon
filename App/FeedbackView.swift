@@ -1088,11 +1088,15 @@ private struct FeedbackHistory: View {
             ForEach(Feedback.grouped(history)) { group in
                 header(group)
                 if !folded.contains(group.kind) {
-                    // Lazy, so a row is asked about when it is scrolled to and not all hundred at once.
-                    LazyVStack(spacing: 0) {
+                    // Not lazy: with a long conversation open, a lazy stack inside this one kept guessing its height, so the page
+                    // ended above the conversation's last buttons and jumped when it was closed (#11667).
+                    VStack(spacing: 0) {
                         ForEach(group.items) { item in
                             if item.id != group.items.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
-                            row(item).onAppear { shown(item) }
+                            // A row is asked about when it is scrolled to, not all hundred at once.
+                            row(item).onGeometryChange(for: Bool.self) { row in
+                                row.bounds(of: .scrollView).map { $0.intersects(CGRect(origin: .zero, size: row.size)) } ?? true
+                            } action: { if $0 { shown(item) } }
                         }
                     }
                     // Not glass: with a long conversation open the card is many screens tall, and glass that size flickers and goes blank (#11160).

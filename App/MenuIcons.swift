@@ -182,9 +182,11 @@ enum MenuIcon {
     /// window's toolbar, only the button's empty glass circle (#8138, #8204; macOS 27), and macOS 15 quits the app
     /// ("requested a variant from a symbol that wasn't found in the asset catalog", #8911), while the same symbol handed
     /// over as an NSImage draws as the SF Symbols beside it do. Toolbars only: as an NSImage the symbol keeps its own
-    /// size instead of following `.font`, which pictures in a page rely on.
+    /// size instead of following `.font`, which pictures in a page rely on. Before macOS 26 the SF Symbol itself: a page
+    /// whose bar had one of these pictures still quit there (History, and Douban's lists in Discover, #11639).
     static func toolbarImage(_ symbol: String) -> Image {
         #if os(macOS)
+        guard #available(macOS 26, *) else { return Image(systemName: symbol) }
         if let name = kubai[symbol], let image = NSImage(named: "m-" + name) { return Image(nsImage: image) }
         #endif
         return image(symbol)
