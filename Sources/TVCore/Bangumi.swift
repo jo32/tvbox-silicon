@@ -179,7 +179,7 @@ public struct BangumiUser: Codable, Sendable, Equatable {
     public init(token: String, username: String, nickname: String) { self.token = token; self.username = username; self.nickname = nickname }
 }
 
-/// What the account page shows of the reader: their picture, how many books they have in each state, and those they read now.
+/// The account's picture, totals and the first page of each shelf.
 public struct BangumiOverview: Sendable, Equatable {
     public struct Entry: Sendable, Equatable, Identifiable {
         public var id: Int
@@ -191,8 +191,9 @@ public struct BangumiOverview: Sendable, Equatable {
     public var counts: [Bangumi.Status: Int] = [:]
     public var animeCounts: [Bangumi.Status: Int] = [:]
     public var reading: [Entry] = []
-    /// Anime they are watching.
+    /// Anime they are watching or plan to watch.
     public var watching: [Entry] = []
+    public var toWatch: [Entry] = []
 }
 
 public protocol BangumiUserStore: Sendable {
@@ -400,7 +401,7 @@ public actor BangumiClient {
         async let finished = shelf(home, .finished, limit: 1, token: user.token)
         async let planned = shelf(home, .planned, limit: 1, token: user.token)
         async let watched = shelf(home, .finished, limit: 1, anime: true, token: user.token)
-        async let toWatch = shelf(home, .planned, limit: 1, anime: true, token: user.token)
+        async let toWatch = shelf(home, .planned, limit: 20, anime: true, token: user.token)
         var overview = BangumiOverview()
         if let (data, status) = try? await person, status == 200, let images = Self.object(data)?["avatar"] as? [String: Any] {
             overview.avatar = (images["large"] as? String).flatMap(URL.init)
@@ -410,13 +411,16 @@ public actor BangumiClient {
         overview.counts[.reading] = now.total
         if let watching = try? await watching { overview.watching = watching.entries; overview.animeCounts[.reading] = watching.total }
         overview.animeCounts[.finished] = try? await watched.total
-        overview.animeCounts[.planned] = try? await toWatch.total
+        if let toWatch = try? await toWatch { overview.toWatch = toWatch.entries; overview.animeCounts[.planned] = toWatch.total }
         overview.counts[.finished] = try? await finished.total
         overview.counts[.planned] = try? await planned.total
+        guard self.user == user else { throw Failure.signedOut }
         return overview
     }
     private func shelf(_ home: String, _ status: Bangumi.Status, limit: Int, anime: Bool = false, token: String) async throws -> (total: Int, entries: [BangumiOverview.Entry]) {
         let (data, answer) = try await call(home + "/collections", query: "subject_type=\(anime ? 2 : 1)&type=\(status.rawValue)&limit=\(limit)", token: token)
+        // A late 401 for the previous account mustn't sign the new one out.
+        guard user?.token == token else { throw Failure.signedOut }
         try check(answer)
         guard let object = Self.object(data) else { throw Failure.server(answer) }
         let entries = (object["data"] as? [[String: Any]] ?? []).compactMap { row -> BangumiOverview.Entry? in
