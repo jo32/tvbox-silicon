@@ -46,7 +46,7 @@ enum LayoutPick: Hashable, Identifiable {
         return LayoutShots.order.filter(drawn.contains)
     }
     /// Whether one's own may be made from it: what others publish says so itself.
-    @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || LayoutShop.shared.known(item.store!)?.copies == true; case .store(let layout): layout.copies || LayoutShop.shared.mine(layout.id) != nil } }
+    @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || (LayoutShop.shared.known(item.store!)?.copies ?? (self.item ?? item).copies) == true; case .store(let layout): layout.copies || LayoutShop.shared.mine(layout.id) != nil } }
     /// Pictures from the store; those of any other are taken here.
     var sent: [LayoutStore.Shot]? { switch self { case .standard, .example: nil; case .mine(let item): item.shots; case .store(let layout): layout.shots } }
     @MainActor func project() async throws -> LayoutProject {
@@ -195,6 +195,8 @@ struct LayoutCard: View {
             .accessibilityHidden(true)
             .clipShape(.rect(cornerRadius: 24, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1) }
+            // One page to add to a project, not a look for the whole app.
+            .overlay(alignment: .topLeading) { if pick.pages.count == 1, let page = pick.pages.first { LayoutBadge(text: PlayerLayoutsView.name(page), symbol: "puzzlepiece.fill").padding(10) } }
             .overlay(alignment: .topTrailing) { if pick.inUse { LayoutBadge(text: L10n.text("In Use"), symbol: "checkmark").padding(10) } }
             VStack(alignment: .leading, spacing: 3) {
                 Text(pick.name).font(.headline).lineLimit(1)
@@ -263,7 +265,7 @@ enum LayoutStep { case getting, drawing, done }
     func known(_ id: String) -> LayoutStore.Layout? { (themes + popular + fresh + published).first { $0.id == id } }
     /// The viewer's own, in the store.
     func mine(_ id: String) -> LayoutStore.Layout? { published.first { $0.id == id } }
-    func published(_ item: PlayerLayoutLibrary.Item) -> LayoutStore.Layout? { published.first { $0.local == item.id } }
+    func published(_ item: PlayerLayoutLibrary.Item, only pages: Set<LayoutProject.Page>? = nil) -> LayoutStore.Layout? { let key = LayoutProject.storeKey(item.id, only: pages); return published.first { $0.local == key } }
     func like(_ id: String, _ on: Bool) async throws {
         if on { liked.insert(id) } else { liked.remove(id) }
         do { try await AccountStore.shared.likeLayout(id, on) } catch { if on { liked.remove(id) } else { liked.insert(id) }; throw error }
@@ -293,8 +295,10 @@ enum LayoutStep { case getting, drawing, done }
         let library = PlayerLayoutLibrary.shared, project = try await pick.project()
         let origin: String? = if case .store(let layout) = pick, shared.mine(layout.id) == nil { layout.id } else { pick.item?.copyOf ?? pick.item?.store }
         let item = try await library.take(project, named: pick.name, from: origin, into: id, way, duplicate: duplicate)
+        // Made from someone else's: by a name that says whose it is now.
+        if let from = library.items.first(where: { $0.id == id }), !from.isOwn { library.note(item.id, L10n.text("My %@", from.displayName)) }
         library.choose(item.id)
-        return item
+        return library.items.first { $0.id == item.id } ?? item
     }
     /// A layout of one's own that starts as `pick` is.
     static func copy(_ pick: LayoutPick, named name: String, step: (LayoutStep) -> Void) async throws -> PlayerLayoutLibrary.Item {

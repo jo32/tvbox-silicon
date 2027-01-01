@@ -294,6 +294,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     /// The layout of the store it is, and which version (`LayoutStore`). Updated from there.
     public var store: String?
     public var storeVersion: Int?
+    /// Whether who published it lets others make their own from it, as last heard.
+    public var copies: Bool?
     /// Its pictures there.
     public var shots: [LayoutStore.Shot]?
     /// The layout of the store the viewer made this one from, which is said when they publish it.
@@ -498,6 +500,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try write(project, id)
         put(Item(id: id, name: layout.name, note: old?.note, author: layout.person?.name ?? "", version: String(layout.version), address: nil, pages: Self.pages(project), store: layout.id, storeVersion: layout.version, shots: layout.shots))
+        if let index = items.firstIndex(where: { $0.id == id }) { items[index].copies = layout.copies; save() }
         return items.first { $0.id == id }!
     }
     public func item(store id: String) -> Item? { items.first { $0.store == id } }

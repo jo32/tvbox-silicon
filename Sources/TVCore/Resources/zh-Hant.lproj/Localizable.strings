@@ -5968,3 +5968,14 @@
 "Drawing the Pages…" = "正在重新繪製頁面…";
 "It's in use now" = "已開始使用";
 "See It" = "去看看";
+"What to Publish" = "發布內容";
+"Whole Project" = "整個專案";
+"Some Pages" = "部分頁面";
+"Tap the player or any other page. Only those are published, with the files they need. The first one you tap is the cover." = "點選播放器或其他頁面。只會發布選取的頁面和它們需要的檔案，最先選的那頁用作封面。";
+"People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now." = "其他人可以把這些頁面加入自己的專案。加入前會提醒他們：這可能會讓現在正常的頁面無法使用。";
+"Trying the Pages by Themselves…" = "正在單獨測試這些頁面…";
+"“%@” doesn't work without the rest of the project." = "「%@」離開專案的其他部分就無法使用。";
+"Add it to “%@”?" = "要加入「%@」嗎？";
+"Use Only This" = "只使用這個";
+"“%@” changes only: %@. Used by itself, it puts your other pages back to Standard." = "「%@」只改變：%@。單獨使用時，你的其他頁面會恢復為標準樣式。";
+"“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "「%@」保持不變。會以它為基礎新增一個你自己的專案並加入這些頁面，其中有些頁面可能無法使用。";

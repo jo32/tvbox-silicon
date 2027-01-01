@@ -25,8 +25,18 @@ struct LayoutMergeView: View {
         _target = State(initialValue: current?.id ?? "")
         _chosen = State(initialValue: Set(pick.pages))
     }
-    /// The viewer's own that `pick` can go into.
-    static func targets(_ pick: LayoutPick) -> [PlayerLayoutLibrary.Item] { pick.copies ? PlayerLayoutLibrary.shared.items.filter { $0.isOwn && $0.id != pick.item?.id } : [] }
+    /// The viewer's own that `pick` can go into, and the one in use when it is someone else's: of that a duplicate takes it.
+    static func targets(_ pick: LayoutPick) -> [PlayerLayoutLibrary.Item] {
+        let library = PlayerLayoutLibrary.shared
+        return pick.copies ? library.items.filter { ($0.isOwn || $0.id == library.chosen && LayoutPick.mine($0).copies) && $0.id != pick.item?.id } : []
+    }
+    /// The layout in use when `pick`, a page or a few, would put other pages of it back to standard if it were used by itself.
+    static func losing(_ pick: LayoutPick) -> PlayerLayoutLibrary.Item? {
+        guard pick != .standard, pick.pages.count <= 3, let item = targets(pick).first(where: { $0.id == PlayerLayoutLibrary.shared.chosen }) else { return nil }
+        return Set(LayoutPick.mine(item).pages).isSubset(of: pick.pages) ? nil : item
+    }
+    private var isOwn: Bool { item?.isOwn ?? true }
+    private var oldName: String { isOwn ? L10n.text("Yours") : name }
     private var item: PlayerLayoutLibrary.Item? { PlayerLayoutLibrary.shared.items.first { $0.id == target } }
     private var there: [LayoutProject.Page] { item.map { $0.pages?.compactMap(LayoutProject.Page.init) ?? [.player] } ?? [] }
     /// What the project will have: in an override what the other doesn't draw is the app's own again.
@@ -92,10 +102,10 @@ struct LayoutMergeView: View {
                                     .overlay(alignment: .topTrailing) { if on { Image(systemName: "checkmark.circle.fill").font(.title3).symbolRenderingMode(.palette).foregroundStyle(Brand.onAccent, Brand.accent).offset(x: 7, y: -7).transition(.scale.combined(with: .opacity)) } }
                                     VStack(spacing: 2) {
                                         Text(PlayerLayoutsView.name(page)).font(.footnote.weight(.semibold)).lineLimit(1)
-                                        Text(on ? pick.name : stays ? L10n.text("Yours") : L10n.text("Standard")).font(.caption).foregroundStyle(on ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary)).lineLimit(1).contentTransition(.opacity)
+                                        Text(on ? pick.name : stays ? oldName : L10n.text("Standard")).font(.caption).foregroundStyle(on ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary)).lineLimit(1).contentTransition(.opacity)
                                     }
                                 }.contentShape(.rect).onTapGesture { turn(page) }.allowsHitTesting(!locked)
-                            .accessibilityElement(children: .ignore).accessibilityLabel(PlayerLayoutsView.name(page)).accessibilityValue(on ? pick.name : stays ? L10n.text("Yours") : L10n.text("Standard"))
+                            .accessibilityElement(children: .ignore).accessibilityLabel(PlayerLayoutsView.name(page)).accessibilityValue(on ? pick.name : stays ? oldName : L10n.text("Standard"))
                             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityAction { if !locked { turn(page) } }.accessibilityIdentifier("layoutMerge." + page.rawValue)
                         }
                     }
@@ -121,7 +131,7 @@ struct LayoutMergeView: View {
             // Always in sight: the pages above scroll.
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(L10n.text("This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first.", name)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Text(isOwn ? L10n.text("This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first.", name) : L10n.text("“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work.", name)).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
             .font(.footnote).padding(.bottom, 10).accessibilityElement(children: .combine).accessibilityIdentifier("layoutMerge.warning")
             if let failure { Text(failure).font(.footnote).foregroundStyle(Brand.rose).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 6).accessibilityIdentifier("playerLayouts.failure") }
@@ -129,11 +139,11 @@ struct LayoutMergeView: View {
                 HStack(spacing: 8) { if working { ProgressView().tint(Brand.onAccent) }; Text(L10n.text("Try It in a Duplicate")) }
                     .font(.headline).foregroundStyle(Brand.onAccent).frame(maxWidth: .infinity).frame(height: 50).background(Brand.accent, in: Capsule())
             }.buttonStyle(.plain).accessibilityIdentifier("layoutMerge.duplicate")
-            Button { asking = true } label: { Text(L10n.text("Change “%@” Itself", name)).font(.subheadline.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity).frame(height: 44).contentShape(.rect) }
+            if isOwn { Button { asking = true } label: { Text(L10n.text("Change “%@” Itself", name)).font(.subheadline.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity).frame(height: 44).contentShape(.rect) }
                 .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityIdentifier("layoutMerge.direct")
                 .confirmationDialog(L10n.text("Change “%@” without a duplicate?", name), isPresented: $asking, titleVisibility: .visible) {
                     Button(L10n.text(overrides ? "Override" : "Merge"), role: .destructive) { start(duplicate: false) }
-                } message: { Text(L10n.text("You can undo it only right afterwards.")) }
+                } message: { Text(L10n.text("You can undo it only right afterwards.")) } }
         }
         .disabled(!ready).opacity(ready || working ? 1 : 0.5)
         .frame(maxWidth: 520).frame(maxWidth: .infinity)
@@ -196,6 +206,23 @@ struct LayoutMergeView: View {
     }
 }
 
+/// Asks before a page or a few are used by themselves while a layout with more pages is in use.
+struct LayoutAlone: ViewModifier {
+    let pick: LayoutPick?
+    @Binding var shown: Bool
+    let add: () -> Void, use: () -> Void
+    func body(content: Content) -> some View {
+        let item = pick.flatMap(LayoutMergeView.losing)
+        content.alert(L10n.text("Add it to “%@”?", item?.displayName ?? ""), isPresented: $shown) {
+            Button(L10n.text("Add to My Project"), action: add).accessibilityIdentifier("layoutAlone.add")
+            Button(L10n.text("Use Only This"), action: use)
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("“%@” changes only: %@. Used by itself, it puts your other pages back to Standard.", pick?.name ?? "", (pick?.pages ?? []).map(PlayerLayoutsView.name).joined(separator: ", ")))
+        }
+    }
+}
+
 /// Room for the pages on an iPad, where a sheet is as narrow as a phone by itself.
 private struct LayoutPageSheet: ViewModifier {
     func body(content: Content) -> some View { if #available(iOS 18, *) { content.presentationSizing(.page) } else { content } }
@@ -216,6 +243,8 @@ struct LayoutTryView: View {
     @State private var trail: [LayoutProject.Page] = []
     @State private var using = false
     @State private var step: LayoutStep?
+    @State private var alone = false
+    @State private var merging: LayoutPick?
     @Environment(\.dismiss) private var dismiss
 
     private var pages: [LayoutProject.Page] { project.map(LayoutShots.pages) ?? [] }
@@ -244,7 +273,7 @@ struct LayoutTryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { dismiss() }.accessibilityIdentifier("layoutTry.done") }
                 ToolbarItem(placement: .confirmationAction) {
-                    if using { ProgressView() } else if !pick.inUseWhole { Button(L10n.text("Use"), action: use).disabled(project == nil).accessibilityIdentifier("layoutTry.use") }
+                    if using { ProgressView() } else if !pick.inUseWhole { Button(L10n.text("Use")) { if LayoutMergeView.losing(pick) != nil { alone = true } else { use() } }.disabled(project == nil).accessibilityIdentifier("layoutTry.use") }
                 }
             }
         }
@@ -260,6 +289,8 @@ struct LayoutTryView: View {
             } catch is CancellationError {} catch { failure = error.localizedDescription }
         }
         .overlay(alignment: .bottom) { if let step { LayoutNote(name: pick.name, words: step.words, busy: true) { EmptyView() } } }
+        .modifier(LayoutAlone(pick: pick, shown: $alone, add: { merging = pick }, use: use))
+        .sheet(item: $merging) { LayoutMergeView(pick: $0) }
         .onDisappear { if holds { PageSceneTrial.running = false; holds = false } }
     }
 

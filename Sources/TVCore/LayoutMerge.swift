@@ -51,6 +51,31 @@ extension LayoutProject {
         return try LayoutProject(files: files, assets: assets)
     }
 
+    /// Only the `chosen` pages and what they are made of, to publish the player or one page of a project. What none of the scripts
+    /// names may be put together by one of them while it runs, so it stays.
+    public func only(_ chosen: Set<Page>) throws -> LayoutProject {
+        let kept = chosen.intersection(pages.keys)
+        guard isFolder, !kept.isEmpty, kept.count < pages.count else { return self }
+        let used = reached(from: kept), scripts = files.filter { $0.key.hasSuffix(".js") || $0.key.hasSuffix(".mjs") }
+        let mine = scripts.filter { used.contains($0.key) }.values, others = scripts.filter { !used.contains($0.key) }.values
+        func stays(_ path: String) -> Bool {
+            if used.contains(path) || path == Self.manifest { return true }
+            guard scripts[path] == nil else { return false }
+            let name = path.split(separator: "/").last.map(String.init) ?? path
+            return mine.contains { $0.contains(name) } || !others.contains { $0.contains(name) }
+        }
+        var files = files.filter { stays($0.key) }, manifest = Self.object(files[Self.manifest])
+        manifest["pages"] = .object((manifest["pages"]?.object ?? [:]).filter { one in kept.contains { $0.rawValue == one.key } })
+        files[Self.manifest] = try Self.text(manifest)
+        return try LayoutProject(files: files, assets: assets.filter { stays($0.key) })
+    }
+    /// What the store knows a layout of this device by: the same pages of the same project are one layout there, apart from the whole.
+    public static func storeKey(_ id: String, only pages: Set<Page>?) -> String {
+        guard let pages else { return id }
+        let places = Page.allCases.enumerated().reduce(0) { $0 | (pages.contains($1.element) ? 1 << $1.offset : 0) }
+        return id.prefix(32) + "-p" + String(places, radix: 16)
+    }
+
     /// The files these pages are made of: their own, and what those import.
     private func reached(from pages: Set<Page>) -> Set<String> {
         var found: Set<String> = [], next = pages.compactMap { self.pages[$0] }.flatMap { [$0.file, $0.scene].compactMap(\.self) }
@@ -79,10 +104,10 @@ extension PlayerLayoutLibrary {
         guard let item = items.first(where: { $0.id == id }), let project = project(of: id) else { throw PlayerLayoutError.unreadable }
         return try await keep(project, copying: item)
     }
-    /// Takes `other` into the viewer's own layout `id`, or into a duplicate of it that leaves it alone. Nothing changes when the
+    /// Takes `other` into the viewer's own layout `id`, or into a duplicate of it that leaves it alone. Of someone else's there is only the duplicate. Nothing changes when the
     /// result doesn't work.
     @discardableResult public func take(_ other: LayoutProject, named name: String, from origin: String?, into id: String, _ way: Taking, duplicate: Bool) async throws -> Item {
-        guard let item = items.first(where: { $0.id == id }), item.isOwn, let project = project(of: id) else { throw PlayerLayoutError.unreadable }
+        guard let item = items.first(where: { $0.id == id }), item.isOwn || duplicate, let project = project(of: id) else { throw PlayerLayoutError.unreadable }
         let made: LayoutProject, source: String?
         switch way {
         case .merge(let pages):

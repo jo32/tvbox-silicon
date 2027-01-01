@@ -5968,3 +5968,14 @@
 "Drawing the Pages…" = "正在重新绘制页面…";
 "It's in use now" = "已开始使用";
 "See It" = "去看看";
+"What to Publish" = "发布内容";
+"Whole Project" = "整个项目";
+"Some Pages" = "部分页面";
+"Tap the player or any other page. Only those are published, with the files they need. The first one you tap is the cover." = "点选播放器或其他页面。只会发布选中的页面和它们需要的文件，最先选的那页用作封面。";
+"People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now." = "其他人可以把这些页面加入自己的项目。加入前会提醒他们：这可能会让现在正常的页面无法使用。";
+"Trying the Pages by Themselves…" = "正在单独测试这些页面…";
+"“%@” doesn't work without the rest of the project." = "“%@”离开项目的其他部分就无法使用。";
+"Add it to “%@”?" = "要加入“%@”吗？";
+"Use Only This" = "只使用这个";
+"“%@” changes only: %@. Used by itself, it puts your other pages back to Standard." = "“%@”只改变：%@。单独使用时，你的其他页面会恢复为标准样式。";
+"“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "“%@”保持不变。会以它为基础新建一个你自己的项目并加入这些页面，其中有些页面可能无法使用。";

@@ -33,7 +33,10 @@ import TVCore
     private(set) var using: (name: String, step: LayoutStep)?
     private func at(_ name: String, _ step: LayoutStep?) { withAnimation(.snappy(duration: 0.3)) { using = step.map { (name, $0) } } }
     func used() { if using?.step == .done { at("", nil) } }
-    func use(_ pick: LayoutPick) {
+    /// Waits for an answer: used by itself it would take pages away.
+    var alone: LayoutPick?
+    func use(_ pick: LayoutPick, anyway: Bool = false) {
+        if !anyway, LayoutMergeView.losing(pick) != nil { alone = pick; return }
         let name = pick.name
         run(pick.id) {
             self.duplicated = nil; self.published = nil
@@ -90,6 +93,7 @@ private struct LayoutDeskSheets: ViewModifier {
             .sheet(item: $desk.project) { LayoutProjectEditor(draft: $0) }
             .sheet(item: $desk.publishing) { LayoutPublishView(item: $0) { layout in withAnimation(.snappy(duration: 0.35)) { desk.duplicated = nil; desk.published = layout } } }
             .sheet(item: $desk.merging) { LayoutMergeView(pick: $0) }
+            .modifier(LayoutAlone(pick: desk.alone, shown: Binding(get: { desk.alone != nil }, set: { if !$0 { desk.alone = nil } }), add: { [pick = desk.alone] in desk.merging = pick }, use: { [pick = desk.alone] in if let pick { desk.use(pick, anyway: true) } }))
             .fullScreenCover(item: $desk.trying) { LayoutTryView(pick: $0.pick, page: $0.page) }
             .overlay(alignment: .bottom) {
                 if let using = desk.using {
@@ -689,6 +693,12 @@ struct LayoutPublishView: View {
     @State private var tags: Set<String> = []
     @State private var copies = true
     @State private var cover: LayoutProject.Page?
+    /// Some of the pages, in the order they were picked, instead of the whole project.
+    @State private var parts = false
+    @State private var chosen: [LayoutProject.Page] = []
+    /// What the form was filled with: words of the viewer's own stay when other pages are picked.
+    @State private var given = Given()
+    private struct Given: Equatable { var title = "", summary = "", tags: Set<String> = [] }
     @State private var project: LayoutProject?
     @State private var taking = true
     @State private var sending = false
@@ -702,31 +712,37 @@ struct LayoutPublishView: View {
     static func tagName(_ tag: String) -> String {
         switch tag { case "3d": "3D"; case "minimal": L10n.text("Minimal"); case "dark": L10n.text("Dark"); case "light": L10n.text("Light"); case "colorful": L10n.text("Colorful"); case "compact": L10n.text("Compact"); case "magazine": L10n.text("Magazine"); case "retro": L10n.text("Retro"); default: tag }
     }
-    private var known: LayoutStore.Layout? { LayoutShop.shared.published(item) }
+    private var only: Set<LayoutProject.Page>? { parts && chosen.count < pages.count ? Set(chosen) : nil }
+    private var known: LayoutStore.Layout? { LayoutShop.shared.published(item, only: only) }
     private var key: String? { project.map { LayoutShots.key($0, dark: scheme == .dark) } }
     private var shots: [LayoutProject.Page: URL] { key.flatMap { LayoutShots.shared.taken[$0] } ?? [:] }
     private var problems: [LayoutProject.Page: String] { key.flatMap { LayoutShots.shared.failures[$0] } ?? [:] }
     private var pages: [LayoutProject.Page] { project.map(LayoutShots.pages) ?? [] }
-    private var ready: Bool { !taking && !sending && !shots.isEmpty && !title.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var ready: Bool { (parts ? !chosen.isEmpty : !taking && !shots.isEmpty) && !sending && !title.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         NavigationStack {
             Form {
+                if pages.count > 1 {
+                    Picker(L10n.text("What to Publish"), selection: $parts.animation(.smooth(duration: 0.3))) { Text(L10n.text("Whole Project")).tag(false); Text(L10n.text("Some Pages")).tag(true) }
+                        .pickerStyle(.segmented).labelsHidden().listRowInsets(EdgeInsets()).listRowBackground(Color.clear).disabled(sending).accessibilityIdentifier("playerLayouts.parts")
+                }
                 Section {
                     ScrollView(.horizontal) {
                         HStack(spacing: 14) {
-                            ForEach(pages, id: \.self) { page in
-                                Button { cover = page } label: {
+                            ForEach(parts ? [.player].filter(pages.contains) + pages.filter { $0 != .player } : pages, id: \.self) { page in
+                                let on = parts ? chosen.contains(page) : cover == page
+                                Button { if parts { pick(page) } else { cover = page } } label: {
                                     VStack(spacing: 8) {
-                                        LayoutPhone(url: shots[page], page: page, width: page == .player ? 92 : 124, failure: problems[page]).frame(height: LayoutPhone.height(124) * 1.04)
-                                        Label(cover == page ? L10n.text("Cover Picture") : PlayerLayoutsView.name(page), systemImage: "checkmark.circle.fill").labelStyle(CoverLabel(on: cover == page)).font(.caption.weight(.medium))
+                                        LayoutPhone(url: shots[page], page: page, width: page == .player ? 92 : 124, failure: problems[page]).frame(height: LayoutPhone.height(124) * 1.04).opacity(parts && !on ? 0.45 : 1)
+                                        Label(on && !parts ? L10n.text("Cover Picture") : PlayerLayoutsView.name(page), systemImage: "checkmark.circle.fill").labelStyle(CoverLabel(on: on)).font(.caption.weight(.medium))
                                     }
-                                }.buttonStyle(.plain).disabled(shots[page] == nil)
+                                }.buttonStyle(.plain).disabled(sending || shots[page] == nil).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("playerLayouts.part." + page.rawValue)
                             }
                         }.padding(.horizontal, 16).padding(.vertical, 8)
                     }.scrollIndicators(.hidden).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 } footer: {
-                    Text(problems.isEmpty ? L10n.text("The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover.") : L10n.text("A page that doesn't work here has no picture. Fix it before you publish."))
+                    Text(parts ? L10n.text("Tap the player or any other page. Only those are published, with the files they need. The first one you tap is the cover.") : problems.isEmpty ? L10n.text("The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover.") : L10n.text("A page that doesn't work here has no picture. Fix it before you publish."))
                 }
                 Section {
                     TextField(L10n.text("Name"), text: $title).focused($typing)
@@ -742,7 +758,12 @@ struct LayoutPublishView: View {
                         }
                     }.padding(.vertical, 4)
                 } header: { Text(L10n.text("Tags")) }
-                Section { Toggle(L10n.text("Let others make their own from it"), isOn: $copies) } footer: {
+                Section {
+                    if parts {
+                        Label { Text(L10n.text("People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now.")) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                            .font(.subheadline).accessibilityIdentifier("playerLayouts.partsWarning")
+                    } else { Toggle(L10n.text("Let others make their own from it"), isOn: $copies) }
+                } footer: {
                     Text(L10n.text("Everyone can see it, with your name and picture. It is checked first, which takes up to a minute."))
                 }
             }
@@ -757,13 +778,27 @@ struct LayoutPublishView: View {
         }
         .interactiveDismissDisabled(sending)
         .task {
-            title = known?.name ?? item.displayName; summary = known?.about ?? ""; tags = Set(known?.tags ?? []); copies = known?.copies ?? true
+            fill(); copies = known?.copies ?? true
             guard let project = PlayerLayoutLibrary.shared.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
             self.project = project
             let taken = await LayoutShots.shared.take(project, dark: scheme == .dark, store: store)
             cover = cover ?? pages.first { taken[$0] != nil }
             taking = false
         }
+        .onChange(of: only) { fill() }
+    }
+    private func pick(_ page: LayoutProject.Page) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.snappy(duration: 0.25)) { if let at = chosen.firstIndex(of: page) { chosen.remove(at: at) } else { chosen.append(page) } }
+    }
+    /// With what the store has of these pages, or a name for them.
+    private func fill() {
+        let named = only.map { set in item.displayName + (set.count == 1 ? " · " + PlayerLayoutsView.name(set.first!) : "") } ?? item.displayName
+        let next = Given(title: known?.name ?? named, summary: known?.about ?? "", tags: Set(known?.tags ?? []))
+        if title == given.title { title = next.title }
+        if summary == given.summary { summary = next.summary }
+        if tags == given.tags { tags = next.tags }
+        given = next
     }
     /// Over the foot of the form, in sight wherever it is scrolled to: how far it is, or what went wrong.
     @ViewBuilder private var status: some View {
@@ -773,7 +808,7 @@ struct LayoutPublishView: View {
                 else if case .sending(let sent, let all) = step {
                     HStack { Text(L10n.text("Sending Pictures")); Spacer(); Text("\(sent) / \(all)").monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText()) }
                     ProgressView(value: Double(sent), total: Double(max(all, 1))).tint(Brand.accent)
-                } else { HStack(spacing: 10) { ProgressView(); Text(L10n.text(step == .checking ? "Checking the Layout…" : "Connecting…")) } }
+                } else { HStack(spacing: 10) { ProgressView(); Text(L10n.text(step == .checking ? "Checking the Layout…" : parts && step == nil ? "Trying the Pages by Themselves…" : "Connecting…")) } }
             }
             .font(.subheadline.weight(.medium)).padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(.regularMaterial, in: .rect(cornerRadius: 22)).padding(.horizontal, 16).padding(.bottom, 8)
@@ -786,15 +821,24 @@ struct LayoutPublishView: View {
     }
     private func send() {
         guard let project else { return }
+        let only = only, order = parts ? chosen : pages.filter { $0 == cover } + pages.filter { $0 != cover }, key = LayoutProject.storeKey(item.id, only: only)
         typing = false
         withAnimation(.snappy(duration: 0.3)) { sending = true; step = nil; failure = nil }
         var listing = LayoutStore.Listing()
-        listing.title = title.trimmingCharacters(in: .whitespaces); listing.summary = summary; listing.notes = notes; listing.tags = tags.sorted(); listing.copies = copies; listing.copyOf = item.copyOf
-        let order = pages.filter { $0 == cover } + pages.filter { $0 != cover }
-        listing.shots = order.compactMap { page in shots[page].flatMap { try? Data(contentsOf: $0) }.map { (page, $0) } }
+        listing.title = title.trimmingCharacters(in: .whitespaces); listing.summary = summary; listing.notes = notes; listing.tags = tags.sorted(); listing.copies = parts || copies; listing.copyOf = item.copyOf
         Task {
             do {
-                let layout = try await AccountStore.shared.publishLayout(project, local: item.id, listing) { now in Task { @MainActor in withAnimation(.smooth(duration: 0.3)) { step = now } } }
+                var sent = project, pictures = shots
+                if let only {
+                    // Without the rest of the project: what they miss of it shows here, not on someone else's phone.
+                    sent = try project.only(only)
+                    pictures = await LayoutShots.shared.take(sent, dark: scheme == .dark, store: store)
+                    if let page = order.first(where: { pictures[$0] == nil }) {
+                        throw TVError.unsupported(L10n.text("“%@” doesn't work without the rest of the project.", PlayerLayoutsView.name(page)) + (LayoutShots.shared.failures[LayoutShots.key(sent, dark: scheme == .dark)]?[page].map { " " + $0 } ?? ""))
+                    }
+                }
+                listing.shots = order.compactMap { page in pictures[page].flatMap { try? Data(contentsOf: $0) }.map { (page, $0) } }
+                let layout = try await AccountStore.shared.publishLayout(sent, local: key, listing) { now in Task { @MainActor in withAnimation(.smooth(duration: 0.3)) { step = now } } }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss()
                 if layout.hidden != true { done(layout) }
