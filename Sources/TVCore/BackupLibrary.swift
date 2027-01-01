@@ -343,11 +343,15 @@ public enum BackupSources {
             // answered reported the source failed, and Replace then removed the copy already here.
             if let origin = item.origin, let existing = lx.sources.first(where: { $0.origin == origin }) {
                 kept.insert(existing.id)
+                // Replace takes the backup's switch for a source already here too, as it does for a
+                // subtitle source; Merge leaves this device's switch as it is.
+                if mode == .replace, existing.enabled != item.enabled { lx.setEnabled(existing.id, item.enabled) }
                 continue
             }
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = lx.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
+                if mode == .replace, existing.enabled != item.enabled { lx.setEnabled(existing.id, item.enabled) }
                 continue
             }
             do {
@@ -366,12 +370,14 @@ public enum BackupSources {
             await progress?.reach(.musicSources, document.musicSources.count + index)
             if let origin = item.origin, let existing = extensions.extensions.first(where: { $0.origin == origin }) {
                 kept.insert(existing.id)
+                if mode == .replace, existing.enabled != item.enabled { extensions.setEnabled(existing.id, item.enabled) }
                 await restoreAccess(item.access, to: existing.id, mode: mode, version: document.version)
                 continue
             }
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = extensions.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
+                if mode == .replace, existing.enabled != item.enabled { extensions.setEnabled(existing.id, item.enabled) }
                 await restoreAccess(item.access, to: existing.id, mode: mode, version: document.version)
                 continue
             }

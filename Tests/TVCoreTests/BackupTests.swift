@@ -326,4 +326,35 @@ import Testing
         #expect(report.failed.isEmpty)
     }
 
+    /// Replace also takes the backup's switch for a music source or extension already here, in both
+    /// directions; Merge leaves this device's switch as it is.
+    @Test func replaceRestoresMusicSwitchesOfSourcesAlreadyHere() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("backup-music-switch-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = UserDefaults(suiteName: "backup." + UUID().uuidString)!
+        let lxOrigin = URL(string: "https://lx.example/s.js")!, extensionOrigin = URL(string: "https://ext.example/s.js")!
+        let lx = LXSourceLibrary(folder: folder.appending(path: "lx"), defaults: defaults)
+        let extensions = MusicExtensionLibrary(folder: folder.appending(path: "ext"), defaults: defaults)
+        // On here, off in the backup; and the other way round for the extension.
+        defaults.set(try JSONEncoder().encode([
+            LXSource(id: "kept", info: LXSourceInfo(name: "Kept"), sources: [:], origin: lxOrigin, enabled: true),
+        ]), forKey: LXSourceLibrary.defaultsKey)
+        defaults.set(try JSONEncoder().encode([
+            MusicExtension(id: "kept", name: "Kept", origin: extensionOrigin, enabled: false),
+        ]), forKey: MusicExtensionLibrary.defaultsKey)
+        var document = BackupDocument(device: "test", appVersion: "1.8.71")
+        document.musicSources = [BackupScript(name: "Kept", origin: lxOrigin, enabled: false, script: nil)]
+        document.musicExtensions = [BackupScript(name: "Kept", origin: extensionOrigin, enabled: true, script: nil)]
+
+        var report = BackupReport()
+        await BackupSources.restoreMusic(document, mode: .merge, report: &report, lx: lx, extensions: extensions)
+        #expect(lx.sources.first?.enabled == true)
+        #expect(extensions.extensions.first?.enabled == false)
+
+        await BackupSources.restoreMusic(document, mode: .replace, report: &report, lx: lx, extensions: extensions)
+        #expect(lx.sources.first?.enabled == false)
+        #expect(extensions.extensions.first?.enabled == true)
+        #expect(report.failed.isEmpty)
+    }
+
 }
