@@ -116,18 +116,19 @@ enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
 }
 
 #if !os(tvOS)
-/// An imported file with just one source opens on it (#11348). Count the whole file before
+/// A subscription with just one live playlist opens on it, imported or remote (#11348);
+/// a single site opens directly only from an imported file. Count the whole document before
 /// hiding sources or turning off part of the subscription.
 enum LocalSubscriptionSource {
     case playlist(LiveSource)
     case site(Site)
 
-    init?(_ entry: SubscriptionEntry, document: Subscription, group: SourceGroup?, liveHidden: (LiveSource) -> Bool) {
+    init?(_ entry: SubscriptionEntry, document: Subscription, group: SourceGroup?, imported: Bool, liveHidden: (LiveSource) -> Bool) {
         guard entry.enabled else { return nil }
         if document.sites.isEmpty, document.lives.count == 1, let live = document.lives.first,
            entry.liveEnabled, !live.isBuiltIn, !liveHidden(live) {
             self = .playlist(live)
-        } else if document.lives.isEmpty, document.sites.count == 1, entry.sitesEnabled,
+        } else if imported, document.lives.isEmpty, document.sites.count == 1, entry.sitesEnabled,
                   let group, group.kind == .subscription(entry.address), group.sites.count == 1, let site = group.sites.first {
             // The visible group's copy carries the merged key and the spider it came with.
             self = .site(site)
@@ -148,6 +149,7 @@ private struct LocalSubscriptionPage: View {
         if let entry, store.subscriptionErrors[address] == nil, let document = store.documents[address], let config = store.subscription,
            let source = LocalSubscriptionSource(entry, document: document,
                                                 group: store.sourceGroups(includeHidden: false).first { $0.id == address },
+                                                imported: ImportedFiles.isImported(address),
                                                 liveHidden: store.hiddenLiveSources.contains) {
             // Replacing a file keeps its address, but the channels or videos need to load again.
             switch source {
@@ -1329,7 +1331,9 @@ struct SourcesLibraryView: View {
         #else
         if entry.enabled, let group = opening?.opens, group.id != entry.address, !group.sites.isEmpty {
             SitesView(only: group.id)
-        } else if entry.enabled, ImportedFiles.isImported(entry.address) {
+        } else if entry.enabled {
+            // Falls back to the sources page unless the subscription is a single live
+            // playlist (or a single imported site), which opens directly (#11348).
             LocalSubscriptionPage(address: entry.address)
         } else {
             SitesView(only: entry.address)
