@@ -27,7 +27,9 @@ public struct AgentServerAddresses: Equatable, Sendable {
     /// The Wi-Fi and the wire (`en`), not a VPN's tunnel or cellular; `bridge100` is the device's own hotspot.
     static func sort(_ found: [(name: String, address: String)]) -> AgentServerAddresses {
         var result = AgentServerAddresses()
-        for (name, address) in found.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
+        // en2 before en10. Not by the language's rules: loading those took processor time from a launch in the background,
+        // which iOS ends after a few seconds of it (a543016478d7).
+        for (name, address) in found.sorted(by: { ($0.name.utf8.count, $0.name) < ($1.name.utf8.count, $1.name) }) {
             let parts = address.split(separator: ".").compactMap { UInt8($0) }
             guard parts.count == 4 else { continue }
             // 169.254 is what a port without a network gives itself.

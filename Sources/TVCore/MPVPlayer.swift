@@ -181,7 +181,7 @@ public final class MPVPlayer: @unchecked Sendable {
     /// Commands and property writes never wait: on tvOS the video output creates its subtitle layer on the main
     /// thread with `dispatch_sync` while it starts, so a caller on the main thread waiting for mpv's core then
     /// would deadlock the app (a black, frozen screen on load). Reads (`double`, `flag`, ...) do wait: call them on the
-    /// main thread only once the first frame is out.
+    /// main thread only once the first frame is out, and use `read` for any that repeats.
     @discardableResult
     public func command(_ arguments: [String]) -> Int32 {
         guard let mpv = current() else { return MPV_ERROR_UNINITIALIZED.rawValue }
@@ -189,6 +189,15 @@ public final class MPVPlayer: @unchecked Sendable {
         defer { strings.forEach { free($0) } }
         return strings.withUnsafeMutableBufferPointer { buffer in
             buffer.baseAddress!.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: buffer.count) { mpv_command_async(mpv, 0, $0) }
+        }
+    }
+
+    /// Reads off the caller's thread. mpv's core can stop answering for seconds (its video output while the app goes to
+    /// the background), and a repeated read on the main thread then hung the app until iOS ended it (5e342a3e6a8e).
+    /// On the event queue, where `stop` also destroys the core: a read never overlaps that, and after it finds nothing.
+    public func read<Value: Sendable>(_ body: @escaping @Sendable (MPVPlayer) -> Value) async -> Value {
+        await withCheckedContinuation { continuation in
+            events.async { continuation.resume(returning: body(self)) }
         }
     }
 
