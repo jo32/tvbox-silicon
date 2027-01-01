@@ -386,8 +386,6 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
 }
 
-
-
 /// A mirror that sends part of a file and then drops, and one that sends it whole.
 private final class PartialMirrorProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -402,6 +400,9 @@ private final class PartialMirrorProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didLoad: Data("WHOLE".utf8))
             client?.urlProtocolDidFinishLoading(self)
         }
+    }
+    override func stopLoading() {}
+}
 
 /// HLS segments as a host serves them here: whole, unless the address says otherwise.
 private final class SegmentProtocol: URLProtocol, @unchecked Sendable {
@@ -421,11 +422,9 @@ private final class SegmentProtocol: URLProtocol, @unchecked Sendable {
         }
         if !body.isEmpty { client?.urlProtocol(self, didLoad: Data(body.utf8)) }
         client?.urlProtocolDidFinishLoading(self)
-
     }
     override func stopLoading() {}
 }
-
 
 /// A non-ranged file whose first mirror drops mid-body is restarted into an empty file, not appended
 /// behind the part already written: the saved file is the whole file once, never part + whole.
@@ -447,6 +446,7 @@ private final class SegmentProtocol: URLProtocol, @unchecked Sendable {
     try writer.close()
     #expect(try Data(contentsOf: target) == Data("WHOLE".utf8))
     #expect(transfer.meter.received == 5)
+}
 
 private func segmentTransfer(in folder: URL, parts: [TransferPlan.Part]) throws -> Transfer {
     try FileManager.default.createDirectory(at: folder.appending(path: "parts"), withIntermediateDirectories: true)
@@ -489,7 +489,7 @@ private func segmentTransfer(in folder: URL, parts: [TransferPlan.Part]) throws 
     let transfer = try segmentTransfer(in: folder, parts: [part])
     await #expect(throws: TransferError.incomplete) { try await transfer.run() }
     #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "parts/00000.ts").path))
-
+}
 
 /// Automatic cleanup counts a finished download's age from when it finished, not from when it was
 /// queued: one that waited a month and finished yesterday stays, one finished past the age goes,
@@ -521,5 +521,4 @@ private func segmentTransfer(in folder: URL, parts: [TransferPlan.Part]) throws 
     let library = DownloadLibrary(root: root, defaults: defaults)
     #expect(library.pruneOld(now: now) == 2)
     #expect(Set(library.items.map(\.id)) == ["queued-long", "paused-old", "recent"])
-
 }
