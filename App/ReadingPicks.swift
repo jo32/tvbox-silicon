@@ -8,11 +8,20 @@ import TVCore
     var time = ReadingHistoryTime.all
     var editing = false
     var selected: Set<String> = []
+    #if os(iOS)
+    /// When a swipe last selected, so the tap a short one ends in doesn't undo it.
+    @ObservationIgnored var lastSwipe = Date.distantPast
+    #endif
 
     var filters: Bool { source != nil || time != .all }
     func showAll() { source = nil; time = .all }
     func finish() { editing = false; selected = [] }
-    func toggle(_ id: String) { if !selected.insert(id).inserted { selected.remove(id) } }
+    func toggle(_ id: String) {
+        #if os(iOS)
+        if Date().timeIntervalSince(lastSwipe) < 0.3 { return }
+        #endif
+        if !selected.insert(id).inserted { selected.remove(id) }
+    }
 
     func filter<Item>(_ items: [Item], key: (Item) -> String, updated: (Item) -> Date) -> [Item] {
         ReadingHistoryFilter.filter(items, source: source, time: time, key: key, updated: updated)
