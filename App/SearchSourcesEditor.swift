@@ -60,7 +60,12 @@ struct SearchSourcesEditor: View {
     }
     private func setMode(_ mode: SearchSources.Mode, _ groups: [SourceGroup]) {
         guard let origin else { return }
-        scope.setMode(mode, sites: unique(groups), origin: origin)
+        // The rule is rebuilt from the sources given, so it must be given every source there is, not
+        // only the ones this editor lists (searchable and not hidden): a ticked source the editor
+        // doesn't show — hidden, or not searchable — was dropped from search by a switch of the rule,
+        // as pinned built-ins once were (#4594). The merged list is that whole universe; a source no
+        // longer in it is a new source when it returns, and the new rule decides for it.
+        scope.setMode(mode, sites: store.subscription?.sites ?? unique(groups), origin: origin)
     }
     /// The viewer's own drives and media servers, for searching just them (#6859).
     private func driveSites(_ groups: [SourceGroup]) -> [Site] {

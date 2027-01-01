@@ -81,3 +81,23 @@ private func source(_ key: String) -> Site {
     again.deleteGroup(again.groups[0].id)
     #expect(SearchSources(defaults: defaults).groups.isEmpty)
 }
+
+/// Switching the rule keeps the ticks of sources the editor doesn't list (hidden, not searchable),
+/// given the whole source list: rebuilding from the listed ones alone dropped them, as pinned
+/// built-ins once were dropped (#4594).
+@Test @MainActor func switchingRuleKeepsTicksOfUnlistedSources() throws {
+    let (scope, defaults, suite) = try fresh()
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let listed = source("listed"), unlisted = source("unlisted"), unticked = source("unticked")
+    // Blacklist: only `unticked` is left out; `unlisted` is ticked by the rule, with no key of its own.
+    scope.set([unticked], origin: origin, included: false)
+    scope.setMode(.only, sites: [listed, unlisted, unticked], origin: origin)
+    #expect(scope.includes(listed, origin: origin))
+    #expect(scope.includes(unlisted, origin: origin))
+    #expect(!scope.includes(unticked, origin: origin))
+    // And back: the same ticks, the other rule.
+    scope.setMode(.except, sites: [listed, unlisted, unticked], origin: origin)
+    #expect(scope.includes(listed, origin: origin))
+    #expect(scope.includes(unlisted, origin: origin))
+    #expect(!scope.includes(unticked, origin: origin))
+}
