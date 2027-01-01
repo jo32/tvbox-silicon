@@ -262,7 +262,10 @@ struct MusicNowPlaying: View {
 
     @ViewBuilder private func status(_ music: MusicPlaybackSession) -> some View {
         Group {
-            if let notice = music.notice, music.busy {
+            // A tap's confirmation ("Finding similar songs…", "Added … to Up Next") flashes while the
+            // current song plays on; gated on busy it never showed, so the tap looked dead (#10479).
+            // Apple TV and the Mac show the notice as it stands; this panel does too.
+            if let notice = music.notice {
                 Text(notice).foregroundStyle(Brand.amber)
             } else {
                 switch music.phase {
