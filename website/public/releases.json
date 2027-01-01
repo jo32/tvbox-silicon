@@ -1,6 +1,184 @@
 {
   "releases": [
     {
+      "version": "1.8.73",
+      "build": 112,
+      "date": "2027-01-02",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios"
+      },
+      "features": [
+        {
+          "symbol": "square.grid.2x2",
+          "title": {
+            "en": "A New Look for Every Page",
+            "zh-Hans": "换一套布局，换一个样子",
+            "zh-Hant": "換一套版面，換一個樣子",
+            "ja": "すべてのページを新しい見た目に",
+            "ko": "모든 페이지를 새로운 모습으로"
+          },
+          "detail": {
+            "en": "Sources › Layouts is now a gallery. Swipe through the pages of each layout, try it with sample titles, and use it with one tap. There are five themes by Yingxia: Cinema, Magazine, Gallery, Poster Wall and Paper. In the Layout Store you can find layouts other people made.",
+            "zh-Hans": "“点播源 › 布局”现在是一个画廊。可以左右滑动查看每个布局的各个页面，用示例影片预览，再一键使用。映匣提供五个主题：影院、杂志、画廊、海报墙和素纸。在布局商店里还能找到其他人制作的布局。",
+            "zh-Hant": "「隨選來源 › 版面」現在是一個畫廊。可以左右滑動查看每個版面的各個頁面，用範例影片預覽，再一鍵使用。映匣提供五個主題：影院、雜誌、畫廊、海報牆和素紙。在版面商店裡還能找到其他人製作的版面。",
+            "ja": "「配信ソース › レイアウト」がギャラリーになりました。各レイアウトのページをスワイプで確認し、サンプル作品で試して、ワンタップで使えます。映匣のテーマは、Cinema、Magazine、Gallery、Poster Wall、Paper の 5 つです。レイアウトストアでは、ほかの人が作ったレイアウトも見つかります。",
+            "ko": "'소스 › 레이아웃'이 갤러리로 바뀌었습니다. 레이아웃마다 페이지를 넘겨 보고, 예시 작품으로 미리 본 뒤, 한 번 탭해 사용할 수 있습니다. Cinema, Magazine, Gallery, Poster Wall, Paper의 다섯 가지 테마가 있습니다. 레이아웃 스토어에서는 다른 사람이 만든 레이아웃도 찾을 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "square.and.pencil",
+          "title": {
+            "en": "Make and Share Your Own Layout",
+            "zh-Hans": "制作并分享自己的布局",
+            "zh-Hant": "製作並分享自己的版面",
+            "ja": "自分のレイアウトを作って共有",
+            "ko": "나만의 레이아웃 만들고 공유하기"
+          },
+          "detail": {
+            "en": "Start from Yingxia's own pages and change only what you want. Take pages from another layout into your project, or duplicate the project first to try things safely. Publish it to the Layout Store after a short check, or send a link that opens it in Yingxia.",
+            "zh-Hans": "可以从映匣自带的页面开始，只改想改的部分。能把其他布局的页面加入自己的项目，也可以先复制项目，放心尝试。经过简短审核后可发布到布局商店，或分享一个链接，让别人直接在映匣里打开。",
+            "zh-Hant": "可以從映匣內建的頁面開始，只改想改的部分。能把其他版面的頁面加入自己的專案，也可以先複製專案，放心嘗試。經過簡短審核後可發布到版面商店，或分享一個連結，讓別人直接在映匣裡打開。",
+            "ja": "映匣の標準ページを元に、変えたいところだけを変えられます。ほかのレイアウトのページを自分のプロジェクトに取り込んだり、先にプロジェクトを複製して安心して試したりできます。短い審査のあとレイアウトストアに公開でき、映匣で開けるリンクも送れます。",
+            "ko": "기본 페이지에서 시작해 원하는 부분만 바꿀 수 있습니다. 다른 레이아웃의 페이지를 내 프로젝트에 가져오거나, 먼저 프로젝트를 복제해 안심하고 시험해 보세요. 간단한 확인을 거쳐 레이아웃 스토어에 게시하거나, 앱에서 바로 열리는 링크를 보낼 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "A Calmer Player",
+            "zh-Hans": "播放器更顺手",
+            "zh-Hant": "播放器更順手",
+            "ja": "もっと落ち着いたプレーヤー",
+            "ko": "더 차분해진 플레이어"
+          },
+          "detail": {
+            "en": "Brightness and volume show in one slim bar at the top, clear of your finger. Previous Episode is back beside the seek bar. When danmaku point past an ad, a button offers to skip there, and you can undo it. Audio Only now shows the cover, with the Sleep Timer in reach.",
+            "zh-Hans": "亮度和音量统一显示在顶部的细条里，不会被手指挡住。进度条旁又有了“上一集”。弹幕提到广告后的位置时，会出现跳转按钮，跳过后还能撤销。“只听声音”现在会显示封面，“定时关闭”就在手边。",
+            "zh-Hant": "亮度和音量統一顯示在頂部的細條裡，不會被手指擋住。進度列旁又有了「上一集」。彈幕提到廣告後的位置時，會出現跳轉按鈕，跳過後還能復原。「只聽聲音」現在會顯示封面，「定時關閉」就在手邊。",
+            "ja": "明るさと音量は上部の細いバーに表示され、指で隠れません。シークバーの横に「前のエピソード」が戻りました。弾幕コメントが広告の終わりを示すと、そこへ進むボタンが表示され、取り消すこともできます。「音声のみ」ではカバーが表示され、スリープタイマーもすぐ使えます。",
+            "ko": "밝기와 음량이 위쪽의 얇은 막대에 표시되어 손가락에 가려지지 않습니다. 탐색 막대 옆에 '이전 회차'가 돌아왔습니다. 탄막이 광고 다음 위치를 알려 주면 건너뛰기 버튼이 나타나고, 되돌릴 수도 있습니다. '오디오만'에서는 표지가 보이고 잠자기 타이머도 바로 쓸 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "photo",
+          "title": {
+            "en": "Clearer Posters on Discover",
+            "zh-Hans": "发现页海报更清晰",
+            "zh-Hant": "探索頁海報更清晰",
+            "ja": "「見つける」のポスターをくっきり",
+            "ko": "더 선명해진 둘러보기 포스터"
+          },
+          "detail": {
+            "en": "The large posters on Discover and title pages stay sharp down to the title, so faces are no longer blurred away.",
+            "zh-Hans": "“发现”和影片详情页的大海报，在标题以上都保持清晰，人物的脸不再被模糊掉。",
+            "zh-Hant": "「探索」和影片詳情頁的大海報，在標題以上都保持清晰，人物的臉不再被模糊掉。",
+            "ja": "「見つける」と作品ページの大きなポスターは、タイトルのすぐ上までくっきり表示されます。人物の顔がぼやけて見えなくなることはありません。",
+            "ko": "'둘러보기'와 작품 페이지의 큰 포스터가 제목 바로 위까지 선명하게 표시됩니다. 인물의 얼굴이 더는 흐려지지 않습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Filters for Bilibili Search",
+            "zh-Hans": "B 站搜索可以筛选",
+            "zh-Hant": "B 站搜尋可以篩選",
+            "ja": "ビリビリ検索の絞り込み",
+            "ko": "빌리빌리 검색 필터"
+          },
+          "detail": {
+            "en": "When you search inside Bilibili, narrow the results by publish time, length and zone, and choose how they are sorted.",
+            "zh-Hans": "在 B 站源内搜索时，可以按发布时间、时长和分区筛选，并选择排序方式。",
+            "zh-Hant": "在 B 站來源內搜尋時，可以按發布時間、時長和分區篩選，並選擇排序方式。",
+            "ja": "ビリビリのソース内で検索するとき、公開時期、長さ、カテゴリで絞り込み、並べ方も選べます。",
+            "ko": "빌리빌리 소스 안에서 검색할 때 게시 시기, 길이, 분야로 결과를 좁히고 정렬 방식을 고를 수 있습니다."
+          }
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "More on Apple TV",
+            "zh-Hans": "Apple TV 更多功能",
+            "zh-Hant": "Apple TV 更多功能",
+            "ja": "Apple TV がさらに便利に",
+            "ko": "Apple TV에서 더 많이"
+          },
+          "detail": {
+            "en": "Watch Now leads to the calendar of the shows you follow. Audiobook sources are listed again, and Resume shows that it is getting ready.",
+            "zh-Hans": "“现在观看”里可以直接打开追剧日历。听书源重新列出，点“继续播放”后会显示正在准备。",
+            "zh-Hant": "「立即觀看」裡可以直接打開追劇日曆。聽書來源重新列出，點「繼續播放」後會顯示正在準備。",
+            "ja": "「今すぐ観る」から、フォロー中の番組のカレンダーを開けます。オーディオブックのソースが再び一覧に表示され、「続きから再生」では準備中であることがわかります。",
+            "ko": "'지금 보기'에서 팔로우하는 프로그램의 캘린더를 바로 열 수 있습니다. 오디오북 소스가 다시 표시되고, 이어 보기를 누르면 준비 중임을 알려 줍니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "books.vertical",
+          "title": {
+            "en": "Music, Comics and Novels",
+            "zh-Hans": "音乐、漫画与小说",
+            "zh-Hant": "音樂、漫畫與小說",
+            "ja": "音楽・マンガ・小説",
+            "ko": "음악, 만화, 소설"
+          },
+          "detail": {
+            "en": "Music has a Hi-Res first quality, and playlists can be sorted with the newest or oldest songs first. Novels you have read open from their saved chapters even when the source is out of reach. More book sources work.",
+            "zh-Hans": "音乐新增“Hi-Res 优先”音质，歌单可以按最新或最早添加排序。读过的小说即使书源连不上，也能从已保存的章节打开。更多书源可以正常使用。",
+            "zh-Hant": "音樂新增「Hi-Res 優先」音質，播放清單可以按最新或最早加入排序。讀過的小說即使書源連不上，也能從已儲存的章節打開。更多書源可以正常使用。",
+            "ja": "音楽に「ハイレゾ優先」の音質が加わり、プレイリストは新しい順か古い順に並べられます。読んだことのある小説は、ソースに接続できなくても保存済みの章から開けます。使えるブックソースも増えました。",
+            "ko": "음악에 'Hi-Res 우선' 음질이 추가되었고, 재생목록을 최신순이나 오래된 순으로 정렬할 수 있습니다. 읽었던 소설은 소스에 연결되지 않아도 저장된 장에서 열립니다. 사용할 수 있는 책 소스도 늘었습니다."
+          }
+        },
+        {
+          "symbol": "tray.full",
+          "title": {
+            "en": "Tidier Subscriptions and Sources",
+            "zh-Hans": "订阅和片源更好管理",
+            "zh-Hant": "訂閱和片源更好管理",
+            "ja": "配信設定とソースを整理しやすく",
+            "ko": "더 편해진 구독과 소스 관리"
+          },
+          "detail": {
+            "en": "Find a subscription by its name, note or address. When the source you picked yourself fails, Yingxia says so instead of quietly going back. Quark now explains when your account is signed in on too many devices.",
+            "zh-Hans": "可以按名称、备注或地址查找订阅。自己选的源播放失败时会直接说明，不再悄悄换回去。夸克账号登录设备过多时，也会说明原因。",
+            "zh-Hant": "可以按名稱、備註或網址尋找訂閱。自己選的來源播放失敗時會直接說明，不再悄悄換回去。夸克帳號登入裝置過多時，也會說明原因。",
+            "ja": "配信設定を名前、メモ、アドレスで探せます。自分で選んだソースが再生できないときは、黙って元に戻さずにお知らせします。Quark のアカウントがサインインしている端末が多すぎる場合も、その理由を表示します。",
+            "ko": "구독을 이름, 메모, 주소로 찾을 수 있습니다. 직접 고른 소스가 실패하면 조용히 되돌아가지 않고 알려 줍니다. Quark 계정이 너무 많은 기기에 로그인되어 있을 때도 그 이유를 보여 줍니다."
+          }
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes and Safer Data",
+            "zh-Hans": "修复与数据保护",
+            "zh-Hant": "修復與資料保護",
+            "ja": "修正とデータの保護",
+            "ko": "문제 해결과 데이터 보호"
+          },
+          "detail": {
+            "en": "Fixed live channels that played without sound, intros that weren't skipped in long shows, and a video being interrupted by an old resume error. A retried download starts cleanly instead of joining two halves, a WebDAV backup sends its password only to your own server, and two causes of crashes are gone.",
+            "zh-Hans": "修复了部分直播频道没有声音、长剧无法跳过片头，以及播放中被之前的“无法继续播放”提示打断的问题。下载重试时会重新开始，不再拼接出损坏的文件；WebDAV 备份的密码只发给你自己的服务器；还修复了两处闪退。",
+            "zh-Hant": "修復了部分直播頻道沒有聲音、長劇無法跳過片頭，以及播放中被之前的「無法繼續播放」提示打斷的問題。下載重試時會重新開始，不再拼接出損壞的檔案；WebDAV 備份的密碼只傳給你自己的伺服器；還修復了兩處閃退。",
+            "ja": "一部のライブチャンネルで音が出ない問題、話数の多い番組でオープニングを飛ばせない問題、再生中に以前の再開エラーで中断される問題を修正しました。ダウンロードの再試行は最初からやり直し、壊れたファイルになりません。WebDAV バックアップのパスワードは自分のサーバーにだけ送られます。クラッシュの原因も 2 つ取り除きました。",
+            "ko": "일부 라이브 채널에서 소리가 나지 않던 문제, 회차가 많은 프로그램에서 오프닝을 건너뛰지 못하던 문제, 재생 중 이전의 이어 보기 오류로 끊기던 문제를 고쳤습니다. 다운로드를 다시 시도하면 처음부터 받아 파일이 손상되지 않고, WebDAV 백업 암호는 내 서버로만 전송됩니다. 충돌 원인 두 가지도 없앴습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.72",
       "build": 111,
       "date": "2027-01-01",
