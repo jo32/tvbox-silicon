@@ -645,6 +645,9 @@ struct MusicNowPlayingScreen: View {
             Group {
                 if let failure = music.failure {
                     Text(failure).foregroundStyle(Brand.amber)
+                } else if let notice = music.notice {
+                    // A tap's confirmation while the song plays on (#10479), as Apple TV and the Mac show it.
+                    Text(notice).foregroundStyle(Brand.amber)
                 } else if music.phase == .resolving {
                     Text(L10n.text("Finding the best channel…")).foregroundStyle(.secondary)
                 } else {

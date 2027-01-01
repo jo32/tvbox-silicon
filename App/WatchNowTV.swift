@@ -239,7 +239,13 @@ private struct WatchNowTVHero: View {
                 GlassGroup(spacing: 20) {
                     HStack(spacing: 20) {
                         Button { store.resume(entry) } label: {
-                            Label(L10n.text("Resume"), systemImage: store.resumingHistoryID == entry.id ? "hourglass" : "play.fill")
+                            // Preparing can take seconds and nothing opens until it is done (#11715): a spinner
+                            // where the play icon was, as on the Continue Watching cards, not a still hourglass.
+                            if store.resumingHistoryID == entry.id {
+                                HStack(spacing: 12) { ProgressView(); Text(L10n.text("Resume")) }
+                            } else {
+                                Label(L10n.text("Resume"), systemImage: "play.fill")
+                            }
                         }
                         .focused($focus, equals: .resume)
                         .accessibilityIdentifier("home.upNext.resume")

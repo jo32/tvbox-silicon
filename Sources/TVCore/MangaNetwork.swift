@@ -21,15 +21,18 @@ enum MangaHTTP {
     /// account headers the first address was given — a Komga cover's or page's, say:
     /// Foundation drops `Authorization` itself when the host changes, but not a
     /// custom header like `X-API-Key`, and not on an HTTPS-to-HTTP step down to the
-    /// same host. An isolated request (`Request.isolatedCookies`) goes without
-    /// cookies on any hop.
+    /// same host. A source may name its credential any of the ways a backup's
+    /// scrubber already knows (`X-Auth-Token`, `X-Access-Key`, a session cookie),
+    /// so every header that names a secret goes, not only the two spellings a
+    /// Komga account uses. An isolated request (`Request.isolatedCookies`) goes
+    /// without cookies on any hop.
     static func redirected(_ request: URLRequest, from original: URL?, isolated: Bool) -> URLRequest {
         var next = request
         if isolated { next.setValue(nil, forHTTPHeaderField: "Cookie") }
         if let original, let target = request.url, !sameOrigin(target, original) {
-            next.setValue(nil, forHTTPHeaderField: "Authorization")
-            next.setValue(nil, forHTTPHeaderField: "X-API-Key")
-            next.setValue(nil, forHTTPHeaderField: "Cookie")
+            for name in (next.allHTTPHeaderFields ?? [:]).keys where BackupScrubber.isSecretHeader(name) {
+                next.setValue(nil, forHTTPHeaderField: name)
+            }
         }
         return next
     }

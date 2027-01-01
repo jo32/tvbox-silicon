@@ -532,6 +532,13 @@ public enum BackupScrubber {
         }
     }
 
+    /// Whether a request header names a secret: the words above and a few more. Those stay out of `isSecret`, because
+    /// what is saved under a share link (`…?pwd=abcd`) belongs in a backup.
+    static func isSecretHeader(_ name: String) -> Bool {
+        let joined = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        return isSecret(name) || ["passphrase", "pwd", "accesskey", "jwt"].contains(where: joined.contains)
+    }
+
     public static func scrub(_ value: JSONValue) -> JSONValue {
         switch value {
         case .object(let fields):

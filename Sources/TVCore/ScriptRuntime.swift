@@ -23,6 +23,8 @@ public actor ScriptRuntime {
     /// plugin cache is cleared is never handed out again; it closes when that call ends (`retired`).
     private var generation = 0
     private var retired: Set<String> = []
+    /// The keys of the sessions set apart (`detach`), by session.
+    private var detached: [ObjectIdentifier: String] = [:]
 
     /// Closes the sessions that run the script at `scriptURL`, so its next request loads the script again. Sessions
     /// are kept by address, not content, except that a local file's session key also folds in its modification date
@@ -71,15 +73,26 @@ public actor ScriptRuntime {
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
         let started = ContinuousClock.now
         let (key, session) = try await self.session(site: site, scriptURL: scriptURL, origin: origin, http: http)
-        defer { release(key) }
-        let envelope = try await session.call(params, drives: DriveAccess.call?.payload ?? .object([:]))
+        var inUse = (key, session)  // its release, whichever session answers
+        defer { release(inUse.0, inUse.1) }
+        var (envelope, acted) = try await session.ask(params, drives: DriveAccess.call?.payload ?? .object([:]))
+        // The spider can keep a promise whose last callback was cancelled with the call that made it: a search left,
+        // say. Once QuickJS finds no way to settle it, no later call of the session can answer, so it is retired and
+        // closes after its callers finish. A call that did nothing but wait (no request sent, nothing saved) is asked
+        // again of a fresh session; any other is never replayed (#8022).
+        if envelope["errorCode"]?.string == "stranded_promise" {
+            detach(key, session)
+            if !acted {
+                Diagnostics.shared.record(.info, "script.request", "source=\(site.key) stranded, asked again of a fresh session")
+                let fresh = try await self.session(site: site, scriptURL: scriptURL, origin: origin, http: http)
+                release(key, session)
+                inUse = fresh
+                (envelope, _) = try await fresh.1.ask(params, drives: DriveAccess.call?.payload ?? .object([:]))
+                if envelope["errorCode"]?.string == "stranded_promise" { detach(fresh.0, fresh.1) }
+            }
+        }
         DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
-            // The spider can keep a promise whose last callback was cancelled. Once QuickJS finds no way
-            // to settle it, retire this session after its callers finish. Never replay a source action (#8022).
-            if envelope["errorCode"]?.string == "stranded_promise", sessions[key] === session {
-                retired.insert(key)
-            }
             Diagnostics.shared.record(.error, "script.request", PluginFailure.diagnostic(source: site.key, envelope))
             throw TVError.unsupported(message)
         }
@@ -135,6 +148,12 @@ public actor ScriptRuntime {
         }
         let profile = ScriptAssets.profiles.appendingPathComponent(PluginChecksum.sha256(Data((site.key + "\n" + origin.absoluteString).utf8)), isDirectory: true)
         let session = try await ScriptSession.start(api: scriptURL.absoluteString, key: site.sourceKey, ext: ext, profile: profile, label: site.key)
+        // Another call started the same source meanwhile: one of the two would be lost to `sessions` and never close.
+        if let existing = sessions[key] {
+            session.close()
+            busy[key, default: 0] += 1
+            return (key, existing)
+        }
         sessions[key] = session
         scripts[key] = scriptURL.absoluteString
         recent.append(key)
@@ -143,9 +162,25 @@ public actor ScriptRuntime {
         return (key, session)
     }
 
-    private func release(_ key: String) {
+    /// Keeps a session that can't answer any more apart from its key, so the next call starts a fresh one while the
+    /// calls still waiting in this one end.
+    private func detach(_ key: String, _ session: ScriptSession) {
+        guard sessions[key] === session else { return }
+        let apart = key + "#" + UUID().uuidString
+        detached[ObjectIdentifier(session)] = apart
+        sessions[apart] = sessions.removeValue(forKey: key)
+        scripts[apart] = scripts.removeValue(forKey: key)
+        busy[apart] = busy.removeValue(forKey: key)
+        retired.remove(key)
+        retired.insert(apart)
+        recent.removeAll { $0 == key }
+    }
+
+    private func release(_ key: String, _ session: ScriptSession) {
+        let key = detached[ObjectIdentifier(session)] ?? key
         let left = busy[key, default: 1] - 1
         busy[key] = left > 0 ? left : nil
+        if left <= 0 { detached[ObjectIdentifier(session)] = nil }
         if left <= 0, retired.remove(key) != nil {
             recent.removeAll { $0 == key }
             sessions.removeValue(forKey: key)?.close()
@@ -414,16 +449,26 @@ final class ScriptSession: @unchecked Sendable {
 
     /// `drives`: the sign-ins the source's subscription may read through `ENV` (`DriveAccess`).
     func call(_ params: [String: String], drives: JSONValue = .object([:])) async throws -> [String: JSONValue] {
+        try await ask(params, drives: drives).envelope
+    }
+
+    /// `acted`: the script sent a request or saved something during the call, so asking again could do it twice.
+    func ask(_ params: [String: String], drives: JSONValue) async throws -> (envelope: [String: JSONValue], acted: Bool) {
         try Task.checkCancellation()
         let json = (try? String(decoding: JSONSerialization.data(withJSONObject: params), as: UTF8.self)) ?? "{}"
         let given = (try? String(decoding: JSONEncoder().encode(drives), as: UTF8.self)) ?? "{}"
-        let envelope = await evaluate("__tvbox.call(\(json), \(given))", within: 60)
+        let expression = "__tvbox.call(\(json), \(given))"
+        let (envelope, acted): ([String: JSONValue], Bool) = await perform(seconds: 60, stopped: (["error": .string("The script operation stopped")], true),
+                                                                          timedOut: (["error": .string("interrupted: the script did not finish in time")], true)) { token in
+            let reply = self.evaluate(expression, seconds: 60, token: token) ?? ["error": .string("The script operation stopped")]
+            return (reply, self.bridge.acted)
+        }
         try Task.checkCancellation()
-        if let value = envelope["value"]?.object { return value }
+        if let value = envelope["value"]?.object { return (value, acted) }
         let error = envelope["error"]?.string ?? "The script failed"
         // A call that ran out of its time is a slow source, said as such (PluginFailure), not a script error.
         let code = envelope["errorCode"]?.string ?? (error.contains("did not finish in time") ? "source_timeout" : "script_error")
-        return ["error": .string(error), "errorCode": .string(code)]
+        return (["error": .string(error), "errorCode": .string(code)], acted)
     }
 
     private func evaluate(_ expression: String, seconds: Double, token: ScriptCancellation) -> [String: JSONValue]? {
@@ -545,7 +590,9 @@ final class ScriptBridge: @unchecked Sendable {
 
     private var request: ScriptRequestScope?
     deinit { pending.cancelAll() }
-    func beginRequest(_ request: ScriptRequestScope) { self.request = request }
+    func beginRequest(_ request: ScriptRequestScope) { self.request = request; acted = false }
+    /// Whether the operation under way sent a request of the script's or changed what it keeps. Only on the VM thread.
+    private(set) var acted = false
     func endRequest(_ request: ScriptRequestScope) {
         if request.cancelled { request.cancelAndWait(); pending.cancelAllAndWait(); handler?.cancelPending() }
         self.request = nil
@@ -572,9 +619,12 @@ final class ScriptBridge: @unchecked Sendable {
             guard parts.count == 2, let resolved = ScriptAssets.resolve(parts[1], from: parts[0]) else { throw ScriptHostError("invalid module specifier") }
             return resolved
         case "module": return try module(argument)
-        case "http": return try ScriptHTTP.perform(withHostCookies(argument), scope: request)
+        case "http":
+            acted = true
+            return try ScriptHTTP.perform(withHostCookies(argument), scope: request)
         // Requests that don't block the script: start one, then poll for its answer from a timer.
         case "httpStart":
+            acted = true
             let id = pending.add()
             do {
                 let cancel = try ScriptHTTP.start(withHostCookies(argument), scope: request) { [pending] answer in pending.finish(id, answer) }
@@ -597,8 +647,8 @@ final class ScriptBridge: @unchecked Sendable {
             let key = String(decoding: try JSONSerialization.data(withJSONObject: [parts[1], parts[2]]), as: UTF8.self)
             switch parts[0] {
             case "get": return preferences[key] ?? ""
-            case "set": preferences[key] = parts.count > 3 ? parts[3] : ""
-            default: preferences.removeValue(forKey: key)
+            case "set": acted = true; preferences[key] = parts.count > 3 ? parts[3] : ""
+            default: acted = true; preferences.removeValue(forKey: key)
             }
             if let data = try? JSONEncoder().encode(preferences) { try? data.write(to: preferencesFile, options: .atomic) }
             return nil
