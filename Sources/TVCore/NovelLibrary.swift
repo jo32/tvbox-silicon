@@ -797,6 +797,11 @@ public actor NovelBooks {
             throw TVError.unsupported(L10n.text("The imported book couldn't be saved."))
         }
         try toc.write(to: folder.appendingPathComponent("toc.json"), options: .atomic)
+        // The book's own identity beside its text, so a shelf entry whose address no longer hashes to this
+        // folder (re-imported under another file name, restored from sync) can still find its copy.
+        if let identity = try? JSONEncoder().encode(book) {
+            try? identity.write(to: folder.appendingPathComponent("book.json"), options: .atomic)
+        }
 
         // Illustrations live beside the chapter JSON so the reader can draw them offline, and so clearing the
         // network cache never removes them. One folder per book, shared by all its chapters.
@@ -859,7 +864,39 @@ public actor NovelBooks {
 
     /// Imported books live outside the trimming cache: their text is the original copy, not a re-fetchable one.
     public static func localFolder(_ book: NovelBook) -> URL {
-        NovelLibrary.root.appendingPathComponent("LocalBooks/" + PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
+        let folder = NovelLibrary.root.appendingPathComponent("LocalBooks/" + PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
+        // A shelf entry can outlive the address it was imported under: clearing caches, restoring from sync
+        // or re-importing under another file name leaves the copy on the device while this folder is empty,
+        // and the detail page then reports the book gone. Relink by the identity kept beside the text.
+        guard !FileManager.default.fileExists(atPath: folder.appendingPathComponent("toc.json").path),
+              let found = relinkedFolder(book, in: NovelLibrary.root.appendingPathComponent("LocalBooks", isDirectory: true))
+        else { return folder }
+        return found
+    }
+
+    /// The one imported copy of `book` under `localBooks`, matched by title and author, or nil when there is
+    /// none or more than one: guessing between two copies would open the wrong book.
+    static func relinkedFolder(_ book: NovelBook, in localBooks: URL) -> URL? {
+        let manager = FileManager.default
+        let folders = (try? manager.contentsOfDirectory(at: localBooks, includingPropertiesForKeys: nil)) ?? []
+        var matches: [URL] = []
+        var unclaimed: [URL] = []
+        for folder in folders where manager.fileExists(atPath: folder.appendingPathComponent("toc.json").path) {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent("book.json")),
+                  let kept = try? JSONDecoder().decode(NovelBook.self, from: data) else {
+                // Imported before the identity was kept beside the text.
+                unclaimed.append(folder)
+                continue
+            }
+            if kept.match == book.match { matches.append(folder) }
+        }
+        if matches.count == 1 { return matches[0] }
+        // A single unclaimed copy is this book's; with several there is no telling them apart.
+        guard matches.isEmpty, unclaimed.count == 1 else { return nil }
+        if let identity = try? JSONEncoder().encode(book) {
+            try? identity.write(to: unclaimed[0].appendingPathComponent("book.json"), options: .atomic)
+        }
+        return unclaimed[0]
     }
 
     public func savedChapters(_ book: NovelBook) -> [NovelChapter]? {

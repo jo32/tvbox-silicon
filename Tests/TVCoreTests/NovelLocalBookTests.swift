@@ -250,4 +250,39 @@ private enum ZipStored {
         }
         return ~crc
     }
+    // MARK: Relinking a shelf entry to its imported copy
+
+    @Test func relinksByKeptIdentityAndBySingleUnclaimedCopy() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func copy(_ name: String, identity: NovelBook?) throws -> URL {
+            let folder = root.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("[]".utf8).write(to: folder.appendingPathComponent("toc.json"))
+            if let identity { try JSONEncoder().encode(identity).write(to: folder.appendingPathComponent("book.json")) }
+            return folder
+        }
+        let shelf = NovelBook(sourceKey: NovelLibrary.localSourceKey, url: "local://gone", name: "神通者", author: "天蚕土豆")
+        let mine = try copy("mine", identity: NovelBook(sourceKey: NovelLibrary.localSourceKey, url: "local://kept", name: "神通者", author: "天蚕土豆"))
+        _ = try copy("other", identity: NovelBook(sourceKey: NovelLibrary.localSourceKey, url: "local://other", name: "别的书", author: "佚名"))
+        #expect(NovelBooks.relinkedFolder(shelf, in: root) == mine)
+
+        let legacy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: legacy) }
+        let only = legacy.appendingPathComponent("only", isDirectory: true)
+        try FileManager.default.createDirectory(at: only, withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: only.appendingPathComponent("toc.json"))
+        #expect(NovelBooks.relinkedFolder(shelf, in: legacy) == only)
+        // Claimed now, so it keeps answering for this book.
+        #expect(NovelBooks.relinkedFolder(shelf, in: legacy) == only)
+
+        let ambiguous = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: ambiguous) }
+        for name in ["one", "two"] {
+            let folder = ambiguous.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("[]".utf8).write(to: folder.appendingPathComponent("toc.json"))
+        }
+        #expect(NovelBooks.relinkedFolder(shelf, in: ambiguous) == nil)
+    }
 }
