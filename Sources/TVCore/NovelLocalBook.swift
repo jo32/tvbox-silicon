@@ -135,12 +135,13 @@ public enum NovelLocalBook {
 
     // MARK: Format
 
-    /// Recognises a file by name and, when that is missing or misleading, by its first bytes.
+    /// Recognises a file by its first bytes when they say, else by name: a misleading extension
+    /// (an EPUB renamed .txt, a PDF renamed .epub) must not send the file to the wrong parser.
+    /// TXT has no magic, so a name is all a text file has.
     public static func detect(name: String, data: Data) -> Format? {
-        if let format = Format.from(name: name) { return format }
-        if data.starts(with: [0x50, 0x4B, 0x03, 0x04]) { return .epub } // ZIP (an EPUB without an extension)
+        if data.starts(with: [0x50, 0x4B, 0x03, 0x04]) { return .epub } // ZIP, an EPUB's container
         if data.starts(with: [0x25, 0x50, 0x44, 0x46]) { return .pdf }   // %PDF
-        return nil
+        return Format.from(name: name)
     }
 
     /// Parses one file into chapters. The caller supplies the display name so metadata can fall back to it.

@@ -17,6 +17,11 @@ import Testing
         #expect(NovelLocalBook.detect(name: "noext", data: Data([0x50, 0x4B, 0x03, 0x04])) == .epub)
         #expect(NovelLocalBook.detect(name: "noext", data: Data([0x25, 0x50, 0x44, 0x46])) == .pdf)
         #expect(NovelLocalBook.detect(name: "noext", data: Data("x".utf8)) == nil)
+        // A misleading extension loses to the file's own first bytes.
+        #expect(NovelLocalBook.detect(name: "book.txt", data: Data([0x50, 0x4B, 0x03, 0x04])) == .epub)
+        #expect(NovelLocalBook.detect(name: "book.epub", data: Data([0x25, 0x50, 0x44, 0x46])) == .pdf)
+        #expect(NovelLocalBook.detect(name: "book.pdf", data: Data([0x50, 0x4B, 0x03, 0x04])) == .epub)
+        #expect(NovelLocalBook.detect(name: "book.txt", data: Data("%PDF-1.7".utf8)) == .pdf)
     }
 
     // MARK: TXT encoding
