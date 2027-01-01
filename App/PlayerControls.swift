@@ -937,7 +937,7 @@ final class PlayerControlsController: UIViewController {
 
     private func layoutScripted() {
         guard let stage else { return }
-        let whole = state.inline ? view.bounds : view.window.map { view.convert($0.bounds, from: $0) } ?? view.bounds
+        let whole = whole
         for group in [toolbar, audioOverflow, lists, choices] { group.isHidden = true }
         partViews = Dictionary(allParts.map { ($0.name, $0.view) }, uniquingKeysWith: { a, _ in a })
         stage.visible = state.visible
@@ -1182,9 +1182,14 @@ final class PlayerControlsController: UIViewController {
         put(saveFrame, saveFrame.size, x: s.lockOnRight ? 16 : far - saveFrame.size.width, middle: view.bounds.midY)
     }
 
-    private func layoutScrims() {
-        // Out to the screen's edges, past the safe area the controls keep to.
+    /// Out to the screen's edges, past the safe area the controls keep to.
+    private var whole: CGRect {
         let whole = state.inline ? view.bounds : view.window.map { view.convert($0.bounds, from: $0) } ?? view.bounds
+        // A picture of a sideways player, taken in an upright window.
+        return whole.width < view.bounds.width ? view.bounds.insetBy(dx: -60, dy: -22) : whole
+    }
+    private func layoutScrims() {
+        let whole = whole
         topScrim.frame = CGRect(x: whole.minX, y: whole.minY, width: whole.width, height: state.inline ? 70 : 150)
         let height: CGFloat = state.inline ? 80 : 150
         bottomScrim.frame = CGRect(x: whole.minX, y: whole.maxY - height, width: whole.width, height: height)

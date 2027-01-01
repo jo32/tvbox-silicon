@@ -1862,7 +1862,8 @@ struct PosterFile {
 
 extension PosterImage {
     /// Has the picture at hand before it is shown, for one that is drawn from a single frame.
-    nonisolated static func fetch(_ url: URL) async { _ = try? await PosterLoader.shared.load(PosterResource(url: url)) }
+    nonisolated static func fetch(_ url: URL) async { _ = await has(url) }
+    nonisolated static func has(_ url: URL) async -> Bool { (try? await PosterLoader.shared.load(PosterResource(url: url))) != nil }
 }
 
 private actor PosterLoader {
