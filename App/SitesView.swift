@@ -3757,7 +3757,7 @@ struct CategoryFilterBar: View {
                         // The frame stays, so the rows' chips keep one left edge.
                         Text(filter.options.first?.name == filter.name ? "" : filter.name)
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            .lineLimit(1).frame(width: 56, alignment: .leading)
+                            .lineLimit(1).minimumScaleFactor(0.75).frame(width: 56, alignment: .leading)
                     }
                     ChipRow(scrollTo: value(filter)) {
                         GlassGroup(spacing: 8) {
