@@ -309,9 +309,10 @@ public struct EpisodeSkipSettings: Codable, Equatable, Sendable {
 /// Each title's skip times in a profile's `UserDatabase`: all in memory (a few hundred small values), so the player
 /// reads them without waiting on the file, and each change written as rows in the background.
 final class EpisodeSkipStore: @unchecked Sendable {
-    private let database: Database
+    private var database: Database
     let url: URL
     private let lock = NSLock()
+    private let databaseLock = NSLock()
     private var values: [String: Data]
 
     private static let lock = NSLock()
@@ -358,13 +359,34 @@ final class EpisodeSkipStore: @unchecked Sendable {
 
     /// Saves or (nil) removes these titles' times: at once here, in one transaction on the file soon after.
     func set(_ changes: [String: Data?]) {
-        lock.withLock { for (scope, data) in changes { values[scope] = data } }
-        database.writeLater { db in
-            for (scope, data) in changes {
-                if let data {
+        let snapshot = lock.withLock { () -> [String: Data] in
+            for (scope, data) in changes { values[scope] = data }
+            return values
+        }
+        // When the file went with its folder and was made again (by this store or another), the
+        // connection held writes to the file that is gone: everything held goes into the new
+        // file whole, and the defaults keys are not copied over it at the next launch. When no
+        // file can be opened the change is queued as before and the next save asks again.
+        let (target, whole) = databaseLock.withLock { () -> (Database, Bool) in
+            guard let current = UserDatabase.current(database) else { return (database, false) }
+            let whole = current !== database
+            database = current
+            return (current, whole)
+        }
+        target.writeLater { db in
+            if whole {
+                try UserDatabase.importOnce("episodeSkip", db) {}
+                try db.execute("DELETE FROM skip_times")
+                for (scope, data) in snapshot {
                     try db.execute("INSERT OR REPLACE INTO skip_times(scope, settings) VALUES (?, ?)", [.text(scope), .blob(data)])
-                } else {
-                    try db.execute("DELETE FROM skip_times WHERE scope = ?", [.text(scope)])
+                }
+            } else {
+                for (scope, data) in changes {
+                    if let data {
+                        try db.execute("INSERT OR REPLACE INTO skip_times(scope, settings) VALUES (?, ?)", [.text(scope), .blob(data)])
+                    } else {
+                        try db.execute("DELETE FROM skip_times WHERE scope = ?", [.text(scope)])
+                    }
                 }
             }
         }

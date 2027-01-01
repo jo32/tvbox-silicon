@@ -278,3 +278,53 @@ private func rows(_ url: URL) throws -> [(entry: PlaybackHistoryEntry, seq: Int)
     #expect(await reopened.choice(for: "s|c") == .work(.movie, 7, season: nil))
     #expect(await reopened.choice(for: "s|z") == nil)
 }
+
+/// The file deleted while open (its folder removed, Caches cleared on Apple TV): history, skip
+/// times and TMDB choices write everything they hold into the file made again, not only what
+/// changed since — and the same when another store made the file again first, so a file merely
+/// being there is not taken for the one a connection opened.
+@Test @MainActor func storesWriteWholeIntoAUserDatabaseMadeAgain() async throws {
+    let folder = Folder(), suite = Suite()
+    let history = PlaybackHistory(file: folder.json, database: folder.database,
+                                  cache: MediaCache(root: folder.url.appending(path: "cache")), defaults: suite.defaults)
+    history.record(context("a"), position: 10, duration: 100, now: Date(timeIntervalSince1970: 10))
+    #expect(await history.flushPersistence())
+    EpisodeSkipSettings.keep(in: folder.database, for: suite.defaults)
+    EpisodeSkipSettings(enabled: true, introEnd: 30).save(scope: "one", defaults: suite.defaults)
+    let choices = folder.url.appending(path: "tmdb-choices.json")
+    let url = folder.database
+    let store = TMDBMatchStore(database: nil, choicesURL: choices, choicesDatabase: { UserDatabase.open(url) })
+    await store.choose(TMDBMatchStore.Choice.none, for: "s|a")
+    try #require(UserDatabase.open(url)).read { _ in }
+
+    Database.remove(folder.database)
+    history.record(context("b"), position: 20, duration: 100, now: Date(timeIntervalSince1970: 20))
+    #expect(await history.flushPersistence())
+    #expect(try rows(folder.database).map(\.entry.context.videoID) == ["b", "a"])
+    EpisodeSkipSettings(enabled: true, introEnd: 40).save(scope: "two", defaults: suite.defaults)
+    await store.choose(.work(.movie, 7, season: nil), for: "s|b")
+    let database = try #require(UserDatabase.open(url))
+    try database.read { _ in }
+    #if !os(tvOS)
+    let scopes = try database.read { db in try db.query("SELECT scope FROM skip_times ORDER BY scope") { $0.string(0) } }
+    #expect(scopes == ["one", "two"])
+    #endif
+    let keys = try database.read { db in try db.query("SELECT key FROM tmdb_choices ORDER BY key") { $0.string(0) } }
+    #expect(keys == ["s|a", "s|b"])
+
+    // Deleted again, and made again by someone else before history saves: the file being there
+    // does not make history's old connection the right one.
+    Database.remove(folder.database)
+    _ = try #require(UserDatabase.open(folder.database))
+    history.record(context("c"), position: 30, duration: 100, now: Date(timeIntervalSince1970: 30))
+    #expect(await history.flushPersistence())
+    #expect(try rows(folder.database).map(\.entry.context.videoID) == ["c", "b", "a"])
+    // The copy-once note is in the new file, so the legacy files are not copied over it later.
+    let noted = try #require(UserDatabase.open(url)).read { db in
+        try db.query("SELECT store FROM imported ORDER BY store") { $0.string(0) }
+    }
+    #expect(noted.contains("history"))
+    let reopened = PlaybackHistory(file: folder.json, database: folder.database,
+                                   cache: MediaCache(root: folder.url.appending(path: "cache")), defaults: suite.defaults)
+    #expect(reopened.entries.map(\.context.videoID) == ["c", "b", "a"])
+}

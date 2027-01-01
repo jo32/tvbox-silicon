@@ -690,9 +690,31 @@ public actor TMDBMatchStore {
         var choices = loadChoices()
         choices[key] = choice
         self.choices = choices
-        if let choicesDatabase {
+        if let held = choicesDatabase {
+            // When the file went and was made again (by this store or another), the connection
+            // held writes to the file that is gone: every choice held goes into the new file
+            // whole, and the JSON file is not copied over it at the next launch. When no file
+            // can be opened, the JSON file keeps them again, whole, from here on.
+            guard let current = UserDatabase.current(held) else {
+                choicesDatabase = nil
+                try? FileManager.default.createDirectory(at: choicesURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? JSONEncoder().encode(choices).write(to: choicesURL, options: .atomic)
+                return
+            }
+            choicesDatabase = current
+            if current !== held {
+                current.writeLater { db in
+                    try UserDatabase.importOnce("tmdbChoices", db) {}
+                    try db.execute("DELETE FROM tmdb_choices")
+                    for (key, choice) in choices {
+                        try db.execute("INSERT OR REPLACE INTO tmdb_choices(key, choice) VALUES (?, ?)",
+                                       [.text(key), .blob(try JSONEncoder().encode(choice))])
+                    }
+                }
+                return
+            }
             let data = choice.flatMap { try? JSONEncoder().encode($0) }
-            choicesDatabase.writeLater { db in
+            current.writeLater { db in
                 if let data {
                     try db.execute("INSERT OR REPLACE INTO tmdb_choices(key, choice) VALUES (?, ?)", [.text(key), .blob(data)])
                 } else {

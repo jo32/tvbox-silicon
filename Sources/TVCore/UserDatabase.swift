@@ -49,9 +49,25 @@ public enum UserDatabase {
         CREATE TABLE favorite_values(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID;
         """)]
 
-    private final class Weak { weak var value: Database?; init(_ value: Database) { self.value = value } }
+    private final class Weak {
+        weak var value: Database?
+        /// Which file the connection opened (`identity(of:)`), so a file deleted and made again
+        /// under it is told apart from the one it holds.
+        var identity: String?
+        init(_ value: Database, identity: String?) { self.value = value; self.identity = identity }
+    }
     private static let lock = NSLock()
     nonisolated(unsafe) private static var opened: [String: Weak] = [:]
+
+    /// A file's identity on its volume, nil when it isn't there or can't be told.
+    private static func identity(of url: URL) -> String? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let volume = attributes[.systemNumber] as? NSNumber,
+              let file = attributes[.systemFileNumber] as? NSNumber else { return nil }
+        // The creation date too: a file made again where one was deleted can take its number.
+        let created = (attributes[.creationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(volume.int64Value):\(file.int64Value):\(created)"
+    }
 
     /// The file at `url`, one connection shared by every store that uses it (they all write on its queue); nil when
     /// it can't be opened or migrated, and then they keep their old way of saving. A file deleted while open (its
@@ -61,11 +77,15 @@ public enum UserDatabase {
     static func open(_ url: URL, migrations: [Database.Migration]) -> Database? {
         let key = url.standardizedFileURL
         return lock.withLock {
-            if let database = opened[key.path]?.value, FileManager.default.fileExists(atPath: key.path) { return database }
+            if let entry = opened[key.path], let database = entry.value,
+               FileManager.default.fileExists(atPath: key.path) {
+                let now = identity(of: key)
+                if entry.identity == nil || now == nil || entry.identity == now { return database }
+            }
             opened = opened.filter { $0.value.value != nil }
             do {
                 let database = try Database(url: key, disposable: false, migrations: migrations)
-                opened[key.path] = Weak(database)
+                opened[key.path] = Weak(database, identity: identity(of: key))
                 return database
             } catch {
                 Diagnostics.shared.record(.error, "database", "\(key.lastPathComponent) open failed: \(error)")
@@ -73,6 +93,16 @@ public enum UserDatabase {
             }
         }
     }
+
+    /// The connection for `database`'s file as it stands now, for a store of this database to ask
+    /// before it saves: `database` itself while its file is the one it opened, else the connection
+    /// another store already opened on the file made again, or a new one on a new file. A store
+    /// handed a different connection than the one it held writes everything it holds into it
+    /// whole: its rows went with the old file, and writing only what changed since would leave
+    /// the new file holding just that, while the old connection writes to a file that is gone
+    /// (or is refused for good). Nil when no file can be opened: the store keeps its old way of
+    /// saving. Only for stores of this database, whose migrations `open(_:)` applies.
+    static func current(_ database: Database) -> Database? { open(database.url) }
 
     /// Runs `copy` (the old data into this file) unless `store` was copied before, then notes it: inside the caller's
     /// transaction, so a copy that fails is neither half kept nor noted.

@@ -943,9 +943,11 @@ extension FavoriteItem {
     /// Nil when no new file could be made or written: the defaults keys take over (`save`).
     private func currentDatabase() -> Database? {
         guard let open = database else { return nil }
-        if FileManager.default.fileExists(atPath: open.url.path) { return open }
+        // Not just whether a file is there: another store may have made it again already, and
+        // this connection would write to the one that went.
+        guard let fresh = UserDatabase.current(open) else { database = nil; return nil }
+        if fresh === open { return open }
         database = nil
-        guard let url = databaseURL, let fresh = UserDatabase.open(url) else { return nil }
         let lists: [any DownloadIndex.Resettable] = [itemRows, collectionRows, collectionOrderRows, artistRows,
                                                      widenedRows, pinRows, folderRows]
         for list in lists { list.reset() }

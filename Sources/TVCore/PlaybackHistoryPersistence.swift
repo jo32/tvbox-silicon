@@ -61,6 +61,11 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     /// nil without a database, or when it can't be read: then the caller reads the JSON file.
     func load() -> [PlaybackHistoryEntry]? {
         queue.sync {
+            // The file may have gone and been made again since this writer opened it.
+            if let held = database {
+                guard let current = UserDatabase.current(held) else { database = nil; return nil }
+                if current !== held { database = current; written = nil; sequence = 0 }
+            }
             guard let database else { return nil }
             do {
                 let rows = try database.write { db in
@@ -191,6 +196,18 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
             updatePriority(save.entries, cache: save.cache)
             let outcome: Result
             do {
+                // Asked before every save, as the favorites ask: when the file went with its
+                // folder (or Caches was cleared on Apple TV) and another store made it again,
+                // this connection writes to the file that is gone, and only the rows that
+                // changed would reach the new one. A different connection takes the whole
+                // history (`written` forgotten, so `store` writes every row).
+                if let held = database {
+                    if let current = UserDatabase.current(held) {
+                        if current !== held { database = current; written = nil; sequence = 0 }
+                    } else {
+                        database = nil
+                    }
+                }
                 if let database {
                     try store(save.entries, in: database)
                 } else {
@@ -224,6 +241,12 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
         do {
             let rows = try database.write { db -> [String: PlaybackHistoryEntry] in
                 var rows: [String: PlaybackHistoryEntry]
+                if written == nil {
+                    // A file made again after the old one went: what is written here is the
+                    // history, so the JSON file an older build left is not copied over it at
+                    // the next launch. Already noted on the file that stayed: a no-op.
+                    try UserDatabase.importOnce("history", db) {}
+                }
                 if let written {
                     rows = written
                 } else {

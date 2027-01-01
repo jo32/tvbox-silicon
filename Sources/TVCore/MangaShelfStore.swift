@@ -155,9 +155,11 @@ public struct MangaShelfState: Equatable, Sendable {
     /// a new file, into which the whole shelf is written: what the app holds is what there is. Nil: the JSON files.
     private func open() -> Database? {
         guard let open = database else { return nil }
-        if FileManager.default.fileExists(atPath: open.url.path) { return open }
+        // Not just whether a file is there: another store may have made it again already, and
+        // this connection would write to the one that went.
+        guard let fresh = UserDatabase.current(open) else { database = nil; return nil }
+        if fresh === open { return open }
         database = nil
-        guard let url = databaseURL, let fresh = UserDatabase.open(url) else { return nil }
         let names = [favoriteRows.name, historyRows.name, bookmarkRows.name, readRows.name, updateRows.name]
         // Nothing to copy: what the app holds is newer than any JSON file left.
         guard (try? fresh.write { db -> Void in for name in names { try UserDatabase.importOnce(name, db) {} } }) != nil else { return nil }
