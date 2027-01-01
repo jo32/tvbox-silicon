@@ -288,6 +288,14 @@ public final class ErrorReports: @unchecked Sendable {
         if due { Task { await sendIfDue() } }
     }
 
+    /// Forgets the error groups not yet sent, for when the diagnostic logs are cleared (#11644):
+    /// they are those logs summed up, so what was cleared would otherwise still go out. The play
+    /// counters stay: they carry no log text, and dropping them would skew the play success rate.
+    public func discardErrors() {
+        lock.lock(); groups = groups.filter { Self.isStats($0.key) }; lock.unlock()
+        save()
+    }
+
     /// Forgets everything not yet sent, for when reports are turned off.
     public func discard() {
         lock.lock(); groups.removeAll(); lock.unlock()

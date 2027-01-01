@@ -41,6 +41,24 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent("error-reports.json").path))
 }
 
+/// Clearing the diagnostic logs (#11644) forgets the unsent error groups summed from them, while
+/// the play counters, which carry no log text, stay.
+@Test func errorReportsDiscardErrorsOnLogClearAndKeepPlayCounters() async throws {
+    let suite = "error-reports-clear-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let reports = ErrorReports(defaults: defaults, directory: directory)
+    await reports.start()
+    reports.collect([LogEntry(id: UUID(), date: Date(), level: .error, category: "jar.timeout", message: "timeout seconds=30")])
+    reports.count("attempt live=0 via=direct format=mp4")
+    reports.discardErrors()
+    let saved = try JSONDecoder().decode([String: ErrorReports.Group].self,
+                                         from: Data(contentsOf: directory.appendingPathComponent("error-reports.json")))
+    #expect(saved.values.map(\.category) == ["player.stats"])
+}
+
 @Test func crashReportsSummarizeTheCrashedThread() throws {
     let json = """
     {"crashDiagnostics": [{"callStackTree": {"callStackPerThread": true, "callStacks": [

@@ -135,6 +135,9 @@ public final class Diagnostics: @unchecked Sendable {
                     }
                     let exported = self.directory.appendingPathComponent("diagnostics-export.jsonl")
                     if manager.fileExists(atPath: exported.path) { try manager.removeItem(at: exported) }
+                    // The unsent error groups are these logs summed up, kept beside them to send later:
+                    // clearing for privacy (#11644) while they stayed would still send the old errors.
+                    if self === Diagnostics.shared { ErrorReports.shared.discardErrors() }
                     continuation.resume()
                 } catch { continuation.resume(throwing: error) }
             }
