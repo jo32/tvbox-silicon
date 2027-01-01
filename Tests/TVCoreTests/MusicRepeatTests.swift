@@ -25,3 +25,23 @@ private func queue(_ count: Int, at index: Int) -> MusicQueue {
     #expect(last.afterSongEnds(repeat: .all) == .play(0))
     #expect(last.afterSongEnds(repeat: .one) == .replay)
 }
+
+@Test func aDecodedQueueClampsItsSavedIndex() throws {
+    func decoded(_ index: Int, tracks: Int = 2) throws -> MusicQueue {
+        var object = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(queue(tracks, at: 0))) as! [String: Any]
+        object["index"] = index
+        return try JSONDecoder().decode(
+            MusicQueue.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+    #expect(try decoded(1).index == 1)
+    #expect(try decoded(99).index == 1)
+    #expect(try decoded(-5).index == 0)
+    // The crash this prevents: hasNext / insertNext add one to the index.
+    let far = try decoded(Int.max)
+    #expect(far.index == 1 && !far.hasNext && far.current != nil)
+    #expect(try decoded(5, tracks: 0).index == 0)
+    // Saves from before the optional fields existed still read.
+    let old = try JSONDecoder().decode(MusicQueue.self, from: Data(#"{"tracks":[],"index":3}"#.utf8))
+    #expect(old.index == 0 && old.source == nil && old.playlistID == nil)
+}
