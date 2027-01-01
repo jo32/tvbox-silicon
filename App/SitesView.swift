@@ -3394,6 +3394,11 @@ private struct SiteContentView: View {
     }
     #endif
 
+    /// This category as a Watch Now row, as Edit Watch Now's picker makes it (#7226).
+    private func watchNowRow(_ category: TVCore.Category) -> String {
+        WatchNowLayout.customRow(site, origin: origin, kind: .category, value: category.id, title: category.name)
+    }
+
     private func categoryBar(onSelect: @escaping () -> Void = {}) -> some View {
         // Worked out once per drawing, not again for every chip and its menu.
         let scope = categoryPinScope
@@ -3424,7 +3429,8 @@ private struct SiteContentView: View {
                             startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
                         }
                         .id(item.id)
-                        .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1, pin: {
+                        .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1,
+                                       onWatchNow: store.watchNowLayout.containsCustom(watchNowRow(item)), pin: {
                             store.pinnedTabs.toggle(scope: scope, id: item.id)
                             // In an arranged row the pin also takes the front place, as it does unarranged.
                             if !pinned, store.tabLayout.hasOrder(scope: scope) {
@@ -3439,6 +3445,12 @@ private struct SiteContentView: View {
                             }
                         }, move: { offset in
                             store.tabLayout.move(scope: scope, id: item.id, by: offset, current: allIDs, visible: visibleIDs)
+                        }, watchNow: {
+                            // The same row Edit Watch Now's category picker adds (#7226), from where the
+                            // category is being looked at instead of through the editor.
+                            let row = watchNowRow(item)
+                            if store.watchNowLayout.containsCustom(row) { store.watchNowLayout.remove(row) }
+                            else { store.watchNowLayout.addCustom([row], sections: HomeSection.rowIDs) }
                         }, hide: {
                             store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
                             // Hiding the open category leaves its list under no chip: go home instead.
