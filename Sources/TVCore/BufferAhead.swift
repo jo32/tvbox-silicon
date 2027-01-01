@@ -59,9 +59,14 @@ public enum BufferAhead {
         #elseif os(macOS)
         return 4 << 30
         #else
-        return standardDiskCap(freeSpace: BufferAheadDisk.room())
+        return capAtLaunch
         #endif
     }
+
+    #if os(iOS)
+    /// Read once: asked for each buffer and each time Settings draws, and the buffers themselves change the room left.
+    private static let capAtLaunch = standardDiskCap(freeSpace: BufferAheadDisk.room())
+    #endif
 
     /// The iOS limit by the room left on the disk: a phone short on storage gets a smaller default than the
     /// full 2 GB, one with room to spare keeps it, and an unreadable volume takes the middle tier. Only the
