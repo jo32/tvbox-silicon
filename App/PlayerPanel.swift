@@ -234,6 +234,12 @@ struct PlayerPanel: View {
             .accessibilityIdentifier("player.watchTogether")
         }
         sleepTimerTile
+        if !session.isLive {
+            PlayerPanelTile(symbol: "repeat.1", tint: .teal, title: L10n.text("Loop Playback"), toggle: session.looping) {
+                session.looping.toggle()
+            }
+            .accessibilityIdentifier("player.panel.loop")
+        }
         // Only the sound, here, locked and with the app left, for this video alone: Play Sound in
         // Background as a sitting's choice, not a setting for every video (`AudioOnlyPlayback`).
         PlayerPanelTile(symbol: "headphones", tint: .purple, title: L10n.text("Audio Only"), toggle: audioOnly) {

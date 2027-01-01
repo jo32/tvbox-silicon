@@ -230,7 +230,7 @@ import WidgetData
             return .done
         case .continueWatching:
             _ = await subscription(store)
-            guard let entry = store.visibleHistory.first else {
+            guard let entry = store.continueWatching.first else {
                 show(.home, store)
                 return .noHistory
             }

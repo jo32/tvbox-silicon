@@ -112,22 +112,29 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         parts = c.contains(.parts) ? c.lossy(.parts) : nil
     }
 
+    /// This document as a JSON value, after the pass that drops any secret a header map or a server carried.
+    /// `encoded()` writes it out; posting a backup with sealed sign-ins beside it (`SignInTransfer.body`) adds
+    /// its field to this value instead of decoding the finished bytes back and encoding them again.
+    func scrubbedValue() throws -> JSONValue {
+        BackupScrubber.scrub(try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(self)))
+    }
+
     /// The file's bytes: JSON with sorted keys, after a last pass that drops any secret a header map or a server carried.
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let value = try JSONDecoder().decode(JSONValue.self, from: encoder.encode(self))
-        return try encoder.encode(BackupScrubber.scrub(value))
+        return try encoder.encode(scrubbedValue())
     }
 
     /// Reads a backup file. Throws `BackupError.notABackup` for anything else (a subscription, a picture).
+    /// One pass: the document's own decoding checks `format`, and its fields are read lossily, so a file that
+    /// isn't a backup — or is too broken to read as one — is the same answer either way. (It used to decode a
+    /// probe first and then the whole document: the file parsed twice.)
     public static func decode(_ data: Data) throws -> BackupDocument {
-        let probe = try? JSONDecoder().decode(Probe.self, from: data)
-        guard probe?.format == Self.format else { throw BackupError.notABackup }
-        return try JSONDecoder().decode(BackupDocument.self, from: data)
+        do { return try JSONDecoder().decode(BackupDocument.self, from: data) }
+        catch let error as BackupError { throw error }
+        catch { throw BackupError.notABackup }
     }
-
-    private struct Probe: Decodable { var format: String? }
 
     /// What it holds, as the restore page lists it.
     public var summary: BackupSummary {
@@ -135,7 +142,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       subscriptions: profiles.reduce(0) { $0 + $1.subscriptions.count },
                       favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count + ($1.videoPlaylists?.count ?? 0) },
                       history: profiles.reduce(0) { $0 + $1.history.count },
-                      followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
+                      followed: count(.followed),
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
                         + liveSourceCount + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
@@ -188,6 +195,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var history: [PlaybackHistoryEntry] = []
     public var followedShows: [FollowedShow] = []
     public var followedTitles: [FollowedTitle] = []
+    /// Series starred separately from following (#8574). Older backups leave them alone, even on Replace.
+    public var favoriteShows: [FollowedShow]?
     public var pinnedSources: [String] = []
     public var hiddenSources: [String] = []
     /// Sources whose titles are kept out of Playback History only (`HiddenHistorySources`, #4497); nil in a backup from
@@ -232,7 +241,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles, bookShelf,
+        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles, favoriteShows, bookShelf,
              pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics, livePlugins
     }
@@ -255,6 +264,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         history = c.lossy(.history)
         followedShows = c.lossy(.followedShows)
         followedTitles = c.lossy(.followedTitles)
+        favoriteShows = c.contains(.favoriteShows) ? c.lossy(.favoriteShows) : nil
         pinnedSources = c.lossy(.pinnedSources)
         hiddenSources = c.lossy(.hiddenSources)
         hiddenHistorySources = c.contains(.hiddenHistorySources) ? c.lossy(.hiddenHistorySources) : nil
@@ -511,11 +521,15 @@ public enum BackupMerge {
 /// The last guard against a secret in a backup: whatever a model carries, a key that names one is dropped. Header maps
 /// (a live channel's, a poster's) are where cookies and tokens would ride along.
 public enum BackupScrubber {
-    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "api-key", "api_key"]
+    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "privatekey", "bearer", "session"]
 
     public static func isSecret(_ key: String) -> Bool {
-        let key = key.lowercased()
-        return secretWords.contains { key.contains($0) }
+        let joined = key.lowercased().filter { $0.isLetter || $0.isNumber }
+        if secretWords.contains(where: joined.contains) { return true }
+        // `X-Auth`, `X-AUTH` and `authKey` name one too (#11547), but only as a word of its own: a book's `author` stays.
+        return key.split { !$0.isLetter && !$0.isNumber }.contains { part in
+            part.lowercased() == "auth" || part.contains(/(^|[a-z0-9])(auth|Auth)($|[A-Z0-9])/) || part.contains(/^[A-Z]+Auth($|[A-Z0-9])/)
+        }
     }
 
     public static func scrub(_ value: JSONValue) -> JSONValue {

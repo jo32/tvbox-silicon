@@ -5,21 +5,28 @@ import UIKit
 /// Draws a recap film's 3D scenes with ThreeRT (three.js on Metal, no browser), under the recap's own page, which sends
 /// where everything is, frame by frame. The scenes are the website's (website/src/recap/native.ts). The store's stage is
 /// another such scene (App/StoreView.swift, website/src/store/native.ts).
-@MainActor final class RecapFilmView: UIView {
+@MainActor class RecapFilmView: UIView {
     /// Whether this build has it.
     static let isAvailable = ThreeRTLibrary.folder.map { FileManager.default.fileExists(atPath: $0.appending(path: "ThreeRT").path) } ?? false
-    override static var layerClass: AnyClass { CAMetalLayer.self }
+    override class var layerClass: AnyClass { CAMetalLayer.self }
     /// It can't draw: the page is to be shown as in a browser.
     var failed: ((String) -> Void)?
     var ready: (() -> Void)?
+    /// Another scene had taken ThreeRT over and is gone again: this one can be opened anew.
+    var freed: (() -> Void)?
     /// Frames a second and the time each takes, once a second (QA).
     var measured: ((String) -> Void)?
     /// What a scene of its own says, as JSON.
     var said: ((String) -> Void)?
+    /// Where a scene's pictures come from, instead of its own site: nil for one it may not have.
+    typealias Pictures = @Sendable (URL) async -> (data: Data, type: String)?
+    var pictures: Pictures?
     private var engine: RecapFilmEngine?
     private var scene = "film"
     private var drawable = CGSize.zero
     private var waiting: String?
+    /// What was sent before the film had a size, and so a runtime, to hear it.
+    private var early: [String] = []
     private var origin: URL?
     private var observers: [NSObjectProtocol] = []
 
@@ -32,7 +39,9 @@ import UIKit
         setNeedsLayout()
     }
     func draw(_ shot: String) { engine?.draw(#"{"type":"film","draw":"# + shot + "}") }
-    func send(_ event: String) { engine?.draw(event) }
+    func send(_ event: String) { if let engine { engine.draw(event) } else if waiting != nil { early.append(event) } }
+    func rest(_ on: Bool) { resting = on; engine?.visible(!on) }
+    private var resting = false
     func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
@@ -54,16 +63,19 @@ import UIKit
             layer.drawableSize = size
             layer.isOpaque = true
             start(film, origin: origin, layer: layer, size: size, scale: scale)
+            early.forEach { engine?.draw($0) }
+            early = []
         }
     }
 
     private func start(_ film: String, origin: URL, layer: CAMetalLayer, size: CGSize, scale: CGFloat) {
-        let engine = RecapFilmEngine(layer: layer, origin: origin, scene: scene) { [weak self] event in
+        let engine = RecapFilmEngine(layer: layer, origin: origin, scene: scene, pictures: pictures) { [weak self] event in
             Task { @MainActor in
                 guard let self else { return }
                 switch event {
                 case .ready: self.ready?()
                 case .failed(let reason): self.close(); self.failed?(reason)
+                case .freed: self.close(); self.freed?()
                 case .measured(let text): self.measured?(text)
                 case .said(let text): self.said?(text)
                 }
@@ -74,9 +86,15 @@ import UIKit
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak engine] _ in engine?.visible(false) },
-            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak engine] _ in engine?.visible(true) },
+            center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self, weak engine] _ in MainActor.assumeIsolated { if self?.resting != true { engine?.visible(true) } } },
         ]
     }
+}
+
+/// The same over something else, a video: ThreeRT makes its layer opaque whenever its size changes.
+final class ClearFilmView: RecapFilmView {
+    private final class Layer: CAMetalLayer { override var isOpaque: Bool { get { false } set { super.isOpaque = false } } }
+    override class var layerClass: AnyClass { Layer.self }
 }
 
 /// ThreeRT's calls (ios/Shell/threert.h), from the framework Scripts/build-apple-threert.sh makes. Loaded when a recap
@@ -138,10 +156,11 @@ private final class RecapFilmThread: Thread, @unchecked Sendable {
 
 /// A page of ThreeRT. Everything but `init` happens on `RecapFilmThread`.
 private final class RecapFilmEngine: NSObject, @unchecked Sendable {
-    enum Event: Sendable { case ready, failed(String), measured(String), said(String) }
+    enum Event: Sendable { case ready, freed, failed(String), measured(String), said(String) }
     private var layer: CAMetalLayer?
     private let origin: URL
     private let scene: String
+    private let pictures: RecapFilmView.Pictures?
     private let tell: @Sendable (Event) -> Void
     private var link: CADisplayLink?
     private var running = false
@@ -151,11 +170,20 @@ private final class RecapFilmEngine: NSObject, @unchecked Sendable {
     private var idle = 0
     private var frames = 0, busy: CFTimeInterval = 0, since = CACurrentMediaTime()
 
-    init(layer: CAMetalLayer, origin: URL, scene: String, tell: @escaping @Sendable (Event) -> Void) { self.layer = layer; self.origin = origin; self.scene = scene; self.tell = tell }
+    init(layer: CAMetalLayer, origin: URL, scene: String, pictures: RecapFilmView.Pictures?, tell: @escaping @Sendable (Event) -> Void) {
+        self.layer = layer; self.origin = origin; self.scene = scene; self.pictures = pictures; self.tell = tell
+    }
+
+    /// The page ThreeRT holds: there is one, so the next takes its place, also when that opens before this one closed.
+    nonisolated(unsafe) private static weak var current: RecapFilmEngine? // on `RecapFilmThread`
+    /// The one whose place it took.
+    nonisolated(unsafe) private static weak var before: RecapFilmEngine?
 
     func start(_ film: String, size: CGSize, scale: CGFloat) {
         RecapFilmThread.shared.post { [self] in
             guard !closed, let layer else { return }
+            if let before = Self.current, before !== self { Self.current = nil; before.stop(); Self.before = before }
+            Self.current = self
             guard let library = ThreeRTLibrary.shared else { return fail("ThreeRT can't be loaded") }
             native = library
             let scripts = ["runtime", "three", scene].compactMap { try? String(contentsOf: library.folder.appending(path: "\($0).js"), encoding: .utf8) }
@@ -207,6 +235,10 @@ private final class RecapFilmEngine: NSObject, @unchecked Sendable {
         // The layer's last owner is the main thread.
         if let held = layer { nonisolated(unsafe) let held = held; DispatchQueue.main.async { withExtendedLifetime(held) {} } }
         layer = nil
+        guard Self.current === self else { return }
+        Self.current = nil
+        if let before = Self.before, !before.closed { before.tell(.freed) }
+        Self.before = nil
     }
 
     @objc private func tick() {
@@ -230,9 +262,17 @@ private final class RecapFilmEngine: NSObject, @unchecked Sendable {
         switch message["type"] as? String {
         case "film": tell(.ready)
         case "error": tell(.failed(message["message"] as? String ?? "The film stopped"))
-        case "store": tell(.said(text))
+        case "store", "page": tell(.said(text))
         case "fetch":
             guard let id = message["id"] as? Int else { return }
+            if let pictures {
+                guard let url = (message["url"] as? String).flatMap(URL.init(string:)) else { return reply(id, nil, nil) }
+                Task { [weak self] in
+                    let found = await pictures(url)
+                    self?.reply(id, found?.data, found.flatMap { HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": $0.type]) })
+                }
+                return
+            }
             // Only this site's own pictures.
             guard let text = message["url"] as? String, let url = URL(string: text), url.scheme == origin.scheme, url.host() == origin.host(), url.port == origin.port else { return reply(id, nil, nil) }
             // The scene asks for its own pictures: bound the wait and the answer, or one bad

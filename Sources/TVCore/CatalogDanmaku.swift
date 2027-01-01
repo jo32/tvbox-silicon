@@ -369,7 +369,7 @@ public enum CatalogDanmakuMatcher {
                                in episodes: [CatalogDanmakuEpisode]) -> CatalogDanmakuEpisode? {
         guard !isExtra(name) else { return nil }
         let candidates = episodes.filter { !isExtra($0.title) && (source == .automatic || $0.provider == source) }
-        if let number = explicitEpisodeNumber(name) {
+        if let number = requestedEpisodeNumber(name) {
             // A variety show's other cuts of an episode share its number too (#8726): never one's comments on another.
             let cut = episodeCut(name)
             let explicit = candidates.filter { explicitEpisodeNumber($0.title) == number && episodeCut($0.title) == cut }
@@ -416,6 +416,13 @@ public enum CatalogDanmakuMatcher {
             || title.range(of: #"(?i)(?:^|[\s【\[])SP\s*\d"#, options: .regularExpression) != nil
     }
 
+    /// When DanmakuQuery leaves a source's name as it was, don't read a bare year or picture size back as an
+    /// episode. A catalog can still name the episode "1080" when the source asks for "第1080集".
+    public static func requestedEpisodeNumber(_ name: String) -> Int? {
+        if let number = Int(name.trimmingCharacters(in: .whitespacesAndNewlines)), DanmakuNames.isYearOrResolution(number) { return nil }
+        return explicitEpisodeNumber(name)
+    }
+
     public static func explicitEpisodeNumber(_ title: String) -> Int? {
         guard !isExtra(title) else { return nil }
         // Service titles often prefix the platform and work name: 【qq】 三体 第1集 …
@@ -427,6 +434,14 @@ public enum CatalogDanmakuMatcher {
             return episodeNumber(String(title[range]).replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "期", with: "集"))
         }
         if !matches.isEmpty { return Set(numbers).count == 1 ? numbers.first : nil }
+        // A catalog that names its episodes by platform and number alone ("【qq&qiyi】 01:美人首（一）…", #11265):
+        // the number after the tag is the episode, as a hand pick of that row shows. A colon followed by a digit
+        // is a time of day, not an episode, so it never reads as one.
+        let tagged = #"^\s*[【\[][^】\]]+[】\]]\s*0*([0-9]{1,4})\s*[:：](?![0-9])"#
+        if let expression = try? NSRegularExpression(pattern: tagged),
+           let match = expression.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
+           let range = Range(match.range(at: 1), in: title),
+           let number = Int(title[range]), number > 0 { return number }
         return episodeNumber(title)
     }
 

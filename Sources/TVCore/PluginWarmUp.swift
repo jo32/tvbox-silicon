@@ -72,7 +72,9 @@ public enum PluginWarmUp {
         return Conditions(lowPower: info.isLowPowerModeEnabled, thermal: info.thermalState, availableMemory: available, metered: await metered())
     }
 
-    /// The network path right now, from a monitor's first update.
+    /// The network path right now, from a monitor's first update. No update within two seconds counts as metered:
+    /// this warm-up is skipped and `start` drops the source from `opened`, so a later start can retry, instead of
+    /// the check (and the source's one warm-up) hanging for the rest of the launch.
     static func metered() async -> Bool {
         await withCheckedContinuation { continuation in
             let monitor = NWPathMonitor()
@@ -83,6 +85,13 @@ public enum PluginWarmUp {
                 continuation.resume(returning: path.status != .satisfied || path.isExpensive || path.isConstrained)
             }
             monitor.start(queue: DispatchQueue.global(qos: .utility))
+            // Whichever of the first update and this timeout claims `once` resumes the continuation; the other
+            // returns without resuming, so it is never resumed twice.
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
+                guard once.withLock({ done in defer { done = true }; return !done }) else { return }
+                monitor.cancel()
+                continuation.resume(returning: true)
+            }
         }
     }
 }

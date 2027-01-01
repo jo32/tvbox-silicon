@@ -27,4 +27,12 @@ struct SilentStallTests {
         #expect(fired(&trickle, 0...30) { Int64($0 / 8) } == [25])
     }
 
+    /// Issue #11245: after a jump AVPlayer asked for nothing more, and waited.
+    @Test func aPlayerThatAsksForNothingReopensSooner() {
+        var stall = SilentStall()
+        #expect((0...20).filter { stall.update(waiting: true, received: 10, asking: $0 < 5, now: Double($0)) } == [13])
+        var brief = SilentStall()
+        #expect((0...20).filter { brief.update(waiting: true, received: 10, asking: $0 % 6 != 0, now: Double($0)) }.isEmpty)
+    }
+
 }

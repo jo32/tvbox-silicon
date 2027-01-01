@@ -127,6 +127,18 @@ let server, previousPort = 0;
 // (http://127.0.0.1:<port>/s/<file>.mkv, #8691), and where each listens. The bundle hands out that port for as long as
 // it runs, so once iOS has taken the sockets they listen again on the same one.
 const ownServers = new Map();
+// Keep listener checks off the parent port, which the bundle itself can write to.
+const { listeners } = workerData;
+delete workerData.listeners;
+const address = net.Server.prototype.address;
+listeners?.on('message', ({ id, port }) => {
+    for (const [own, at] of ownServers) {
+        if (at?.port !== port || !own.listening) continue;
+        const live = address.call(own);
+        if (live?.address === '127.0.0.1' && live.port === port) return listeners.postMessage({ id, served: true });
+    }
+    listeners.postMessage({ id, served: false });
+});
 const listenOn = net.Server.prototype.listen;
 net.Server.prototype.listen = function (...args) {
     if (!ownServers.has(this)) {

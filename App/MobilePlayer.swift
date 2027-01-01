@@ -243,6 +243,7 @@ struct MobilePlayerView: View {
     @State private var slidingEpisodes = false
     @State private var episodeSlide: EpisodeSlide?
     @State private var channelSlide = LiveChannelSlide()
+    @State private var edgeSlide = EdgeBackSlide()
     @State private var slidingChannel = false
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
@@ -491,6 +492,7 @@ struct MobilePlayerView: View {
             levelLabel
             episodeSlideLabel
             LiveChannelSlideCard(slide: channelSlide, inline: inline)
+            EdgeBackMark(slide: edgeSlide).playerBleed(!inline)
             episodeFailureLabel
             FrameSaverNotice(saver: frames, top: inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
@@ -1905,7 +1907,7 @@ struct MobilePlayerView: View {
                         PlayerIcon.image(videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .menuOrder(.fixed)
-                    .chromeButton()
+                    .chromeButton().buttonBorderShape(.circle)
                     .accessibilityLabel(L10n.text("Picture Size"))
                     .accessibilityValue(videoFill.title)
                     .accessibilityIdentifier("player.videoFillButton")
@@ -1917,7 +1919,7 @@ struct MobilePlayerView: View {
                         PlayerIcon.image("aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .menuOrder(.fixed)
-                    .chromeButton()
+                    .chromeButton().buttonBorderShape(.circle)
                     .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
                     .accessibilityValue(pictureAspect.title)
                     .accessibilityIdentifier("player.pictureAspectButton")
@@ -1986,9 +1988,26 @@ struct MobilePlayerView: View {
 
     // MARK: New controls (UIKit)
 
+    /// A swipe in from the left edge: back to the page under full screen, or out of the player.
+    private func edgeSwiped(_ phase: PictureGestures.EdgeBack) {
+        switch phase {
+        case .moved(let x, let velocity, let point, let inset):
+            cancelPendingTap()
+            edgeSlide.move(x, velocity: velocity, y: point.y, inset: inset)
+        case .ended:
+            guard edgeSlide.end() else { return }
+            if layout == .pageFullScreen, let toggleFullScreen { toggleFullScreen() } else { close() }
+        case .cancelled: edgeSlide.cancel()
+        }
+    }
+
     private var pictureGestures: PictureGestures {
-        PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
-                        episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil, pinch: pinched)
+        let leaves = !inline && !locked && !panelDocked
+        let edge: ((PictureGestures.EdgeBack) -> Void)? = leaves ? { edgeSwiped($0) } : nil
+        return PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
+                        episodes: { right in (slidesEpisodes || slidesRightEpisodes && right) && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, channels: { channelSteps && !pip.active }, moves: zoom != nil,
+                        edgeBack: edge,
+                        pinch: pinched)
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
@@ -2510,7 +2529,8 @@ struct MobilePlayerView: View {
             PlayerIcon.image(DanmakuPreference.symbol(shown: showsDanmaku))
         }
         .menuOrder(.fixed)
-        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).menuIndicator(.hidden)
+        // The round shape the menu collapses back into (#11236), as in the UIKit controls.
+        .menuStyle(.button).buttonStyle(PlayerCircleStyle(size: 36)).buttonBorderShape(.circle).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Danmaku"))
         .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
         .accessibilityIdentifier("player.danmaku")
@@ -2547,7 +2567,7 @@ struct MobilePlayerView: View {
             .frame(minWidth: 36).padding(.horizontal, 6).frame(height: 36)
             .contentShape(Capsule())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(.plain).buttonBorderShape(.capsule).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(Self.speedLabel(playing))
         .accessibilityIdentifier("player.speed")
@@ -2869,14 +2889,14 @@ struct SeekBar<Accessory: View>: View {
     var previewLength: CGFloat = 160
     /// At the right of the time: the episode buttons.
     @ViewBuilder let accessory: () -> Accessory
-    /// Where a drag began: the position then and the finger's start. The handle moves by as much as the finger does
-    /// (Telegram), rather than jumping under it; a touch away from the handle puts it there first.
+    /// Where a drag began: the time at the handle and the point the finger or mouse moves from.
     @State private var drag: (position: Double, location: CGPoint)?
     /// Slower scrubbing while the finger moves away from the bar: half, a quarter and a tenth of the speed (Telegram).
     @State private var fineness = 1.0
     /// Counts the chapter starts and ends of the video the handle has reached, one tick each (`ScrubPreview.ticks`).
     @State private var ticks = 0
     @State private var width: CGFloat = 0
+    @State private var timeWidth: CGFloat = 0
 
     var body: some View {
         // While it plays, as often as the handle moves (`frameInterval`); paused, held or hidden, only when the clock changes.
@@ -2930,10 +2950,16 @@ struct SeekBar<Accessory: View>: View {
                 }
                 if let speed = Self.fineLabel(fineness) { Text(speed).foregroundStyle(.white.opacity(0.75)) }
             }
-            .font(.footnote.monospacedDigit().weight(.medium))
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            // Held, the time is what the finger is aiming at, too small to read in the corner (#11532): it grows and rides
+            // above the handle, under the frame there, and goes back to its corner on release.
+            .font((held ? Font.title3 : .footnote).monospacedDigit().weight(held ? .semibold : .medium))
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, held ? 13 : 10).padding(.vertical, 5)
             .playerSurface(.regular, in: Capsule())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { timeWidth = $0 }
             .frame(height: Self.timeRow)
+            .offset(x: held ? min(max(0, x - timeWidth / 2), max(0, width - timeWidth)) : 0)
+            .animation(ContinuousMotion.settle, value: held)
             .accessibilityHidden(true)
             ZStack(alignment: .leading) {
                 // The played part is an overlay, so it never sizes the bar: at the very end it is the bar's whole
@@ -2990,11 +3016,18 @@ struct SeekBar<Accessory: View>: View {
     private func changed(_ gesture: DragGesture.Value, value: Double, duration: Double) {
         guard duration > 0, width > 0 else { return }
         if drag == nil {
-            // From where the video is, wherever the finger lands (YouTube, Telegram): a touch away from the handle used
-            // to jump there first, and the picture lurched. A tap that doesn't slide still jumps (see `ended`).
-            drag = (value, gesture.startLocation)
+            let start = gesture.startLocation
+            #if os(macOS)
+            // Start under the mouse (#6102), unless it took hold of the 14-point handle midway up the 32-point row.
+            let onHandle = hypot(start.x - width * value / duration, start.y - 16) <= 7
+            let position = onHandle ? value : duration * Double(min(max(0, start.x / width), 1))
+            #else
+            // From where the video is, wherever the finger lands (YouTube, Telegram). A tap still jumps (see `ended`).
+            let position = value
+            #endif
+            drag = (position, start)
             hold(true)
-            clock.scrub(to: value, secondsPerPoint: duration / Double(width))
+            clock.scrub(to: position, secondsPerPoint: duration / Double(width))
         }
         guard let begin = drag else { return }
         let away = abs(gesture.location.y - begin.location.y)
@@ -3013,10 +3046,12 @@ struct SeekBar<Accessory: View>: View {
 
     private func ended(_ gesture: DragGesture.Value) {
         guard drag != nil else { return }
-        // A tap on the bar, with no slide, goes to that point.
+        #if !os(macOS)
+        // A tap on the bar, with no slide, goes to that point. On the Mac the press already did, and the shortest drag counts.
         if hypot(gesture.translation.width, gesture.translation.height) < 6, width > 0, clock.duration > 0 {
             clock.scrub(to: clock.duration * Double(min(max(0, gesture.startLocation.x / width), 1)), secondsPerPoint: clock.duration / Double(width))
         }
+        #endif
         drag = nil
         fineness = 1
         hold(false)
@@ -3110,7 +3145,8 @@ struct SlideScrubBar: View {
                     Text(SeekBar<EmptyView>.format(target) + " / " + SeekBar<EmptyView>.format(duration))
                     Text((moved < 0 ? "\u{2212}" : "+") + SeekBar<EmptyView>.format(abs(moved))).foregroundStyle(.white.opacity(0.7))
                 }
-                .font((compact ? Font.caption : .footnote).monospacedDigit().weight(.semibold))
+                // As on the seek bar (#11532): the time a slide is aiming at, large enough to read mid-slide.
+                .font((compact ? Font.headline : .title3).monospacedDigit().weight(.semibold))
                 .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 3 : 5)
                 .playerSurface(.regular, in: Capsule(), backed: true)
             }
@@ -3447,7 +3483,7 @@ struct PictureGestures: UIViewRepresentable {
     /// picture, any slide moves it (#4378).
     /// Up or down may go to another episode instead (`PictureSlide`).
     /// Sideways on a live channel, which has nothing to seek, goes to the next or the previous one (`LiveChannelSwipe`).
-    enum Slide { case seek, brightness, volume, episode, channel, move }
+    enum Slide { case seek, brightness, volume, episode, channel, move, back }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
     /// `cancelled`: an episode or channel slide the system took away (a call, a second finger) goes nowhere.
@@ -3465,6 +3501,10 @@ struct PictureGestures: UIViewRepresentable {
     var channels: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
+    /// A swipe in from the left edge (`PictureEdgeBack`), where it leaves the player: how far and how fast it went, where
+    /// the finger is, and the safe area at that edge.
+    enum EdgeBack { case moved(Double, velocity: Double, at: CGPoint, inset: Double), ended, cancelled }
+    var edgeBack: ((EdgeBack) -> Void)? = nil
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
     let pinch: (Pinch) -> Void
 
@@ -3515,6 +3555,16 @@ struct PictureGestures: UIViewRepresentable {
 
         @objc func panned(_ pan: UIPanGestureRecognizer) {
             guard let view = pan.view else { return }
+            if slide == .back {
+                switch pan.state {
+                case .began, .changed:
+                    parent?.edgeBack?(.moved(pan.translation(in: view).x, velocity: pan.velocity(in: view).x, at: pan.location(in: view),
+                                             inset: view.safeAreaInsets.left))
+                case .ended: parent?.edgeBack?(.ended)
+                default: parent?.edgeBack?(.cancelled)
+                }
+                return
+            }
             switch pan.state {
             case .began: parent?.swipe(.began(slide))
             case .changed:
@@ -3544,14 +3594,78 @@ struct PictureGestures: UIViewRepresentable {
             guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
             if parent?.moves == true { slide = .move; return true }
             let velocity = pan.velocity(in: view)
-            if abs(velocity.x) > abs(velocity.y) { slide = parent?.channels() == true ? .channel : .seek; return true }
             let location = pan.location(in: view)
+            if abs(velocity.x) > abs(velocity.y) {
+                if parent?.edgeBack != nil,
+                   PictureEdgeBack.begins(fromX: location.x, velocityX: velocity.x) {
+                    slide = .back
+                    return true
+                }
+                slide = parent?.channels() == true ? .channel : .seek
+                return true
+            }
             guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
             if parent?.episodes(location.x >= view.bounds.width / 2) == true { slide = .episode; return true }
             guard parent?.levels == true else { return false }
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
         }
+    }
+}
+
+/// A swipe in from the left edge while it happens. A model of its own so that only the mark is drawn again as the finger
+/// moves, not the player around it.
+@MainActor @Observable final class EdgeBackSlide {
+    /// How far the finger went, 1 where letting go leaves the player.
+    private(set) var travel = 0.0
+    private(set) var ready = false
+    private(set) var y = 0.0
+    private(set) var inset = 0.0
+    @ObservationIgnored private var last = (x: 0.0, velocity: 0.0)
+
+    func move(_ x: Double, velocity: Double, y: Double, inset: Double) {
+        if travel == 0 { self.y = y; self.inset = inset }
+        last = (x, velocity)
+        travel = min(1, max(0.01, x / PictureEdgeBack.threshold))
+        let now = x >= PictureEdgeBack.threshold
+        guard now != ready else { return }
+        if now { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+        withAnimation(.snappy(duration: 0.2)) { ready = now }
+    }
+
+    /// The finger lifted: whether the swipe was long or quick enough.
+    func end() -> Bool {
+        let goes = PictureEdgeBack.triggers(translationX: last.x, velocityX: last.velocity)
+        cancel()
+        return goes
+    }
+
+    func cancel() {
+        last = (0, 0)
+        withAnimation(.snappy(duration: 0.25)) { travel = 0; ready = false }
+    }
+}
+
+/// The arrow a swipe in from the left edge draws out beside the finger; it fills once letting go leaves the player.
+private struct EdgeBackMark: View {
+    let slide: EdgeBackSlide
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        let size = 46.0
+        PlayerIcon.image("chevron.backward")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(slide.ready ? Color.black : .white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(.white).opacity(slide.ready ? 1 : 0))
+            .playerSurface(.regular, in: Circle(), backed: true)
+            .environment(\.colorScheme, .dark)
+            .scaleEffect(still ? 1 : slide.ready ? 1.1 : 0.75 + 0.25 * slide.travel)
+            .opacity(min(1, slide.travel * 1.6))
+            .offset(x: still ? slide.inset + 12 : slide.inset - size + (size + 12) * slide.travel, y: slide.y - size / 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -3700,16 +3814,19 @@ struct PlayerStatusBadge: View {
             if battery.level != nil || network != nil {
                 HStack(spacing: 4) {
                     if let network, let symbol = network.symbol {
-                        PlayerIcon.image(symbol).font(.system(size: 10, weight: .semibold))
+                        PlayerIcon.image(symbol).font(.system(size: oneLine ? 13 : 10, weight: .semibold))
                             .accessibilityLabel(network.title)
                     }
                     if let level = battery.level {
-                        BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
+                        BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage,
+                                     percentageSize: oneLine ? 13 : 9.5)
                     }
                 }
             }
         }
-        .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+        // On one line with the speed readout the whole corner reads at one size (#11228): the time at 14 beside
+        // the speed at 11.5 and the battery number at 9.5 read as three readouts, not one.
+        .font(.system(size: oneLine ? 13 : 14, weight: .semibold)).monospacedDigit()
         .lineLimit(1).fixedSize()
         .padding(.leading, grouped ? 14 : 0).padding(.trailing, grouped ? 6 : 0).frame(height: grouped ? 44 : nil)
         .onAppear { battery.start(); if showsConnection { connection.start() } }
@@ -3729,6 +3846,8 @@ private struct BatteryGauge: View {
     let level: Double
     let charging: Bool
     var showsPercentage = false
+    /// The number's size: beside the time on one line it matches it (#11228), under it it stays the gauge's own.
+    var percentageSize: CGFloat = 9.5
     var body: some View {
         let fill: Color = charging ? .green : level <= 0.2 ? .red : .white
         // Without a number inside, the outline was wider than the status bar's battery next to it (#4089).
@@ -3739,7 +3858,7 @@ private struct BatteryGauge: View {
         HStack(spacing: 1.5) {
             if showsPercentage {
                 Text(verbatim: "\(BatteryPercentage.percent(level))")
-                    .font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
+                    .font(.system(size: percentageSize, weight: percentageSize > 10 ? .semibold : .bold)).foregroundStyle(.white).lineLimit(1).fixedSize().shadow(radius: 1).padding(.trailing, 2)
             }
             RoundedRectangle(cornerRadius: height / 3, style: .continuous)
                 .strokeBorder(.white.opacity(0.45), lineWidth: 1)
@@ -3774,7 +3893,7 @@ struct PlayerStatusCorner: View {
     var speed: PlaybackSession? = nil
     var body: some View {
         HStack(spacing: 8) {
-            if let speed { PlaybackSpeedReadout(session: speed) }
+            if let speed { PlaybackSpeedReadout(session: speed, joined: true) }
             PlayerStatusBadge(grouped: false, oneLine: speed != nil)
         }
             .opacity(speed == nil ? 1 : 0.65)

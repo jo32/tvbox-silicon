@@ -103,7 +103,9 @@ enum ComicZip {
         guard !entry.encrypted else { throw ComicArchiveError.encrypted }
         guard entry.method == 0 || entry.method == 8 else { throw ComicArchiveError.unsupported }
         guard entry.packed >= 0, entry.size >= 0 else { throw ComicArchiveError.damaged }
-        guard entry.packed <= 512 << 20, entry.size <= 512 << 20 else { throw ComicArchiveError.tooLarge }
+        // A page, never past the page limit; its packed form gets a little room over it, as a deflated
+        // page that doesn't compress is stored a touch larger than itself.
+        guard entry.size <= ComicFiles.pageLimit, entry.packed <= ComicFiles.pageLimit + (1 << 20) else { throw ComicArchiveError.pageTooLarge }
         let slack = 30 + entry.nameLength + 256
         let block = try await bytes.read(at: entry.offset, count: slack + Int(entry.packed))
         guard block.count >= 30, block.le32(0) == 0x0403_4B50 else { throw ComicArchiveError.damaged }

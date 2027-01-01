@@ -10,6 +10,10 @@ enum NovelShelfKeys {
 struct NovelBookshelfView: View {
     @Binding var reading: NovelReading?
     let browse: () -> Void
+    #if os(iOS)
+    @State private var bookZoom = CoverZoom()
+    @Environment(\.openedCover) private var openedCover
+    #endif
     @State private var store = NovelStore.shared
     @StoredSetting(NovelShelfKeys.style) private var style = MangaShelfStyle.covers
     @StoredSetting(NovelShelfKeys.category) private var category = NovelBookshelf.Category.all
@@ -23,8 +27,36 @@ struct NovelBookshelfView: View {
         let kept = NovelBookshelf.kept(store.shelf, hidingAudiobooks: hidesAudiobooks)
         let category = NovelBookshelf.offered(kept).contains(category) ? category : .all
         let shelf = NovelBookshelf.entries(kept, category: category, sort: sort)
+        #if os(iOS)
+        LayoutShelf(page: .books, volumes: LayoutBoard.draws(.books) ? shelf.map(layoutVolume) : [], filter: category == .all ? nil : category.title,
+                    does: ["browse": browse, "all": { self.category = .all }, "refresh": { Task { await store.refreshShelf() } }], book: bookZoom, away: reading != nil) { stage(shelf, category) }
+        #else
+        stage(shelf, category)
+        #endif
+    }
+    #if os(iOS)
+    private func layoutVolume(_ entry: NovelLibrary.ShelfBook) -> PageData.Volume {
+        let volume = entry.volume, request = entry.displayBook.coverRequest
+        return .init(id: entry.id, name: ContentText.display(volume.title), author: ContentText.display(volume.detail), poster: request?.url, headers: request?.headers ?? [:], read: volume.read, total: volume.total, progress: volume.fraction,
+                     fresh: volume.newChapters, started: volume.started, place: ContentText.display(volume.chapter), audio: volume.isAudio, open: { LayoutBoard.handOver { showDetails(entry) } },
+                     resume: { openedCover?.zoom = bookZoom; readOn(entry) })
+    }
+    /// As a comic's shelf does; an audiobook plays, and has no page to wait on.
+    private func readOn(_ entry: NovelLibrary.ShelfBook) {
+        let page = { @MainActor in LayoutBoard.handOver { showDetails(entry, reads: true) } }
+        Task {
+            let late = entry.book.isAudio ? nil : LayoutBoard.late(page)
+            var missing = false
+            let next = await NovelShelf.open(entry, in: appStore, details: { missing = true })
+            late?.cancel()
+            if await late?.value == true { return }
+            if missing { page() } else if let next, reading == nil { reading = next }
+        }
+    }
+    #endif
+    private func stage(_ shelf: [NovelLibrary.ShelfBook], _ category: NovelBookshelf.Category) -> some View {
         let entries = Dictionary(shelf.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }, refresh: { await store.refreshShelf() }) { volume in
+        return BookshelfStage(volumes: shelf.map(\.volume), style: style, filter: category == .all ? nil : category.title, clear: { self.category = .all }, refresh: { await store.refreshShelf() }) { volume in
             guard let entry = entries[volume.id] else { return }
             guard let next = await NovelShelf.open(entry, in: appStore, details: { showDetails(entry) }), reading == nil else { return }
             #if os(macOS)
@@ -49,7 +81,7 @@ struct NovelBookshelfView: View {
         } foot: { EmptyView() }
     }
 
-    private func showDetails(_ entry: NovelLibrary.ShelfBook) { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
+    private func showDetails(_ entry: NovelLibrary.ShelfBook, reads: Bool = false) { openRoute?(Route { AnyView(NovelDetailView(book: entry.book, continuesReading: reads)) }) }
 }
 
 extension NovelLibrary.ShelfBook {

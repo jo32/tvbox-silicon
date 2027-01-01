@@ -168,6 +168,8 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     public var hdrBrightness = 2.0
     /// Apply custom subtitle color, font, and size over authored ASS/SSA styles (#10649, #11008).
     public var overridesASS = false
+    /// The subtitle's place counts from the edges of the black bars above and below the picture, not the picture's (#11460).
+    public var usesScreenMargins = false
     /// The script the lines are shown in (#2725): a Simplified Chinese subtitle can be read in Traditional characters,
     /// and the other way round. Converted after `lines(_:)` has broken the cues up, by `NovelScript`'s own transform.
     public var script = NovelScript.original
@@ -223,6 +225,15 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
 
     /// The width of the box the lines wrap in, centred on `x` and kept inside the picture, as a fraction of its width.
     public var width: Double { min(0.9, 2 * min(x, 1 - x)) }
+
+    /// Where the subtitle is placed: on `picture`, or on it with the black bars above and below it inside `bounds`. A bar counts
+    /// for at most 40% of the picture's height: on a phone held upright the lines stay by the picture, not at the screen's foot.
+    public func area(around picture: CGRect, in bounds: CGRect) -> CGRect {
+        guard usesScreenMargins, picture.height > 0 else { return picture }
+        let most = picture.height * 0.4
+        let top = max(min(bounds.minY, picture.minY), picture.minY - most), foot = min(max(bounds.maxY, picture.maxY), picture.maxY + most)
+        return CGRect(x: picture.minX, y: top, width: picture.width, height: foot - top)
+    }
 
     /// The same style with its numbers kept in range: a hand-edited or older value can't push a subtitle off the picture.
     public var clamped: SubtitleStyle {
@@ -288,7 +299,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case x, y, size, font, bold, italic, color, edge, backdrop, script, positionWasChosen
         case opacity, usesCustomStyle, customColor, backgroundColor, outlineColor, shadowColor, outlineWidth, shadowRadius, correctsPGSAspectRatio
-        case hdrEnabled, hdrBrightness, overridesASS, followsPrimary
+        case hdrEnabled, hdrBrightness, overridesASS, usesScreenMargins, followsPrimary
     }
 
     /// Fields a newer or older app didn't save keep their standard values, and unknown choices fall back to them.
@@ -317,6 +328,7 @@ public struct SubtitleStyle: Codable, Equatable, Sendable {
         hdrEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .hdrEnabled)) ?? standard.hdrEnabled
         hdrBrightness = (try? container.decodeIfPresent(Double.self, forKey: .hdrBrightness)) ?? standard.hdrBrightness
         overridesASS = (try? container.decodeIfPresent(Bool.self, forKey: .overridesASS)) ?? standard.overridesASS
+        usesScreenMargins = (try? container.decodeIfPresent(Bool.self, forKey: .usesScreenMargins)) ?? standard.usesScreenMargins
         // Saved before #2725, so the key is missing: the subtitle keeps the script it arrived in.
         script = (try? container.decodeIfPresent(NovelScript.self, forKey: .script)) ?? standard.script
         followsPrimary = (try? container.decodeIfPresent(Bool.self, forKey: .followsPrimary)) ?? false
@@ -372,6 +384,8 @@ extension SubtitleStyle {
         let foot = style.y + (1 - style.y) * style.size / 100 * 1.25
         properties.append(("sub-pos", followsSourcePosition ? "100" : number(min(max(foot * 100, 0), 100))))
         properties.append(("sub-ass-override", overridesASS ? "force" : "scale"))
+        // `sub-use-margins`, for plain text, is mpv's own standard; only ASS has to be told.
+        properties.append(("sub-ass-force-margins", usesScreenMargins ? "yes" : "no"))
         return properties
     }
 }

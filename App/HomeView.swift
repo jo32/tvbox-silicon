@@ -35,6 +35,7 @@ struct HomeView: View {
         if let config = store.subscription, settled {
             WatchNowTVPage(config: config, sections: shownSections)
                 .historyDetailsDestination()
+                .modifier(DiscoverToastHost())
                 // The tab sidebar already names this page; a second heading just repeats it.
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
@@ -44,9 +45,12 @@ struct HomeView: View {
         #elseif os(iOS)
         // iPhone (and an iPad's narrow window) lays Watch Now out as Discover; a full iPad keeps its grid for now.
         if let config = store.subscription, settled, sizeClass == .compact {
-            WatchNowPhonePage(config: config, sections: shownSections)
+            LayoutPage(page: .watchNow) {
+                WatchNowPhonePage(config: config, sections: shownSections)
+                    .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
+            }
                 .historyDetailsDestination()
-                .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
+                .modifier(DiscoverToastHost())
                 // A liked song in Favorites plays from here (#1596): before iOS 26.1 there is no tab bar accessory, so
                 // without the strip the tap showed nothing at all, not even a song that failed. Empty from 26.1.
                 .musicPlayerInset()
@@ -57,6 +61,7 @@ struct HomeView: View {
         if let config = store.subscription, settled {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
+                .modifier(DiscoverToastHost())
                 .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
         } else {
             classic
@@ -112,6 +117,7 @@ struct HomeView: View {
         .screenBackdrop()
         .festivalCelebration()
         .historyDetailsDestination()
+        .modifier(DiscoverToastHost())
         .task {
             // Yield so this navigation paints the placeholders before the source row and posters are laid out.
             await Task.yield()
@@ -442,7 +448,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { progress in
-                        MangaComicLink(comic: progress.comic, caption: MangaProgressText.short(progress)).frame(width: Layout.cardMin)
+                        MangaComicLink(comic: progress.comic, continuesReading: true, caption: MangaProgressText.short(progress)).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -457,7 +463,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { entry in
-                        NovelBookLink(book: entry.book, caption: NovelProgressText.short(entry)).frame(width: Layout.cardMin)
+                        NovelBookLink(book: entry.book, continuesReading: true, caption: NovelProgressText.short(entry)).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -472,7 +478,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { favorite in
-                        MangaComicLink(comic: favorite.comic).frame(width: Layout.cardMin)
+                        MangaComicLink(comic: favorite.comic, continuesReading: true).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -487,7 +493,7 @@ struct HomeView: View {
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(items.prefix(12))) { entry in
-                        NovelBookLink(book: entry.book).frame(width: Layout.cardMin)
+                        NovelBookLink(book: entry.book, continuesReading: true).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }

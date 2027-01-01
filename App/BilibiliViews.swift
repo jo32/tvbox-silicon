@@ -517,6 +517,10 @@ struct BilibiliCommentsView: View {
         writing = true
         #endif
     }
+    private func toggleLike(_ comment: BilibiliAPI.Comment) {
+        guard writer.sender != nil else { showsSignIn = true; return }
+        Task { await writer.toggleLike(comment) }
+    }
     private func deletion(_ comment: BilibiliAPI.Comment) -> (() -> Void)? { writer.isMine(comment) ? { deleting = comment } : nil }
     private func delete(_ comment: BilibiliAPI.Comment) async {
         guard await writer.delete(comment) else { return }
@@ -829,15 +833,17 @@ struct BilibiliCommentsView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(comment.name).font(.system(size: text - 2, weight: .semibold)).lineLimit(1).opacity(0.7)
                     Text(comment.date, format: .relative(presentation: .named)).font(.system(size: text - 3)).lineLimit(1).opacity(0.45)
-                    Spacer(minLength: 8)
-                    if comment.likes > 0 {
-                        Label(BilibiliAPI.count(comment.likes), systemImage: "hand.thumbsup")
-                            .font(.system(size: text - 3)).monospacedDigit().opacity(0.55)
-                    }
                 }
                 Text(comment.text).font(.system(size: text)).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true).selectable()
-                BilibiliCommentActions(comment: comment, reply: { reply(comment, in: root) }, delete: deletion(comment))
+                BilibiliCommentActions(
+                    comment: comment,
+                    liked: writer.isLiked(comment),
+                    likes: writer.likes(for: comment),
+                    like: { toggleLike(comment) },
+                    reply: { reply(comment, in: root) },
+                    delete: deletion(comment)
+                )
             }
         }
     }
@@ -872,12 +878,14 @@ struct BilibiliCommentsView: View {
     @ViewBuilder private func row(_ comment: BilibiliAPI.Comment) -> some View {
         let loaded = replies[comment.id]
         VStack(alignment: .leading, spacing: 10) {
-            BilibiliCommentRow(comment: comment, reply: { reply(comment, in: comment) }, delete: deletion(comment), player: player)
+            BilibiliCommentRow(comment: comment, liked: writer.isLiked(comment), likes: writer.likes(for: comment),
+                               like: { toggleLike(comment) }, reply: { reply(comment, in: comment) }, delete: deletion(comment), player: player)
             let shown = thread(comment)
             if !shown.isEmpty || hasMore(comment) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(shown) { answer in
-                        BilibiliCommentRow(comment: answer, small: true, reply: { reply(answer, in: comment) }, delete: deletion(answer), player: player)
+                        BilibiliCommentRow(comment: answer, small: true, liked: writer.isLiked(answer), likes: writer.likes(for: answer),
+                                           like: { toggleLike(answer) }, reply: { reply(answer, in: comment) }, delete: deletion(answer), player: player)
                     }
                     if hasMore(comment) {
                         Button(loaded == nil ? L10n.text("%@ replies", BilibiliAPI.count(comment.replyCount)) : L10n.text("More Replies")) {
@@ -907,6 +915,9 @@ struct BilibiliCommentsView: View {
 private struct BilibiliCommentRow: View {
     let comment: BilibiliAPI.Comment
     var small = false
+    var liked = false
+    var likes: Int? = nil
+    var like: (() -> Void)? = nil
     let reply: () -> Void
     var delete: (() -> Void)?
     var player: PlaybackSession? = nil
@@ -932,7 +943,7 @@ private struct BilibiliCommentRow: View {
                     Text(comment.date, format: .dateTime.year().month().day()).font(.caption).foregroundStyle(.tertiary)
                 }
                 words.font(small ? .subheadline : .body).fixedSize(horizontal: false, vertical: true)
-                BilibiliCommentActions(comment: comment, reply: reply, delete: delete)
+                BilibiliCommentActions(comment: comment, liked: liked, likes: likes, like: like, reply: reply, delete: delete)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1031,7 +1042,9 @@ struct BilibiliRelatedRow: View {
     private var tiles: some View {
         LazyHStack(alignment: .top, spacing: railSpacing) {
             ForEach(videos) { video in
-                RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
+                // Each suggestion takes this video's place instead of stacking on it (#11408): watching five in a
+                // row keeps Back one press from the page the first was opened from.
+                RouteLink(replaces: true) { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
                     .cardButton()
             }
         }
@@ -1047,7 +1060,7 @@ struct BilibiliRelatedRow: View {
     }
 }
 
-/// A Bilibili video as its site shows one: the 16:9 cover, two lines of title, and its length and UP主.
+/// A Bilibili video as its site shows one: the 16:9 cover, title, and its length and UP主.
 struct BilibiliVideoTile: View {
     /// The tiles' grid: two or more across, as Bilibili's own apps show them.
     static var columns: [GridItem] {
@@ -1063,16 +1076,16 @@ struct BilibiliVideoTile: View {
     var live = false
     /// Its width in a row; nil in a grid, whose column sets it.
     var width: CGFloat? = BilibiliMetrics.tile
+    @Environment(\.fullPosterTitles) private var fullTitles
     var body: some View {
         #if os(iOS)
-        // Discover's landscape card: the cover with a hairline edge, two lines of title and a quiet line under them.
+        // Discover's landscape card: the cover with a hairline edge, the title and a quiet line under it.
         VStack(alignment: .leading, spacing: 7) {
             cover(corner: 12)
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
                 .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 3) {
-                Text(video.displayName).font(.system(size: DiscoverLayout.caption, weight: .medium)).foregroundStyle(.primary)
-                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                title.font(.system(size: DiscoverLayout.caption, weight: .medium))
                 Text(video.remarks.isEmpty ? " " : video.remarks).font(.system(size: DiscoverLayout.secondary, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.56)).lineLimit(1)
             }
@@ -1082,6 +1095,15 @@ struct BilibiliVideoTile: View {
         #else
         standard
         #endif
+    }
+
+    @ViewBuilder private var title: some View {
+        let text = Text(video.displayName).foregroundStyle(.primary).multilineTextAlignment(.leading)
+        if let lines = PosterTitlePreference.lineLimit(fullTitles: width == nil && fullTitles) {
+            text.lineLimit(lines, reservesSpace: true)
+        } else {
+            text.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func cover(corner: CGFloat) -> some View {
@@ -1111,8 +1133,7 @@ struct BilibiliVideoTile: View {
                 }
             // Moves down with the cover's lift, as Discover's captions do.
             VStack(alignment: .leading, spacing: 8) {
-                Text(video.displayName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                title.font(.subheadline.weight(.semibold))
                 if !video.remarks.isEmpty {
                     Text(video.remarks).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -1331,7 +1352,7 @@ struct BilibiliRelatedList: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if let videos {
                     ForEach(videos) { video in
-                        RouteLink { CatalogDestination(video: video, client: client) } label: { row(video) }.cardButton()
+                        RouteLink(replaces: true) { CatalogDestination(video: video, client: client) } label: { row(video) }.cardButton()
                     }
                 } else {
                     ForEach(0..<8, id: \.self) { _ in
@@ -2283,7 +2304,7 @@ struct BilibiliTVVideoPage<Play: View, Parts: View, Status: View>: View {
     private var relatedRow: some View {
         row(L10n.text("Related Videos"), spacing: 40) {
             ForEach(related) { video in
-                RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
+                RouteLink(replaces: true) { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
                     .cardButton()
             }
         }

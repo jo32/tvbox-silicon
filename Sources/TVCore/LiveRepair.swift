@@ -204,7 +204,10 @@ private final class RepairedPlaylistLoader: NSObject, AVAssetResourceLoaderDeleg
                 var fetch = URLRequest(url: upstream, timeoutInterval: 15)
                 let headers = LiveRepair.headers(for: upstream)
                 headers.forEach { fetch.setValue($1, forHTTPHeaderField: $0) }
-                let (data, response) = try await URLSession.shared.data(for: fetch)
+                // A playlist, bounded as the proxy bounds one (`HLSProxy.playlistLimit`): a live address
+                // answering with a stream or a file instead would otherwise be read whole.
+                let (data, response) = try await BoundedHTTPData.load(fetch, session: .shared,
+                                                                      maximumBytes: HLSProxy.playlistLimit)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard (200..<300).contains(status) else { throw TVError.http(status) }
                 // The headers travel with the playlist, not with wherever it redirected to:

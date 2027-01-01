@@ -331,6 +331,7 @@ import TVCore
         explorable = enabledSources.filter(\.explorable)
         #endif
         audioExplorable = NovelSource.audioExplorable(explorable)
+        audioSearchable = NovelSource.audioSearchable(searchable)
         var counts: [String: Int] = [:]
         for source in searchable { for group in source.groups { counts[group, default: 0] += 1 } }
         searchGroups = counts.map { (name: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
@@ -354,6 +355,8 @@ import TVCore
     private(set) var explorable: [NovelSource] = []
     /// The audiobook sources among them, which the Audiobooks page lists (#10045).
     private(set) var audioExplorable: [NovelSource] = []
+    /// The searchable audiobook sources, which the Audiobooks page's own search asks (#11219).
+    private(set) var audioSearchable: [NovelSource] = []
     /// The sources a search asks: the switched-on ones, in the chosen group.
     private(set) var searchScope: [NovelSource] = []
     /// The groups of the searchable sources, biggest first.
@@ -576,14 +579,16 @@ import TVCore
     /// Books the details page's shelf button took off in this session, by id: adding one back restores its place and
     /// bookmarks. One Select on On Bookshelf took a started book off, and the next put it back as unread (QA, 12-22).
     @ObservationIgnored private var takenOff: [String: NovelLibrary.ShelfBook] = [:]
-    func toggleShelf(_ book: NovelBook, count: Int) {
+    func toggleShelf(_ book: NovelBook, count: Int = 0, chapters: [NovelChapter] = []) {
         if let entry = shelfBook(book) {
             shelf.removeAll { $0.id == entry.id }
             takenOff[entry.id] = entry
         } else if let entry = takenOff.removeValue(forKey: book.match) {
             shelf.insert(entry, at: 0)
         } else {
-            shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0)
+            var entry = NovelLibrary.ShelfBook(book: book, chapterCount: count)
+            entry.found(chapters: chapters)
+            shelf.insert(entry, at: 0)
         }
         saveShelf()
     }
@@ -636,7 +641,7 @@ import TVCore
         }
         guard !chapters.isEmpty else { throw chapterFailure ?? detailFailure ?? TVError.unsupported(L10n.text("The source listed no chapters for this book.")) }
         guard asked == shelfGeneration else { throw CancellationError() }
-        if !isOnShelf(book) { toggleShelf(book, count: chapters.count) }
+        if !isOnShelf(book) { toggleShelf(book, chapters: chapters) }
         return book
     }
 
@@ -705,12 +710,14 @@ import TVCore
     /// The entry when it now has more new chapters than before, for `ShelfNotifications` (#8139).
     @discardableResult
     func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) -> NovelLibrary.ShelfBook? {
-        guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
-              shelf[index].chapterCount != chapters.count else { return nil }
-        let before = shelf[index].newChapters
-        shelf[index].found(chapters: chapters)
+        guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }) else { return nil }
+        let before = shelf[index]
+        var entry = before
+        entry.found(chapters: chapters)
+        guard entry.chapterCount != before.chapterCount || entry.book.lastChapter != before.book.lastChapter else { return nil }
+        shelf[index] = entry
         saveShelf(deferDiskWrite: true)
-        return shelf[index].newChapters > before ? shelf[index] : nil
+        return entry.newChapters > before.newChapters ? entry : nil
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.
@@ -1108,9 +1115,10 @@ struct NovelCard: View {
 struct NovelBookLink: View {
     let book: NovelBook
     var alternatives: [NovelBook] = []
+    var continuesReading = false
     var caption: String? = nil
     var body: some View {
-        RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: {
+        RouteLink { NovelDetailView(book: book, alternatives: alternatives, continuesReading: continuesReading) } label: {
             NovelCard(book: book, caption: caption)
         }
         .cardButton()

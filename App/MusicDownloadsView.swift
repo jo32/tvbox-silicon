@@ -398,6 +398,7 @@ private struct MusicPendingRow: View {
             .glassRow()
             .confirmationDialog(item.track.title, isPresented: $choosing, titleVisibility: .visible) {
                 if item.status == .failed { Button(L10n.text("Retry")) { MusicDownloadLibrary.shared.retry(item.id) } }
+                if item.status == .paused { Button(L10n.text("Resume")) { MusicDownloadLibrary.shared.retry(item.id) } }
                 Button(L10n.text("Cancel Caching"), role: .destructive) { MusicDownloadLibrary.shared.remove([item.id]) }
             }
         #else
@@ -422,6 +423,11 @@ private struct MusicPendingRow: View {
                     Image(systemName: "arrow.clockwise").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(.rect)
                 }
                 .buttonStyle(.borderless).help(L10n.text("Retry")).accessibilityLabel(L10n.text("Retry"))
+            } else if item.status == .paused {
+                Button { MusicDownloadLibrary.shared.retry(item.id) } label: {
+                    Image(systemName: "play.fill").font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(.rect)
+                }
+                .buttonStyle(.borderless).help(L10n.text("Resume")).accessibilityLabel(L10n.text("Resume"))
             } else {
                 DownloadState(status: item.status, fraction: item.fraction)
             }
@@ -521,6 +527,15 @@ struct MusicDownloadMenuItems: View {
                 Button { library.retry(failed.id) } label: { Label(L10n.text("Retry"), menuIcon: "arrow.clockwise") }
                     .accessibilityIdentifier("music.downloadRetry")
             }
+            let paused = saved.filter { $0.status == .paused }
+            if !paused.isEmpty {
+                Button {
+                    for item in paused { library.retry(item.id) }
+                } label: {
+                    Label(L10n.text("Resume"), menuIcon: "play.fill")
+                }
+                .accessibilityIdentifier("music.downloadResume")
+            }
             Button(role: .destructive) { library.remove(saved.map(\.id)) } label: {
                 Label(L10n.text(saved.allSatisfy { $0.status == .completed } ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash")
             }
@@ -543,7 +558,7 @@ struct MusicDownloadButton: View {
         let items = tracks.compactMap { library.item(for: $0) }
         // Songs saved one by one before still leave the button on until the album or playlist is kept too.
         let kept = collection.map { library.collection(id: $0.id) != nil } ?? true
-        let queued = kept && !tracks.isEmpty && items.count == tracks.count && !items.contains { $0.status == .failed }
+        let queued = kept && !tracks.isEmpty && items.count == tracks.count && !items.contains { $0.status == .failed || $0.status == .paused }
         let done = queued && items.allSatisfy { $0.status == .completed }
         let label = L10n.text(done ? "Cached" : queued ? "Caching" : "Cache")
         Button { library.download(tracks, from: collection) } label: {

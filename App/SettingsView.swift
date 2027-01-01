@@ -466,17 +466,18 @@ enum MacSettingsCategory: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    /// Its line icon in the Mac's sidebar (App/Assets.xcassets/KubaiMenu).
+    var kubai: String {
         switch self {
-        case .account: "person.2.fill"
-        case .appearance: "paintpalette.fill"
-        case .playback: "play.tv.fill"
-        case .player: "play.rectangle.on.rectangle"
-        case .subtitles: "captions.bubble.fill"
-        case .liveTV: "dot.radiowaves.left.and.right"
-        case .picture: "sparkles.tv"
-        case .advanced: "slider.horizontal.3"
-        case .about: "info.circle.fill"
+        case .account: "users"
+        case .appearance: "palette"
+        case .playback: "play"
+        case .player: "rectangle-horizontal-play"
+        case .subtitles: "subtitles"
+        case .liveTV: "radio-tower"
+        case .picture: "sparkles"
+        case .advanced: "sliders"
+        case .about: "info"
         }
     }
 
@@ -807,6 +808,7 @@ enum KubaiSymbols {
         "arrow.left.arrow.right": "k-arrow-left-right-gray",
         "arrow.right.to.line": "k-arrow-right-mint",
         "arrow.triangle.2.circlepath": "k-repeat-gray",
+        "repeat.1": "k-repeat-teal",
         "arrow.triangle.merge": "k-merge-indigo",
         "arrow.up.and.down": "k-move-orange",
         "arrow.up.arrow.down": "k-arrow-up-down-indigo",
@@ -1395,6 +1397,7 @@ struct FormSettingsView: View {
     @AppStorage(PlayOnController.key) private var receivesPlayOn = true
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
@@ -2119,6 +2122,13 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("liveLastChannel"))
+                if playsLastChannel {
+                    Toggle(isOn: $startsWithoutWaiting) {
+                        FormLabel(symbol: "bolt.fill", tint: .orange, title: L10n.text("Start Without Waiting"), subtitle: L10n.text("With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.liveLastChannelQuick")
+                }
                 // Whether favorited live rooms are on the air, on the Favorites page.
                 Toggle(isOn: $showsOnAirBadges) {
                     FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"), subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."))
@@ -2227,6 +2237,10 @@ struct FormSettingsView: View {
                 .settingsAnchor(.assistant)
                 FormLink(symbol: "internaldrive", tint: .blue, title: L10n.text("Local Cache")) { CacheSettingsView() }
                 .settingsAnchor(.localCache)
+                // Files that stay until they are deleted, so not part of the cache (#11006).
+                FormLink(symbol: "cpu", tint: .teal, title: L10n.text("Downloaded Models")) { AIModelsView() }
+                .accessibilityIdentifier("settings.aiModels")
+                .settingsAnchor(.aiModels)
                 if store.extrasUnlocked {
                     FormLink(symbol: "cpu.fill", tint: .orange, title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() }
                     .settingsAnchor(.jarRuntime)
@@ -2314,7 +2328,11 @@ struct FormSettingsView: View {
             Text(L10n.text("Help & Feedback"))
         }
         Section {
-            // Local Cache is the storage card at the top.
+            // Local Cache is the storage card at the top; the downloaded models sit here with the
+            // other advanced tools, not inside it (#11006).
+            FormLink(symbol: "cpu", tint: .teal, title: L10n.text("Downloaded Models")) { AIModelsView() }
+                .accessibilityIdentifier("settings.aiModels")
+                .settingsAnchor(.aiModels)
             FormLink(symbol: "play.fill", tint: Brand.indigo, title: L10n.text("Play a URL")) { PlayURLView() }
                 .settingsAnchor(.playURL)
             if store.extrasUnlocked {
@@ -2667,7 +2685,7 @@ enum SettingsSearchTarget: Hashable, Sendable {
         // Rows of pages the Mac's search can't open: their page's row instead.
         case .followAlerts: return Self.watchNow.anchor
         case .subtitleTranslation: return Self.assistant.anchor
-        case .aiModels, .enhanceSongs: return Self.localCache.anchor
+        case .enhanceSongs: return Self.localCache.anchor
         #endif
         case .playbackRow(let key): return "settings.search playback." + key
         default: return "settings.search \(self)"
@@ -2704,7 +2722,7 @@ private extension SettingsSearchTarget {
         case .appIcon, .colorTheme, .appearance, .heroTint, .homeHeroPoster, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar, .hideStore: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
-        case .aiModels, .enhanceSongs: return .localCache
+        case .enhanceSongs: return .localCache
         case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
@@ -3453,7 +3471,7 @@ private extension FormSettingsView {
 
         add(.localCache, title: L10n.text("Local Cache"), section: secAdvanced,
             keywords: ["cache", "storage", "clear", "clean", "disk", "缓存", "清理", "空间"])
-        add(.aiModels, title: L10n.text("AI Models"), section: secAdvanced,
+        add(.aiModels, title: L10n.text("Downloaded Models"), section: secAdvanced,
             keywords: ["ai", "model", "download", "delete", "anime4k", "waifu2x", "模型", "下载", "上色", "语音"])
         if MusicEnhancer.isAvailable {
             add(.enhanceSongs, title: L10n.text("Enhance Low-Bitrate Songs"), section: secAdvanced,
@@ -3637,6 +3655,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(LiveLineRanking.sortsKey) private var sortsLines = false
@@ -3905,6 +3924,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.liveLastChannel")
                 .settingsAnchor(.playbackRow("liveLastChannel"))
+                if playsLastChannel {
+                    Toggle(isOn: $startsWithoutWaiting) {
+                        FormLabel(symbol: "bolt.fill", tint: .orange, title: L10n.text("Start Without Waiting"), subtitle: L10n.text("With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.liveLastChannelQuick")
+                }
                 // Whether favorited live rooms are on the air, on the Favorites page.
                 Toggle(isOn: $showsOnAirBadges) {
                     FormLabel(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("On-Air Badges"))
@@ -5779,6 +5805,7 @@ struct TVSettingsView: View {
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(BufferAhead.capKey) private var bufferCap = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
+    @StoredSetting(LastLiveChannel.quickKey) private var startsWithoutWaiting = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
@@ -5814,6 +5841,7 @@ struct TVSettingsView: View {
     // Leaves the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
     @StoredSetting(PictureAspect.byOrientationKey) private var aspectByOrientation = false
 
     @StoredSetting(DownloadLibrary.cachesNextKey) private var cachesNext = false
@@ -5933,6 +5961,11 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.keepControlsVisible")
                 TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
                     .accessibilityIdentifier("settings.hideFastLines")
+                // The player's menu switch on iPhone, iPad and Mac; Apple TV's player has no such menu, so it
+                // lives here (#6967). Off at first, as there: it searches every source.
+                TVSettingsToggle(title: L10n.text("Switch source automatically when playback fails"),
+                                 isOn: Binding(get: { store.autoSwitchSource }, set: { store.autoSwitchSource = $0 }))
+                    .accessibilityIdentifier("settings.autoSwitchSource")
                 // A ratio for landscape videos and another for portrait ones (#10776).
                 TVSettingsToggle(title: L10n.text("Aspect Ratio by Orientation"), isOn: $aspectByOrientation)
                     .accessibilityIdentifier("settings.aspectByOrientation")
@@ -5940,10 +5973,11 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
             TVSettingsSection(footer: PreferredCloudLine.note) {
-                let mode = PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard
-                TVSettingsAction(title: L10n.text("Preferred Cloud Line"), value: mode.title) {
-                    let all = PreferredCloudLine.allCases
-                    preferredCloudLine = all[((all.firstIndex(of: mode) ?? 0) + 1) % all.count].rawValue
+                // The same drive order the phone arranges (#11039), not only a single first choice (#11335).
+                let order = PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                                              rawOrder: preferredCloudOrder)
+                TVSettingsLink(title: L10n.text("Preferred Cloud Line"), value: PreferredCloudLine.summary(for: order)) {
+                    TVPreferredCloudLinePage()
                 }
                 .accessibilityIdentifier("settings.preferredCloudLine")
             }
@@ -5960,12 +5994,13 @@ struct TVSettingsView: View {
             }
             // Live TV opens on the channel watched last (#3985).
             TVSettingsSection(footer: L10n.text("With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.")
-                              + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
+                              + " " + L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.") + (playsLastChannel ? " " + L10n.text("With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has.") : "") + " " + L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting.")
                               + " " + L10n.text("With Sort Lines by Response Time on, a channel's lines are listed quickest first. Lines not measured in the last five minutes are measured when the channel opens.")
                               + " " + L10n.text("With Merge Channels Across Playlists on, a channel also gets the lines of channels with the same name in your other playlists, and the player moves to the next line when one fails.")) {
                 TVSettingsToggle(title: L10n.text("Select Opens the Channel List"), isOn: $selectOpensChannels)
                     .accessibilityIdentifier("settings.live.selectOpensChannels")
                 TVSettingsToggle(title: L10n.text("Play Last Channel"), isOn: $playsLastChannel)
+                if playsLastChannel { TVSettingsToggle(title: L10n.text("Start Without Waiting"), isOn: $startsWithoutWaiting) }
                 TVSettingsToggle(title: L10n.text("On-Air Badges"), isOn: $showsOnAirBadges)
                 TVSettingsToggle(title: L10n.text("Sort Lines by Response Time"), isOn: $sortsLines)
                 TVSettingsToggle(title: L10n.text("Merge Channels Across Playlists"), isOn: $mergesPlaylists)
@@ -6104,6 +6139,8 @@ struct TVSettingsView: View {
             }
             TVSettingsSection(title: L10n.text("Advanced"),
                               footer: L10n.text("Sends errors to the developer a few times a day so they can be fixed: the error text with web addresses cut to the server name, the app and system versions, and a random ID. Never your accounts, passwords or viewing history.")) {
+                TVSettingsLink(title: L10n.text("Downloaded Models")) { AIModelsView() }
+                    .accessibilityIdentifier("settings.aiModels")
                 TVSettingsLink(title: L10n.text("Local Cache")) { CacheSettingsView() }
                 if store.extrasUnlocked { TVSettingsLink(title: L10n.text("JAR Runtime and Compatibility")) { RuntimeView() } }
                 TVSettingsLink(title: L10n.text("Diagnostic Logs")) { DiagnosticsView() }
@@ -7627,6 +7664,42 @@ private struct PreferredCloudLineSheet: View {
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 420)
         #endif
+    }
+}
+#else
+/// Apple TV's Preferred Cloud Line (#11335): the phone's drive order (#11039), arranged as a source's own
+/// Cloud Drive Lines are here — select a drive to put it first, Automatic clears the order.
+private struct TVPreferredCloudLinePage: View {
+    @StoredSetting(PreferredCloudLine.key) private var preferredCloudLine = PreferredCloudLine.standard.rawValue
+    @StoredSetting(PreferredCloudLine.orderKey) private var preferredCloudOrder = ""
+
+    private var order: [PreferredCloudLine] {
+        PreferredCloudLine.effectiveOrder(primary: PreferredCloudLine(rawValue: preferredCloudLine) ?? .standard,
+                                          rawOrder: preferredCloudOrder)
+    }
+
+    private func save(_ drives: [PreferredCloudLine]) {
+        preferredCloudOrder = PreferredCloudLine.encodeOrder(drives)
+        preferredCloudLine = (drives.first ?? .automatic).rawValue
+    }
+
+    var body: some View {
+        TVSettingsListPage(symbol: "cloud", title: L10n.text("Preferred Cloud Line"), subtitle: PreferredCloudLine.note) {
+            TVSettingsSection(footer: L10n.text("Choose drives in priority order. Lines from earlier drives appear first and are preferred on new videos.")) {
+                TVSettingsAction(title: L10n.text("Automatic"), value: order.isEmpty ? L10n.text("On") : nil) { save([]) }
+                    .accessibilityIdentifier("settings.preferredCloudLine.automatic")
+            }
+            TVSettingsSection(title: L10n.text("Priority Order"), footer: L10n.text("Select a drive to put it first.")) {
+                ForEach(order + PreferredCloudLine.drives.filter { !order.contains($0) }, id: \.self) { drive in
+                    let place = order.firstIndex(of: drive)
+                    TVSettingsAction(title: drive.title, value: place.map { String($0 + 1) }) {
+                        save([drive] + order.filter { $0 != drive })
+                    }
+                    .accessibilityIdentifier("settings.preferredCloudLine." + drive.rawValue)
+                }
+            }
+        }
+        .screenBackdrop()
     }
 }
 #endif

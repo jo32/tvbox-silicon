@@ -25,6 +25,8 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     @State private var flight: BookshelfFlight?
     /// Cover Flow's book in the middle.
     @State private var flowCurrent: String?
+    /// A preview's Read or Details is already opening its page: a second tap must not push it again (#11539).
+    @State private var opening = false
     #if os(tvOS)
     @FocusState private var flowFocus: String?
     #endif
@@ -55,6 +57,14 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
         #endif
         .onAppear { shown = style }
         .onChange(of: style) { _, next in change(to: next) }
+        #if !os(tvOS)
+        // The book in the hand follows the shelf: removed in its own menu it leaves too, else it stood there with nothing behind its buttons.
+        .onChange(of: volumes) { _, now in
+            guard let held = flight else { return }
+            if let entry = now.first(where: { $0.id == held.entry.id }) { if entry != held.entry { flight = BookshelfFlight(entry: entry, from: held.from) } }
+            else { withAnimation(ContinuousMotion.settle) { flight = nil }; hand.pull(nil) }
+        }
+        #endif
         #if DEBUG
         // `-qaMangaSpine <n>` turns out the nth book of the spine shelf; `-qaMangaTakes 1` takes it off.
         .task {
@@ -82,9 +92,16 @@ struct BookshelfStage<Link: View, Items: View, Empty: View, Foot: View>: View {
     }
 
     private func open(_ entry: ShelfVolume, reads: Bool) {
+        // The preview comes down before its page is pushed: taking it (and its swipe-back holder) out of the stack
+        // part-way through the push could leave the shelf frozen (#11539).
+        guard !opening else { return }
+        opening = true
         Task {
+            withAnimation(.easeOut(duration: 0.15)) { flight = nil }
+            hand.pull(nil)
+            try? await Task.sleep(for: .seconds(0.16))
             if reads { await read(entry) } else { details(entry) }
-            try? await Task.sleep(for: .seconds(0.6)); flight = nil; hand.pull(nil)
+            opening = false
         }
     }
 

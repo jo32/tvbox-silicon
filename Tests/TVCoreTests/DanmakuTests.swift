@@ -43,6 +43,25 @@ struct DanmakuTests {
         #expect(segments.count == 1)
     }
 
+    @Test func aFailedSegmentIsAskedForAgainAndAnEmptyOneIsNot() async {
+        // A segment whose request fails is not an empty segment: what arrived is shown, but the incomplete
+        // answer is not kept, so opening the video again asks for the missing stretch again.
+        let one = Danmaku(time: 1, position: .scroll, text: "a")
+        let two = Danmaku(time: 400, position: .scroll, text: "b")
+        let partial = await BilibiliDanmaku.load(cid: "test-failed", duration: 720) { $0 == 1 ? .comments([one]) : .failed }
+        #expect(partial.map(\.text) == ["a"])
+        let whole = await BilibiliDanmaku.load(cid: "test-failed", duration: 720) { $0 == 1 ? .comments([one]) : .comments([two]) }
+        #expect(whole.map(\.text) == ["a", "b"])
+        // A segment that answers with no comments (past the end, or a quiet stretch) is complete: it is kept.
+        let quiet = await BilibiliDanmaku.load(cid: "test-quiet", duration: 720) { $0 == 1 ? .comments([one]) : .comments([]) }
+        #expect(quiet.map(\.text) == ["a"])
+        let kept = await BilibiliDanmaku.load(cid: "test-quiet", duration: 720) { _ in
+            Issue.record("asked again")
+            return .failed
+        }
+        #expect(kept.map(\.text) == ["a"])
+    }
+
     @Test func layoutKeepsCommentsApartAndDropsWhatDoesNotFit() {
         var layout = DanmakuLayout(width: 1000, height: 400, laneHeight: 50, scrollArea: 0.5, scrollDuration: 10)
         #expect(layout.scrollLanes == 4 && layout.fixedLanes == 2)
@@ -117,6 +136,11 @@ struct DanmakuSettingsTests {
         #expect(white.allSatisfy { $0.color == 0xFFFFFF } && white.count == comments.count && white[0].text == "前方高能")
         #expect(DanmakuFilter.words(" a \n\n/b/\n") == ["a", "/b/"] && DanmakuFilter.stored(["a", "/b/"]) == "a\n/b/")
         #expect(DanmakuFilter.isPattern("/b/") && !DanmakuFilter.isPattern("//") && !DanmakuFilter.isPattern("a/"))
+        // The script conversion (#10864) draws the converted text; blocked words matched it as written.
+        #expect(DanmakuFilter(script: .traditional).apply(comments).first?.text == "前方高能")
+        #expect(DanmakuFilter(script: .simplified).apply([Danmaku(time: 1, position: .scroll, text: "頭髮")]).first?.text == "头发")
+        #expect(DanmakuFilter(words: ["头发"], script: .traditional)
+            .apply([Danmaku(time: 1, position: .scroll, text: "头发")]).isEmpty)
     }
 
 }

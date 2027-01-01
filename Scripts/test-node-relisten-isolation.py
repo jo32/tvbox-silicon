@@ -21,15 +21,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { threadId, parentPort } = require('node:worker_threads');
 const marker = name => path.join(__dirname, name);
-let calls = 0;
+let calls = 0, files;
 exports.start = async () => {
   fs.writeFileSync(marker('booted'), String(threadId));
   if (fs.existsSync(marker('before-server'))) {
     await new Promise(resolve => setTimeout(resolve, 1800));
   }
   const server = globalThis.catServerFactory(async (req, res) => {
-    for await (const ignored of req) {}
+    let body = '';
+    for await (const chunk of req) body += chunk;
     if (req.url.endsWith('/init')) { res.end('{}'); return; }
+    if (req.url.endsWith('/detail')) {
+      res.end(JSON.stringify({list: [{vod_name: 'Show', vod_play_url: 'Episode$ep'}]})); return;
+    }
+    if (req.url.endsWith('/play')) {
+      const url = `http://localhost:${JSON.parse(body).flag}/comments`;
+      await fetch(`http://127.0.0.1:${globalThis.catDartServerPort()}/msg`, {
+        method: 'POST', body: JSON.stringify({action: 'danmuPush', opt: {url}})
+      });
+      res.end('{}'); return;
+    }
+    if (req.url === '/close') { files.close(); res.end('closed'); return; }
     if (req.url === '/freeze') {
       res.end('frozen');
       setImmediate(() => {
@@ -53,7 +65,7 @@ exports.start = async () => {
   }
   if (fs.existsSync(marker('own-server'))) {
     // Beside it, a server of the bundle's own that its play links name. The system takes the socket under Node.
-    const files = require('node:http').createServer((req, res) => res.end('file ' + ++calls));
+    files = require('node:http').createServer((req, res) => res.end('file ' + ++calls));
     await new Promise(resolve => files.listen(0, '127.0.0.1', resolve));
     fs.writeFileSync(marker('own-port'), String(files.address().port));
     fs.watch(marker('own-server'), () => files._handle?.close());
@@ -185,6 +197,32 @@ class RelistenIsolationTests(unittest.TestCase):
             self.wake()
             self.wait(lambda: (answer() or '').startswith('file '))
             self.assertEqual(self.call(source)['thread'], first['thread'])
+
+    def test_danmaku_only_from_the_playing_bundles_live_server(self):
+        source = self.bundle('comments', 'own-server')
+        other = self.bundle('other', 'own-server')
+        self.call(other)
+        main = self.call(source)['vod_name']
+        port = (source / 'own-port').read_text()
+
+        def ask(bundle=source, **params):
+            return json.loads(self.send({'bundle': str(bundle / 'index.js'), 'profile': str(bundle / 'profile'),
+                                         'params': {'catPawOpen': '/spider/fixture/3', **params}})['result'])
+
+        def comments(bundle=source):
+            return ask(bundle, catDanmaku='1', name='Show', episode='Episode')
+
+        ask(ids='show')
+        ask(play='ep', flag=main)
+        self.assertTrue(comments()['pushed'])
+        ask(play='ep', flag=(other / 'own-port').read_text())
+        self.assertFalse(comments()['pushed'])
+        self.assertFalse(comments(other)['pushed'])
+        ask(play='ep', flag=port)
+        self.assertEqual(comments(), {'pushed': True, 'pending': False, 'url': f'http://127.0.0.1:{port}/comments'})
+        with urllib.request.urlopen(f'http://127.0.0.1:{main}/close', timeout=2) as response:
+            self.assertEqual(response.read(), b'closed')
+        self.assertFalse(comments()['pushed'])
 
     def test_repeated_recovery_keeps_live_state_and_current_port_mapping(self):
         source = self.bundle('repeated')

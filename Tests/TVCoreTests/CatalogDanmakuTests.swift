@@ -38,6 +38,20 @@ import Testing
     }
 }
 
+/// A catalog naming episodes "【qq&qiyi】 01:美人首（一）…" (#11265) matched nothing automatically, though the same
+/// rows picked by hand played: the number after the platform tag is the episode.
+@Test func catalogDanmakuReadsTaggedEpisodeNumbers() {
+    let episodes = [CatalogDanmakuEpisode(id: "1", title: "【qq&qiyi】 01:美人首（一） 志怪经典再现！"),
+                    CatalogDanmakuEpisode(id: "2", title: "【qq&qiyi】 02:美人首（二） 村妇一笔木头成精？")]
+    #expect(CatalogDanmakuMatcher.episode(name: "第1集", in: episodes)?.id == "1")
+    #expect(CatalogDanmakuMatcher.episode(name: "第2集", in: episodes)?.id == "2")
+    // A time of day after a tag is not an episode number.
+    #expect(CatalogDanmakuMatcher.explicitEpisodeNumber("【qq】 12:30 开播") == nil)
+    // The same number from two platforms stays ambiguous, as before.
+    let split = episodes + [CatalogDanmakuEpisode(id: "1b", title: "【iqiyi】 01:美人首（一）")]
+    #expect(CatalogDanmakuMatcher.episode(name: "第1集", in: split) == nil)
+}
+
 @Test func catalogDanmakuRejectsMalformedRowsAndDoesNotConfuseColorWithFontSize() throws {
     let data = Data(#"""
     {"comments":[

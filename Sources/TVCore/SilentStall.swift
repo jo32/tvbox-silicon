@@ -10,30 +10,36 @@ public struct SilentStall: Sendable, Equatable {
     /// Long enough for a drive that pauses between connections (the stream's request timeout is 20 s, its retries
     /// a few seconds), short of the minute viewers waited before giving up.
     public static let limit: TimeInterval = 25
+    /// When the player asks its stream for nothing either: no server can answer that, so there is nothing to wait for
+    /// (#11245: after a jump in a drive file, 25 s of a still picture before it was opened again).
+    public static let unaskedLimit: TimeInterval = 8
     /// Bytes that count as coming in again: a fraction of a second of any video worth waiting for.
     public static let progress: Int64 = 64 * 1024
 
     private var since: TimeInterval?
     private var bytes: Int64 = -1
+    private var unaskedSince: TimeInterval?
 
     public init() {}
 
     /// Whether the player has waited `limit` seconds for data with almost no bytes arriving: `waiting` while it waits to play
     /// (not paused, not seeking), `received` the bytes the stream has received so far, `now` a monotonic clock in
-    /// seconds. True once per stall: the count starts again after it.
-    public mutating func update(waiting: Bool, received: Int64, now: TimeInterval) -> Bool {
-        guard waiting else { since = nil; bytes = received; return false }
+    /// seconds, `asking` whether the player has a request open. True once per stall: the count starts again after it.
+    public mutating func update(waiting: Bool, received: Int64, asking: Bool = true, now: TimeInterval) -> Bool {
+        guard waiting else { since = nil; unaskedSince = nil; bytes = received; return false }
+        unaskedSince = asking ? nil : unaskedSince ?? now
         guard let start = since, received - bytes < Self.progress else {
             since = now; bytes = received
+            if !asking { unaskedSince = now }
             return false
         }
-        guard now - start >= Self.limit else { return false }
-        since = nil
+        guard now - start >= Self.limit || unaskedSince.map({ now - $0 >= Self.unaskedLimit }) == true else { return false }
+        since = nil; unaskedSince = nil
         return true
     }
 
     /// Forgets the wait (a new item, a reopening).
-    public mutating func reset() { since = nil; bytes = -1 }
+    public mutating func reset() { since = nil; unaskedSince = nil; bytes = -1 }
 
     /// Whether a quiet stream at `url` is reopened where it was: a drive file (`CloudStreams`), an episode with other lines
     /// to move on to, and a file streamed straight from a server (#6493: an Apple TV MP4 whose server stopped sending

@@ -151,7 +151,7 @@ public protocol AgentDescribedTool: AgentTool {
             guard current(run) else { return }
             let text = streamingText, thought = reasoning
             streamingText = ""; reasoning = nil
-            if !text.isEmpty || !calls.isEmpty { append(AgentMessage(role: .assistant, text: text, toolCalls: calls, reasoning: thought)) }
+            if !text.isEmpty || !calls.isEmpty { append(AgentMessage(role: .assistant, text: text, toolCalls: calls.map(covered), reasoning: thought)) }
             Diagnostics.shared.record(.info, "assistant", "turn round=\(rounds) tools=\(calls.map(\.name).joined(separator: ",")) \(AgentHTTP.elapsed(started))")
             if calls.isEmpty { return end() }
             if wrappingUp {
@@ -210,7 +210,7 @@ public protocol AgentDescribedTool: AgentTool {
         let effect = tool.spec.effect
         if effect == .destructive || (effect == .change && asksBeforeChanges) {
             let described = (tool as? any AgentDescribedTool)?.summary(arguments)
-            let question = AgentConfirmation(call: call, effect: effect,
+            let question = AgentConfirmation(call: covered(call), effect: effect,
                                              summary: described?.summary ?? L10n.text("Allow the assistant to use %@?", call.name),
                                              detail: described?.detail)
             let allowed = await ask(question)
@@ -218,7 +218,7 @@ public protocol AgentDescribedTool: AgentTool {
             Diagnostics.shared.record(.info, "assistant", "tool \(allowed ? "allowed" : "declined") name=\(call.name) effect=\(effect.rawValue)")
             if !allowed { return ["declined": true] }
         }
-        runningTool = call
+        runningTool = covered(call)
         defer { if current(run) { runningTool = nil } }
         let started = Date()
         do {
@@ -234,6 +234,9 @@ public protocol AgentDescribedTool: AgentTool {
             return ["error": .string(error.localizedDescription)]
         }
     }
+
+    /// The call as the conversation keeps it: a secret goes to its tool only, never to the file, the screen or the next request.
+    private func covered(_ call: AgentToolCall) -> AgentToolCall { call.hiding(toolbox.tools[call.name]?.spec.secrets ?? []) }
 
     private func ask(_ question: AgentConfirmation) async -> Bool {
         resolveConfirmation(false)

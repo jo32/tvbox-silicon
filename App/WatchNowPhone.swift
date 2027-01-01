@@ -49,22 +49,27 @@ struct WatchNowPhonePage: View {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
                     // scrolled back into view.
                     VStack(alignment: .leading, spacing: 30) {
-                        if showHero {
-                            WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
-                        }
-                        // A holiday's greeting and picks lead the rows while it lasts.
-                        FestivalShelf()
                         let jump = { (id: String) in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         // In the viewer's order, with the sources they added (#3808).
                         let rows = store.watchNowRows(config, shown: sections), laidOut = Self.laidOut(rows)
-                        ForEach(rows.prefix(laidOut)) { row($0, jump: jump) }
-                        LazyVStack(alignment: .leading, spacing: 30) {
-                            ForEach(rows.dropFirst(laidOut)) { row($0, jump: jump) }
-                            WatchNowEditButton().padding(.top, 24)
-                        }
+                        #if os(iOS)
+                        let first = (showHero ? ["hero"] : []) + ["festival"]
+                        LayoutSections(page: .watchNow, sections: first + rows.map(\.id) + ["edit"], eager: first.count + laidOut, wide: leads, part: { name, _ in
+                            switch name {
+                            case "hero": showHero ? AnyView(heroView(entries, width: proxy.size.width, words: words, leads: leads)) : nil
+                            case "festival": AnyView(FestivalShelf())
+                            case "edit": AnyView(WatchNowEditButton().padding(.top, 24))
+                            default: rows.first { $0.id == name }.map { AnyView(row($0, jump: jump)) }
+                            }
+                        }) { lines(entries, rows, laidOut: laidOut, showHero: showHero, width: proxy.size.width, words: words, leads: leads, jump: jump) }
+                        #else
+                        lines(entries, rows, laidOut: laidOut, showHero: showHero, width: proxy.size.width, words: words, leads: leads, jump: jump)
+                        #endif
                     }
                     .padding(.top, showHero ? 0 : 8)
                     .padding(.bottom, 28)
+                    // A row laid out at once may ask for more than the screen before its covers are in (#11332).
+                    .frame(width: proxy.size.width, alignment: .leading)
                     // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
                     .modifier(WatchNowPhoneTheme(state: hero, on: showHero && usesPosterTint))
                     // As Discover (#3412): the geometry reader only on iOS 17 and macOS 14. On later systems it changed on
@@ -162,6 +167,21 @@ struct WatchNowPhonePage: View {
         return max(added, picks.map { $0 + 1 } ?? 0)
     }
 
+    private func heroView(_ entries: [PlaybackHistoryEntry], width: CGFloat, words: CGFloat, leads: Bool) -> some View {
+        WatchNowPhoneHero(entries: entries, state: hero, width: width, height: words, leads: leads, usesPosterTint: usesPosterTint)
+    }
+    /// The hero and the rows, one under the other.
+    @ViewBuilder private func lines(_ entries: [PlaybackHistoryEntry], _ rows: [WatchNowRow], laidOut: Int, showHero: Bool, width: CGFloat, words: CGFloat, leads: Bool, jump: @escaping (String) -> Void) -> some View {
+        if showHero { heroView(entries, width: width, words: words, leads: leads) }
+        // A holiday's greeting and picks lead the rows while it lasts.
+        FestivalShelf()
+        ForEach(rows.prefix(laidOut)) { row($0, jump: jump) }
+        LazyVStack(alignment: .leading, spacing: 30) {
+            ForEach(rows.dropFirst(laidOut)) { row($0, jump: jump) }
+            WatchNowEditButton().padding(.top, 24)
+        }
+    }
+
     @ViewBuilder private func row(_ row: WatchNowRow, jump: @escaping (String) -> Void) -> some View {
         switch row {
         case .section(let section): sectionRow(section, jump: jump)
@@ -228,7 +248,7 @@ struct WatchNowPhonePage: View {
             if !comics.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.mangaRecent.title, action: { openSection(.manga) }) {
                     ForEach(Array(comics.prefix(20))) { progress in
-                        RouteLink { MangaDetailView(comic: progress.comic) } label: {
+                        RouteLink { MangaDetailView(comic: progress.comic, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: progress.comic.title, detail: MangaProgressText.short(progress), poster: nil, comic: progress.comic)
                         }
                         .tmdbCardButton()
@@ -241,7 +261,7 @@ struct WatchNowPhonePage: View {
             if !novels.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.novelRecent.title, action: { openSection(.novels) }) {
                     ForEach(Array(novels.prefix(20))) { entry in
-                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                        RouteLink { NovelDetailView(book: entry.book, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: entry.book.name, detail: NovelProgressText.short(entry), poster: nil, book: entry.book)
                         }
                         .tmdbCardButton()
@@ -254,7 +274,7 @@ struct WatchNowPhonePage: View {
             if !comics.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.mangaFavorites.title, action: { openSection(.manga) }) {
                     ForEach(Array(comics.prefix(20))) { favorite in
-                        RouteLink { MangaDetailView(comic: favorite.comic) } label: {
+                        RouteLink { MangaDetailView(comic: favorite.comic, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: favorite.comic.title, detail: favorite.comic.subtitle, poster: nil, comic: favorite.comic)
                         }
                         .tmdbCardButton()
@@ -267,7 +287,7 @@ struct WatchNowPhonePage: View {
             if !novels.isEmpty {
                 WatchNowPhoneShelf(title: HomeSection.novelFavorites.title, action: { openSection(.novels) }) {
                     ForEach(Array(novels.prefix(20))) { entry in
-                        RouteLink { NovelDetailView(book: entry.book) } label: {
+                        RouteLink { NovelDetailView(book: entry.book, continuesReading: true) } label: {
                             WatchNowPhoneCover(title: entry.book.name, detail: entry.book.author, poster: nil, book: entry.book)
                         }
                         .tmdbCardButton()
@@ -398,10 +418,12 @@ private struct WatchNowPhoneHero: View {
     private func title(_ id: String) -> String? { id == Self.before ? entries.last?.id : id == Self.after ? entries.first?.id : id }
     #else
     @State private var hovering = false
+    @State private var drag = MacHeroDrag()
     #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     @StoredSetting(WatchNowHeroTitle.key) private var titleStyle = WatchNowHeroTitle.logo
+    @State private var changingSourceFor: PlaybackHistoryEntry?
     let entries: [PlaybackHistoryEntry]
     let state: WatchNowHeroState
     let width: CGFloat
@@ -416,10 +438,10 @@ private struct WatchNowPhoneHero: View {
         ZStack(alignment: .bottom) {
             #if os(macOS)
             // One title at a time, as Discover on the Mac: in the split view's detail a horizontal scroll view takes
-            // the sidebar's width as a content inset. The arrows and the dots move between titles.
+            // the sidebar's width as a content inset. The arrows, the dots and a drag move between titles.
             let index = entries.firstIndex { $0.id == selectedID } ?? 0
-            page(entries[index]).frame(width: width, height: height)
-                .id(entries[index].id).transition(.opacity)
+            MacHeroPager(ids: entries.map(\.id), index: index, width: width, height: height, drag: drag,
+                         progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 }, select: { state.selected = entries[$0].id }) { page(entries[$0]) }
                 .overlay {
                     if entries.count > 1 {
                         HStack {
@@ -459,6 +481,8 @@ private struct WatchNowPhoneHero: View {
                 else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = shown } }
             }))
             .scrollIndicators(.hidden)
+            // Its pages' width whatever the page around it takes: wider for a moment, it opened between two titles (#11332).
+            .frame(width: width)
             // No animation from the copy to its page: with one the pager would scroll back through every title (#9995).
             .modifier(WatchNowHeroScrollFeed(width: width, state: state, lead: loops ? 1 : 0) {
                 guard copy != nil else { return }
@@ -472,6 +496,15 @@ private struct WatchNowPhoneHero: View {
         }
         .frame(height: height)
         .accessibilityIdentifier("home.upNext")
+        .sheet(item: $changingSourceFor) { entry in
+            DetailSourcesSheet(name: entry.context.videoName, year: entry.context.year, site: entry.context.sourceKey) { match in
+                changingSourceFor = nil
+                store.switchHistorySource(entry, to: match)
+            } searchAll: {
+                changingSourceFor = nil
+                store.searchVideos(entry.context.videoName)
+            }
+        }
     }
 
     private func page(_ entry: PlaybackHistoryEntry) -> some View {
@@ -538,15 +571,17 @@ private struct WatchNowPhoneHero: View {
             if let openDetails, let route = store.historyDetailsRoute(entry) {
                 Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails(route) }
             }
-            Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
-                store.removeHistory([entry.id])
+            if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSourceFor = entry }
             }
+            Button(HistoryFormat.leaveContinueWatching, menuIcon: "minus.circle") { store.leaveContinueWatching(entry) }
         }
     }
 
     /// On an iPhone the title's watch page opens and resumes it at the top, as a Continue Watching card does.
     private func resume(_ entry: PlaybackHistoryEntry) {
         #if os(macOS)
+        guard !drag.moved else { return }
         store.resume(entry)
         #else
         if WatchPage.applies(horizontalSizeClass, verticalSizeClass), let openRoute, let client = store.historyClient(entry),
@@ -700,7 +735,8 @@ struct WatchNowPhoneSkeletonRow: View {
             }
         }
         .padding(.horizontal, DiscoverLayout.gutter)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Four covers are wider than a phone: with no least width the row stretched the page around it (#11303, #11417).
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.text("Loading…"))

@@ -33,4 +33,13 @@ struct MangaRepositoryNameTests {
         #expect(MangaSources(root: second).repositories.isEmpty)
     }
 
+    /// Lists on one host are told apart by repository and file, as subscriptions are (#11528), not
+    /// all named for the host they share.
+    @Test func unnamedListsOnOneHostAreToldApart() {
+        let one = URL(string: "https://raw.githubusercontent.com/alice/comics/main/index.json")!
+        let two = URL(string: "https://raw.githubusercontent.com/bob/comics/main/index.json")!
+        #expect(MangaSources.title(of: one) == "alice/comics · index.json")
+        #expect(MangaSources.title(of: two) == "bob/comics · index.json")
+        #expect(MangaSources.title(of: URL(string: "https://example.com/comics/index.json")!) == "example.com · index.json")
+    }
 }

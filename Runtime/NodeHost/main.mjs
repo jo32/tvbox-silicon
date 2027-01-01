@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { Worker } from 'node:worker_threads';
+import { MessageChannel, Worker } from 'node:worker_threads';
 import { inspect } from 'node:util';
 import { request, setProxy } from './agents.mjs';
 import { openPanel, closePanel } from './panel.mjs';
@@ -92,21 +92,42 @@ function rememberTitles(text) {
     }
     while (catTitles.size > 3000) catTitles.delete(catTitles.keys().next().value);
 }
-function startedPlaying(flag, id) {
+function startedPlaying(threadId, flag, id) {
     const known = catTitles.get(id);
-    catPlaying = { title: known?.title || '', episodeName: known?.episodeName || '', flag: flag || known?.flag || '', at: Date.now(), asked: 0 };
+    catPlaying = { threadId, title: known?.title || '', episodeName: known?.episodeName || '', flag: flag || known?.flag || '', at: Date.now(), asked: 0 };
+}
+// A bundle can serve comments beside its main server (#10999). Ask its worker at the time of use: a closed
+// listener's port may already belong to someone else. Fall back if the worker is stuck.
+function servesComments(instance, url) {
+    const match = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})\//.exec(url);
+    if (!match || instance.exited) return false;
+    return new Promise(resolve => {
+        const id = ++asked;
+        const finish = served => {
+            clearTimeout(timer);
+            instance.listeners.off('message', answer);
+            resolve(served && !instance.exited);
+        };
+        const answer = reply => { if (reply.id === id) finish(reply.served); };
+        const timer = setTimeout(() => finish(false), 500);
+        instance.listeners.on('message', answer);
+        instance.listeners.postMessage({ id, port: Number(match[1]) });
+    });
 }
 // The comments' address for an episode: the one the bundle sent for this play, or else its /danmu/auto for the name
 // the app asks with (a bundle without it answers 404). `pending` while the bundle may still send one: it asks what
 // plays 800 ms after the play and sends the address straight after the answer.
-function danmakuAddress(port, params) {
-    const now = Date.now(), name = String(params.name || ''), episode = String(params.episode || '');
-    const current = catPlaying.title === name && catPlaying.episodeName === episode;
-    const pushed = current && catPushed.at >= catPlaying.at && catPushed.url.startsWith(`http://127.0.0.1:${port}/`) ? catPushed.url : '';
+async function danmakuAddress(instance, params) {
+    const name = String(params.name || ''), episode = String(params.episode || '');
+    const play = catPlaying, push = catPushed;
+    const matches = play.threadId === instance.worker.threadId && play.title === name && play.episodeName === episode;
+    const served = matches && push.at >= play.at && await servesComments(instance, push.url);
+    const now = Date.now(), current = matches && play === catPlaying;
+    const pushed = current && served && push === catPushed ? push.url : '';
     const pending = current && !pushed && now - catPlaying.at < 3000 && !(catPlaying.asked && now - catPlaying.asked > 500);
     const query = new URLSearchParams({ name });
     if (episode) query.set('episode', episode);
-    return { result: JSON.stringify({ url: pushed || `http://127.0.0.1:${port}/danmu/auto?${query}`, pushed: !!pushed, pending }) };
+    return { result: JSON.stringify({ url: pushed || `http://127.0.0.1:${instance.port}/danmu/auto?${query}`, pushed: !!pushed, pending }) };
 }
 // Messages go to a server of the host's own: a bundle that finds its own port behind catDartServerPort() skips the call
 // as a call to itself (BRIDGE_SELF_CALL in the 豆儿 and Lmentor bundles), so pages they ask for never arrived (#385).
@@ -223,8 +244,10 @@ async function start({ bundle, api, profile, settings }, slot) {
     await makeRoom(slot);
     await mendDatabases(profile);
     if (!wanted(slot)) throw new Error('The source operation was cancelled');
+    const { port1: listeners, port2 } = new MessageChannel();
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), {
-        workerData: { bundle, configFile, messagesPort: messages.address()?.port || 0, proxy },
+        workerData: { bundle, configFile, messagesPort: messages.address()?.port || 0, proxy, listeners: port2 },
+        transferList: [port2],
         // Where the bundle keeps its settings database. Each worker has its own copy of the environment.
         env: { ...process.env, NODE_PATH: profile },
         resourceLimits: { maxOldGenerationSizeMb: heapLimit },
@@ -233,7 +256,7 @@ async function start({ bundle, api, profile, settings }, slot) {
     // through its proxy (worker.mjs).
     const instance = {
         worker, bundle, profile, slot, settingsFailed, port: 0, ports: [], started: new Set(), exited: false, failure: null, startedAt: Date.now(),
-        calls: 0, busy: false, usedAt: Date.now(), requests: new Map(),
+        listeners, calls: 0, busy: false, usedAt: Date.now(), requests: new Map(),
         // What the bundle read through `ENV` without a value, and the sign-ins it renewed: reported with the next answer.
         driveRequests: new Set(), driveUpdates: {},
     };
@@ -450,7 +473,7 @@ async function call(instance, params, operation, drives = {}) {
         if (!['start', 'poll', 'cancel'].includes(params.catLogin)) throw new Error('Invalid CatPawOpen sign-in');
         return { result: await send(`/website/api/login/${params.catLogin}`, { provider: params.provider || '', taskId: params.taskId || '' }) };
     }
-    if (params.catDanmaku) return danmakuAddress(instance.port, params);
+    if (params.catDanmaku) return danmakuAddress(instance, params);
     const api = String(params.catPawOpen || '');
     if (!/^\/spider\/[^?#]+$/.test(api)) throw new Error('Invalid CatPawOpen source');
     // A site without an init route is ready as it is: the xiaosage.361123.xyz bundle's drive sites (玩偶, 花卷, 原盘…)
@@ -460,7 +483,7 @@ async function call(instance, params, operation, drives = {}) {
         instance.started.add(api);
     }
     let route, body;
-    if ('play' in params) { route = '/play'; body = { flag: params.flag || '', id: params.play }; startedPlaying(body.flag, body.id); }
+    if ('play' in params) { route = '/play'; body = { flag: params.flag || '', id: params.play }; startedPlaying(instance.worker.threadId, body.flag, body.id); }
     else if ('ids' in params) { route = '/detail'; body = { id: params.ids }; }
     else if ('wd' in params) { route = '/search'; body = { wd: params.wd, page: Number(params.pg || 1), quick: params.quick === 'true' }; }
     else if ('t' in params) { route = '/category'; body = { id: params.t, page: Number(params.pg || 1), filter: true, filters: params.filters ? JSON.parse(params.filters) : {} }; }

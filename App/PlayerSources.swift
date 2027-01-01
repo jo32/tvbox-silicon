@@ -1,10 +1,10 @@
-#if !os(tvOS)
 import SwiftUI
 import TVCore
 
-/// The title on the other sources, for Change Source in the player (#3981) and on a title's page: a search of its own, as
+/// The title on the other sources, for Change Source in the player (#3981), on a title's page, and for automatic
+/// source switching when playback fails (`Store.autoSwitchSourceAfterFailure`, #6967): a search of its own, as
 /// Discover's title page runs (`DiscoverSources`), so the Search tab's results stay as they were. The source being
-/// watched is left out.
+/// watched is left out. The search itself runs on Apple TV too; only the sheets below are not there.
 @MainActor @Observable final class PlayerSources {
     let search = SearchModel()
     /// The other sources' copies of the title, best first (`SourceTitleMatch.ranked`).
@@ -38,6 +38,7 @@ import TVCore
     func stop() { search.stop() }
 }
 
+#if !os(tvOS)
 extension View {
     /// Change Source's sheet over the player, on a view that stays while the controls come and go.
     func playerSourcesSheet(isPresented: Binding<Bool>, channel: Channel) -> some View {

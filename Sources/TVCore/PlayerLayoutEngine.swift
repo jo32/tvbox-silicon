@@ -4,12 +4,12 @@ import Foundation
 /// A view of a player layout as its script returned it (ScriptAssets/player/prelude.js): what it is, its options, what was
 /// done to it in order, and what it holds.
 public struct PlayerLayoutNode: Sendable, Equatable {
-    public enum Kind: String, Sendable { case v, h, z, fits, spacer, text, icon, shape, shade, button, part }
+    public enum Kind: String, Sendable { case v, h, z, fits, spacer, text, icon, shape, shade, button, part, rail, cover }
     public struct Modifier: Sendable, Equatable {
         public let name: String
         public let value: JSONValue
         /// The view of `background` and `overlay`.
-        let view: PlayerLayoutNode?
+        public let view: PlayerLayoutNode?
     }
     public let kind: Kind
     public let options: [String: JSONValue]
@@ -44,7 +44,8 @@ public struct PlayerLayoutNode: Sendable, Equatable {
         self.modifiers = modifiers
     }
 
-    public var part: String? { kind == .part ? options["name"]?.string : nil }
+    /// `Section("trending")` is a part too: the app's own page has it.
+    public var part: String? { kind == .part ? options["section"]?.string ?? options["name"]?.string : nil }
     /// Every part of the player it places.
     public var parts: Set<String> {
         children.reduce(into: Set([part].compactMap { $0 })) { $0.formUnion($1.parts) }
@@ -159,6 +160,8 @@ public struct PlayerLayoutEngine {
         switch node.kind {
         case .part, .text, .icon: return host.size(of: node, width: width, height: height)
         case .shape: return CGSize(width: width ?? 10, height: height ?? 10)
+        // Only the app's pages have them (App/LayoutViewsPage.swift).
+        case .rail, .cover: return nil
         case .spacer, .shade: return .zero
         case .button: return node.children.first.flatMap { size($0, $0.modifiers.count, width, height) }
         case .fits: return fitting(node, width).flatMap { size($0, $0.modifiers.count, width, height) }
@@ -331,7 +334,7 @@ public struct PlayerLayoutEngine {
             PlayerLayoutItem(id: node.id, content: content, frame: rect, options: node.options, opacity: context.opacity, scrubs: context.scrubs, motion: context.motion)
         }
         switch node.kind {
-        case .spacer: break
+        case .spacer, .rail, .cover: break
         case .part: result.items.append(item(.part(node.part ?? "")))
         case .text: result.items.append(item(.text))
         case .icon: result.items.append(item(.icon))

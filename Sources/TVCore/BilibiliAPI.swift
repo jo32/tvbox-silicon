@@ -280,6 +280,7 @@ public enum BilibiliAPI {
         public let face: URL?
         public let text: String
         public let likes: Int
+        public let liked: Bool
         public let date: Date
         /// Replies under it, and the first few of them.
         public let replyCount: Int
@@ -298,6 +299,7 @@ public enum BilibiliAPI {
         let member = item["member"]?.object ?? [:]
         return Comment(id: id, mid: item["mid"]?.int ?? 0, name: member["uname"]?.string ?? "", face: picture(member["avatar"]),
                        text: item["content"]?.object?["message"]?.string ?? "", likes: item["like"]?.int ?? 0,
+                       liked: item["action"]?.int == 1,
                        date: Date(timeIntervalSince1970: TimeInterval(item["ctime"]?.int ?? 0)),
                        replyCount: item["rcount"]?.int ?? 0, replies: (item["replies"]?.array ?? []).compactMap(\.object).compactMap(comment))
     }
@@ -346,7 +348,7 @@ public enum BilibiliAPI {
         if let made = data["reply"]?.object.flatMap(comment) { return made }
         // Taken, but not sent back.
         return Comment(id: data["rpid"]?.int ?? -Int(Date().timeIntervalSince1970), mid: accountID ?? 0, name: account.name, face: nil,
-                       text: fields["message"] ?? text, likes: 0, date: Date(), replyCount: 0, replies: [])
+                       text: fields["message"] ?? text, likes: 0, liked: false, date: Date(), replyCount: 0, replies: [])
     }
 
     /// A reply to a reply names whom it answers, as the web site writes it: a thread is one flat list.
@@ -362,6 +364,16 @@ public enum BilibiliAPI {
     /// Takes one of the account's own comments away.
     public static func deleteComment(_ id: Int, aid: Int) async throws {
         try await post("https://api.bilibili.com/x/v2/reply/del", ["type": "1", "oid": String(aid), "rpid": String(id)])
+    }
+
+    /// Form fields for liking or unliking a comment (#11407).
+    static func likeCommentFields(_ id: Int, aid: Int, liked: Bool) -> [String: String] {
+        ["type": "1", "oid": String(aid), "rpid": String(id), "action": liked ? "1" : "0"]
+    }
+
+    /// Likes or unlikes a comment as the signed-in Bilibili account (#11407).
+    public static func likeComment(_ id: Int, aid: Int, liked: Bool) async throws {
+        try await post("https://api.bilibili.com/x/v2/reply/action", likeCommentFields(id, aid: aid, liked: liked))
     }
 
     // MARK: Playback

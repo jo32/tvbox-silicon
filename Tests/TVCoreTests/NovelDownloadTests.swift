@@ -33,3 +33,11 @@ private actor Calls {
     let result = await task.value
     #expect(result.saved < 100 && result.failed == 0 && !result.stopped)
 }
+
+/// A source that answers with a stand-in the second time mustn't cost the reader the list of chapters (#11391).
+@Test func novelKeepsItsChaptersWhenASourceLosesThem() {
+    #expect(NovelBooks.lostChapters(1, saved: 7464))
+    #expect(!NovelBooks.lostChapters(7000, saved: 7464))
+    #expect(!NovelBooks.lostChapters(1, saved: 12))
+    #expect(!NovelBooks.lostChapters(1, saved: 0))
+}

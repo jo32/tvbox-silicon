@@ -371,6 +371,12 @@ final class EpisodeSkipStore: @unchecked Sendable {
     }
 }
 
+extension PlaybackSkip {
+    public func target(duration: Double) -> Double {
+        duration.isFinite && duration > 0 && end >= duration - 1 ? max(0, duration - 0.05) : end
+    }
+}
+
 /// Each segment is skipped once per play-through. Rewinding manually never traps the viewer
 /// in an automatic seek loop; restarting playback or applying new settings starts a new pass.
 public struct EpisodeSkipPass: Sendable {
@@ -394,6 +400,47 @@ public struct EpisodeSkipPass: Sendable {
 
     /// The viewer keeps this play-through's outro.
     public mutating func keepOutro() { outroHandled = true }
+
+    /// A time the viewer set overrides only that kind of credit. Keep the saved target alongside the combined
+    /// destination so the player can still offer Undo when it skipped the viewer's intro.
+    public mutating func target(time: Double, duration: Double, playing: Bool, settings: EpisodeSkipSettings, episode: String?,
+                                source: [PlaybackSkip], skippedSource: inout Set<PlaybackSkip>) -> (seconds: Double, saved: Double?)? {
+        guard playing, settings.enabled else { return nil }
+        var saved = target(time: time, duration: duration, playing: playing, settings: settings, episode: episode)
+        func automatic(_ marker: PlaybackSkip) -> Bool {
+            marker.kind == .intro ? settings.introEnd == 0 : settings.outroLength == 0
+        }
+        var end: Double
+        if let saved {
+            guard source.contains(where: { $0.start < saved && $0.end > time && !skippedSource.contains($0) }) else { return (saved, saved) }
+            end = saved
+        } else {
+            // Beside the viewer's own times, wait until the length is known, as those times do.
+            guard settings.introEnd == 0 && settings.outroLength == 0 || duration.isFinite && duration > 0 else { return nil }
+            guard let current = PlaybackSkip.current(source, at: time), !skippedSource.contains(current), automatic(current) else { return nil }
+            end = current.target(duration: duration)
+            skippedSource.insert(current)
+        }
+        // A saved part can start inside the credits or span them entirely. Count both on this pass so a rewind sticks.
+        let parts = settings.validationError(duration: duration) == nil ? settings.otherParts(in: episode) : []
+        var previous: Double
+        repeat {
+            previous = end
+            for marker in source where marker.start < end && marker.end > time && !skippedSource.contains(marker) {
+                // One the viewer's own time replaces is still offered, as when they undo that skip.
+                guard automatic(marker) else { continue }
+                end = max(end, marker.target(duration: duration))
+                skippedSource.insert(marker)
+            }
+            for part in parts where part.start < end && time < part.end - 0.5 && !handledParts.contains(part) {
+                handledParts.insert(part)
+                let target = min(part.end, duration - 0.05)
+                if saved == nil { saved = target }
+                end = max(end, target)
+            }
+        } while end > previous
+        return (end, saved)
+    }
 
     /// `episode`: the one playing (`SkippedPart.episode(of:)`), for its other parts to skip.
     public mutating func target(time: Double, duration: Double, playing: Bool, settings: EpisodeSkipSettings, episode: String? = nil) -> Double? {

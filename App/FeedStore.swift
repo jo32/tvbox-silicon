@@ -271,6 +271,17 @@ import TVCore
         Task.detached(priority: .userInitiated) { FeedLibrary.shared.setEnabled(address, enabled) }
     }
 
+    /// Moves a feed one place among its folder's feeds (#11200), as the picker's menu offers.
+    func move(_ feed: FeedSubscription, by step: Int) {
+        let peers = feeds.indices.filter { feeds[$0].folder == feed.folder }
+        if let index = feeds.firstIndex(where: { $0.address == feed.address }),
+           let place = peers.firstIndex(of: index), peers.indices.contains(place + step) {
+            feeds.swapAt(index, peers[place + step])
+        }
+        let address = feed.address
+        Task.detached(priority: .userInitiated) { FeedLibrary.shared.move(address, by: step) }
+    }
+
     func remove(_ feed: FeedSubscription) {
         articles.removeAll { $0.feed == feed.address }
         feeds.removeAll { $0.address == feed.address }

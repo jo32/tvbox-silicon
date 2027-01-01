@@ -115,6 +115,8 @@ import CoreAudio
     /// The intro and outro times recognised from this title's sound (`FingerprintSkip`), kept apart from the
     /// viewer's own `skipSettings` so detection never overwrites or is saved as theirs.
     private(set) var detectedSkipTimes = FingerprintSkipTimes()
+    private(set) var detectionDisabled = false
+    @ObservationIgnored private var clearedFingerprints = false
     /// One search per kind and episode, the ending's only once play gets near it (`findRepeatedParts`).
     @ObservationIgnored private var fingerprintTasks: [PlaybackSkip.Kind: Task<Void, Never>] = [:]
     /// The times skipping actually uses: the viewer's, with a kind they have not set and the source has not
@@ -230,12 +232,12 @@ import CoreAudio
     @ObservationIgnored private var castPlace: Double?
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
-    func skipSourceSegment(_ marker: PlaybackSkip? = nil) {
-        guard let skip = marker ?? skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
+    func skipSourceSegment() {
+        guard let skip = skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
         skippedSource.insert(skip)
         skipOffer = nil
         let length = mpv?.duration ?? item?.duration.seconds ?? 0
-        let target = length.isFinite && length > 0 && skip.end >= length - 1 ? max(0, length - 0.05) : skip.end
+        let target = skip.target(duration: length)
         Diagnostics.shared.record(.info, "player", "skip source \(skip.kind.rawValue) to=\(Int(target))")
         jump(to: target)
     }
@@ -283,9 +285,8 @@ import CoreAudio
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// The source's credits: skipped by themselves when the viewer has intros and outros skipped and set no times of
-    /// their own for this video; otherwise offered while they play.
-    private func updateSourceSkip(time: Double, duration: Double, playing: Bool) {
+    /// Online markers only offer Skip (#2653).
+    private func updateSourceSkip(time: Double, duration: Double) {
         // A source's own markers take priority for each kind. Online markers only fill what it did not supply,
         // and recognised times outrank online ones. Recognised times skip by themselves through the pass below
         // while automatic skipping is on, so they are offered as a button only while it is off.
@@ -302,7 +303,6 @@ import CoreAudio
                                              : effectiveSkipSettings.outroLength > 0 && skipSettings.outroLength == 0))
         }
         let markers = sourceSkips + recognised + online
-        let current = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
         #if os(tvOS)
         // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
         let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
@@ -318,13 +318,9 @@ import CoreAudio
             }
         }
         #else
-        let offered = current
+        let offered = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
         #endif
         if offered != skipOffer { skipOffer = offered }
-        // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
-        guard let current, sourceSkips.contains(current), playing, skipSettings.enabled, skipSettings.introEnd == 0,
-              skipSettings.outroLength == 0 else { return }
-        skipSourceSegment(current)
     }
 
     /// Once the playing item's duration is known, ask all three marker services without delaying playback.
@@ -436,13 +432,40 @@ import CoreAudio
         if settings.outroLength > 0 { fingerprintTasks[.outro]?.cancel() }
     }
 
+    var fingerprintScope: String? {
+        FingerprintSkip.enabled && Incognito.shared.remembers(playing: historyContext) ? skipScope : nil
+    }
+
+    func setDetectionDisabled(_ disabled: Bool, scope: String) {
+        guard scope == fingerprintScope else { return }
+        let key = FingerprintSkip.disabledKey(for: scope)
+        detectionDisabled = disabled
+        if disabled { skipDefaults.set(true, forKey: key); stopDetection() }
+        else { skipDefaults.removeObject(forKey: key); clearedFingerprints = false }
+    }
+
+    func clearFingerprints(scope: String) {
+        guard scope == fingerprintScope else { return }
+        stopDetection()
+        // Start learning again on the next episode, not on the first sample after the sheet closes.
+        clearedFingerprints = true
+        FingerprintSkipStore.shared.clear(scope: scope)
+    }
+
+    private func stopDetection() {
+        fingerprintTasks.values.forEach { $0.cancel() }; fingerprintTasks = [:]
+        detectedSkipTimes = FingerprintSkipTimes()
+        updateSourceSkip(time: position, duration: duration)
+        updateSkipNotice(time: position, duration: duration)
+    }
+
     /// Looks for the title's repeated opening once the length is known, and for its ending once play is within a few
     /// minutes of it: an episode left halfway costs no more reading. Nothing is read while recognition is off, for a kind
     /// the viewer set or the source marked, or for what the app doesn't remember watching (Incognito), since a title's
     /// sound is kept.
     private func findRepeatedParts(time: Double, duration length: Double) {
-        guard FingerprintSkip.enabled, let scope = skipScope, let channel = skipChannel, let address = automatic,
-              length.isFinite, length > FingerprintSkip.minimumDuration, Incognito.shared.remembers(playing: historyContext) else { return }
+        guard !detectionDisabled, !clearedFingerprints, let scope = fingerprintScope, let channel = skipChannel, let address = automatic,
+              length.isFinite, length > FingerprintSkip.minimumDuration else { return }
         if fingerprintTasks[.intro] == nil, skipSettings.introEnd == 0, time < FingerprintSkip.window {
             findRepeatedPart(.intro, scope: scope, channel: channel, address: address, duration: length)
         }
@@ -494,19 +517,25 @@ import CoreAudio
         guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition else { return }
         loadRemoteSkipsIfNeeded(duration: length)
         findRepeatedParts(time: time, duration: length)
-        updateSourceSkip(time: time, duration: length, playing: playing)
+        updateSourceSkip(time: time, duration: length)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: playing, settings: effectiveSkipSettings, episode: skipEpisode) else {
+        var skipped = skippedSource
+        guard let (target, saved) = pass.target(time: time, duration: length, playing: playing, settings: effectiveSkipSettings,
+                                              episode: skipEpisode, source: sourceSkips, skippedSource: &skipped) else {
             skipPass = pass
             return
         }
         let destination = CMTime(seconds: target, preferredTimescale: 600)
-        if mpv == nil, item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
+        if saved != nil, mpv == nil,
+           item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
         skipPass = pass
-        // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
-        if time < effectiveSkipSettings.introEnd, target == effectiveSkipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
+        skippedSource = skipped
+        if let skipOffer, skipped.contains(skipOffer) { self.skipOffer = nil }
         Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
+        guard let saved else { return jump(to: target) }
+        // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
+        if time < effectiveSkipSettings.introEnd, saved == effectiveSkipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
         if let mpv { return mpv.seek(to: target) }
         seekingSegment = true
         let activeGeneration = generation
@@ -737,8 +766,6 @@ import CoreAudio
     private(set) var audioChoice: CMPersistentTrackID?
     /// Those of the tracks that nothing here decodes (TrueHD in an MP4, `PlayableSound`): never the one kept playing.
     @ObservationIgnored private var ungroupedUnplayable: Set<CMPersistentTrackID> = []
-    /// The item has subtitle tracks of its own (shown in AVKit's Subtitles menu, not with the subtitle files).
-    var hasOwnSubtitles: Bool { mediaTracks.legible?.options.isEmpty == false }
     /// A live stream: played at the live edge, without scrubbing.
     private(set) var isLive = false
     /// The ready item has a positive, finite duration for the seek controls.
@@ -1050,7 +1077,22 @@ import CoreAudio
         if session.category != choice.avCategory || session.mode != choice.avMode {
             try? choice.apply()
         }
-        try? session.setActive(true)
+        do { try session.setActive(true) }
+        catch {
+            // After a long pause the system can refuse the activation — '!act', or '!pla' when another app
+            // holds the session — and the player then goes on without sound (#11405), quitting and reopening
+            // the video being the only way back. Deactivating, putting the category back and trying once more
+            // recovers the session; the swallowed failure used to leave no trace, and the start line below
+            // still reported a start that never happened.
+            Diagnostics.shared.failure("player", "audio reactivation", error)
+            do {
+                try? session.setActive(false, options: [])
+                try choice.apply()
+                try session.setActive(true)
+            } catch {
+                Diagnostics.shared.failure("player", "audio reactivation retry", error)
+            }
+        }
         // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
         // the system actually applied, for logs the viewer sends from Settings.
         Diagnostics.shared.record(.info, "player",
@@ -1700,11 +1742,12 @@ import CoreAudio
         guard SilentStall.watches(url, lines: lines.count, relay: relay), !isLive, !savedDownload else { return false }
         let waiting = item.status == .readyToPlay && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             && player.reasonForWaitingToPlay == .toMinimizeStalls && pendingResume == nil && !restoringPosition && !seekingSegment
-        guard silentStall.update(waiting: waiting, received: received, now: ProcessInfo.processInfo.systemUptime) else { return false }
+        let asking = CloudStreams.isAsked(url)
+        guard silentStall.update(waiting: waiting, received: received, asking: asking, now: ProcessInfo.processInfo.systemUptime) else { return false }
         let current = player.currentTime().seconds
         let host = transfer.host ?? "-"
         guard current.isFinite, let delay = dropRecovery.delayAfterStall(position: current) else {
-            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes for \(Int(SilentStall.limit))s; reopened \(dropRecovery.attempts) times already")
+            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) next to no bytes, asking=\(asking); reopened \(dropRecovery.attempts) times already")
             // The reopenings are used up: if another line exists, try it rather than sitting on the slow one.
             // Only after the reopenings are exhausted, never on the first stall. With a single line left, a relayed
             // drive stream that AVPlayer reads one small Range at a time gets one reopen through the full-file
@@ -1719,7 +1762,7 @@ import CoreAudio
         let attempt = dropRecovery.attempts
         preparation = Task { [weak self] in
             let report = await CloudStreams.restart(url) ?? "-"
-            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) at=\(Int(current))s next to no bytes for \(Int(SilentStall.limit))s attempt=\(attempt) \(report); reopening")
+            Diagnostics.shared.record(.warning, "player", "stalled host=\(host) at=\(Int(current))s next to no bytes for \(Int(asking ? SilentStall.limit : SilentStall.unaskedLimit))s asking=\(asking) attempt=\(attempt) \(report); reopening")
             try? await Task.sleep(for: delay)
             guard let self, self.generation == active, !Task.isCancelled else { return }
             // The same address went quiet again: the drive's link behind a source's relay may have run out, so the source
@@ -3696,15 +3739,17 @@ import CoreAudio
             // A server whose last stream needed it isn't looked at first: the look can't tell for some (encrypted
             // segments, #8096), and a server that limits requests refused the repackaging after it (HTTP 429).
             let known = RepackagedServers.contains(channel.url)
-            if !known { guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return } }
+            var missing = HLSPicture.Missing.picture
+            if !known { guard let found = await HLSPicture.missing(upstream, headers: channel.headers) else { return }; missing = found }
+            // A silent stream's picture may be up already; its sound is still missing (#11171).
             guard let self, self.generation == active, self.item === item, self.player.currentItem === item,
-                  !self.showsPicture, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
-            self.repackageAhead(item, channel: channel, url: url, upstream: upstream, generation: active)
+                  !self.showsPicture || missing == .sound, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
+            self.repackageAhead(item, missing: missing, channel: channel, url: url, upstream: upstream, generation: active)
         }
     }
 
-    private func repackageAhead(_ item: AVPlayerItem, channel: Channel, url: URL, upstream: URL, generation active: UUID) {
-        Diagnostics.shared.record(.warning, "player", "hls lists HEVC in MPEG-TS; repackaging ahead host=\(upstream.host() ?? "-") ready=\(item.status == .readyToPlay)")
+    private func repackageAhead(_ item: AVPlayerItem, missing: HLSPicture.Missing, channel: Channel, url: URL, upstream: URL, generation active: UUID) {
+        Diagnostics.shared.record(.warning, "player", "hls lists \(missing == .sound ? "only private AC-3 sound" : "HEVC in MPEG-TS"); repackaging ahead host=\(upstream.host() ?? "-") ready=\(item.status == .readyToPlay)")
         let position = player.currentTime().seconds
         if pendingResume == nil, item.status == .readyToPlay, item.duration.isNumeric, position.isFinite, position > 1 {
             pendingResume = position
@@ -3720,14 +3765,15 @@ import CoreAudio
         Remux.screenCaptured = Self.screenCaptured
         preparation = Task { [weak self] in
             var remuxed: URL?
-            do { remuxed = try await HLSRemux.open(upstream, headers: channel.headers) }
+            do { remuxed = try await HLSRemux.open(upstream, headers: channel.headers, privateSound: missing == .sound) }
             catch { if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "hls not repackaged ahead \(Self.describe(error))") } }
             guard let self, self.generation == active, !Task.isCancelled else {
                 if let remuxed { Remux.stop(remuxed) }
                 return
             }
             self.repackagingSegments = false
-            if remuxed != nil { RepackagedServers.note(channel.url) }
+            // Not for its sound: the server's other channels may play as they are.
+            if remuxed != nil, missing == .picture { RepackagedServers.note(channel.url) }
             guard let remuxed else {
                 // Opened again as it was; the frame check decides, as before.
                 RepackagedServers.forget(channel.url)
@@ -4645,6 +4691,8 @@ import CoreAudio
         skipScope = channel.skipScope
         sync.begin(scope: subtitleScope, showName: channel.historyContext?.videoName)
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
+        detectionDisabled = skipScope.map { skipDefaults.bool(forKey: FingerprintSkip.disabledKey(for: $0)) } ?? false
+        clearedFingerprints = false
         fingerprintTasks.values.forEach { $0.cancel() }; fingerprintTasks = [:]; detectedSkipTimes = FingerprintSkipTimes()
         #if DEBUG
         // `-qaSkipTimes <intro end>,<outro length>`: skipping on with those times for this video, not saved (#4420).
@@ -4792,13 +4840,15 @@ extension PlaybackSession {
         var canRetryDirectHLS = false
         /// A replay endpoint named as HLS whose actual response is a continuous transport stream.
         var replayTransportStream = false
+        /// A queued episode repackaged before it plays, as AVPlayer would show no picture (`repackagedUpcoming`).
+        var repackagedPicture = false
     }
 
     private func adoptHLSAdapter(_ prepared: Prepared, channel: Channel, generation active: UUID) {
         if let proxy, proxy !== prepared.adapter { Task { await proxy.stop() } }
         proxy = prepared.adapter; proxyOrigin = prepared.adapterOrigin
         canRetryDirectHLS = prepared.canRetryDirectHLS
-        if prepared.replayTransportStream { repackagedForPicture = true }
+        if prepared.replayTransportStream || prepared.repackagedPicture { repackagedForPicture = true }
         if let proxy { renewLive(proxy, channel: channel, generation: active) }
     }
 
@@ -5190,11 +5240,14 @@ extension PlaybackSession {
         let activeGeneration = generation
         upcomingTask = Task { [weak self] in
             guard let next = await upcomingEpisode(), let self, self.generation == activeGeneration, !Task.isCancelled else { return }
-            let prepared: Prepared
+            var prepared: Prepared
             do { prepared = try await self.prepare(next) }
             catch {
                 Diagnostics.shared.record(.warning, "player", "upcoming not prepared \(Self.describe(error))")
                 return
+            }
+            if self.generation == activeGeneration, !Task.isCancelled, let remuxed = await self.repackagedUpcoming(next, url: prepared.url) {
+                prepared.url = remuxed; prepared.repackagedPicture = true
             }
             guard self.generation == activeGeneration, !Task.isCancelled, !self.looping, self.playsOn(),
                   !prepared.matroska, !prepared.pluginProxy, self.player.currentItem === item else {
@@ -5298,6 +5351,29 @@ extension PlaybackSession {
         }
         guard upcoming != nil else { return }
         player.actionAtItemEnd = SleepTimer.shared.endsWithItem || sleepFadeRevision != nil ? .pause : .advance
+    }
+
+    /// The next episode repackaged before it is queued, when AVPlayer would play only its sound (HEVC in MPEG-TS) or only its picture (`HLSPicture.missing`): queued as
+    /// it was, each episode began with seconds of sound over a black screen until its frames were missed (#11415). Nil for
+    /// any other stream, and for one that can't be repackaged, which is queued as it is.
+    private func repackagedUpcoming(_ next: Channel, url: URL) async -> URL? {
+        let upstream = LiveRepair.upstream(url) ?? url
+        // The TV an episode is sent to fetches it itself, and can't reach what is repackaged on this device.
+        guard !player.isExternalPlaybackActive,
+              !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
+              upstream.absoluteString.lowercased().contains("m3u8") else { return nil }
+        if !repackagedForPicture, !RepackagedServers.contains(next.url) {
+            guard await HLSPicture.missing(upstream, headers: next.headers) != nil else { return nil }
+        }
+        Remux.screenCaptured = Self.screenCaptured
+        do {
+            let remuxed = try await HLSRemux.open(upstream, headers: next.headers, privateSound: true)
+            Diagnostics.shared.record(.info, "player", "upcoming repackaged host=\(upstream.host() ?? "-")")
+            return remuxed
+        } catch {
+            if !Task.isCancelled { Diagnostics.shared.record(.info, "player", "upcoming not repackaged \(Self.describe(error))") }
+            return nil
+        }
     }
 
     /// Plays the queued next episode now (the Next Episode button); false when none is queued yet.

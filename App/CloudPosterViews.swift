@@ -40,7 +40,7 @@ struct CloudPosterLink<Folder: View>: View {
                                symbol: file.isFolder ? "folder.fill" : "film", badges: showsMediaBadges ? MediaTags(file.name).badges : [], localThumbnail: thumbnail)
         Group {
             if opensTitle {
-                RouteLink { VideoDetailView(video: CloudFilesSource.titleVideo(file, poster: work?.poster), client: client) } label: { label }
+                RouteLink { CloudTitlePage(file: file, poster: work?.poster, client: client) } label: { label }
             } else if file.isFolder {
                 RouteLink { folder() } label: { label }
             } else {
@@ -535,5 +535,32 @@ private struct MediaTitleWall<Header: View>: View {
 extension MediaTitleWall where Header == EmptyView {
     init(server: AListServer, library: MediaLibrary?, term: String = "", order: MediaLibraryOrder = .standard) {
         self.init(server: server, library: library, term: term, order: order) { EmptyView() }
+    }
+}
+
+/// The page of a title a drive's file or folder names. A folder of comics or books can carry a show's name (火凤燎原) and
+/// has nothing to play: it opens as the folder it is, where they read (#10446).
+private struct CloudTitlePage: View {
+    let file: CloudFile
+    let poster: URL?
+    let client: CatalogClient
+    @State private var opensFolder = false
+
+    var body: some View {
+        if opensFolder, let drive = CloudFilesSource.drive(of: client.site) {
+            CloudFolderView(drive: drive, folder: file.id, name: file.name, inheritsPosters: true)
+        } else {
+            VideoDetailView(video: CloudFilesSource.titleVideo(file, poster: poster), client: client, onDetailFailed: file.isFolder ? { lookInside() } : nil)
+        }
+    }
+
+    /// Only when the folder lists and holds something to read: a drive that doesn't answer keeps the page's error and Retry.
+    private func lookInside() {
+        guard let drive = CloudFilesSource.drive(of: client.site) else { return }
+        Task {
+            guard let files = try? await CloudFiles.list(drive, folder: file.id),
+                  files.contains(where: { $0.isFolder || $0.isComicArchive || $0.isBook || $0.kind == .image }) else { return }
+            opensFolder = true
+        }
     }
 }

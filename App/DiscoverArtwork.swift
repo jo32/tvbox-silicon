@@ -349,11 +349,25 @@ struct DiscoverBackdrop: View {
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
         .discoverFullBleed()
+        #if os(iOS)
+        .background { PageSurround(color: surround) }
+        #endif
         .accessibilityHidden(true)
         .onChange(of: trailer?.key) { _, _ in videoReady = false; trailerReadyChanged(false) }
         .onChange(of: playsTrailer) { _, plays in if !plays { videoReady = false; trailerReadyChanged(false) } }
         #endif
     }
+
+    #if os(iOS)
+    /// The page's own colour, around it while it is drawn smaller (`PageSurround`).
+    private var surround: Color {
+        guard usesPosterTint, paint != nil || !plainFollowsScheme else {
+            let palette = ColorThemes.shared.current.palette
+            return scheme == .dark ? palette.backdropDark : palette.backdropLight
+        }
+        return paint?.color ?? Color(white: 0.06)
+    }
+    #endif
 
     #if !os(tvOS)
     private func backdrop(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
@@ -498,3 +512,41 @@ struct DiscoverBackdrop: View {
     }
     #endif
 }
+
+#if os(iOS)
+/// Swiping back to a page that painted itself from its cover, iOS draws the page behind a little smaller, and the app's
+/// light or dark ground stood around it as a frame (#11476). Its stack takes the page's colour while the page is on screen.
+private struct PageSurround: UIViewRepresentable {
+    let color: Color
+    func makeUIView(context: Context) -> Marker {
+        let view = Marker()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+    func updateUIView(_ view: Marker, context: Context) { view.color = UIColor(color); view.paint() }
+
+    final class Marker: UIView {
+        var color = UIColor.clear
+        private weak var painted: UIView?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window != nil { paint(); return }
+            // Unless the page now on screen has painted it already.
+            if let painted, painted.backgroundColor == color { painted.backgroundColor = .systemBackground }
+            painted = nil
+        }
+
+        func paint() {
+            guard window != nil else { return }
+            var next: UIResponder? = self
+            while let responder = next, !(responder is UINavigationController) { next = responder.next }
+            guard let ground = (next as? UINavigationController)?.view else { return }
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "qaSurround") { NSLog("QASURROUND was %@", String(describing: ground.backgroundColor)) }
+            #endif
+            painted = ground
+            if ground.backgroundColor != color { ground.backgroundColor = color }
+        }
+    }
+}
+#endif

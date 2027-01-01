@@ -14,6 +14,17 @@ struct MangaReading: Identifiable {
     var id: String { comic.identity }
 }
 
+extension MangaReading {
+    /// Where reading goes on in `comic`, or its start.
+    @MainActor init(_ details: MangaDetails, of comic: MangaComic) {
+        // Progress is recorded under the merged comic the reader opened, so look there first; and when a
+        // source hands back new chapter ids, fall back to the saved chapter index instead of starting over.
+        let named = details.comic.merged(comic), store = MangaStore.shared, progress = store.progress(named) ?? store.progress(comic)
+        let index = progress.flatMap { progress in details.chapters.firstIndex { $0.id == progress.chapterID } ?? (details.chapters.indices.contains(progress.chapterIndex) ? progress.chapterIndex : nil) }
+        self.init(comic: named, chapters: details.chapters, chapter: index ?? 0, page: index == nil ? 0 : progress?.page ?? 0, part: index == nil ? nil : progress?.part, groupEnds: details.groupEnds)
+    }
+}
+
 /// A comic's page: cover, details, tags, chapters, and the Read / Continue button.
 struct MangaDetailView: View {
     /// The heart is springing, just after a tap saved the comic.
@@ -892,33 +903,18 @@ struct MangaDetailView: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let wide = BookPage.isWide(width)
-            ScrollViewReader { reader in
+            wholePage(wide: wide) { ScrollViewReader { reader in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: wide ? 40 : 26) {
-                        if wide {
-                            BookPageHero(page: geometry.size, facts: factTable) { book(width: $0) } words: {
-                                let table = BookPage.hasFacts(geometry.size, factTable)
-                                heading(wide: true, standing: !table)
-                                actionRow(reader).frame(maxWidth: 460).padding(.top, 22)
-                                about(wide: true, stats: !table).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
-                            }
-                            VStack(alignment: .leading, spacing: 30) {
-                                chapterPart(wide: true, columns: max(2, min(5, Int((width - BookPage.margin(width) * 2) / 270))))
-                            }
-                            .padding(.horizontal, BookPage.margin(width))
-                        } else {
-                            tallHero(width: width, reader: reader)
-                            chapterPart(wide: false, columns: 1)
-                                .padding(.horizontal, DiscoverLayout.gutter)
-                                .frame(maxWidth: Layout.maxWidth, alignment: .leading)
-                                .frame(maxWidth: .infinity)
-                        }
-                        if let details, !details.recommend.isEmpty {
-                            MangaShelfRow(title: L10n.text("Related"), comics: details.recommend, gutter: BookPage.margin(width))
-                        }
-                    }
-                    // Clear of the tab bar and the mini player at the end.
-                    .padding(.bottom, 56)
+                    #if os(iOS)
+                    if failure != nil, details == nil, PlayerLayoutLibrary.shared.redraws(.comic) != nil { chapterPart(wide: false, columns: 1).padding(.horizontal, DiscoverLayout.gutter) }
+                    LayoutDetail(page: .comic, title: layoutTitle, items: layoutChapters, wide: wide, open: { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) }, read: { if details != nil { readOn() } },
+                                 part: { layoutPart($0, size: $1, width: width, reader: reader) }) {
+                                     LayoutSections(page: .comic, wide: wide, title: layoutTitle, part: { layoutSection($0, geometry.size, reader) ?? layoutPart($0, size: $1, width: width, reader: reader) }) { blocks(geometry.size, reader) }
+                                         .padding(.bottom, LayoutSections<EmptyView>.arranges(.comic) ? 56 : 0)
+                                 }
+                    #else
+                    blocks(geometry.size, reader)
+                    #endif
                 }
                 .scrollIndicators(.hidden)
                 #if DEBUG
@@ -932,7 +928,8 @@ struct MangaDetailView: View {
                 .refreshable { await load(fresh: true) }
                 #endif
                 .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
-            }
+                .onAppear { if selection != nil { Task { try? await Task.sleep(for: .seconds(0.1)); withAnimation(.smooth) { reader.scrollTo(Self.chaptersID, anchor: .top) } } } }
+            } }
         }
         .background { MangaTitleBackdrop(glow: heroGlow, tint: heroTint) }
         #if os(macOS)
@@ -946,6 +943,106 @@ struct MangaDetailView: View {
         .animation(.smooth(duration: 0.3), value: details != nil)
         .task(id: coverURL + (details == nil ? "" : "|")) { await loadHeroCover() }
     }
+
+    /// The page as a layout project's scene, but for choosing chapters.
+    private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
+        #if os(iOS)
+        LayoutWhole(page: .comic, gives: selection != nil, book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, related: layoutRelated, wide: wide, more: { layoutRows(from: $0) },
+                    open: { if chapters.indices.contains($0) { open(chapters[$0], last: store.progress(comic)?.chapterID == chapters[$0].id) } },
+                    does: ["read": { if details != nil { readOn() } }, "retry": { Task { await load(fresh: true) } }, "favorite": { if !store.isFavorite(comic) { celebrating = true }; store.toggleFavorite(current) }, "select": { if details != nil { withAnimation(.smooth) { selection = [] } } }], standard: page)
+        #else
+        page()
+        #endif
+    }
+
+    private func blocks(_ size: CGSize, _ reader: ScrollViewProxy) -> some View {
+        let width = size.width, wide = BookPage.isWide(width)
+        return VStack(alignment: .leading, spacing: wide ? 40 : 26) {
+            if wide { wideHero(size, reader) } else { tallHero(width: width, reader: reader) }
+            chapterBlock(width)
+            if let details, !details.recommend.isEmpty {
+                MangaShelfRow(title: L10n.text("Related"), comics: details.recommend, gutter: BookPage.margin(width))
+            }
+        }
+        // Clear of the tab bar and the mini player at the end.
+        .padding(.bottom, 56)
+    }
+    private func wideHero(_ size: CGSize, _ reader: ScrollViewProxy) -> some View {
+        BookPageHero(page: size, facts: factTable) { book(width: $0) } words: {
+            let table = BookPage.hasFacts(size, factTable)
+            heading(wide: true, standing: !table)
+            actionRow(reader).frame(maxWidth: 460).padding(.top, 22)
+            about(wide: true, stats: !table).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
+        }
+    }
+    @ViewBuilder private func chapterBlock(_ width: CGFloat) -> some View {
+        if BookPage.isWide(width) {
+            VStack(alignment: .leading, spacing: 30) {
+                chapterPart(wide: true, columns: max(2, min(5, Int((width - BookPage.margin(width) * 2) / 270))))
+            }
+            .padding(.horizontal, BookPage.margin(width))
+        } else {
+            chapterPart(wide: false, columns: 1)
+                .padding(.horizontal, DiscoverLayout.gutter)
+                .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    #if os(iOS)
+    /// The sections of the page as it is, for a script whose base is standard.
+    private func layoutSection(_ name: String, _ size: CGSize, _ reader: ScrollViewProxy) -> AnyView? {
+        let width = size.width, gutter = DiscoverLayout.gutter
+        switch name {
+        case "top": return AnyView(BookPage.isWide(width) ? AnyView(wideHero(size, reader)) : AnyView(tallHero(width: width, reader: reader)))
+        case "book": return AnyView(tallBook(width).padding(.horizontal, gutter))
+        case "heading": return AnyView(heading(wide: false, standing: true).padding(.horizontal, gutter))
+        case "actions": return AnyView(actionRow(reader).padding(.top, 18).padding(.horizontal, gutter))
+        case "about": return AnyView(about(wide: false, stats: true).padding(.top, 20).padding(.horizontal, gutter))
+        case "chapters": return AnyView(chapterBlock(width))
+        case "related": return details.flatMap { $0.recommend.isEmpty ? nil : AnyView(MangaShelfRow(title: L10n.text("Related"), comics: $0.recommend, gutter: BookPage.margin(width))) }
+        default: return nil
+        }
+    }
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private var layoutTitle: PageData.Title {
+        let facts = details?.facts, author = facts?.creators.map(\.value).joined(separator: ", ") ?? ""
+        return .init(name: ContentText.display(current.title), overview: ContentText.display(synopsisText), kind: "comic", source: ContentText.display(store.name(of: comic.sourceKey)),
+                     rating: current.stars.flatMap { $0 > 0 ? $0 : nil }, poster: URL(string: coverURL), author: ContentText.display(author.isEmpty ? current.subtitle : author), count: details == nil ? nil : chapters.count,
+                     status: facts?.status.map { MangaStatus.text($0.value) } ?? "",
+                     tags: details?.tags.filter { MangaTagKind($0.name) != .status }.flatMap(\.values).prefix(20).map { ContentText.display($0) } ?? [], place: store.progress(comic).map { MangaProgressText.short($0) } ?? "", comic: comic.sourceKey, saved: store.isFavorite(comic),
+                     busy: continuesReading && details == nil && failure == nil, failed: details == nil ? failure ?? "" : "")
+    }
+    private var layoutRelated: [PageData.Volume] {
+        (details?.recommend ?? []).prefix(20).map { one in
+            .init(id: one.identity, name: ContentText.display(one.title), author: ContentText.display(one.subtitle), poster: URL(string: one.cover), comic: one.sourceKey, open: { openRoute?(Route { AnyView(MangaDetailView(comic: one)) }) })
+        }
+    }
+    private var layoutChapters: [PageData.Row] { layoutRows(from: 0) }
+    private func layoutRows(from: Int) -> [PageData.Row] {
+        let place = store.progress(comic)?.chapterID
+        return chapters.dropFirst(from).prefix(PageData.mostRows).map { .init(name: ContentText.display($0.title), read: store.isChapterRead($0, of: comic), current: $0.id == place) }
+    }
+    /// The page's blocks by the names a script has for them, without margins of their own.
+    private func layoutPart(_ name: String, size: CGFloat?, width: CGFloat, reader: ScrollViewProxy) -> AnyView? {
+        switch name {
+        case "Book": AnyView(book(width: size ?? min(max(width * 0.46, 150), 210)).padding(.bottom, 20))
+        case "Heading": AnyView(heading(wide: false, standing: true).frame(maxWidth: .infinity, alignment: .leading))
+        case "Actions": AnyView(actionRow(reader))
+        case "Facts": details.flatMap { stats($0.facts).isEmpty ? nil : AnyView(statRow(stats($0.facts))) }
+        case "Genres", "Tags": details.map { AnyView(tagSection($0.facts)) }
+        case "Overview": synopsisText.isEmpty ? nil : AnyView(FoldingText(text: ContentText.display(synopsisText), font: .subheadline).frame(maxWidth: .infinity, alignment: .leading))
+        case "Bookmarks": details == nil ? nil : AnyView(MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) })
+        case "Chapters":
+            if let details {
+                AnyView(chapterList(details, wide: BookPage.isWide(width), columns: max(2, min(5, Int((width - 40) / 270)))).id(Self.chaptersID))
+            } else { failure == nil ? AnyView(chapterPart(wide: false, columns: 1)) : nil }
+        case "Related": details.flatMap { $0.recommend.isEmpty ? nil : AnyView(MangaShelfRow(title: L10n.text("Related"), comics: $0.recommend, gutter: DiscoverLayout.gutter)) }
+        default: nil
+        }
+    }
+    #endif
     private static let chaptersID = "chapters"
 
     /// The bookmarks and the chapters, or why there are none yet.
@@ -992,9 +1089,12 @@ struct MangaDetailView: View {
             .simultaneousGesture(TapGesture().onEnded { if details != nil { readOn() } })
     }
 
+    private func tallBook(_ width: CGFloat) -> some View {
+        book(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+    }
     private func tallHero(width: CGFloat, reader: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            book(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+            tallBook(width)
             heading(wide: false, standing: true)
             actionRow(reader).padding(.top, 18)
             about(wide: false, stats: true).padding(.top, 20)

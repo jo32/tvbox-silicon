@@ -76,7 +76,7 @@ public enum SourceRefresh {
             case .musicExtension: L10n.text("Music Extensions")
             case .comicSource, .comicSourceList: L10n.text("Comic Sources")
             case .livePlugin, .livePluginSource: L10n.text("Live Plugins")
-            case .playerLayout: L10n.text("Player Layouts")
+            case .playerLayout: L10n.text("Layouts")
             }
         }
 

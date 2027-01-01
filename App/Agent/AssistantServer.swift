@@ -279,7 +279,7 @@ import UserNotifications
     private func run(_ name: String, _ arguments: [String: JSONValue]) async -> AgentServer.Answer {
         guard isOn, let tool = tools.first(where: { $0.spec.name == name }) else { return .init("This isn't available in Yingxia now.", isError: true) }
         guard !AppLock.shared.hidesContent else { return .init("Yingxia is locked. Ask the person to unlock it on the device.", isError: true) }
-        let visit = Visit(call: AgentToolCall(id: UUID().uuidString, name: name, arguments: JSONValue.object(arguments).jsonText))
+        let visit = Visit(call: AgentToolCall(id: UUID().uuidString, name: name, arguments: JSONValue.object(arguments).jsonText).hiding(tool.spec.secrets))
         visits.insert(visit, at: 0)
         if visits.count > 20 { visits.removeLast() }
         let started = Date()

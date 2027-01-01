@@ -154,6 +154,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         EpisodeLabels.clean(episode) == EpisodeLabels.clean(other.episode)
     }
 
+    /// How many episodes `items` hold, the same episode saved from different lines counting once
+    /// (#10864): what a show's badge and summary say, where `items.count` would count copies.
+    public static func episodeCount(in items: [DownloadItem]) -> Int {
+        Set(items.map { EpisodeLabels.clean($0.episode) }).count
+    }
+
     /// What a cached show's Play goes on with (#4484), as Continue does on a video's page: the episode watched last, or
     /// once that one is finished, the one saved after it. Nil when none has been watched, or the last one watched is
     /// finished and was the last saved, so Play starts from the first. `episodes` are in episode order; `progress` is
@@ -175,7 +181,11 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 /// (`simultaneous`); the rest wait in order. Progress survives pausing, quitting and expired links:
 /// each download keeps its finished pieces on disk and resolves the episode again when needed.
 @MainActor @Observable public final class DownloadLibrary {
-    public static let shared = DownloadLibrary()
+    /// The app's library loads its index after launch (`Store` wakes it), not while the first frame is being made:
+    /// reading the index and checking every finished download against the disk held up launch, as the music and
+    /// comic libraries' indexes did before their wakes were deferred. Anything that needs the items sooner loads
+    /// them then (`loadIfNeeded`), so no caller sees a list that is only not read yet as an empty one.
+    public static let shared = DownloadLibrary(deferLoad: true)
     /// Addresses of downloaded episodes for the player: `tvbox-download://<id>`.
     nonisolated public static let scheme = "tvbox-download"
 
@@ -279,6 +289,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     @ObservationIgnored private var indexWasDamaged = false
     @ObservationIgnored private var indexBySource: [SourceKey: Int] = [:]
     @ObservationIgnored private var updatingProgress = false
+    /// The index has been read. Until then `items` is not empty, it is unread, and nothing may save over it.
+    @ObservationIgnored private var loaded = false
 
     private struct SourceKey: Hashable {
         let siteKey: String
@@ -305,7 +317,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         return URLSession(configuration: configuration)
     }
 
-    public init(root: URL = DownloadLibrary.defaultRoot, defaults: UserDefaults = .standard) {
+    public init(root: URL = DownloadLibrary.defaultRoot, defaults: UserDefaults = .standard, deferLoad: Bool = false) {
         self.root = root; self.defaults = defaults
         wifiOnly = defaults.bool(forKey: "downloadsWifiOnly")
         anyNetwork = Self.makeSession(wifiOnly: false)
@@ -318,6 +330,17 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         var values = URLResourceValues(); values.isExcludedFromBackup = true
         var folder = root; try? folder.setResourceValues(values)
         #endif
+        if deferLoad { return }
+        loadIfNeeded()
+    }
+
+    /// Reads the index once, sweeps what was left over, and starts what was waiting. The shared library does this
+    /// just after launch (`wake`); a caller that needs the items before that does it here, synchronously, rather
+    /// than act on an unread list. Saving is refused until this has run, so an early setting change cannot write
+    /// an empty list over the index.
+    public func loadIfNeeded() {
+        guard !loaded else { return }
+        loaded = true
         load()
         deleteLeftovers()
         // Downloads that were running when the app quit wait for the app to set `resolver`.
@@ -341,6 +364,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// a failed one is retried. Returns the episode's download.
     @discardableResult
     public func download(_ source: DownloadSource, title: String, poster: URL?, posterHeaders: [String: String] = [:]) -> DownloadItem {
+        loadIfNeeded()
         if let existing = item(for: source) {
             if existing.status == .failed || existing.status == .paused { resume(existing.id) }
             return existing
@@ -354,20 +378,24 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     public func item(for source: DownloadSource) -> DownloadItem? {
+        loadIfNeeded()
         let current = items
         guard let index = indexBySource[SourceKey(source)], current.indices.contains(index) else { return nil }
         return current[index]
     }
     public func item(id: String) -> DownloadItem? {
+        loadIfNeeded()
         let current = items
         guard let index = indexByID[id], current.indices.contains(index) else { return nil }
         return current[index]
     }
     public func completedItem(for context: PlaybackHistoryContext) -> DownloadItem? {
-        items.first { $0.status == .completed && $0.matchesHistory(context) }
+        loadIfNeeded()
+        return items.first { $0.status == .completed && $0.matchesHistory(context) }
     }
 
     public func recordPlayback(id: String, profile: String, position: Double, duration: Double, now: Date = Date()) {
+        loadIfNeeded()
         guard incognito.remembers, position.isFinite, position >= 1, duration.isFinite, duration >= 0,
               let index = indexByID[id], items.indices.contains(index), items[index].status == .completed else { return }
         let position = duration > 0 ? min(position, duration) : position
@@ -394,6 +422,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     /// Moves a waiting download to the front of the queue.
     public func prioritize(_ id: String) {
+        loadIfNeeded()
         guard let index = items.firstIndex(where: { $0.id == id }), items[index].status == .queued,
               let first = items.firstIndex(where: { $0.status == .queued }), first < index else { return }
         items.insert(items.remove(at: index), at: first)
@@ -401,6 +430,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     public func remove(_ ids: [String]) {
+        loadIfNeeded()
         let removed = items.filter { ids.contains($0.id) }
         var leaving: [URL] = []
         var stopped: [(id: String, task: Task<Void, Never>)] = []
@@ -473,11 +503,13 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     public func pauseAll() {
+        loadIfNeeded()
         for item in items where item.status == .queued || item.isActive { stop(item.id); update(item.id) { $0.status = .paused } }
         save()
     }
 
     public func resumeAll() {
+        loadIfNeeded()
         for item in items where item.status == .paused || item.status == .failed { update(item.id) { $0.status = .queued; $0.failure = nil } }
         save(); schedule()
     }
@@ -485,10 +517,12 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Stops running downloads without pausing them, for when the app goes to the background:
     /// they continue from where they were on `wake()`.
     public func suspend() {
+        loadIfNeeded()
         for id in running.keys { stop(id); update(id) { $0.status = .queued } }
         save()
     }
     public func wake() {
+        loadIfNeeded()
         pruneOldOnceADay()
         schedule()
     }
@@ -498,6 +532,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// went, for the tests and for the note a page may show.
     @discardableResult
     public func pruneOld(now: Date = Date()) -> Int {
+        loadIfNeeded()
         let days = autoDeleteDays
         guard days > 0 else { return 0 }
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
@@ -520,7 +555,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     /// Starts waiting downloads, oldest first, while fewer than `simultaneous` run.
     private func schedule() {
-        guard resolver != nil else { return }
+        guard loaded, resolver != nil else { return }
         for item in items where item.status == .queued {
             guard running.count < simultaneous else { break }
             start(item.id)
@@ -670,6 +705,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     /// Finished episodes of the show a download belongs to, including the same episode saved from different lines.
     public func completedEpisodes(inShowOf url: URL) -> [DownloadItem] {
+        loadIfNeeded()
         guard url.scheme == Self.scheme, let id = url.host(), let current = item(id: id) else { return [] }
         return DownloadItem.inEpisodeOrder(completedItems.filter {
             $0.status == .completed && $0.source.siteKey == current.source.siteKey && $0.source.videoID == current.source.videoID
@@ -679,6 +715,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// The finished download `offset` places from the one `url` plays, among its show's saved episodes in the
     /// order Downloads lists them: what the player's Previous and Next reach, and what plays on after it.
     public func neighbor(of url: URL, offset: Int) -> DownloadItem? {
+        loadIfNeeded()
         let show = completedEpisodes(inShowOf: url)
         guard offset != 0, let id = url.host(), let index = show.firstIndex(where: { $0.id == id }) else { return nil }
         // Step by episode, not by saved copy (#10864): the same episode from another line is not the
@@ -812,12 +849,14 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Forgets finished downloads whose file is gone: deleted or moved away in Finder, or cleared by
     /// tvOS to free space. They would otherwise stay listed and fail to play.
     public func forgetMissing() {
+        loadIfNeeded()
         let missing = items.filter { $0.status == .completed && !hasMedia($0) }.map(\.id)
         if !missing.isEmpty { remove(missing) }
     }
 
     /// Measures the downloads on disk and the space left on the device.
     public func measure() async {
+        loadIfNeeded()
         let root = root
         let snapshot = items.map { (id: $0.id, completed: $0.status == .completed, media: $0.media) }
         let measured = await Task.detached {
@@ -961,6 +1000,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     /// The items that changed since the last save, as rows; without the index file, the whole list as JSON.
     private func save() {
+        // An unread index is not an empty one: never write over it.
+        guard loaded else { return }
         savedAt = Date()
         if let database = DownloadIndex.current(&indexFile, root: root, lists: [indexRows]) {
             return DownloadIndex.write([indexRows.changes(items)], to: database)

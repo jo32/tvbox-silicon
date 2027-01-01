@@ -8,7 +8,6 @@ import TVCore
 /// click opens Now Playing), and the menu, lyrics, Up Next, AirPlay and volume on the right.
 struct MusicMacBar: View {
     @Environment(Store.self) private var store
-    @Environment(\.openWindow) private var openWindow
     @State private var showsChannels = false
     @State private var showsLyricsPicker = false
     @State private var showsSongInfo = false
@@ -19,9 +18,8 @@ struct MusicMacBar: View {
     /// less, and the bar's own width pushed the assistant past the window's edge (#9624). There it keeps the buttons
     /// used most; the others are in Now Playing, a click on the song away.
     @State private var width: CGFloat = 720
-    /// This bar's cover, and the one Now Playing was opened from: each page has its own bar.
-    @State private var cover = CoverZoom()
-    static private(set) var cover: CoverZoom?
+    /// Each page has its own bar and cover.
+    let cover: CoverZoom
     private var narrow: Bool { width < 530 }
     #if DEBUG
     private static var qaOpened = false
@@ -53,7 +51,7 @@ struct MusicMacBar: View {
             }
             song(music)
             HStack(spacing: 0) {
-                MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker)
+                MusicMacMenu(showsChannels: $showsChannels, showsSongInfo: $showsSongInfo, showsSkip: $showsSkip, showsLyricsPicker: $showsLyricsPicker, offersMini: narrow)
                 if !narrow {
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
@@ -61,7 +59,7 @@ struct MusicMacBar: View {
                 }
                 MusicMacVolumeButton()
                 if !narrow {
-                MusicMacButton(symbol: "pip.enter", label: "Mini Player", size: 13) { openWindow(id: MusicMacMiniPlayer.windowID) }
+                MusicMacMiniButton()
                 }
             }
         }
@@ -100,8 +98,7 @@ struct MusicMacBar: View {
         let music = store.music
         if music.presentsPlayer && music.nowPlayingPanel == panel { music.presentsPlayer = false; return }
         music.nowPlayingPanel = panel
-        Self.cover = cover
-        music.presentsPlayer = true
+        music.windows.showPlayer(store, from: cover)
     }
 
     /// Cover, title and artist over a hairline of progress; the whole of it opens Now Playing.
@@ -156,6 +153,7 @@ extension View {
 private struct MusicBarInset: ViewModifier {
     @Environment(Store.self) private var store
     @State private var shown: ListeningStrip??
+    @State private var cover = CoverZoom()
     private var shows: ListeningStrip? { ListeningStrip.shown(store) }
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) {
@@ -168,7 +166,13 @@ private struct MusicBarInset: ViewModifier {
                         NovelListeningBar()
                             .frame(height: 54).glassSurface(.regular, in: Capsule()).shadow(color: .black.opacity(0.12), radius: 16, y: 6)
                             .frame(maxWidth: 480).padding(.horizontal, Layout.gutter).padding(.bottom, 12)
-                    } else { MusicMacBar() }
+                    } else if !store.music.windows.showsMini && (!store.music.presentsPlayer || store.music.windows.cover === cover) {
+                        // Keep the cover in place for the animation without showing the bar through Glass.
+                        MusicMacBar(cover: cover)
+                            .opacity(store.music.presentsPlayer ? 0 : 1)
+                            .allowsHitTesting(!store.music.presentsPlayer)
+                            .accessibilityHidden(store.music.presentsPlayer)
+                    }
                 }
                     .opacity(store.readerChromeVisible ? 1 : 0)
                     .allowsHitTesting(store.readerChromeVisible)
@@ -182,7 +186,7 @@ private struct MusicBarInset: ViewModifier {
 }
 
 /// While Now Playing covers the window: the pages' toolbar items and the title are hidden, and
-/// AirPlay, volume and Close are one title-bar accessory at the trailing end. Controls drawn under
+/// AirPlay, volume, Mini Player and Close are one title-bar accessory at the trailing end. Controls drawn under
 /// the title bar lost their clicks and drags to it (dragging the volume moved the window);
 /// replacing the window's toolbar made SwiftUI throw; hiding its items one by one lasted only
 /// until SwiftUI next refreshed them. So the toolbar's own view is hidden instead: the toolbar
@@ -284,7 +288,15 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
     }
 }
 
-/// AirPlay, volume and Close, in one glass capsule at the top right of Now Playing.
+private struct MusicMacMiniButton: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        MusicMacButton(symbol: "pip.enter", label: "Mini Player") { store.music.windows.showMini(store) }
+    }
+}
+
+/// AirPlay, volume, Mini Player and Close, in one glass capsule at the top right of Now Playing.
 private struct MusicMacWindowControls: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var system
@@ -299,6 +311,7 @@ private struct MusicMacWindowControls: View {
             // Glass and Studio have their own volume in the player; the standard and turntable skins show the
             // same speaker button that opens a slider as the bar at the foot does (#7699).
             if skin == .standard || skin == .turntable { MusicMacVolumeButton() }
+            if store.music.presentsPlayer && !store.watchLobbyPresented { MusicMacMiniButton() }
             Divider().frame(height: 16)
             Button { store.music.presentsPlayer = false } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
@@ -434,12 +447,17 @@ struct MusicMacMenu: View {
     @Binding var showsSongInfo: Bool
     @Binding var showsSkip: Bool
     @Binding var showsLyricsPicker: Bool
+    var offersMini = false
     @State private var showsLyricsLook = false
     @State private var showsSound = false
     @State private var showsSpeed = false
     var body: some View {
         let music = store.music
         Menu {
+            if offersMini {
+                Button { music.windows.showMini(store) } label: { Label(L10n.text("Mini Player"), menuIcon: "pip.enter") }
+                Divider()
+            }
             if let track = music.track {
                 Button { showsSongInfo = true } label: { Label(L10n.text("Song Info"), menuIcon: "info.circle") }
                 FavoriteMenuButton(item: .music(track), name: track.title)
@@ -516,6 +534,7 @@ struct MusicMacMenu: View {
         .sheet(isPresented: $showsSound) { MusicSoundView().environment(store) }
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
+        .environment(\.swapRoute, nil)
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
     }
 }

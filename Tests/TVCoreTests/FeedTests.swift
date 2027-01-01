@@ -108,7 +108,7 @@ private let atom = """
 
 @Test func feedParserRejectsNonFeedsAndKeepsCutShortItems() throws {
     #expect(throws: (any Error).self) { try FeedParser.parse(Data("<html><body>hi</body></html>".utf8)) }
-    #expect(throws: (any Error).self) { try FeedParser.parse(Data("not xml at all".utf8)) }
+    #expect(throws: TVError.self) { try FeedParser.parse(Data("not xml at all".utf8)) }
     #expect(throws: (any Error).self) {
         try FeedParser.parse(Data("<!DOCTYPE rss [<!ENTITY x \"y\">]><rss><channel></channel></rss>".utf8))
     }

@@ -36,6 +36,7 @@ enum DanmakuNameTable {
         (CatalogDanmakuAnime(id: "16", title: "什么意思夫妇"), [CatalogDanmakuEpisode(id: "16-1", title: "正片")]),
         work("17", "第二个信号", 1...12),
         work("18", "测试剧", 1...12),
+        (CatalogDanmakuAnime(id: "19", title: "幻影凶间(2007)"), [CatalogDanmakuEpisode(id: "19-1", title: "正片")]),
     ]
 
     static func work(_ id: String, _ title: String, _ numbers: ClosedRange<Int>) -> (anime: CatalogDanmakuAnime, episodes: [CatalogDanmakuEpisode]) {
@@ -69,6 +70,8 @@ enum DanmakuNameTable {
         .init(video: "什么意思夫妇", episode: "高清", work: "16", track: "16-1"),
         .init(video: "第二个信号", episode: "第4集", work: "17", track: "17-4"),
         .init(video: "泥面人", episode: "[11.7GB]Clayface.2026.2160p.AMZN.WEB-DL.H265.DDP5.1.mkv【泥面人】", work: "15", track: "15-1"),
+        .init(video: "幻影凶间", episode: "1408.2007.1080p.mkv", work: "19", track: "19-1",
+              hint: .init(title: "幻影凶间", isMovie: true, season: nil, year: "2007")),
         // #9654: a release group's files.
         .init(video: "谷雨", episode: "[Group][Rain Name S1][17][1080P][BDRip][HEVC-10bit][FLAC]", work: "2", track: "2-17"),
         .init(video: "谷雨", episode: "[Group] Rain Name - 18 [1280x720 x264 AAC].mp4", work: "2", track: "2-18"),
@@ -131,4 +134,21 @@ enum DanmakuNameTable {
     #expect(wrong.isEmpty, "\(wrong)")
     #expect(missed.isEmpty, "\(missed)")
     #expect(right == expected)
+}
+
+/// A drive's four-digit episode reaches the catalog without a year or picture size picking another episode (#11599).
+@Test func danmakuReadsFourDigitEpisodesWithoutGuessingYearsOrResolutions() {
+    let episodes = [1080, 1121, 1440, 1917, 1920, 2012, 2046, 2160].map { CatalogDanmakuEpisode(id: "\($0)", title: "\($0)") }
+    func match(_ name: String) -> String? {
+        let raw = DanmakuNameTable.context(.init(video: "海贼王", episode: name, work: nil, track: nil))
+        let asked = DanmakuQuery(raw).context(raw)
+        return CatalogDanmakuMatcher.episode(name: asked.episodeName, in: episodes)?.id
+    }
+    #expect(match("1121_4K [2.00GB]") == "1121")
+    #expect(match("1121.2012.1080p.mkv") == "1121")
+    #expect(match("第1080集") == "1080")
+    #expect(match("S01E1920.mkv") == "1920")
+    for name in ["1917", "2012", "2046", "海贼王.2012.1080p.mkv", "1080", "1920", "1440_4K", "2160.mkv", "1121-1122", "1121 预告"] {
+        #expect(match(name) == nil)
+    }
 }

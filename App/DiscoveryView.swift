@@ -639,11 +639,16 @@ struct GlobalSearchView: View {
     /// batch of answers (`SearchModel`): the cache's memos keep what each title came to, so a rebuild reads only the
     /// titles that are new since the last one (#3993).
     private var displayed: (cards: [SearchCard], others: Int) {
-        let key = [model.keyword, model.selectedSource ?? "*", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
+        let key = [model.keyword, model.selectedSource ?? "*", "\(model.preferredYear ?? 0)", "\(bySource)", "\(exactTitles)", "\(model.videoCount)", "\(model.batches.count)", "\(model.matches.count)",
                    "\(showsOthers)", "\(sortsByQuality)", "\(bestCopyOnly)", aiSorted ? "\(aiRanking?.ranking.order.count ?? 0)" : "-"].joined(separator: "|")
+            + "|\(model.orderRevision)"
         if cardCache.key == key { return cardCache.value }
         let listing = listing
         var cards = SearchCard.cards(listing.posters, merged: merged, sourceRank: sourceRanks, memo: cardCache.works)
+        if let preferredYear = model.preferredYear {
+            cards = SearchTitleGroups.prioritizeByYear(cards, preferredYear: preferredYear) { $0.year.flatMap(Int.init) }
+            for index in cards.indices where cards[index].year != nil { cards[index].showsYear = true }
+        }
         if sortsByQuality { cards = Self.byQuality(cards, tier: cardCache.tier) }
         if bestCopyOnly, merged { cards = cards.map { SearchCard(id: $0.id, posters: [$0.best], showsYear: $0.showsYear) } }
         let value = Self.ordered(cards, others: listing.others, ranking: aiSorted ? aiRanking?.ranking : nil, showsOthers: showsOthers)
@@ -763,6 +768,10 @@ struct GlobalSearchView: View {
         @Bindable var model = model
         #if os(tvOS)
         searchResults
+            // Answers wait while the remote scrolls, as on iPhone and Mac: streaming results reorder
+            // the cards, and a page that moves under the focus makes it jump (2026-12-30 report).
+            .holdsSearchUpdates(model, as: "results")
+            .onDisappear { model.holdUpdates(false, for: "results") }
             // A field beside the sidebar button rather than the system keyboard across the top of the page, so the
             // results get the screen (#415). Selecting it opens the keyboard on a screen of its own.
             .modifier(BesideSidebarButton(title: AppSection.search.title) { searchField })
@@ -1099,6 +1108,24 @@ struct GlobalSearchView: View {
             #else
             .pageContainer()
             #endif
+        }
+        .onChange(of: store.sourceOrder.revision, initial: true) { _, _ in
+            guard let config = store.subscription else { return }
+            let previous = cardCache.value.cards
+            guard model.refreshSourceOrder(config: config), model.selectedSource == nil else { return }
+            // At the top, show the new first card. Further down, keep the card the viewer was reading.
+            if model.scrollID == previous.first?.id {
+                model.scrollID = displayed.cards.first?.id
+            } else if merged, let id = model.scrollID, let card = previous.first(where: { $0.id == id }) {
+                // A work's id takes the first year seen, which can change when another source leads.
+                let cards = displayed.cards
+                guard !cards.contains(where: { $0.id == id }) else { return }
+                let copies = Set(card.posters.map(\.id))
+                // In Best Copy Only the copy that used to lead may now be hidden.
+                let works = bestCopyOnly ? SearchCard.cards(posters, merged: true, sourceRank: [:], memo: cardCache.works) : cards
+                let replacement = works.first { work in work.posters.contains { copies.contains($0.id) } }
+                model.scrollID = cards.first { $0.id == replacement?.id }?.id
+            }
         }
         #if os(iOS)
         .modifier(GridScrollMargins())
@@ -2676,9 +2703,9 @@ struct RecommendationsView: View {
         .onDisappear { browser.cancel() }
         .navigationDestination(item: $openedSource) { route in
             #if os(macOS)
-            route.build().musicBar()
+            route.build().musicBar().environment(\.swapRoute, nil)
             #else
-            route.build()
+            route.build().environment(\.swapRoute, nil)
             #endif
         }
     }
@@ -2811,17 +2838,14 @@ struct RecommendationsView: View {
     /// picks and its first category often hold the very same titles, so the page showed the row twice (#8361), as the
     /// Music page's shelves did before they dropped the repeat. Only an exact repeat of what is shown goes — the picks
     /// as shown, a category's first twenty — so a row with anything of its own stays. A category still loading keeps
-    /// its skeleton row and goes once its titles land as a repeat. Picks that name no title (an index source's
-    /// searches) cannot be compared, so every category stays.
+    /// its skeleton row and goes once its titles land as a repeat.
     private func railCategories(_ client: CatalogClient) -> [TVCore.Category] {
         let categories = Array(model.categories.prefix(4))
-        let picks = model.items.compactMap { item -> String? in if case .detail(let video) = item.destination { video.id } else { nil } }
-        guard picks.count == model.items.count else { return categories }
-        let rows = [picks] + categories.map { category in
-            store.watchNowLayout.categoryRows.rows[WatchNowRows.key(category: category, client: client, profile: store.profile.id)]?.videos.prefix(20).map(\.id) ?? []
+        let rows = categories.map { category in
+            store.watchNowLayout.categoryRows.rows[WatchNowRows.key(category: category, client: client, profile: store.profile.id)]?.videos ?? []
         }
-        let keep = Set(DuplicateRows.keepingFirst(rows))
-        return categories.enumerated().compactMap { keep.contains($0.offset + 1) ? $0.element : nil }
+        let isIndex = (client.site.raw["indexs"]?.int ?? 0) == 1
+        return DuplicateRows.keepingCategories(picks: model.items, categories: rows, isIndex: isIndex).map { categories[$0] }
     }
 
     /// A long press on a source (a right click on Mac): hide it, open its page to search only that source, as the
@@ -3083,18 +3107,6 @@ struct SourceStrip: View {
     }
 }
 
-extension View {
-    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
-    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
-    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
-        if #available(iOS 18, macOS 15, tvOS 18, *) {
-            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
-        } else {
-            self
-        }
-    }
-}
-
 /// One chip of a `SourceStrip` and its menu, drawn again only when what it shows changes: while a search runs the row
 /// is built again each time sources answer, and redrawing all of a few hundred chips each time stuttered (#3961).
 private struct StripChip: View, Equatable {
@@ -3125,6 +3137,7 @@ private struct ScrollStripMetrics: Equatable { var offset: CGFloat, viewport: CG
 /// a plain horizontal scroll view (touch on iOS; tvOS rows stay focus-driven and do not use it).
 struct ScrollStrip<Content: View>: View {
     let scrollTo: String?
+    let followsSelectionOnMac: Bool
     let leftLabel: String
     let rightLabel: String
     /// Floats the arrows over the strip's ends instead of beside it, for strips that run edge to edge,
@@ -3142,10 +3155,12 @@ struct ScrollStrip<Content: View>: View {
     /// Live geometry and drag state. A plain reference, so updating it never invalidates the view.
     @State private var tracking = Tracking()
 
-    init(scrollTo: String? = nil, leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
+    init(scrollTo: String? = nil, followsSelectionOnMac: Bool = false,
+         leftLabel: String = "Scroll left", rightLabel: String = "Scroll right",
          overlayArrows: Bool = false, arrowCenter: CGFloat? = nil,
          jumpEndID: String? = nil, overflows: ((Bool) -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.scrollTo = scrollTo
+        self.followsSelectionOnMac = followsSelectionOnMac
         self.leftLabel = leftLabel
         self.rightLabel = rightLabel
         self.overlayArrows = overlayArrows
@@ -3250,7 +3265,13 @@ struct ScrollStrip<Content: View>: View {
                 proxy.scrollTo(scrollTo, anchor: .center)
                 #endif
             }
-            #if os(iOS)
+            #if os(macOS)
+            // The Live TV menu can select a group well beyond the visible chips.
+            .onChange(of: scrollTo) { _, id in
+                guard followsSelectionOnMac, let id else { return }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { position.scrollTo(id: id) }
+            }
+            #elseif os(iOS)
             // A choice made away from the strip (swiping the Sources page, #1052) brings its chip into view; one
             // already in view stays put.
             .onChange(of: scrollTo) { _, id in
@@ -3579,3 +3600,15 @@ private struct SearchTabEdgeSwipe: UIViewRepresentable {
     }
 }
 #endif
+
+extension View {
+    /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
+    /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
+    @ViewBuilder func holdsSearchUpdates(_ model: SearchModel, as holder: String) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) {
+            onScrollPhaseChange { _, phase in model.holdUpdates(phase.isScrolling, for: holder) }
+        } else {
+            self
+        }
+    }
+}

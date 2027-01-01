@@ -62,7 +62,7 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
                                               artwork: URL(string: "https://y.gtimg.cn/music/photo_new/T002R300x300M000000MkMni19ClKG.jpg"), trackCount: 11, year: "2003"))
     let qqLists = QQMusicCatalog.parseCollections(try json(#"{"req":{"code":0,"data":{"body":{"item_songlist":[{"dissid":"7039749142","dissname":"百听不厌的<em>周杰伦</em>","nickname":"今晚月色很美","songnum":99,"logo":"http://qpic.y.qq.com/a/300"}]}}}}"#), kind: .playlist)
     #expect(qqLists.first?.title == "百听不厌的周杰伦" && qqLists.first?.trackCount == 99 && qqLists.first?.subtitle == "今晚月色很美")
-    let (albumSongs, total) = QQMusicCatalog.parseAlbum(try json(#"{"req":{"code":0,"data":{"totalNum":11,"songList":[{"songInfo":{"mid":"0039MnYb0qxYhV","title":"晴天","singer":[{"name":"周杰伦"}],"album":{"mid":"000MkMni19ClKG","name":"叶惠美"},"interval":269}}]}}}"#))
+    let (albumSongs, _, total) = QQMusicCatalog.parseAlbum(try json(#"{"req":{"code":0,"data":{"totalNum":11,"songList":[{"songInfo":{"mid":"0039MnYb0qxYhV","title":"晴天","singer":[{"name":"周杰伦"}],"album":{"mid":"000MkMni19ClKG","name":"叶惠美"},"interval":269}}]}}}"#))
     #expect(albumSongs.map(\.id) == ["qq:0039MnYb0qxYhV"] && total == 11 && albumSongs[0].duration == 269)
 
     let neteaseAlbums = NeteaseMusicCatalog.parseCollections(try json(#"{"code":200,"result":{"albums":[{"id":10804,"name":"第二天堂","size":15,"picUrl":"https://p2.music.126.net/a.jpg","artist":{"name":"林俊杰"}}]}}"#), kind: .album)
@@ -74,6 +74,19 @@ private func song(_ title: String, _ id: String, duration: Double = 200) -> Musi
 
     let ranked = MusicCollections.rank([neteaseLists[0], neteaseAlbums[0], qqAlbums[0]], query: "叶惠美 周杰伦")
     #expect(ranked.first?.title == "叶惠美")
+}
+
+@Test func albumSearchKeepsRankWithinEachYearAndUndatedAlbumsLast() {
+    func album(_ title: String, _ year: String?) -> MusicCollection {
+        MusicCollection(kind: .album, platform: .qq, collectionID: title, title: title, year: year)
+    }
+    let hit = album("Blue", "2003"), live = album("Blue Live", "2003年")
+    let newer = album("Sky", "2020"), older = album("Sea", "1979")
+    let missing = album("Blue Sessions", nil), unknown = album("Demo", "0000")
+    let ranked = MusicCollections.rank([missing, live, newer, hit, unknown, older], query: "Blue")
+    #expect(MusicAlbumSearchOrder.newestFirst.sorted(ranked) == [newer, hit, live, older, missing, unknown])
+    #expect(MusicAlbumSearchOrder.oldestFirst.sorted(ranked) == [older, hit, live, newer, missing, unknown])
+    #expect(ranked.filter(MusicSearchFilter(decade: .earlier).admits) == [older])
 }
 
 // MARK: - Queue, history and resuming
@@ -230,4 +243,33 @@ private struct FakeCollections: MusicCatalogSource, MusicCollectionSource {
     other.adoptHistory(items)
     #expect(other.history.map(\.id) == library.history.map(\.id))
     #expect(other.resumePoint == nil)
+}
+
+/// One unreadable entry or point must not empty the whole library (#11411): Recently Played, the
+/// songs' Continue point and the listening point share one file, and reading a damaged file as
+/// empty let the next save overwrite it, so music and audiobooks remembered nothing.
+@MainActor @Test func damagedLibraryKeepsReadableParts() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "music-library-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let a = song("A", "a")
+    let point = MusicResumePoint(queue: MusicQueue(tracks: [a]), position: 42, savedAt: Date(timeIntervalSince1970: 4))
+    func json(_ value: some Encodable) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+    }
+    let entry = MusicHistoryEntry(track: a, playedAt: Date(timeIntervalSince1970: 3))
+    try JSONSerialization.data(withJSONObject: [
+        "history": [try json(entry), ["track": ["id": 7], "playedAt": 0]],
+        "resumePoint": try json(point),
+        "listeningResumePoint": ["queue": ["tracks": "gone"]],
+    ]).write(to: file)
+    let library = MusicLibrary(file: file)
+    #expect(library.history.map(\.id) == [a.id])
+    #expect(library.musicResumePoint == point)
+    #expect(library.listeningResumePoint == nil)
+    // The damaged bytes are kept beside the file, not overwritten by the next save.
+    #expect(DamagedFile.exists(beside: file))
+    library.recordPlay(song("B", "b"))
+    library.flush()
+    #expect(MusicLibrary(file: file).history.count == 2)
+    #expect(DamagedFile.exists(beside: file))
 }

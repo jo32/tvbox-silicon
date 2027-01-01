@@ -50,17 +50,19 @@ import Testing
     @Test func neverHoldsSecrets() throws {
         var document = sample()
         document.profiles[0].favorites = [.live(Channel(name: "Room", url: URL(string: "https://live.example/2.flv")!,
-                                                         headers: ["Cookie": "SESSDATA=abc", "Authorization": "Bearer x", "Referer": "https://live.example"]))]
+                                                         headers: ["Cookie": "SESSDATA=abc", "Authorization": "Bearer x", "Referer": "https://live.example", "X-Auth": "auth-value", "Session-Id": "session-value", "Private-Key": "private-value"]))]
         document.servers = [BackupServer(AListServer(name: "DAV", address: "https://me:pw@dav.example", username: "me", password: "pw",
                                                      folderPassword: "1234", kind: .webdav))]
         let text = String(decoding: try document.encoded(), as: UTF8.self)
-        for secret in ["SESSDATA", "Bearer", "pw@", "1234", "password", "secret"] { #expect(!text.contains(secret), "\(secret) leaked") }
+        for secret in ["SESSDATA", "Bearer", "pw@", "1234", "password", "secret", "auth-value", "session-value", "private-value"] { #expect(!text.contains(secret), "\(secret) leaked") }
         #expect(text.contains("Referer"))
         let read = try BackupDocument.decode(document.encoded())
         if case .live(let channel) = read.profiles[0].favorites.first { #expect(channel.headers == ["Referer": "https://live.example"]) }
         else { Issue.record("the live favorite didn't restore") }
         #expect(read.servers.first?.server.password == "")
         #expect(read.servers.first?.address == "https://dav.example")
+        for key in ["X-Auth", "X-AUTH", "xAuth", "XAuth", "authKey", "JSESSIONID", "X-Bearer", "private_key"] { #expect(BackupScrubber.isSecret(key), "\(key)") }
+        for key in ["author", "Author", "coAuthor", "authority"] { #expect(!BackupScrubber.isSecret(key), "\(key)") }
     }
 
     /// A newer build's fields and item kinds are skipped; what this build knows still restores.
@@ -129,6 +131,23 @@ import Testing
         #expect(second.hiddenHistory.savedKeys == first.hiddenHistory.savedKeys)
         second.hiddenHistory.adopt([])
         #expect(!first.hiddenHistory.isEmpty)
+    }
+
+    @Test func replacingFromAnOlderBackupKeepsFavoriteSeries() throws {
+        let first = library(), second = library()
+        let series = FollowedShow(id: 42, name: "繁花").catalogItem
+        first.followedTitles.favorite(series)
+        var document = sample()
+        document.profiles = [first.snapshot(.main, subscriptions: [])]
+        let copy = try BackupDocument.decode(document.only([.followed]).encoded())
+        _ = second.restore(copy.profiles[0], subscriptions: [], mode: .replace, parts: copy.includedParts)
+        #expect(second.followedTitles.contains(series) && second.followedShows.shows.isEmpty)
+        let older = try BackupDocument.decode(sample().encoded())
+        _ = second.restore(older.profiles[0], subscriptions: [], mode: .replace)
+        #expect(second.followedTitles.contains(series))
+        document.profiles[0].favoriteShows = []
+        _ = second.restore(document.profiles[0], subscriptions: [], mode: .replace)
+        #expect(!second.followedTitles.contains(series))
     }
 
     @Test func restoresIntoALibrary() throws {
@@ -276,6 +295,35 @@ import Testing
         defaults.set("classic", forKey: "new.style")
         BackupSettings.write(["new.style": .bool(true)], to: defaults, keys: keys, mode: .replace, covered: Set(keys.keys))
         #expect(defaults.string(forKey: "new.style") == "classic")
+    }
+
+    /// A music source already here from the address a backup lists is kept by that address, without
+    /// fetching its script again: a backup that left the script out must not report it failed and
+    /// have Replace remove the copy already here. One the backup doesn't list is still removed.
+    @Test func replaceKeepsMusicSourcesAlreadyHereByAddress() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("backup-music-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let defaults = UserDefaults(suiteName: "backup." + UUID().uuidString)!
+        let lxOrigin = URL(string: "https://lx.example/s.js")!, extensionOrigin = URL(string: "https://ext.example/s.js")!
+        let lx = LXSourceLibrary(folder: folder.appending(path: "lx"), defaults: defaults)
+        let extensions = MusicExtensionLibrary(folder: folder.appending(path: "ext"), defaults: defaults)
+        defaults.set(try JSONEncoder().encode([
+            LXSource(id: "kept", info: LXSourceInfo(name: "Kept"), sources: [:], origin: lxOrigin),
+            LXSource(id: "unlisted", info: LXSourceInfo(name: "Unlisted"), sources: [:], origin: URL(string: "https://other.example/s.js")!),
+        ]), forKey: LXSourceLibrary.defaultsKey)
+        defaults.set(try JSONEncoder().encode([
+            MusicExtension(id: "kept", name: "Kept", origin: extensionOrigin),
+            MusicExtension(id: "unlisted", name: "Unlisted", origin: URL(string: "https://other.example/e.js")!),
+        ]), forKey: MusicExtensionLibrary.defaultsKey)
+
+        var document = BackupDocument(device: "test", appVersion: "1.8.71")
+        document.musicSources = [BackupScript(name: "Kept", origin: lxOrigin, script: nil)]
+        document.musicExtensions = [BackupScript(name: "Kept", origin: extensionOrigin, script: nil)]
+        var report = BackupReport()
+        await BackupSources.restoreMusic(document, mode: .replace, report: &report, lx: lx, extensions: extensions)
+        #expect(lx.sources.map(\.id) == ["kept"])
+        #expect(extensions.extensions.map(\.id) == ["kept"])
+        #expect(report.failed.isEmpty)
     }
 
 }
