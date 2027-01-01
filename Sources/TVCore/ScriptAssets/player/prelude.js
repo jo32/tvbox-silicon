@@ -140,7 +140,7 @@
   };
   // The player's own parts. One the video doesn't offer takes no room.
   for (const name of ["Back", "Title", "TitleStatus", "Status", "AirPlay", "PictureSize", "PictureAspect", "Favorite", "PictureInPicture",
-    "ChangeSource", "SkipIntro", "Audio", "Settings", "PlayPause", "SkipBack", "SkipForward", "Next", "Episodes", "Channels", "Guide", "BackToLive",
+    "ChangeSource", "SkipIntro", "Audio", "Settings", "PlayPause", "SkipBack", "SkipForward", "Previous", "Next", "Episodes", "Channels", "Guide", "BackToLive",
     "Unmute", "Danmaku", "Subtitles", "Speed", "Rotate", "FullScreen", "Lock", "SaveFrame", "SeekBar", "ReplayBar", "LiveBadge", "Logo", "Tags"]) {
     views[name] = options => new View("part", { ...(options || {}), name });
   }
