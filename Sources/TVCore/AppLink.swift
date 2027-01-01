@@ -60,10 +60,10 @@ public enum AppLink: Equatable, Sendable {
     }
 
     /// A web page of Yingxia's own: a Watch Together invitation, a shared recommendation, profile or playlist, or the
-    /// website's other pages and feeds. Never a source.
+    /// website's other pages and feeds, or a download of the app. Never a source.
     public static func isOwnPage(_ url: URL) -> Bool {
         guard let host = url.host()?.lowercased() else { return false }
-        return host == WatchRoomService.home.host() || host == Audience.website.host()
+        return host == WatchRoomService.home.host() || host == Audience.website.host() || host == "download.getmegaportal.com"
     }
 
     /// The link for this action, `yingxia://…` with its parts escaped.
