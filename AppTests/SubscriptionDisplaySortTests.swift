@@ -48,7 +48,7 @@ import XCTest
         let copy = try Subscription.parse(Data("#EXTM3U\n#EXTINF:-1,News\nhttps://tv.example/news\n".utf8), origin: origin)
         var entry = SubscriptionEntry(address: origin.absoluteString)
         func source(hidden: Bool = false) -> LocalSubscriptionSource? {
-            LocalSubscriptionSource(entry, document: copy, group: nil, liveHidden: { _ in hidden })
+            LocalSubscriptionSource(entry, document: copy, group: nil, imported: true, liveHidden: { _ in hidden })
         }
         guard case .playlist(let live) = try XCTUnwrap(source()) else { return XCTFail("Expected a playlist") }
         XCTAssertEqual(live.url, origin)
@@ -58,6 +58,26 @@ import XCTest
         entry.liveEnabled = true
         entry.enabled = false
         XCTAssertNil(source())
+    }
+
+    func testRemoteSingleLiveSubscriptionOpensOnItsPlaylist() throws {
+        // A remote m3u subscription with one live source opens directly, like an
+        // imported file (#11348); a remote single site still goes to the list.
+        let origin = try XCTUnwrap(URL(string: "https://tv.example/live.m3u"))
+        let copy = try Subscription.parse(Data("#EXTM3U\n#EXTINF:-1,News\nhttps://tv.example/news\n".utf8), origin: origin)
+        let entry = SubscriptionEntry(address: origin.absoluteString)
+        guard case .playlist = try XCTUnwrap(
+            LocalSubscriptionSource(entry, document: copy, group: nil, imported: false, liveHidden: { _ in false }))
+        else { return XCTFail("Expected a playlist") }
+
+        let siteOrigin = try XCTUnwrap(URL(string: "https://tv.example/one.json"))
+        let siteCopy = try Subscription.parse(
+            Data(#"{"sites":[{"key":"a","name":"a","type":1,"api":"https://api.example/a"}]}"#.utf8),
+            origin: siteOrigin)
+        let siteEntry = SubscriptionEntry(address: siteOrigin.absoluteString)
+        let group = SourceGroup(kind: .subscription(siteEntry.address), title: siteEntry.title, sites: siteCopy.sites)
+        XCTAssertNil(LocalSubscriptionSource(siteEntry, document: siteCopy, group: group,
+                                             imported: false, liveHidden: { _ in false }))
     }
 
     func testPlaylistRemovalOnlyTargetsTheOpenedFileWhenURLsMatch() throws {
@@ -86,7 +106,7 @@ import XCTest
         var entry = SubscriptionEntry(address: origin.absoluteString)
         let group = SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: merged.sites.filter { $0.provenance?.origin == origin })
         func source(_ visible: SourceGroup?) -> LocalSubscriptionSource? {
-            LocalSubscriptionSource(entry, document: copy, group: visible, liveHidden: { _ in false })
+            LocalSubscriptionSource(entry, document: copy, group: visible, imported: true, liveHidden: { _ in false })
         }
         guard case .site(let site) = try XCTUnwrap(source(group)) else { return XCTFail("Expected a source") }
         XCTAssertNotEqual(site.key, site.sourceKey)
@@ -104,7 +124,7 @@ import XCTest
         """.utf8), origin: origin)
         let entry = SubscriptionEntry(address: origin.absoluteString)
         let group = SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: copy.sites.filter { !$0.hidden })
-        XCTAssertNil(LocalSubscriptionSource(entry, document: copy, group: group, liveHidden: { _ in false }))
+        XCTAssertNil(LocalSubscriptionSource(entry, document: copy, group: group, imported: true, liveHidden: { _ in false }))
     }
 }
 #endif
