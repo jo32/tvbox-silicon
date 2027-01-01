@@ -89,7 +89,8 @@ struct MusicMiniPlayer: View {
         HStack(spacing: inline ? 10 : 12) {
             ZStack {
                 let outgoing = motion?.outgoing
-                songLabel(track: outgoing?.track ?? music.track ?? lastTrack, failure: outgoing != nil ? outgoing?.failure : music.failure)
+                songLabel(track: outgoing?.track ?? music.track ?? lastTrack, failure: outgoing != nil ? outgoing?.failure : music.failure,
+                          notice: outgoing != nil ? nil : music.notice)
                     .offset(x: swipe)
                     .opacity(swipe == 0 ? 1 : max(0, 1 - abs(swipe) / max(contentWidth, 120)))
                     .accessibilityHidden(outgoing != nil)
@@ -203,7 +204,7 @@ struct MusicMiniPlayer: View {
         #endif
     }
 
-    private func songLabel(track: MusicTrack?, failure: String?) -> some View {
+    private func songLabel(track: MusicTrack?, failure: String?, notice: String?) -> some View {
         HStack(spacing: inline ? 10 : 12) {
             let cover = MusicArtwork(url: track?.artwork, size: inline ? 28 : 34, fades: true)
             // The cover that flies to and from Continue Playing is the page's own strip's, not a reader's.
@@ -212,6 +213,10 @@ struct MusicMiniPlayer: View {
                 Text(track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                 if let failure {
                     Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(1)
+                } else if let notice, !inline {
+                    // A tap's confirmation while the song plays on (#10479): in the artist's place for
+                    // its few seconds, as the Mac's player bar shows it. The inline strip has no second line.
+                    Text(notice).font(.caption).foregroundStyle(Brand.amber).lineLimit(1)
                 } else if !inline {
                     Text(track?.artistLine ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
