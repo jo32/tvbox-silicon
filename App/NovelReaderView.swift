@@ -935,6 +935,26 @@ struct NovelReaderView: View {
             pageBackground.ignoresSafeArea()
             if model.place != nil || !model.lines.isEmpty {
                 if store.pageTurn == .pages { pager } else { column }
+                // The scrolling column has no running head, so the time and battery sit over its top
+                // corner instead (#11779); taps pass through to the page underneath.
+                if store.pageTurn != .pages, store.showTimeAndBattery {
+                    VStack {
+                        HStack {
+                            Spacer(minLength: 0)
+                            NovelReaderStatusStrip()
+                                .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
+                                .foregroundStyle(store.chromeColor.color ?? colors.text)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(colors.background.opacity(0.85), in: Capsule())
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .opacity(chrome ? 0 : chromeOpacity + 0.25)
+                    .allowsHitTesting(false)
+                }
             } else if let failure = model.failure {
                 // Another source is often the way on (one that needs a web browser never loads on the TV).
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
@@ -3308,17 +3328,15 @@ struct NovelReaderView: View {
                     .padding(.trailing, 8)
             }
             #endif
-            // Off by default (#7956, #8153), at the top of each page; the scrolling column has no such line.
-            if store.pageTurn == .pages {
-                HStack(spacing: 12) {
-                    Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
-                        .labelsHidden().settingsSwitch()
-                        .fixedSize()
-                        .padding(.trailing, 8)
-                }
+            // On unless turned off (#7956, #8153, #11779): the top of each page, or over the scrolling column.
+            HStack(spacing: 12) {
+                Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(L10n.text("Show Time and Battery"), isOn: $store.showTimeAndBattery)
+                    .labelsHidden().settingsSwitch()
+                    .fixedSize()
+                    .padding(.trailing, 8)
             }
             #if !os(tvOS)
             backgroundSettings
