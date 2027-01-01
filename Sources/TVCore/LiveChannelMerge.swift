@@ -6,7 +6,9 @@ import Foundation
 public enum LiveChannelName {
     // Made once: a literal inside `key` is parsed again on every call, and the Live TV list asks for each row it draws.
     nonisolated(unsafe) private static let brackets = /[\[\(【（「『<《][^\]\)】）」』>》]*[\]\)】）」』>》]/
-    nonisolated(unsafe) private static let cctv = /^\s*CCTV[\s\-_]*([0-9]{1,2})\s*(\+|PLUS|K)?/
+    // The digit boundary: CCTV123 is not CCTV-12 with a stray 3, so a third digit ends the CCTV reading
+    // and the name keys as itself instead of merging into CCTV12's lines.
+    nonisolated(unsafe) private static let cctv = /^\s*CCTV[\s\-_]*([0-9]{1,2})(?![0-9])\s*(\+|PLUS|K)?/
     nonisolated(unsafe) private static let picture = /(?:[\s\-_.·|]*(?:HD|FHD|UHD|SD|4K|8K|HEVC|H265|H264|1080[PI]?|720P|576[PI]?|2160P|超高清|高清|超清|标清|蓝光|频道|直播|台))+\s*$/
 
     public static func key(_ name: String) -> String {

@@ -11,6 +11,10 @@ import Testing
     #expect(key("CCTV5+") == key("CCTV-5+"))
     #expect(key("CCTV-4K 超高清") == "CCTV4K" && key("CCTV-4") == "CCTV4")
     #expect(key("CCTV-1") != key("CCTV-10"))
+    // A third digit is not CCTV-12: CCTV123 keys as itself, never into CCTV12's lines.
+    #expect(key("CCTV123") == "CCTV123" && key("CCTV123") != key("CCTV-12"))
+    #expect(key("CCTV-123") != key("CCTV12") && key("CCTV1234") != key("CCTV12"))
+    #expect(key("CCTV-17 财经") == "CCTV17" && key("CCTV12财经") == "CCTV12")
     // Picture words at the end, script and width.
     #expect(key("湖南卫视 HD") == key("湖南卫视"))
     #expect(key("湖南衛視 4K") == key("湖南卫视"))
