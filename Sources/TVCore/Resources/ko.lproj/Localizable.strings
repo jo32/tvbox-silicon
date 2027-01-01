@@ -115,6 +115,8 @@
 "No Sources Yet" = "아직 소스 없음";
 "Add a TVBox subscription in Settings." = "설정에서 TVBox 구독을 추가하세요.";
 "Find a source" = "소스 찾기";
+"Find a subscription" = "구독 찾기";
+"No Matching Subscriptions" = "일치하는 구독 없음";
 "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@" = "이 소스는 Android DEX 및 네이티브 라이브러리가 필요한 플러그인을 사용합니다. 이 플랫폼에는 아직 필요한 호환성 레이어가 없습니다.\n\n%@";
 "Search videos" = "비디오 검색";
 "Search" = "검색";

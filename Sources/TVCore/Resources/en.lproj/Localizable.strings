@@ -115,6 +115,8 @@
 "No Sources Yet" = "No Sources Yet";
 "Add a TVBox subscription in Settings." = "Add a TVBox subscription in Settings.";
 "Find a source" = "Find a source";
+"Find a subscription" = "Find a subscription";
+"No Matching Subscriptions" = "No Matching Subscriptions";
 "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@" = "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@";
 "Search videos" = "Search videos";
 "Search" = "Search";

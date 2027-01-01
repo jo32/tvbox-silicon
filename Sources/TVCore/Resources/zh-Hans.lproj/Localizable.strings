@@ -115,6 +115,8 @@
 "No Sources Yet" = "尚未导入点播源";
 "Add a TVBox subscription in Settings." = "在设置中添加 TVBox 订阅。";
 "Find a source" = "查找订阅中的站点";
+"Find a subscription" = "查找订阅";
+"No Matching Subscriptions" = "没有匹配的订阅";
 "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@" = "这个站点的内容由插件生成，需要 Android DEX 和原生库。此平台尚未完成所需的兼容层。\n\n%@";
 "Search videos" = "搜索影片";
 "Search" = "搜索";

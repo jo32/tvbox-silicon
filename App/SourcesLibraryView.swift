@@ -115,6 +115,20 @@ enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/// Finding one subscription in a long list (#11775): a directory (多仓) adds every subscription it
+/// lists, switched off, so the list can run to hundreds with no way to reach one by name. Matches
+/// what the card shows and what tells same-named subscriptions apart: its title, the viewer's
+/// note and its address.
+enum SubscriptionSearch {
+    static func matches(_ entry: SubscriptionEntry, query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return true }
+        return entry.title.localizedCaseInsensitiveContains(needle)
+            || entry.note.localizedCaseInsensitiveContains(needle)
+            || entry.address.localizedCaseInsensitiveContains(needle)
+    }
+}
+
 #if !os(tvOS)
 /// A subscription with just one live playlist opens on it, imported or remote (#11348);
 /// a single site opens directly only from an imported file. Count the whole document before
@@ -321,6 +335,10 @@ struct SourcesLibraryView: View {
     }
     /// Not saved: a filter forgotten from last time would look like lost subscriptions.
     @State private var subscriptionStatus = SubscriptionStatusFilter.all
+    #if !os(tvOS)
+    /// A subscription's name being looked for in the Subscriptions / Turned Off list (#11775). Not saved, like the status filter.
+    @State private var subscriptionQuery = ""
+    #endif
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -1018,11 +1036,20 @@ struct SourcesLibraryView: View {
         let off = filter == .off || page == .off
         let all = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
         // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
-        let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
+        let byStatus = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
+        #if os(tvOS)
+        let subscriptions = byStatus
+        let searching = false
+        #else
+        // The find field narrows the same way, so Select All in a search turns on, off or removes only what matched (#11775).
+        let subscriptions = byStatus.filter { SubscriptionSearch.matches($0, query: subscriptionQuery) }
+        let searching = !subscriptionQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        #endif
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
         // Hiding grouped subscriptions (#9935) is display only too, and never while selecting, under a status or in the
         // turned-off view, where every card is the way back to managing that subscription. One with a problem keeps its card.
-        let away = hidesGrouped && !off && !selecting && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
+        // A search reaches a filed-away subscription too: hiding grouped ones must not hide the one being looked for.
+        let away = hidesGrouped && !off && !selecting && !searching && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
         let visible = away.isEmpty ? subscriptions
             : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
         let shown = subscriptionOrder.sorted(visible, hasError: { store.subscriptionErrors[$0.address] != nil })
@@ -1030,7 +1057,20 @@ struct SourcesLibraryView: View {
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: visible.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
                        headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
-            subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
+            #if !os(tvOS)
+            // A directory can leave hundreds here (#11775); a list that fits on a screen needs no field.
+            if all.count > 12 {
+                SourceFilterField(query: $subscriptionQuery, placeholder: L10n.text("Find a subscription"))
+                    .accessibilityIdentifier("sources.subscriptions.find")
+            }
+            #endif
+            if subscriptions.isEmpty, !all.isEmpty {
+                Text(L10n.text("No Matching Subscriptions"))
+                    .font(LibraryFont.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
+            } else {
+                subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: searching ? [] : collections)
+            }
         }
     }
 
