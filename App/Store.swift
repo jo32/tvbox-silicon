@@ -4023,6 +4023,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
+        // #11715: on Apple TV nothing opens until this finishes, so a slow resume looks like no response at all.
+        // The stages are timed into the diagnostic log below, so the next report says which one took the seconds:
+        // the detail (a cold plugin or the source's server), the playback resolve, or neither (before or after here).
+        let began = Date()
+        var detailBegan: Date?, playbackBegan: Date?
+        var detailSeconds = 0.0, playbackSeconds = 0.0
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
         // Played into the credits counts as finished here too (#10620), with this title's marked
@@ -4061,6 +4067,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // What the source's episodes lacked when the saved one wasn't among them, for the failure report.
         var missing: String?
         do {
+            detailBegan = Date()
             // Plugin/API sources resolve an episode again. Direct-file APIs must refresh
             // their detail first so an expiring media address never becomes a resume shortcut.
             let useCache = site.type == 3 || site.type == 4
@@ -4081,6 +4088,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
                 throw TVError.unsupported(entry.context.episodeUnavailableMessage(stoppedAt: entry.position))
             }
+            detailSeconds = detailBegan.map { Date().timeIntervalSince($0) } ?? 0
+            playbackBegan = Date()
             var channel: Channel
             do { channel = try await client.playback(episode) }
             catch {
@@ -4117,7 +4126,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     video = fresh; episode = refreshed; channel = renewed
                 }
             }
+            playbackSeconds = playbackBegan.map { Date().timeIntervalSince($0) } ?? 0
             guard !Task.isCancelled, playing == previousPlayback, subscription?.origin == config.origin else { return }
+            Diagnostics.shared.record(.info, "catalog", String(format: "resume source=%@ type=%d detail=%.2fs playback=%.2fs total=%.2fs",
+                                                               entry.context.sourceKey, site.type, detailSeconds, playbackSeconds,
+                                                               Date().timeIntervalSince(began)))
             // A source whose details carry no poster keeps the one saved with the entry.
             playing = catalogChannel(channel, video: video.keepingPoster(entry.context.poster, headers: entry.context.posterHeaders),
                                      episode: episode, client: client, resumePosition: finished ? 0 : entry.resumePosition)
@@ -4138,6 +4151,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) failed after something else started")
                 return
             }
+            if detailSeconds == 0, let detailBegan { detailSeconds = Date().timeIntervalSince(detailBegan) }
+            if playbackSeconds == 0, let playbackBegan { playbackSeconds = Date().timeIntervalSince(playbackBegan) }
+            Diagnostics.shared.record(.info, "catalog", String(format: "resume source=%@ type=%d detail=%.2fs playback=%.2fs total=%.2fs failed",
+                                                               entry.context.sourceKey, site.type, detailSeconds, playbackSeconds,
+                                                               Date().timeIntervalSince(began)))
             Diagnostics.shared.failure("catalog", "resume source=\(entry.context.sourceKey)" + (missing.map { " missing=\($0)" } ?? ""), error)
             self.error = L10n.text("Unable to resume playback: %@", error.localizedDescription)
         }
