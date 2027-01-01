@@ -68,3 +68,19 @@ private func signed(_ json: String, by key: Curve25519.Signing.PrivateKey) throw
     #expect(try !account(["apple", "telegram"]).appleRevocationSignsOut)
     #expect(try !account(["telegram"]).appleRevocationSignsOut)
 }
+
+/// #11731: the account page's list is the server's, which stops short of everything sent; this
+/// device's own messages join it, newest first, without repeating one the server listed.
+@Test func accountFeedbackAddsThisDevicesOwnBack() {
+    let feedback = Account.Feedback(sent: 3, fixed: 0, adopted: 1, declined: 0, points: 0, rewardDays: 0, issues: [
+        Account.Feedback.Issue(number: 30, title: "Newest listed", status: "open", sent: 300, tier: nil),
+        Account.Feedback.Issue(number: 10, title: "Oldest listed", status: "adopted", sent: 100, tier: nil),
+    ])
+    func sent(_ number: Int, _ at: Double) -> Feedback.Sent {
+        Feedback.Sent(number: number, url: URL(string: "https://example.com/\(number)")!, title: "Sent \(number)",
+                      kind: .bug, date: Date(timeIntervalSince1970: at), hash: nil, seen: 0, tier: nil, key: nil)
+    }
+    let merged = feedback.issues(merging: [sent(30, 300), sent(20, 200)])
+    #expect(merged.map(\.number) == [30, 20, 10])
+    #expect(merged[1].status == "sent" && merged[0].status == "open")
+}

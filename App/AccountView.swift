@@ -828,7 +828,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func feedbackSection(_ account: Account) -> some View {
-        if !account.feedback.issues.isEmpty {
+        if !account.feedback.issues.isEmpty || !Feedback.sent().isEmpty {
             // One summary row: the list of messages opens on its own page, so a member with many
             // feedback items doesn't scroll past the whole list to reach the rest of the account (#2419).
             SettingsGroup {
@@ -842,11 +842,12 @@ struct AccountView: View {
 
     /// Not private: `-qaPage account-feedback` (QAAccountFeedback) opens it by itself.
     func feedbackPage(_ feedback: Account.Feedback) -> some View {
-        let sent = Feedback.sent().filter { $0.key != nil }
+        // This device's own join the server's list (#11731), as Send Feedback lists both.
+        let sent = Feedback.sent()
         return SettingsPage(title: L10n.text("Your Feedback"), symbol: "paperplane.fill",
                      subtitle: L10n.text("%lld sent · %lld adopted", feedback.sent, feedback.used), glassCards: true) {
             SettingsGroup(footer: feedbackNote(feedback)) {
-                ForEach(feedback.issues) { issue in
+                ForEach(feedback.issues(merging: sent)) { issue in
                     issueRow(issue, sent: sent.first { $0.number == issue.number })
                 }
             }
@@ -963,6 +964,7 @@ struct AccountView: View {
         case "declined": L10n.text("Not planned")
         case "duplicate": L10n.text("Duplicate")
         case "closed": L10n.text("Feedback status: closed")
+        case "sent": L10n.text("Sent")
         default: L10n.text("Feedback status: open")
         }
     }
@@ -971,6 +973,7 @@ struct AccountView: View {
         case "fixed", "adopted": "checkmark.circle.fill"
         case "declined", "duplicate": "minus.circle.fill"
         case "closed": "checkmark.circle"
+        case "sent": "paperplane.circle"
         default: "circle.dotted"
         }
     }

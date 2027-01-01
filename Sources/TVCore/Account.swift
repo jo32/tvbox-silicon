@@ -59,6 +59,20 @@ public struct Account: Codable, Sendable, Equatable {
             let known = Set(numbers)
             return issues.filter { !known.contains($0.number) }.sorted { $0.sent > $1.sent }
         }
+
+        /// The account's messages with this device's own added back, newest first (#11731): the
+        /// server's list stops short of everything sent, so the account page showed about twenty
+        /// of twenty-eight while Send Feedback, which lists this device's own, showed them all.
+        /// One the server didn't list keeps no status but "sent": how it is doing is asked when
+        /// its row opens, as Send Feedback asks.
+        public func issues(merging sent: [Feedback.Sent]) -> [Issue] {
+            let known = Set(issues.map(\.number))
+            let local = sent.filter { !known.contains($0.number) }.map {
+                Issue(number: $0.number, title: $0.title, status: "sent",
+                      sent: $0.date.timeIntervalSince1970, tier: $0.tier)
+            }
+            return (issues + local).sorted { $0.sent > $1.sent }
+        }
     }
 
     /// Points (yingxia-accounts src/points.ts): what the person's help is worth, with the rules so the app can explain
