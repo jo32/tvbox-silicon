@@ -3656,6 +3656,7 @@
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它還能邊看邊翻譯字幕：在播放器的「字幕」選單裡開啟「用助理翻譯」。";
 "Check All" = "全部檢測";
 "Checking %@ of %@" = "正在檢測 %@/%@";
+"Add to Watch Now" = "加入「立即觀看」";
 "Remove from Watch Now" = "從「立即觀看」中移除";
 "Edit Watch Now" = "編輯「立即觀看」";
 "This source has nothing to show here right now. Open it to browse." = "這個點播來源暫時沒有可顯示的內容，打開它瀏覽吧。";

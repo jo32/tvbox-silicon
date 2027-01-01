@@ -3656,6 +3656,7 @@
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "視聴しながら字幕を翻訳することもできます。プレーヤーの「字幕」メニューで「アシスタントで翻訳」をオンにしてください。";
 "Check All" = "すべて確認";
 "Checking %@ of %@" = "確認中 %@/%@";
+"Add to Watch Now" = "「今すぐ観る」に追加";
 "Remove from Watch Now" = "「今すぐ観る」から外す";
 "Edit Watch Now" = "「今すぐ観る」を編集";
 "This source has nothing to show here right now. Open it to browse." = "このソースには今表示できるものがありません。開いて見てください。";

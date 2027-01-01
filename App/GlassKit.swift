@@ -1429,12 +1429,18 @@ extension View {
         contextMenu { PinTabButton(pinned: pinned, toggle: toggle) }
     }
 
-    /// A source category chip's long-press menu (#4157): pin it, move it one place either way, or
-    /// hide it. A move past either end is left out rather than shown dead.
-    func tabLayoutMenu(pinned: Bool, canMoveLeft: Bool, canMoveRight: Bool,
-                       pin: @escaping () -> Void, move: @escaping (Int) -> Void, hide: @escaping () -> Void) -> some View {
+    /// A source category chip's long-press menu (#4157): pin it, move it one place either way, put it
+    /// on Watch Now as a row of its own (#7226), or hide it. A move past either end is left out rather
+    /// than shown dead.
+    func tabLayoutMenu(pinned: Bool, canMoveLeft: Bool, canMoveRight: Bool, onWatchNow: Bool,
+                       pin: @escaping () -> Void, move: @escaping (Int) -> Void,
+                       watchNow: @escaping () -> Void, hide: @escaping () -> Void) -> some View {
         contextMenu {
             PinTabButton(pinned: pinned, toggle: pin)
+            Button(action: watchNow) {
+                Label(L10n.text(onWatchNow ? "Remove from Watch Now" : "Add to Watch Now"),
+                      menuIcon: onWatchNow ? "minus.circle" : "rectangle.stack.badge.plus")
+            }
             if canMoveLeft {
                 Button { move(-1) } label: { Label(L10n.text("Move Left"), menuIcon: "arrow.left") }
             }

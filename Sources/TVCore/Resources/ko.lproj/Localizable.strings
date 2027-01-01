@@ -3656,6 +3656,7 @@
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "보면서 자막을 번역할 수도 있습니다. 플레이어의 자막 메뉴에서 '어시스턴트로 번역'을 켜세요.";
 "Check All" = "모두 확인";
 "Checking %@ of %@" = "확인 중 %@/%@";
+"Add to Watch Now" = "‘지금 보기’에 추가";
 "Remove from Watch Now" = "‘지금 보기’에서 제거";
 "Edit Watch Now" = "‘지금 보기’ 편집";
 "This source has nothing to show here right now. Open it to browse." = "이 소스에는 지금 표시할 항목이 없습니다. 열어서 둘러보세요.";
