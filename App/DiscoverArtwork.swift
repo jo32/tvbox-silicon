@@ -135,7 +135,9 @@ actor DiscoverPainter {
     /// `blurBottom`, fading into the colour from `fadeTop` down to `fadeBottom`.
     private struct Foot {
         var blurTop = 0.62, blurBottom = 0.38, fadeTop = 0.52, fadeBottom = 0.015
-        static let short = Foot(blurTop: 0.36, blurBottom: 0.14, fadeTop: 0.3, fadeBottom: 0)
+        /// A poster in a phone's or an upright iPad's hero: sharp down to where the title starts. People stand in the middle of
+        /// posters, and the usual foot blurred their faces away.
+        static let upright = Foot(blurTop: 0.44, blurBottom: 0.24, fadeTop: 0.42, fadeBottom: 0.06)
     }
 
     private func render(_ url: URL, headers: [String: String], soft: Bool, shortFootWhenWide: Bool) async -> DiscoverPaint? {
@@ -147,7 +149,11 @@ actor DiscoverPainter {
         if shortFootWhenWide && decoded.width > decoded.height {
             return DiscoverPaint(image: decoded, red: rgb.0, green: rgb.1, blue: rgb.2, card: true)
         }
+        #if os(iOS)
+        let foot = decoded.height > decoded.width ? Foot.upright : Foot()
+        #else
         let foot = Foot()
+        #endif
         #if os(iOS)
         // On Mac, Core Image can leave Metal's shared archive locked when the iOS app is suspended.
         if ProcessInfo.processInfo.isiOSAppOnMac {
