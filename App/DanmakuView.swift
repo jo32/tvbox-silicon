@@ -530,7 +530,7 @@ private struct DanmakuMotionPickers: View {
         if fancy {
             Picker(selection: Binding(get: { DanmakuFancy.clampedRatio(fancyRatio) }, set: { fancyRatio = $0 })) {
                 ForEach(DanmakuFancy.ratios, id: \.self) { Text(DanmakuStyle.percent($0)).tag($0) }
-            } label: { Label(L10n.text("Fancy Share"), menuIcon: "sparkles") }
+            } label: { Label(L10n.text("How Many Are Fancy"), menuIcon: "line.3.horizontal.decrease") }
             .pickerStyle(.menu)
             .accessibilityIdentifier("danmaku.fancyRatio")
         }
@@ -562,6 +562,8 @@ final class DanmakuEngine: @unchecked Sendable {
     private var scroll = true, top = true, bottom = true
     private var fancy = false, fancyRatio = DanmakuFancy.standardRatio
     private var fontSize: CGFloat = 24
+    /// The settings preview repeats nine sentences: picked by words alone, most languages would only ever show one style.
+    private var sampling: Bool { revision.hasPrefix(DanmakuSamples.revision) }
     private let outline: CGFloat
     init(outline: CGFloat = 6) { self.outline = outline }
     private var next = 0
@@ -578,6 +580,9 @@ final class DanmakuEngine: @unchecked Sendable {
     private static let step = 0.25
     /// Rendered text, reused: busy tracks repeat the same few words, and drawing text is the costly part.
     private var images: [String: CGImage] = [:]
+    /// What they take in memory. Counted in pictures alone, 400 of a 4K screen's were about 180 MB.
+    private var imageBytes = 0
+    private static let mostImages = 400, mostImageBytes = 64 << 20
     /// Dense tracks (Dandanplay merges several sites, up to 30,000 comments) would otherwise measure and draw
     /// dozens of comments in one frame and stall it; the rest wait a frame, and those a second late are dropped.
     private static let perFrame = 4, onScreen = 150
@@ -677,7 +682,7 @@ final class DanmakuEngine: @unchecked Sendable {
                 // A decorated comment reserves its whole drawn width (a meteor's tail included), so the
                 // lane behind it can't rear-end the decoration. The viewer's own comment stays plain:
                 // its frame already marks it.
-                let kind = fancy && comment.viewer?.mine != true ? DanmakuFancy.kind(for: comment.text, ratio: fancyRatio) : nil
+                let kind = fancy && comment.viewer?.mine != true ? DanmakuFancy.kind(for: sampling ? "\(comment.time)" + comment.text : comment.text, ratio: fancyRatio) : nil
                 let width = kind.map { DanmakuFancy.width(comment.text, size: font, kind: $0) } ?? DanmakuText.width(comment.text, size: font)
                 // Placed at `time`, not the comment's own time, so a comment that waited a frame doesn't start off-screen.
                 guard let placement = layout.place(comment, width: width, at: time),
@@ -730,8 +735,13 @@ final class DanmakuEngine: @unchecked Sendable {
         let rendered = kind.map { DanmakuFancy.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline, kind: $0) }
             ?? DanmakuText.image(comment.text, color: comment.color, size: size, scale: scale, outline: outline, framed: mine)
         guard let image = rendered else { return nil }
-        if images.count >= 400 { images.removeAll(keepingCapacity: true) }
+        let bytes = image.bytesPerRow * image.height
+        if images.count >= Self.mostImages || imageBytes + bytes > Self.mostImageBytes {
+            images.removeAll(keepingCapacity: true)
+            imageBytes = 0
+        }
         images[key] = image
+        imageBytes += bytes
         return image
     }
 
@@ -766,7 +776,7 @@ enum DanmakuText {
     // NSCache is thread-safe; comments are drawn on the main thread anyway.
     nonisolated(unsafe) private static let fonts = NSCache<NSNumber, CTFont>()
     /// Creating the font is far slower than laying out a line, and every comment is measured: keep one per size.
-    private static func font(_ size: CGFloat) -> CTFont {
+    static func font(_ size: CGFloat) -> CTFont {
         if let font = fonts.object(forKey: size as NSNumber) { return font }
         let base = CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
         let font = CTFontCreateCopyWithSymbolicTraits(base, size, nil, .traitBold, .traitBold) ?? base

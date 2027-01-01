@@ -42,7 +42,7 @@ enum DanmakuFancy {
     }
 
     /// How much wider than the plain text a decorated comment is drawn, in points at text `size`.
-    /// The lanes are reserved from this width, not the text's, so a meteor's tail can't be rear-ended.
+    /// The lanes are reserved from this width, not the text's, so nothing runs into a meteor's tail.
     static func width(_ text: String, size: CGFloat, kind: DanmakuFancyKind) -> Double {
         DanmakuText.width(text, size: size) + Double(extraWidth(kind, size: size))
     }
@@ -53,7 +53,7 @@ enum DanmakuFancy {
         let th = size * 1.15
         switch kind {
         case .badge: return th * 1.1 + th * 0.28 + th * 0.5 // avatar, gap, frame padding
-        case .meteor: return th * 4.0 + th * 0.6 + th * 0.35 // tail, head, gap
+        case .meteor: return th * (1.15 / 2 + 0.5 + 1.5) // head, gap, the tail past the text
         case .glitch: return th * 0.35
         case .comic: return th * 1.1
         case .ice: return th * 0.9
@@ -65,20 +65,9 @@ enum DanmakuFancy {
         case .badge: 1.32
         case .meteor: 1.15
         case .glitch: 1.25
-        case .comic: 1.55
+        case .comic: 1.45
         case .ice: 1.35
         }
-    }
-
-    // NSCache is thread-safe; comments are drawn on the main thread anyway.
-    nonisolated(unsafe) private static let fonts = NSCache<NSNumber, CTFont>()
-
-    private static func font(_ size: CGFloat) -> CTFont {
-        if let font = fonts.object(forKey: size as NSNumber) { return font }
-        let base = CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
-        let font = CTFontCreateCopyWithSymbolicTraits(base, size, nil, .traitBold, .traitBold) ?? base
-        fonts.setObject(font, forKey: size as NSNumber)
-        return font
     }
 
     private static func line(_ text: String, font: CTFont, color: CGColor, strokeWidth: CGFloat? = nil) -> CTLine {
@@ -102,11 +91,13 @@ enum DanmakuFancy {
     /// width in percent of the text size, as there.
     static func image(_ text: String, color: UInt32, size: CGFloat, scale: CGFloat,
                       outline edge: CGFloat = 6, kind: DanmakuFancyKind) -> CGImage? {
-        let font = font(size)
+        let font = DanmakuText.font(size)
         let red = CGFloat(color >> 16 & 0xFF) / 255, green = CGFloat(color >> 8 & 0xFF) / 255, blue = CGFloat(color & 0xFF) / 255
         let dark = 0.299 * red + 0.587 * green + 0.114 * blue < 0.25
         let fill = line(text, font: font, color: CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
-        let outline = line(text, font: font, color: CGColor(gray: dark ? 1 : 0, alpha: dark ? 0.8 : 0.7), strokeWidth: edge)
+        // A comic's lettering has a heavy edge, which also keeps white words off the yellow.
+        let outline = line(text, font: font, color: CGColor(gray: dark ? 1 : 0, alpha: dark ? 0.8 : kind == .comic ? 0.95 : 0.7),
+                           strokeWidth: kind == .comic ? edge * 2 : edge)
         var ascent: CGFloat = 0, descent: CGFloat = 0
         let textWidth = CTLineGetTypographicBounds(fill, &ascent, &descent, nil)
         let th = size * 1.15
@@ -128,7 +119,7 @@ enum DanmakuFancy {
             drawGlitchEchoes(context, text: text, font: font, th: th, x: textX,
                              baseline: (height - ascent - descent) / 2 + descent, bounds: bounds)
         case .comic:
-            drawComic(context, bounds: bounds, th: th)
+            drawComic(context, bounds: bounds, th: th, yellow: red > 0.7 && green > 0.55 && blue < 0.5)
             textX = th * 0.55
         case .ice:
             drawIce(context, bounds: bounds, th: th)
@@ -163,38 +154,34 @@ enum DanmakuFancy {
         return disc.maxX + th * 0.28
     }
 
-    /// A fading mint tail and a bright head before the text; returns where the text starts.
+    /// A bright head leading the text and a mint tail streaming back behind it, as comments fly leftwards. The tail is
+    /// broad and soft: a thin bright line there would strike the words through. Returns where the text starts.
     private static func drawMeteor(_ context: CGContext, bounds: CGRect, th: CGFloat) -> CGFloat {
-        let tail = th * 4.0, headRadius = th * 0.3, cy = bounds.height / 2
-        let headX = tail + headRadius
-        if let space = CGColorSpace(name: CGColorSpace.sRGB),
-           let glow = CGGradient(colorsSpace: space,
-                                 colors: [rgb(0x3EE6B4, 0), rgb(0x3EE6B4, 0.22)] as CFArray, locations: [0, 1]) {
+        let cy = bounds.height / 2, glow = bounds.height / 2, headRadius = th * 0.18
+        let head = CGPoint(x: glow, y: cy)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return glow + th * 0.5 }
+        if let tail = CGGradient(colorsSpace: space, colors: [rgb(0x3EE6B4, 0.6), rgb(0x3EE6B4, 0.3), rgb(0x3EE6B4, 0)] as CFArray,
+                                 locations: [0, 0.5, 1]) {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: head.x, y: cy + th * 0.4))
+            path.addQuadCurve(to: CGPoint(x: bounds.maxX, y: cy), control: CGPoint(x: bounds.maxX * 0.6, y: cy + th * 0.36))
+            path.addQuadCurve(to: CGPoint(x: head.x, y: cy - th * 0.4), control: CGPoint(x: bounds.maxX * 0.6, y: cy - th * 0.36))
+            // Round in front, inside the glow: a straight edge showed there.
+            path.addArc(center: head, radius: th * 0.4, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: true)
+            path.closeSubpath()
             context.saveGState()
-            let band = CGRect(x: 0, y: cy - th * 0.22, width: tail + headRadius, height: th * 0.44)
-            context.addPath(CGPath(roundedRect: band, cornerWidth: th * 0.22, cornerHeight: th * 0.22, transform: nil))
+            context.addPath(path)
             context.clip()
-            context.drawLinearGradient(glow, start: CGPoint(x: band.minX, y: cy), end: CGPoint(x: band.maxX, y: cy), options: [])
+            context.drawLinearGradient(tail, start: head, end: CGPoint(x: bounds.maxX, y: cy), options: .drawsBeforeStartLocation)
             context.restoreGState()
         }
-        if let space = CGColorSpace(name: CGColorSpace.sRGB),
-           let core = CGGradient(colorsSpace: space,
-                                 colors: [rgb(0xBFFFE6, 0), rgb(0xBFFFE6, 0.55), CGColor(gray: 1, alpha: 0.95)] as CFArray,
-                                 locations: [0, 0.6, 1]) {
-            context.saveGState()
-            let band = CGRect(x: tail * 0.15, y: cy - th * 0.08, width: tail * 0.85 + headRadius, height: th * 0.16)
-            context.addPath(CGPath(roundedRect: band, cornerWidth: th * 0.08, cornerHeight: th * 0.08, transform: nil))
-            context.clip()
-            context.drawLinearGradient(core, start: CGPoint(x: band.minX, y: cy), end: CGPoint(x: band.maxX, y: cy), options: [])
-            context.restoreGState()
-        }
-        for (radius, alpha) in [(headRadius * 3, 0.18), (headRadius * 1.8, 0.4)] {
-            context.setFillColor(rgb(0x8FFFD9, alpha))
-            context.fillEllipse(in: CGRect(x: headX - radius, y: cy - radius, width: radius * 2, height: radius * 2))
+        if let halo = CGGradient(colorsSpace: space, colors: [rgb(0xBFFFE6, 0.95), rgb(0x8FFFD9, 0.45), rgb(0x8FFFD9, 0)] as CFArray,
+                                 locations: [0, 0.45, 1]) {
+            context.drawRadialGradient(halo, startCenter: head, startRadius: 0, endCenter: head, endRadius: glow, options: [])
         }
         context.setFillColor(CGColor(gray: 1, alpha: 1))
-        context.fillEllipse(in: CGRect(x: headX - headRadius, y: cy - headRadius, width: headRadius * 2, height: headRadius * 2))
-        return headX + headRadius + th * 0.35
+        context.fillEllipse(in: CGRect(x: head.x - headRadius, y: cy - headRadius, width: headRadius * 2, height: headRadius * 2))
+        return head.x + th * 0.5
     }
 
     /// Cyan and magenta echoes offset behind the text, with two slice bars over it.
@@ -210,21 +197,21 @@ enum DanmakuFancy {
         context.fill(CGRect(x: bounds.width * 0.62, y: th * 0.2, width: bounds.width * 0.3, height: max(1.5, th * 0.07)))
     }
 
-    /// A yellow comic burst with a black edge behind the text.
-    private static func drawComic(_ context: CGContext, bounds: CGRect, th: CGFloat) {
+    /// A comic burst with a black edge behind the text: yellow, or red behind words that are yellow themselves.
+    private static func drawComic(_ context: CGContext, bounds: CGRect, th: CGFloat, yellow: Bool) {
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
         let path = CGMutablePath()
         let spikes = 14
         for i in 0..<(spikes * 2) {
             let angle = CGFloat(i) * .pi / CGFloat(spikes)
-            let rx = bounds.width / 2 * (i.isMultiple(of: 2) ? 1 : 0.88)
-            let ry = bounds.height / 2 * (i.isMultiple(of: 2) ? 1 : 0.82)
+            let rx = (bounds.width / 2 - th * 0.06) * (i.isMultiple(of: 2) ? 1 : 0.88)
+            let ry = (bounds.height / 2 - th * 0.06) * (i.isMultiple(of: 2) ? 1 : 0.82)
             let point = CGPoint(x: center.x + cos(angle) * rx, y: center.y + sin(angle) * ry)
             if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
         }
         path.closeSubpath()
         context.addPath(path)
-        context.setFillColor(rgb(0xFFC400, 0.92))
+        context.setFillColor(rgb(yellow ? 0xE5352B : 0xFFB800, 0.94))
         context.fillPath()
         context.addPath(path)
         context.setStrokeColor(CGColor(gray: 0, alpha: 0.85))
@@ -237,7 +224,7 @@ enum DanmakuFancy {
         let plate = CGPath(roundedRect: bounds, cornerWidth: th * 0.32, cornerHeight: th * 0.32, transform: nil)
         if let space = CGColorSpace(name: CGColorSpace.sRGB),
            let gradient = CGGradient(colorsSpace: space,
-                                     colors: [rgb(0x7DD3FC, 0.34), rgb(0xE0F2FE, 0.14)] as CFArray, locations: [0, 1]) {
+                                     colors: [rgb(0x0284C7, 0.5), rgb(0x38BDF8, 0.28)] as CFArray, locations: [0, 1]) {
             context.saveGState()
             context.addPath(plate)
             context.clip()

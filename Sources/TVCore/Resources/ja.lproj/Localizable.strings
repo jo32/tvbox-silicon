@@ -2260,6 +2260,9 @@
 "Display" = "表示";
 "Comment Types" = "弾幕の種類";
 "Colored Comments" = "カラー弾幕";
+"Fancy Comments" = "デコ弾幕";
+"How Many Are Fancy" = "デコ弾幕の割合";
+"Fancy Comments draws some of them as a badge, a meteor, a glitch, a comic burst or a sheet of ice." = "「デコ弾幕」をオンにすると、一部のコメントがバッジ、流星、グリッチ、コミック風の吹き出し、氷のデザインで表示されます。";
 "Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures." = "「カラー弾幕」をオフにすると、すべての弾幕が白で表示され、明るい画面でも読みやすくなります。";
 "Blocked Words" = "NG ワード";
 "Add a word or /pattern/" = "単語または /パターン/ を追加";
