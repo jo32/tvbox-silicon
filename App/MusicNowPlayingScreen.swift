@@ -620,9 +620,10 @@ struct MusicNowPlayingScreen: View {
             // player is up (#11653) the style picker changes nothing on screen, so offer the
             // way back to the app's own player instead, as the other laid-out pages do; the
             // style picked before applies again once the layout is off.
-            if PlayerLayoutLibrary.shared.redraws(.musicPlayer) != nil {
-                Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }
-            } else {
+            if PlayerLayoutLibrary.shared.redraws(.musicPlayer) != nil || PlayerLayoutLibrary.shared.standardPages.contains(.musicPlayer) {
+                StandardLayoutButton(page: .musicPlayer)
+            }
+            if PlayerLayoutLibrary.shared.redraws(.musicPlayer) == nil {
                 Picker(selection: $skin) {
                     MusicPlayerStyleChoices()
                 } label: {

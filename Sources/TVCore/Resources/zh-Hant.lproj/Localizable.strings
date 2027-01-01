@@ -5691,6 +5691,7 @@
 "“%@” can't be a file of a layout project." = "「%@」不能作為版面專案的檔案。";
 "The page has no Episodes, so nothing could be played." = "頁面裡沒有 Episodes，無法播放任何內容。";
 "Use Standard Layout" = "使用標準版面";
+"Use This Layout" = "使用此版面";
 "New Project" = "新增專案";
 "Add File" = "加入檔案";
 "Copy Page Guide" = "複製頁面指南";

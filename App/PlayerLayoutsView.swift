@@ -95,7 +95,7 @@ struct PlayerLayoutsView: View {
                     ForEach([.standard] + library.items.map(LayoutPick.mine)) { pick in
                         RouteLink { LayoutDetailPage(pick) } label: { LayoutCard(pick: pick).frame(width: 172) }.buttonStyle(.plain)
                             .contextMenu {
-                                if !pick.inUse { Button { desk.use(pick) } label: { Label(L10n.text("Use"), menuIcon: "checkmark") } }
+                                if !pick.inUseWhole { Button { desk.use(pick) } label: { Label(L10n.text("Use"), menuIcon: "checkmark") } }
                                 LayoutMenu(pick: pick, desk: desk)
                             }
                     }

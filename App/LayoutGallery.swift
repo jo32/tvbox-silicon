@@ -352,8 +352,8 @@ struct LayoutDetailPage: View {
                 }.buttonStyle(.plain)
             } else { Text(pick.author).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)) }
             HStack(spacing: 10) {
-                Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUse { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUse ? "In Use" : "Use")) }.frame(minWidth: 70) }
-                    .buttonStyle(LayoutButtonStyle()).disabled(pick.inUse && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
+                Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUseWhole { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUseWhole ? "In Use" : "Use")) }.frame(minWidth: 70) }
+                    .buttonStyle(LayoutButtonStyle()).disabled(pick.inUseWhole && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
                 Button { desk.trying = .init(pick: pick, page: shown) } label: { Label(L10n.text("Preview"), systemImage: "play.fill") }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.try")
                 if let layout, !isMine { heart(layout) }
             }.padding(.top, 8)

@@ -115,7 +115,9 @@ import Testing
         let mine = try await library.keep(PlayerLayoutLibrary.template, named: "Mine"), before = library.project(of: mine.id)
         library.choose(mine.id)
         let copy = try await library.duplicate(mine.id)
-        #expect(copy.id != mine.id && copy.name != mine.name && library.project(of: copy.id) == before && library.chosen == mine.id)
+        #expect(copy.id != mine.id && copy.name == "Standard 3" && library.project(of: copy.id) == before && library.chosen == mine.id)
+        // A copy of a copy counts on: no "Standard 3 2".
+        #expect(try await library.duplicate(copy.id).name == "Standard 4")
         // Into a duplicate: the project itself stays as it is.
         let tried = try await library.take(example, named: "Gallery", from: "g", into: mine.id, .merge([.detail, .album]), duplicate: true)
         #expect(library.project(of: mine.id) == before && tried.pages == ["player", "detail", "album"] && tried.copyOf == "g")
@@ -130,6 +132,29 @@ import Testing
         #expect(library.project == now)
         try await library.restore(mine, #require(before))
         #expect(library.project == before && library.items.first { $0.id == mine.id } == mine)
+    }
+
+    @MainActor @Test func onePageCanGoStandardAlone() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        let item = try await library.keep(try #require(LayoutProject.example))
+        library.choose(item.id)
+        #expect(library.drawn(.books) != nil && library.drawn(.comics) != nil)
+        // The bookshelf alone goes back to the app's own page; the comics shelf keeps the layout (#11666).
+        library.useStandard(.books)
+        #expect(library.drawn(.books) == nil && library.drawing(.books) == nil && library.drawn(.comics) != nil)
+        #expect(library.chosen == item.id)
+        // Kept across launches, and the same menu brings the page back.
+        let again = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(again.standardPages == [.books] && again.drawn(.books) == nil)
+        again.useLayout(.books)
+        #expect(again.drawn(.books) != nil && again.standardPages.isEmpty)
+        // Picking the layout in use again takes it whole.
+        again.useStandard(.books)
+        again.choose(item.id)
+        #expect(again.standardPages.isEmpty && again.drawn(.books) != nil)
     }
 
     /// The app's own pages as a project: what everybody's first change starts from has to hold together, every page of it.

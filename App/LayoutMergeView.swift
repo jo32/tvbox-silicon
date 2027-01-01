@@ -243,7 +243,7 @@ struct LayoutTryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { dismiss() }.accessibilityIdentifier("layoutTry.done") }
                 ToolbarItem(placement: .confirmationAction) {
-                    if using { ProgressView() } else if !pick.inUse { Button(L10n.text("Use"), action: use).disabled(project == nil).accessibilityIdentifier("layoutTry.use") }
+                    if using { ProgressView() } else if !pick.inUseWhole { Button(L10n.text("Use"), action: use).disabled(project == nil).accessibilityIdentifier("layoutTry.use") }
                 }
             }
         }

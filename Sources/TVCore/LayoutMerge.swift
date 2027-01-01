@@ -101,8 +101,7 @@ extension PlayerLayoutLibrary {
         let copy = try await keep(project, named: item.name, from: origin ?? item.copyOf)
         // Called by a name of the viewer's own: the copy by that name too, told apart as the others are.
         if let own = item.note {
-            let taken = Set(items.map(\.displayName))
-            note(copy.id, (2...).lazy.map { "\(own) \($0)" }.first { !taken.contains($0) } ?? own)
+            note(copy.id, Self.next(own, Set(items.map(\.displayName))))
         }
         return items.first { $0.id == copy.id } ?? copy
     }

@@ -409,7 +409,7 @@ struct DiscoverDetailView: View {
                 ScrollView {
                     #if os(iOS)
                     LayoutDetail(page: .detail, title: layoutTitle, part: { name, _ in layoutPart(name, width: width) }) { blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size) }
-                    if let page = PlayerLayoutLibrary.shared.project?.pages[.detail], !page.standard, let details { tmdbLink(details) }
+                    if let page = PlayerLayoutLibrary.shared.drawn(.detail)?.pages[.detail], !page.standard, let details { tmdbLink(details) }
                     #else
                     blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size)
                     #endif
