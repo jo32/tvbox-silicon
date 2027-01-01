@@ -2841,6 +2841,10 @@ private struct SiteContentView: View {
     /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
     private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
     @State private var query = ""
+    /// The search filters picked on this page: the next word is searched with them too, and the bar shows them.
+    @State private var searchChoices: [String: String] = [:]
+    /// The search filters on screen, which come and go with the search (`lingers`).
+    @State private var shownSearchFilters: [CategoryFilter]??
     #if !os(tvOS)
     /// The Mac's search field has the keyboard: Recent Searches show then (#3854).
     @FocusState private var searchFocused: Bool
@@ -2959,6 +2963,12 @@ private struct SiteContentView: View {
                                 startRequest { await browser.load(.list(category: current.id, query: "", page: 1, filters: choices), client: client) }
                             }
                         }
+                        // A search's own filters (Bilibili: sort, publish time, length, zone), where a category shows its.
+                        if let filters = shownSearchFilters ?? searchFilters {
+                            CategoryFilterBar(filters: filters, choices: browser.query.isEmpty ? searchChoices : browser.filters,
+                                              memoryKey: categoryPinScope + "|search") { narrowSearch($0) }
+                                .transition(ContinuousMotion.panelTransition)
+                        }
                         // The Bilibili source's home (#256): rows of the account's lists, live rooms and popular videos above
                         // the recommendations.
                         if site.isBilibili, folder == nil, browser.query.isEmpty, browser.category.isEmpty {
@@ -3004,7 +3014,14 @@ private struct SiteContentView: View {
                                 startRequest { await browser.load(browser.request, client: client) }
                             }
                         }
-                        if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
+                        if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil {
+                            if let filters = searchFilters, CategoryFilterMemory.validated(browser.filters, for: filters) != CategoryFilter.initialChoices(filters) {
+                                EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try another title or change your filters."),
+                                             action: L10n.text("Reset Filters"), actionSymbol: "xmark") { narrowSearch(CategoryFilter.initialChoices(filters)) }
+                            } else {
+                                EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching."))
+                            }
+                        }
                         let landscape = showsBilibiliTiles
                         let shape = coverShape
                         Group {
@@ -3039,6 +3056,7 @@ private struct SiteContentView: View {
                             loadMoreFooter.tvFocusSection()
                         }
                     }.pageContainer()
+                    .lingers(searchFilters, in: $shownSearchFilters)
                 }
                 .scrolledDown(past: 120, into: $scrolled)
                 #if os(macOS)
@@ -3518,7 +3536,20 @@ private struct SiteContentView: View {
     private func search() async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { await home() }
-        else { await browser.load(.list(category: nil, query: text, page: 1), client: client) }
+        else {
+            await browser.load(.list(category: nil, query: text, page: 1, filters: CategoryFilterMemory.validated(searchChoices, for: browser.searchFilters)), client: client)
+            // A folder, or a page opened on a category from Watch Now, hasn't asked for the home that names them. A page
+            // opened on a search asks for it next, for its categories.
+            if folder != nil || !browser.categories.isEmpty { await browser.loadSearchFilters(client: client) }
+        }
+    }
+    /// The filters over the shown search; nil without a search, or for a source whose search takes none.
+    private var searchFilters: [CategoryFilter]? { browser.query.isEmpty || browser.searchFilters.isEmpty ? nil : browser.searchFilters }
+    /// Searches the shown words again with these filters, from the first page.
+    private func narrowSearch(_ choices: [String: String]) {
+        guard !browser.query.isEmpty else { return }
+        searchChoices = choices
+        startRequest { await browser.load(.list(category: nil, query: browser.query, page: 1, filters: choices), client: client) }
     }
     private func loadMore() async { await browser.loadMore(client: client) }
     /// A search the viewer asked for: it joins this source's own Recent Searches (#9380).
@@ -3738,7 +3769,7 @@ struct CategoryFilterBar: View {
                         // The frame stays, so the rows' chips keep one left edge.
                         Text(filter.options.first?.name == filter.name ? "" : filter.name)
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            .lineLimit(1).frame(width: 56, alignment: .leading)
+                            .lineLimit(1).minimumScaleFactor(0.75).frame(width: 56, alignment: .leading)
                     }
                     ChipRow(scrollTo: value(filter)) {
                         GlassGroup(spacing: 8) {

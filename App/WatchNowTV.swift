@@ -71,6 +71,17 @@ struct WatchNowTVPage: View {
     }
 
     @ViewBuilder private var rows: some View {
+        // The Following Calendar (#11418): the phone keeps it in Watch Now's toolbar, which the TV page has
+        // none of, so it leads the rows instead. Only once the viewer follows something, as Discover's shelf.
+        if !store.followedShows.shows.isEmpty {
+            RouteLink { DiscoverFollowingView() } label: {
+                Label(L10n.text("Following Calendar"), systemImage: "calendar")
+            }
+            .controlButton()
+            .padding(.horizontal, DiscoverLayout.gutter)
+            .focusSection()
+            .accessibilityIdentifier("home.followingCalendar")
+        }
         // In the viewer's order, with the sources they added (#3808).
         ForEach(store.watchNowRows(config, shown: sections)) { row in
             switch row {

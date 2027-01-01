@@ -30,6 +30,8 @@ struct DanmakuSettings: DynamicProperty {
     @AppStorage(DanmakuStyle.spacingKey) var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) var density = DanmakuDensity.standard
     @AppStorage(DanmakuStyle.scriptKey) var script = DanmakuStyle.standardScript
+    @AppStorage(DanmakuFancy.key) var fancy = false
+    @AppStorage(DanmakuFancy.ratioKey) var fancyRatio = DanmakuFancy.standardRatio
 
     var words: [String] { DanmakuFilter.words(storedWords) }
 
@@ -71,6 +73,9 @@ struct DanmakuSettings: DynamicProperty {
         L10n.text("A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom.")
     }
     static var colorsNote: String { L10n.text("Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures.") }
+    static var fancyNote: String {
+        L10n.text("Fancy Comments draws some of them as a badge, a meteor, a glitch, a comic burst or a sheet of ice.")
+    }
     static var wordsNote: String {
         L10n.text("Comments containing any of these words are hidden in every video. Put a pattern between slashes, like /^哈+$/, to match it as a regular expression.")
     }
@@ -114,7 +119,7 @@ struct DanmakuPreview: View {
             // Drawn on a full-size screen and shrunk: comments are sized from the screen with a smallest size, so drawn
             // on the small picture itself they came out far larger, and fewer rows fit, than over a video playing.
             .overlay(alignment: .topLeading) {
-                DanmakuCanvas(comments: DanmakuSamples.comments, revision: "preview", opacity: opacity) {
+                DanmakuCanvas(comments: DanmakuSamples.comments, revision: DanmakuSamples.revision, opacity: opacity) {
                     Date().timeIntervalSince(start).truncatingRemainder(dividingBy: DanmakuSamples.length)
                 }
                 .frame(width: Self.screen.width, height: Self.screen.height)
@@ -139,6 +144,7 @@ struct DanmakuPreview: View {
 /// Comments for the preview: everyday ones, two a second, a few in Bilibili's colours, a few pinned to the top or
 /// the bottom, looping.
 enum DanmakuSamples {
+    static let revision = "preview"
     static let length = 60.0
     static let comments: [Danmaku] = {
         let texts = [
@@ -250,10 +256,24 @@ private struct FormDanmakuSettingsPage: View {
                         FormLabel(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Colored Comments"))
                     }
                     .settingsSwitch()
+                    Toggle(isOn: settings.$fancy) {
+                        FormLabel(symbol: "sparkles", tint: .pink, title: L10n.text("Fancy Comments"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("danmaku.fancy")
+                    if settings.fancy {
+                        Picker(selection: Binding(get: { DanmakuFancy.clampedRatio(settings.fancyRatio) },
+                                                  set: { settings.fancyRatio = $0 })) {
+                            ForEach(DanmakuFancy.ratios, id: \.self) { Text(DanmakuStyle.percent($0)).tag($0) }
+                        } label: {
+                            FormLabel(symbol: "line.3.horizontal.decrease", tint: .pink, title: L10n.text("How Many Are Fancy"))
+                        }
+                        .accessibilityIdentifier("danmaku.fancyRatio")
+                    }
                 } header: {
                     Text(L10n.text("Comment Types"))
                 } footer: {
-                    Text(DanmakuSettings.colorsNote)
+                    Text(DanmakuSettings.colorsNote + " " + DanmakuSettings.fancyNote)
                 }
                 SettingsCardSection {
                     HStack {
@@ -403,11 +423,18 @@ private struct TVDanmakuSettingsPage: View {
                             settings.script = Self.nextScript(after: settings.script)
                         }
                     }
-                    TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote) {
+                    TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote + " " + DanmakuSettings.fancyNote) {
                         TVSettingsToggle(title: L10n.text("Scrolling Comments"), isOn: settings.$scrolling)
                         TVSettingsToggle(title: L10n.text("Top Comments"), isOn: settings.$top)
                         TVSettingsToggle(title: L10n.text("Bottom Comments"), isOn: settings.$bottom)
                         TVSettingsToggle(title: L10n.text("Colored Comments"), isOn: settings.$colors)
+                        TVSettingsToggle(title: L10n.text("Fancy Comments"), isOn: settings.$fancy)
+                        if settings.fancy {
+                            TVSettingsAction(title: L10n.text("How Many Are Fancy"),
+                                             value: DanmakuStyle.percent(DanmakuFancy.clampedRatio(settings.fancyRatio))) {
+                                settings.fancyRatio = DanmakuFancy.nextRatio(after: settings.fancyRatio)
+                            }
+                        }
                     }
                     TVSettingsSection {
                         TVSettingsLink(title: L10n.text("Blocked Words"), value: settings.words.count.formatted()) { TVDanmakuWordsPage() }

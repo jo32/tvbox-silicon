@@ -2264,6 +2264,9 @@
 "Display" = "显示";
 "Comment Types" = "弹幕类型";
 "Colored Comments" = "彩色弹幕";
+"Fancy Comments" = "花式弹幕";
+"How Many Are Fancy" = "花式弹幕比例";
+"Fancy Comments draws some of them as a badge, a meteor, a glitch, a comic burst or a sheet of ice." = "「花式弹幕」会给一部分弹幕加上徽章、流星、故障、漫画爆炸框或冰块样式。";
 "Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures." = "关闭「彩色弹幕」后，所有弹幕都显示为白色，在明亮的画面上也看得清。";
 "Blocked Words" = "屏蔽词";
 "Add a word or /pattern/" = "添加词语或 /正则/";

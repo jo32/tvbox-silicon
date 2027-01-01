@@ -65,7 +65,7 @@ A **site** is a source's `key` (or its name) from `yingxia sites <sub>`. Quote n
 | Call one method | `yingxia run <sub> [site] home` |
 | | `yingxia run <sub> [site] category <type_id> [page]` (`--filters '{"year":"2024"}'`) |
 | | `yingxia run <sub> [site] detail <vod_id>` |
-| | `yingxia run <sub> [site] search <keyword> [page]` |
+| | `yingxia run <sub> [site] search <keyword> [page]` (`--filters '{"days":"7"}'` with `searchFilters`) |
 | | `yingxia run <sub> [site] play <episode id> [flag]` |
 | Test whole sources | `yingxia check <sub> [--site <key>]… [--runtime js\|python\|jar\|catpaw\|api]` |
 | Find mistakes before running | `yingxia lint <sub>` |
@@ -84,6 +84,10 @@ Useful options:
   the source passes. A line that failed at the media fetch (`stage: "media"`) also has `mediaFailedMinute` (the UTC
   minute, `2026-12-08T14:05Z`) and `mediaUnverified: true`: signed play URLs expire within minutes, so check the line
   again before calling the source dead. The line still counts as failed.
+- Search filters (Yingxia only, JavaScript sources): a home answer may carry `searchFilters`, a list shaped like one
+  category's `filters` (`[{"key":"days","name":"发布时间","init":"","value":[{"n":"不限","v":""},{"n":"最近一周","v":"7"}]}]`).
+  The app shows them over the source's search and passes the non-empty choices as a fourth argument:
+  `search(wd, quick, pg, extend)`. Without a choice the argument is missing, so default it to `{}`.
 - When home works, `check` also searches once with the first keyword. A failed search is only a warning
   (`warning: search for … failed` under the source; `search: {ok: false, error}` and `warnings` in the results): it
   never fails the source, so look at it separately. `search: {ok: true, results: 0}` just means no match.

@@ -2260,6 +2260,9 @@
 "Display" = "표시";
 "Comment Types" = "탄막 유형";
 "Colored Comments" = "컬러 탄막";
+"Fancy Comments" = "꾸민 댓글";
+"How Many Are Fancy" = "꾸민 댓글 비율";
+"Fancy Comments draws some of them as a badge, a meteor, a glitch, a comic burst or a sheet of ice." = "'꾸민 댓글'을 켜면 일부 댓글이 배지, 유성, 글리치, 만화 폭발 효과 또는 얼음 모양으로 표시됩니다.";
 "Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures." = "‘컬러 탄막’을 끄면 모든 탄막이 흰색으로 표시되어 밝은 화면에서도 잘 보입니다.";
 "Blocked Words" = "차단 단어";
 "Add a word or /pattern/" = "단어 또는 /패턴/ 추가";

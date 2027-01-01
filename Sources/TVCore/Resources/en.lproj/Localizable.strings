@@ -2264,6 +2264,9 @@
 "Display" = "Display";
 "Comment Types" = "Comment Types";
 "Colored Comments" = "Colored Comments";
+"Fancy Comments" = "Fancy Comments";
+"How Many Are Fancy" = "How Many Are Fancy";
+"Fancy Comments draws some of them as a badge, a meteor, a glitch, a comic burst or a sheet of ice." = "Fancy Comments draws some of them as a badge, a meteor, a glitch, a comic burst or a sheet of ice.";
 "Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures." = "Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures.";
 "Blocked Words" = "Blocked Words";
 "Add a word or /pattern/" = "Add a word or /pattern/";

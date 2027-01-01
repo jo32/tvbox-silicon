@@ -115,6 +115,7 @@
 		173879DE576A89D15B592E60 /* SourceVariablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 181339ADD649EDEED644E9F7 /* SourceVariablesView.swift */; };
 		17CDC06DD8AD8CE47973B982 /* TVBoxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2BB58B1720E9D6D85F93F4 /* TVBoxApp.swift */; };
 		17EA852606A32692FF7F83E6 /* PlayerLayoutsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EECE00C89FB863DF8FC91B67 /* PlayerLayoutsView.swift */; };
+		17FCD57D55C7ABE2F55FE72C /* DanmakuFancy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6CE4703C7A5843CB34F84D /* DanmakuFancy.swift */; };
 		185C4F28BB0484473EF26F0F /* ComicDownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFC9BA758DEFDA07B383382 /* ComicDownloadsView.swift */; };
 		18822589F98AE357666DE91C /* MPVPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10A9BDBB5F2ADC03DBEE5891 /* MPVPlayback.swift */; };
 		18D203962D146EB0399A7A47 /* SubtitleLanguagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */; };
@@ -880,6 +881,7 @@
 		B43480CDA33ABE89AB4945C0 /* PodcastParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629AB37B747FFAE75A6EF1F8 /* PodcastParts.swift */; };
 		B45581563EF9ECF6CCF1BFE1 /* SearchSourcesEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A032EFD817F299B29874C2 /* SearchSourcesEditor.swift */; };
 		B46BA76AB9687CE1727B05D9 /* unidbg.txt in Resources */ = {isa = PBXBuildFile; fileRef = 995F5F0DB35FE66B4F90B4FF /* unidbg.txt */; };
+		B4702B788755377881171582 /* DanmakuFancy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6CE4703C7A5843CB34F84D /* DanmakuFancy.swift */; };
 		B4C82F4F07BC50CC2FD50AF1 /* LayoutTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D02B294CA2362B53ADC085B8 /* LayoutTools.swift */; };
 		B54790B99E4F16ED4117A3F1 /* MediaBadgeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4F8CACD4EF5F02FF77528D /* MediaBadgeViews.swift */; };
 		B5B9BEFC49D2638D3A92F9C0 /* MusicNowPlayingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B0131105AAF88C36366936A /* MusicNowPlayingScreen.swift */; };
@@ -950,6 +952,7 @@
 		C26BEC41A54BDE0ECCA1FB06 /* YingxiaWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 618E0CD63EB6D40C633B3BEB /* YingxiaWidgets.swift */; };
 		C28CF8061781F4DBCDDBEF0C /* PodcastViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51C4AF51E61C9F235513994F /* PodcastViews.swift */; };
 		C346F634AB0A855E298A759D /* MangaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C05256E7BDC34745BDE22193 /* MangaStore.swift */; };
+		C36083A0D04895FE9591E0F0 /* DanmakuFancy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6CE4703C7A5843CB34F84D /* DanmakuFancy.swift */; };
 		C3A91430B4822A90E7181C8B /* RecapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053308F241F2E1DC69F88C46 /* RecapTV.swift */; };
 		C3E70F1E1826C8B4D1B725AC /* SectionSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64F2F65C740E89F8104A26FC /* SectionSwitch.swift */; };
 		C4230931999A94E1CD38F103 /* MusicSoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DB59D963ECABD8537B7F95D /* MusicSoundView.swift */; };
@@ -1633,6 +1636,7 @@
 		9D10D9BAFE11E31196C70422 /* MusicNowPlayingPanels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicNowPlayingPanels.swift; sourceTree = "<group>"; };
 		9D1178301B3BA34F765CA1E4 /* AssistantPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantPanel.swift; sourceTree = "<group>"; };
 		9D968C2040E542B4B7ADBE19 /* PlaybackSleepFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSleepFade.swift; sourceTree = "<group>"; };
+		9E6CE4703C7A5843CB34F84D /* DanmakuFancy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanmakuFancy.swift; sourceTree = "<group>"; };
 		9E764A980B61B5AC3720886F /* MangaSourceCheckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaSourceCheckView.swift; sourceTree = "<group>"; };
 		9E80533BC86D73D3ECBE6741 /* MusicLyricsPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicLyricsPicker.swift; sourceTree = "<group>"; };
 		9F2BA43C3F49D3466F213BF9 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedView.swift; sourceTree = "<group>"; };
@@ -1951,6 +1955,7 @@
 				D737105EAFAC83CA00176F23 /* ConfigCenterView.swift */,
 				2065DFAB0D2D74785B5CC900 /* ContinuousMotion.swift */,
 				57FEEDD49BC33D7D199CCDEB /* CoverZoom.swift */,
+				9E6CE4703C7A5843CB34F84D /* DanmakuFancy.swift */,
 				26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */,
 				91355F9A371572D91388ED36 /* DanmakuSettingsView.swift */,
 				7A5737402EC96F0FBF79243E /* DanmakuView.swift */,
@@ -3120,6 +3125,7 @@
 				7CCF4ADC00B8358BBED0E188 /* ContinuousMotion.swift in Sources */,
 				031375CB0720BC9081E834D5 /* CoverZoom.swift in Sources */,
 				BDD8564E5166B979B3600E6D /* DLNACast.swift in Sources */,
+				C36083A0D04895FE9591E0F0 /* DanmakuFancy.swift in Sources */,
 				F74139021653CFA0E17CE123 /* DanmakuServiceSettingsView.swift in Sources */,
 				E9F0900B56C80C647D87FD3E /* DanmakuSettingsView.swift in Sources */,
 				ED3BFF07859A99C455624644 /* DanmakuView.swift in Sources */,
@@ -3522,6 +3528,7 @@
 				3AD6E74A59857BACF392EDAB /* ContinuousMotion.swift in Sources */,
 				990D3F86292365F74DD31572 /* CoverZoom.swift in Sources */,
 				A2D1248EED140C8F92416156 /* DLNACast.swift in Sources */,
+				B4702B788755377881171582 /* DanmakuFancy.swift in Sources */,
 				3F7AA2351B3C009CDDE41C4F /* DanmakuServiceSettingsView.swift in Sources */,
 				41FB20C693CBD87C569DCC18 /* DanmakuSettingsView.swift in Sources */,
 				2EF5CCF1BA71B68F4DCF2F71 /* DanmakuView.swift in Sources */,
@@ -3887,6 +3894,7 @@
 				EB88563AEDFC9141CE37BBE0 /* ContinuousMotion.swift in Sources */,
 				9504DFA750F5E418F5B53DD0 /* CoverZoom.swift in Sources */,
 				8841F62611BD2311301226B8 /* DLNACast.swift in Sources */,
+				17FCD57D55C7ABE2F55FE72C /* DanmakuFancy.swift in Sources */,
 				14C397640E05A3FA9CE444D8 /* DanmakuServiceSettingsView.swift in Sources */,
 				FA6CC845EF0E0E913AA393E8 /* DanmakuSettingsView.swift in Sources */,
 				C10EEC4D7AED0BE564BF2246 /* DanmakuView.swift in Sources */,
