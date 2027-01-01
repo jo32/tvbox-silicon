@@ -3,6 +3,8 @@
 
 Usage: Scripts/error-reports.py [days=1] [--json] [--signature <sig>] [--stats [--by platform,build,live,via,format]] [--exits] [--battery]
 NEW marks groups first reported inside the window. --signature lists that group's recent reports;
+--issue prints the
+subscriptions sent with that feedback issue, which the public issue only counts;
 a crash's or hang's app frames get code lines from the release's saved dSYM (build/release-*/<v>/dSYMs, or the TestFlight
 archive build/testflight/<v>-<build>, here or in build/release-wt).
 --stats: the play success rate from the `player.stats` counters (PlayAttempt), by platform and build, then by
@@ -30,6 +32,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("days", nargs="?", type=float, default=1)
 parser.add_argument("--json", action="store_true")
 parser.add_argument("--signature")
+parser.add_argument("--issue", type=int)
 parser.add_argument("--stats", action="store_true")
 parser.add_argument("--by", default="platform,build,live,via,format")
 parser.add_argument("--local")
@@ -176,7 +179,9 @@ def print_stats(title, by, lines):
               + (f" ({rungs})" if rungs else ""))
 
 
-if args.stats:
+if args.issue:
+    sql = f"SELECT list FROM feedback_subscriptions WHERE issue = {args.issue} ORDER BY received"
+elif args.stats:
     by = [name for name in args.by.split(",") if name]
     if not by or any(name not in STATS_FIELDS for name in by):
         raise SystemExit(f"--by takes {','.join(STATS_FIELDS)}")
@@ -216,7 +221,9 @@ else:
     if out.returncode:
         raise SystemExit(out.stdout + out.stderr)
     rows = json.loads(out.stdout)[0]["results"]
-if args.stats:
+if args.issue:
+    print("\n\n".join(row["list"] for row in rows) or f"no subscriptions kept for #{args.issue}")
+elif args.stats:
     overall = play_stats(rows, ["platform", "build"])
     detail = play_stats(rows, by)
     if args.json:

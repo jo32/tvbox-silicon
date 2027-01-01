@@ -153,6 +153,43 @@ export interface Attached {
   url: string;
 }
 
+// The app writes the viewer's subscriptions under the message (`Feedback.context` in Sources/TVCore/Feedback.swift). The
+// issue is public, so it says only how many there are; the list itself, with why one failed, is kept for the developer
+// (feedback_subscriptions, read with Scripts/error-reports.py --issue). Done here, so it holds for every app version.
+export function withoutSubscriptions(message: string): { shown: string; subscriptions: string } {
+  const lines = message.replace(/\r\n?/g, "\n").split("\n");
+  const shown: string[] = [], taken: string[] = [];
+  for (let at = 0; at < lines.length; at++) {
+    if (lines[at].trim() !== "Subscriptions:") {
+      shown.push(lines[at]);
+      continue;
+    }
+    // Up to what was played, which the app puts next; taken out by the viewer, up to the first empty line.
+    const played = lines.findIndex((line, index) => index > at && line.trim() === "Recently played:");
+    const empty = lines.findIndex((line, index) => index > at && !line.trim());
+    const end = played > 0 ? played : empty > 0 ? empty : lines.length;
+    const list = lines.slice(at + 1, end);
+    let count = 0;
+    for (const line of list) {
+      const more = /^- and (\d+) more$/.exec(line.trimEnd());
+      if (more) count += Number(more[1]);
+      else if (line.startsWith("- ") && line.trimEnd() !== "- none") count += 1;
+    }
+    shown.push(`Subscriptions: ${count} ${count === 1 ? "link" : "links"}`);
+    if (played > 0) shown.push("");
+    if (count) taken.push(list.join("\n").trim());
+    at = end - 1;
+  }
+  return { shown: shown.join("\n"), subscriptions: taken.join("\n\n") };
+}
+
+// Never holds feedback up: the message is posted by then, and a list that can't be kept is only missed.
+async function keepSubscriptions(env: Env, number: number, subscriptions: string, now: number) {
+  if (!subscriptions) return;
+  await env.DB.prepare("INSERT INTO feedback_subscriptions (received, issue, list) VALUES (?, ?, ?)").bind(now, number, subscriptions).run()
+    .catch((problem) => console.error(`subscriptions of #${number}: ${problem}`));
+}
+
 const megabytes = (size: number) => `${(size / MB).toFixed(1)} MB`;
 
 // The issue is public. Its first line is the title, @names stay text instead of notifying strangers
@@ -212,6 +249,8 @@ async function feedback(request: Request, env: Env): Promise<Response> {
   if (!(await env.FEEDBACK_LIMITER.limit({ key: address(request) })).success) return tooMany("minute", FEEDBACK_PER_MINUTE, 60);
   const body = await parse(request);
   if (body instanceof Response) return body;
+  const { shown, subscriptions } = withoutSubscriptions(text(body?.message, FEEDBACK_MAX));
+  if (body) body.message = shown;
   const install = text(body?.install, 36);
   const platform = text(body?.platform, 8);
   const ids: unknown[] = Array.isArray(body?.attachments) ? [...new Set(body.attachments)] : [];
@@ -267,6 +306,7 @@ async function feedback(request: Request, env: Env): Promise<Response> {
       ? [env.DB.prepare(`UPDATE uploads SET issue = ? WHERE id IN (${attached.map(() => "?").join(", ")})`).bind(number, ...attached.map((file) => file.id))]
       : []),
   ]);
+  await keepSubscriptions(env, number, subscriptions, now);
   return Response.json({ number: posted.number, url: posted.html_url, tier, ...(keyed ? { key } : {}) }, { status: 201 });
 }
 
@@ -451,6 +491,8 @@ async function details(request: Request, env: Env): Promise<Response> {
   if (!(await env.FEEDBACK_LIMITER.limit({ key: address(request) })).success) return tooMany("minute", FEEDBACK_PER_MINUTE, 60);
   const body = await parse(request);
   if (body instanceof Response) return body;
+  const { shown, subscriptions } = withoutSubscriptions(text(body?.message, FEEDBACK_MAX));
+  if (body) body.message = shown;
   const install = text(body?.install, 36);
   const number = typeof body?.issue === "number" && Number.isSafeInteger(body.issue) && body.issue > 0 ? body.issue : 0;
   const key = text(body?.key, 64);
@@ -498,6 +540,7 @@ async function details(request: Request, env: Env): Promise<Response> {
       ? [env.DB.prepare(`UPDATE uploads SET issue = ? WHERE id IN (${attached.map(() => "?").join(", ")})`).bind(number, ...attached.map((file) => file.id))]
       : []),
   ]);
+  await keepSubscriptions(env, number, subscriptions, now);
   // Your Feedback asks again right after: it shows what was added at once, not a minute later.
   await caches.default.delete(new Request(`${new URL(request.url).origin}/v1/feedback/replies/${number}`));
   return Response.json({ id: posted.id ?? null, url: posted.html_url ?? null }, { status: 201 });
@@ -617,6 +660,7 @@ export default {
       env.DB.prepare("DELETE FROM reports WHERE received < ?").bind(old),
       env.DB.prepare("DELETE FROM feedback WHERE received < ?").bind(old),
       env.DB.prepare("DELETE FROM feedback_details WHERE received < ?").bind(old),
+      env.DB.prepare("DELETE FROM feedback_subscriptions WHERE received < ?").bind(old),
     ]);
     // Uploads no message took, and logs once they are as old as the reports. Pictures and videos that
     // went with an issue stay in the bucket: the issue shows them.

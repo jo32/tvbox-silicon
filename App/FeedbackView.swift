@@ -108,8 +108,8 @@ private struct FeedbackComposer: View {
     /// Names only what is on (#8632); nil with both off.
     static func attachedNote(details: Bool, log: Bool) -> String? {
         switch (details, log) {
-        case (true, true): L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
-        case (true, false): L10n.text("Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.")
+        case (true, true): L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (the public issue has what you played, but only the number of subscriptions). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
+        case (true, false): L10n.text("Also sent with your feedback: the subscription list and recently played shown under Included Details (the public issue has what you played, but only the number of subscriptions). To leave them out, turn off Included Details before you send.")
         case (false, true): L10n.text("Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send.")
         case (false, false): nil
         }
@@ -1088,11 +1088,15 @@ private struct FeedbackHistory: View {
             ForEach(Feedback.grouped(history)) { group in
                 header(group)
                 if !folded.contains(group.kind) {
-                    // Lazy, so a row is asked about when it is scrolled to and not all hundred at once.
-                    LazyVStack(spacing: 0) {
+                    // Not lazy: with a long conversation open, a lazy stack inside this one kept guessing its height, so the page
+                    // ended above the conversation's last buttons and jumped when it was closed (#11667).
+                    VStack(spacing: 0) {
                         ForEach(group.items) { item in
                             if item.id != group.items.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
-                            row(item).onAppear { shown(item) }
+                            // A row is asked about when it is scrolled to, not all hundred at once.
+                            row(item).onGeometryChange(for: Bool.self) { row in
+                                row.bounds(of: .scrollView).map { $0.intersects(CGRect(origin: .zero, size: row.size)) } ?? true
+                            } action: { if $0 { shown(item) } }
                         }
                     }
                     // Not glass: with a long conversation open the card is many screens tall, and glass that size flickers and goes blank (#11160).
