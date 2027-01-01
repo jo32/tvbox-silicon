@@ -49,7 +49,7 @@ struct PlayerLayoutsView: View {
             TextField("https://…", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("playerLayouts.address")
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Add")) { add() }.accessibilityIdentifier("playerLayouts.add")
-        } message: { Text(L10n.text("A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere.")) }
+        } message: { Text(L10n.text("A layout can't use the network, your files or your accounts. A player layout can see the name and cover of what is playing. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere.")) }
         .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types) { result in
             desk.run("file") {
                 do {

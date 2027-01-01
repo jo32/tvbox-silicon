@@ -100,11 +100,29 @@ More can be asked for, **on every page but the player**: with `page.load(questio
 | `explore.season` | `id`, `season`: one of the numbers in `seasons` | `name, overview, poster`, and episodes in `items`: `number, name, overview, date, minutes, rating, poster` |
 | `explore.people` | `query`, or nothing for who is popular | people in `items`: `id, name, role, poster` |
 | `explore.person` | `id`: of someone in `cast`, `crew` or `explore.people` | `name, role, overview, birthday, birthplace, poster`, and their titles in `items`, with `role` |
+| `explore.upcoming` | | what is still to come: items with `date` |
+| `explore.calendar` | `kind` (`tv` or `anime`), for `tv` a `region` (`all`, `cn`, `hktw`, `us`, `jp`, `kr`, `gb`) | this week's `days`: `date, weekday` (1 is Monday)`, today`, and `items` with `season, episode, time, network`. Show `credits`, whose data it is |
+| `explore.douban` | `list`: `movies`, `tv` or `variety` | what is hot on Douban |
+| `explore.brands` | | `networks` and `studios`: `name, poster`, and `list` for `explore.list` |
+| `explore.ratings` | `items`: 60 titles at most, as they came in an answer | `items`: `id, ratings`, in that order. For titles whose `ratings` is null, as those followed |
+
+A title's `ratings` are other sites' scores, those there are: `douban`, `imdb`, `trakt` (of 10), `letterboxd` (of 5), `metacritic`,
+`rottenTomatoes` and `rottenTomatoesAudience` (of 100).
+
+| About Yingxia's viewers | Options | Answer |
+|---|---|---|
+| `yingxia.popular` | | what is watched most now |
+| `yingxia.commented` | | what is written about most: items with `count` and the newest `notes` |
+| `yingxia.notes` | `id` of a title, `page` | `count`, `more`, and `items`: `text, date, person` |
+| `yingxia.audience` | `id` of a title | `count`, and who watched it last in `items` |
+| `yingxia.audience` | `items`: 40 titles at most | `items`: `id, count, people` (the last three) |
+
+A person is `name, poster, tier` (`pro`, `core` or `member`). With Show Who Watched off, nobody is listed.
 
 | About this device | Options | Answer |
 |---|---|---|
 | `watch.continue`, `watch.history`, `watch.favorites` | `limit` | `items` |
-| `watch.following` | `limit` | the series followed, as items of Explore |
+| `watch.following` | `limit` | the series followed, as items of Explore, with `next` (or null): `season, episode, episodes` ("7-8")`, date` |
 | `live.recent`, `live.favorites` | `limit` | channels: `id, name, group, poster` |
 | `downloads.list` | `limit` | `items`: `id, name, episode, status` (`completed`, `downloading`, `paused`, `failed`…)`, progress, size` (bytes)`, poster` |
 | `music.now` | `limit` | `song` (or null), `playing`, `duration`, `saved`, and what comes next in `items` |
@@ -131,6 +149,10 @@ const about = page.load("explore.title", { id: "title/movie:603" });
 song && HStack(Cover(song, { ratio: 1, radius: 8 }).width(48), Text(song.name), Button(playing ? "pause.fill" : "play.fill", page.playPause)),
 about && Rail(about.cast.map(one => VStack(Cover(one, { ratio: 1, radius: 50 }), Text(one.name, { lines: 1 })).width(90).onTap(() => page.open(one)))),
 ```
+
+**Ask once for a list, not once for each item.** Answers of servers are kept for 5 minutes to an hour and shared by all pages, so asking
+again costs nothing and brings nothing new. New questions go four at a time and 60 a minute, the rest wait in line; with 100 waiting
+more are refused. What a page asked and doesn't have yet is dropped when it leaves the screen.
 
 There is no other way out: no network, files, accounts or addresses. What a page knows stays on the device.
 

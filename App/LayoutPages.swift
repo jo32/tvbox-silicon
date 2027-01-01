@@ -670,7 +670,7 @@ private struct LayoutNodeView: View {
         let blur = min(80, length(options["blur"]) ?? 0), address = options["address"]?.string ?? "", found = URL(string: address).flatMap(draw.named.find)
         return Color.clear.aspectRatio(min(10, max(0.1, length(options["ratio"]) ?? 1)), contentMode: .fit)
             .overlay {
-                if let data = draw.project.assets[address] { LayoutPicture(data: data) } else { PosterImage(url: found?.url, headers: found?.headers ?? [:]).blur(radius: blur, opaque: blur > 0) }
+                if let data = draw.project.assets[address] { LayoutPicture(data: data) } else { PosterImage(url: found?.url, headers: found?.headers ?? [:], symbol: options["person"] == nil ? "film" : "person.fill").blur(radius: blur, opaque: blur > 0) }
             }
             .clipShape(RoundedRectangle(cornerRadius: length(options["radius"]) ?? 0, style: .continuous))
     }

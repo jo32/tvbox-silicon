@@ -71,7 +71,9 @@ For your own buttons: `playPause()`, `skip(seconds)`, `next()`, `previous()`, `s
 `guide()`, `subtitles()`, `audio()`, `source()`, `favorite()`, `pictureInPicture()`, `rotate()`, `fullScreen()`, `lock()`,
 `saveFrame()`, `unmute()`, `backToLive()`, `close()`. One the video doesn't offer does nothing.
 
-The script isn't told what is playing.
+`title`, `episode` and `nextEpisode` (its name, when there is one) say what is playing, and `poster` is its cover:
+`Cover(player.poster, { radius: 8 }).height(64)`. They can be empty or missing, and change only with the video. Where it plays
+from isn't told.
 
 ## The player's parts
 

@@ -45,8 +45,10 @@ import UIKit
     var ready: Bool { answer != nil }
     private(set) var topBar: CGFloat?
 
-    init(source: LayoutProject, revision: Int, chrome: UIView, shades: (top: UIView, bottom: UIView), clock: PlayerClock, hooks: Hooks) {
-        self.revision = revision; self.chrome = chrome; self.shades = shades; self.clock = clock; self.hooks = hooks
+    let named: PageData.Covers, assets: [String: Data]
+
+    init(source: LayoutProject, revision: Int, named: PageData.Covers, chrome: UIView, shades: (top: UIView, bottom: UIView), clock: PlayerClock, hooks: Hooks) {
+        self.revision = revision; self.named = named; assets = source.assets; self.chrome = chrome; self.shades = shades; self.clock = clock; self.hooks = hooks
         work = Task { [weak self] in
             do {
                 let script = try await PlayerLayoutScript.load(source)
@@ -240,6 +242,7 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
     private let label: UILabel?, picture: UIImageView?, surface: PlayerSurfaceView?
     /// What a shape draws; a live width is this one's, inside the item's own frame.
     private let fill: LayoutFill?
+    private var cover: (UIView & UIContentView)?, coverAddress: String?
     private let pressed: UIView?
     private var fraction: CGFloat = 1
     private var tap: Int?
@@ -307,6 +310,10 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
         }
         if let picture { picture.image = Self.symbol(options); picture.tintColor = UIColor(layout: options["color"]?.string) ?? .white }
         fill?.apply(options)
+        if next.content == .cover {
+            layer.cornerRadius = CGFloat(min(1000, max(0, options["radius"]?.number ?? 0))); layer.cornerCurve = .continuous; clipsToBounds = true
+            show(cover: options["address"]?.string ?? "")
+        }
         if case .touch(let tap, _, _, _, _, let name) = next.content { self.tap = tap; if !name.isEmpty { accessibilityLabel = name } }
         let shadow = options["shadow"]?.object
         layer.shadowRadius = CGFloat(min(60, max(0, shadow?["radius"]?.number ?? 0)))
@@ -318,11 +325,21 @@ private final class LayoutItemView: UIView, UIGestureRecognizerDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        label?.frame = bounds; picture?.frame = bounds; surface?.frame = bounds
+        label?.frame = bounds; picture?.frame = bounds; cover?.frame = bounds; surface?.frame = bounds
         let side = min(bounds.width, bounds.height)
         pressed?.frame = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
         pressed?.layer.cornerRadius = side / 2
         placeFill()
+    }
+    /// The cover of what plays, or a picture of the layout's. Drawn anew only when it is another one.
+    private func show(cover address: String) {
+        guard address != coverAddress else { return }
+        coverAddress = address
+        let found = URL(string: address).flatMap { stage?.named.find($0) }, picture = stage?.assets[address].flatMap(UIImage.init(data:))
+        let face = UIHostingConfiguration {
+            Color.clear.overlay { if let picture { Image(uiImage: picture).resizable().scaledToFill() } else { PosterImage(url: found?.url, headers: found?.headers ?? [:]) } }.clipped()
+        }.margins(.all, 0)
+        if let cover { cover.configuration = face } else { let made = face.makeContentView(); made.frame = bounds; made.isUserInteractionEnabled = false; addSubview(made); cover = made }
     }
     private func placeFill() { fill?.frame = CGRect(x: 0, y: 0, width: bounds.width * fraction, height: bounds.height); fill?.layoutIfNeeded() }
 

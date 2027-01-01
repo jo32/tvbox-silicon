@@ -5713,7 +5713,7 @@
 "Music Player" = "ミュージックプレーヤー";
 "Title Page" = "作品ページ";
 "The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";
-"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "レイアウトはネットワーク、ファイル、アカウントを使えません。プレーヤーのレイアウトには視聴中の作品がわかりません。ページのレイアウトは履歴、お気に入り、ダウンロード、本棚を見られますが、どこにも送信できません。";
+"A layout can't use the network, your files or your accounts. A player layout can see the name and cover of what is playing. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "レイアウトはネットワーク、ファイル、アカウントを使えません。プレーヤーのレイアウトは再生中の作品名とカバーを見られます。ページのレイアウトは履歴、お気に入り、ダウンロード、本棚を見られますが、どこにも送信できません。";
 "The layout's script failed: %@" = "レイアウトのスクリプトでエラーが起きました：%@";
 "The layout's script took too long." = "レイアウトのスクリプトに時間がかかりすぎました。";
 "The layout has no Back button." = "このレイアウトには戻るボタンがありません。";

@@ -364,10 +364,10 @@ enum QALaunch {
             // A launch argument that looks like a property list arrives as a dictionary; JSON arrives as text.
             let headers = UserDefaults.standard.dictionary(forKey: "qaPlayHeaders") as? [String: String]
                 ?? UserDefaults.standard.string(forKey: "qaPlayHeaders").flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:]
-            // `-qaPlayTitle <title|episode>`: the link plays as that episode, for what goes by names (viewers' danmaku).
+            // `-qaPlayTitle <title|episode>`: the link plays as that episode, for what goes by names (viewers' danmaku); `-qaPlayPoster <address>` is its cover.
             let names = (UserDefaults.standard.string(forKey: "qaPlayTitle") ?? "").split(separator: "|").map(String.init)
             let context = names.count == 2 ? PlaybackHistoryContext(origin: URL(string: "https://qa.invalid")!, sourceKey: "qa", sourceName: "QA", videoID: names[0],
-                                                                    videoName: names[0], poster: nil, episodeID: names[1], episodeName: names[1], episodeFlag: "QA") : nil
+                                                                    videoName: names[0], poster: UserDefaults.standard.string(forKey: "qaPlayPoster").flatMap(URL.init), episodeID: names[1], episodeName: names[1], episodeFlag: "QA") : nil
             store.playing = Channel(name: url.lastPathComponent, group: "QA", url: url, headers: headers, historyContext: context,
                                     resumePosition: resume > 0 ? resume : nil, subtitles: subtitles)
         }

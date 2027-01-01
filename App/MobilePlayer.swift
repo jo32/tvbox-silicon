@@ -2066,6 +2066,7 @@ struct MobilePlayerView: View {
         state.scrubbing = scrubbingBar
         state.video = channel.id
         state.title = playerTitle
+        if PlayerLayoutLibrary.shared.playing != nil { state.poster = nowPlayingArtwork }
         state.showsStatus = statusShown
         state.devices = !(tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty)
         state.airPlay = showsAirPlayButton

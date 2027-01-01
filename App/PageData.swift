@@ -31,7 +31,7 @@ import TVCore
     struct Refusal: LocalizedError { let errorDescription: String?; init(_ words: String) { errorDescription = words } }
 
     let page: LayoutProject.Page
-    @ObservationIgnored let named = Covers()
+    @ObservationIgnored let named: Covers
     /// Where a 3D page was left, for when it starts again.
     @ObservationIgnored var kept: JSONValue?
     private(set) var value: JSONValue = .object([:])
@@ -40,11 +40,13 @@ import TVCore
     @ObservationIgnored var plays: [String: () -> Void] = [:]
     /// Items that can be liked, followed or put on the list, and whether they are.
     @ObservationIgnored var saves: [String: (is: () -> Bool, toggle: () -> Void)] = [:]
+    /// The titles this page was given, by id: what is asked about one goes by these names, never by a script's.
+    @ObservationIgnored private(set) var titles: [String: TMDBCatalog.Item] = [:]
     @ObservationIgnored weak var store: Store?
     @ObservationIgnored var push: (Route) -> Void = { _ in }
     @ObservationIgnored private var search: () -> Void = {}
 
-    init(_ page: LayoutProject.Page) { self.page = page }
+    init(_ page: LayoutProject.Page, named: Covers = Covers()) { self.page = page; self.named = named }
     func connect(_ store: Store, push: @escaping (Route) -> Void, search: @escaping () -> Void) { self.store = store; self.push = push; self.search = search }
     func open(_ id: String) {
         if id == "search" { return search() }
@@ -61,12 +63,20 @@ import TVCore
 
     func item(_ title: TMDBCatalog.Item) -> JSONValue {
         let id = "title/" + title.key
+        titles[id] = title
         saves[id] = (is: { [weak store] in title.mediaType == .tv ? store?.followedShows.contains(title.id) ?? false : store?.followedTitles.contains(title.id) ?? false },
                      toggle: { [weak store] in guard let store else { return }; if title.mediaType == .tv { DiscoverFollowing.toggle(title, in: store) } else { DiscoverFollowing.toggleFavorite(title, in: store) } })
         opens[id] = { [weak self] in self?.push(Route(page: DiscoverDetailView.self) { AnyView(DiscoverDetailView(item: title)) }) }
         return .object(["id": .string(id), "name": .string(title.displayName), "overview": .string(title.displayOverview), "kind": .string(title.mediaType.rawValue),
                         "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.flatMap { $0 > 0 ? .number($0) : nil } ?? .null,
-                        "genres": .string(title.genreNames), "poster": named.name(title.poster), "backdrop": named.name(title.backdrop)])
+                        "genres": .string(title.genreNames), "poster": named.name(title.poster), "backdrop": named.name(title.backdrop), "ratings": Self.scores(title.ratings)])
+    }
+    /// Other sites' scores, each on its own scale; null where there are none.
+    static func scores(_ ratings: ExternalRatings?) -> JSONValue {
+        let all: [(String, Double?)] = [("douban", ratings?.douban?.rating), ("imdb", ratings?.imdb?.rating), ("trakt", ratings?.trakt?.rating), ("letterboxd", ratings?.letterboxd?.rating),
+                                        ("metacritic", ratings?.metascore.map(Double.init)), ("rottenTomatoes", ratings?.rottenTomatoes?.critics.map(Double.init)), ("rottenTomatoesAudience", ratings?.rottenTomatoes?.audience.map(Double.init))]
+        let known = all.compactMap { name, score in score.map { (name, JSONValue.number($0)) } }
+        return known.isEmpty ? .null : .object(Dictionary(known) { $1 })
     }
     func item(_ entry: PlaybackHistoryEntry) -> JSONValue {
         let id = "history/\(entry.id.hashValue)", context = entry.context

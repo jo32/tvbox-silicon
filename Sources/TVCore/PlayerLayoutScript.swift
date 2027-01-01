@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import QuickJS
 
-/// What a player layout's script can see of the player. Nothing in it says what is playing.
+/// What a player layout's script can see of the player, and of what is playing its name and cover: no address, no source.
 public struct PlayerLayoutContext: Encodable, Equatable, Sendable {
     public enum Bottom: String, Encodable, Sendable { case none, live, timeline, replay, connecting }
     /// The room for the controls, inside the safe area.
@@ -16,6 +16,10 @@ public struct PlayerLayoutContext: Encodable, Equatable, Sendable {
     public var transport = false, channelSteps = false
     public var bottom = Bottom.none
     public var speed = 1.0
+    /// As the player's own title says it, and the next one's name. They change with the video only.
+    public var title = "", episode = "", nextEpisode: String?
+    /// The app's name for its cover (`https://layout.local/cover/0`).
+    public var poster: String?
     public init() {}
 }
 
@@ -165,12 +169,14 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     static var samples: [PlayerLayoutContext] {
         var wide = PlayerLayoutContext()
         wide.width = 734; wide.height = 372; wide.landscape = true; wide.transport = true; wide.bottom = .timeline
+        wide.title = "A Title"; wide.episode = "Episode 1"; wide.nextEpisode = "Episode 2"; wide.poster = "https://layout.local/cover/0"
         var upright = wide
         upright.width = 402; upright.height = 778; upright.landscape = false; upright.upright = true
         var inline = upright
         inline.height = 226; inline.inline = true
         var live = wide
         live.live = true; live.channelSteps = true; live.bottom = .live
+        live.episode = ""; live.nextEpisode = nil; live.poster = nil
         var starting = wide
         starting.transport = false; starting.bottom = .none
         return [wide, upright, inline, live, starting]
