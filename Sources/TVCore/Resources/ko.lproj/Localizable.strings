@@ -5966,3 +5966,7 @@
 "The connection dropped. What was sent is kept: tap Publish to go on." = "연결이 끊어졌습니다. 보낸 내용은 그대로 남아 있으니 게시를 다시 탭하면 이어서 보냅니다.";
 "Sending Pictures" = "사진 보내는 중";
 "Checking the Layout…" = "레이아웃 확인 중…";
+"Getting the Layout…" = "레이아웃 가져오는 중…";
+"Drawing the Pages…" = "페이지 그리는 중…";
+"It's in use now" = "이제 사용 중입니다";
+"See It" = "보러 가기";

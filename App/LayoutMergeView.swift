@@ -215,6 +215,7 @@ struct LayoutTryView: View {
     /// The pages gone through, to go back.
     @State private var trail: [LayoutProject.Page] = []
     @State private var using = false
+    @State private var step: LayoutStep?
     @Environment(\.dismiss) private var dismiss
 
     private var pages: [LayoutProject.Page] { project.map(LayoutShots.pages) ?? [] }
@@ -258,6 +259,7 @@ struct LayoutTryView: View {
                 project = found
             } catch is CancellationError {} catch { failure = error.localizedDescription }
         }
+        .overlay(alignment: .bottom) { if let step { LayoutNote(name: pick.name, words: step.words, busy: true) { EmptyView() } } }
         .onDisappear { if holds { PageSceneTrial.running = false; holds = false } }
     }
 
@@ -303,8 +305,8 @@ struct LayoutTryView: View {
     private func use() {
         using = true
         Task {
-            do { try await LayoutShop.use(pick); UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss() } catch { failure = error.localizedDescription }
-            using = false
+            do { try await LayoutShop.use(pick) { now in withAnimation(.snappy(duration: 0.3)) { step = now } }; UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss() } catch { failure = error.localizedDescription }
+            withAnimation(.snappy(duration: 0.3)) { using = false; step = nil }
         }
     }
 }

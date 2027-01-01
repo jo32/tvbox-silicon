@@ -5964,3 +5964,7 @@
 "The connection dropped. What was sent is kept: tap Publish to go on." = "網路中斷了。已上傳的部分會保留，再點「發布」即可繼續。";
 "Sending Pictures" = "正在上傳圖片";
 "Checking the Layout…" = "正在審核版面…";
+"Getting the Layout…" = "正在取得版面…";
+"Drawing the Pages…" = "正在重新繪製頁面…";
+"It's in use now" = "已開始使用";
+"See It" = "去看看";

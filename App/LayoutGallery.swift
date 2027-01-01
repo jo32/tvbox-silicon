@@ -29,7 +29,18 @@ import TVCore
             busy = nil
         }
     }
-    func use(_ pick: LayoutPick) { run(pick.id) { try await LayoutShop.use(pick); UISelectionFeedbackGenerator().selectionChanged() } }
+    /// The layout being put in use and how far that is, at the foot of the page.
+    private(set) var using: (name: String, step: LayoutStep)?
+    private func at(_ name: String, _ step: LayoutStep?) { withAnimation(.snappy(duration: 0.3)) { using = step.map { (name, $0) } } }
+    func used() { if using?.step == .done { at("", nil) } }
+    func use(_ pick: LayoutPick) {
+        let name = pick.name
+        run(pick.id) {
+            self.duplicated = nil; self.published = nil
+            do { try await LayoutShop.use(pick) { self.at(name, $0) } } catch { self.at(name, nil); throw error }
+            self.at(name, .done); UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+    }
     func update(_ item: PlayerLayoutLibrary.Item) {
         run(item.id) {
             do { try await PlayerLayoutLibrary.shared.update(item.id) }
@@ -43,7 +54,12 @@ import TVCore
         if existing.isFolder { project = LayoutProjectDraft(id: item.id, project: existing) } else { script = PlayerLayoutDraft(id: item.id, text: existing.files["player.js"] ?? "") }
     }
     /// Makes the viewer's own from it, puts it in use and opens it.
-    func copy(_ pick: LayoutPick, named name: String) { run(pick.id) { self.edit(try await LayoutShop.copy(pick, named: name)) } }
+    func copy(_ pick: LayoutPick, named name: String) { 
+        run(pick.id) {
+            defer { self.at(name, nil) }
+            self.edit(try await LayoutShop.copy(pick, named: name) { self.at(name, $0) })
+        }
+    }
     func duplicate(_ item: PlayerLayoutLibrary.Item) {
         run(item.id) {
             let copy = try await PlayerLayoutLibrary.shared.duplicate(item.id)
@@ -66,6 +82,8 @@ extension View {
 private struct LayoutDeskSheets: ViewModifier {
     @Bindable var desk: LayoutDesk
     @State private var name = ""
+    private var openSection = SectionOpener()
+    init(desk: LayoutDesk) { self.desk = desk }
     func body(content: Content) -> some View {
         content
             .sheet(item: $desk.script) { PlayerLayoutEditor(draft: $0) }
@@ -74,7 +92,13 @@ private struct LayoutDeskSheets: ViewModifier {
             .sheet(item: $desk.merging) { LayoutMergeView(pick: $0) }
             .fullScreenCover(item: $desk.trying) { LayoutTryView(pick: $0.pick, page: $0.page) }
             .overlay(alignment: .bottom) {
-                if let layout = desk.published {
+                if let using = desk.using {
+                    LayoutNote(name: using.name, words: using.step.words, busy: using.step != .done) {
+                        if using.step == .done { Button { desk.used(); openSection(.discover) } label: { LayoutNote<EmptyView>.face(L10n.text("See It")) }.buttonStyle(.plain).accessibilityIdentifier("playerLayouts.see") }
+                    }
+                    .accessibilityIdentifier("playerLayouts.using")
+                    .task(id: using.step) { guard using.step == .done else { return }; try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { desk.used() } }
+                } else if let layout = desk.published {
                     LayoutNote(name: layout.name, words: L10n.text("It's in the store now")) {
                         ShareLink(item: layout.link, subject: Text(layout.name), preview: SharePreview(layout.name)) { LayoutNote<EmptyView>.face(L10n.text("Share Link")) }.buttonStyle(.plain).accessibilityIdentifier("playerLayouts.shareNew")
                     }
@@ -108,21 +132,26 @@ private struct LayoutDeskSheets: ViewModifier {
 }
 
 /// What just happened to a layout, at the foot of the page, with what comes next.
-private struct LayoutNote<Next: View>: View {
+struct LayoutNote<Next: View>: View {
     let name: String, words: String
+    var busy = false
     @ViewBuilder let next: () -> Next
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Brand.accent)
+            if busy { ProgressView() } else { Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Brand.accent).transition(.scale.combined(with: .opacity)) }
             VStack(alignment: .leading, spacing: 1) { Text(name).font(.subheadline.weight(.semibold)).lineLimit(1); Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             Spacer(minLength: 8)
             next()
         }
-        .padding(.leading, 18).padding(.trailing, 12).frame(height: 62).frame(maxWidth: 460).glassSurface(.regular, in: Capsule())
+        .padding(.leading, 18).padding(.trailing, 12).frame(height: 62).frame(maxWidth: 460).background(.thickMaterial, in: Capsule()).shadow(color: .black.opacity(0.2), radius: 16, y: 6)
         .padding(.horizontal, 16).padding(.bottom, 12)
         .transition(.move(edge: .bottom).combined(with: .opacity)).accessibilityElement(children: .contain)
     }
     static func face(_ words: String) -> some View { Text(words).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.onAccent).padding(.horizontal, 18).frame(height: 36).background(Brand.accent, in: Capsule()).fixedSize() }
+}
+
+extension LayoutStep {
+    var words: String { switch self { case .getting: L10n.text("Getting the Layout…"); case .drawing: L10n.text("Drawing the Pages…"); case .done: L10n.text("It's in use now") } }
 }
 
 /// A layout to run with samples in it, from a page of it on.
