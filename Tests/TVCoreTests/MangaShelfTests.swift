@@ -172,3 +172,70 @@ private func count(_ database: URL, _ sql: String) throws -> Int {
     #expect(shelf.remove(["no-such-comic"]).history == false)
     #expect(shelf == standing)
 }
+
+/// The shelf key escapes the source, so ("a@b", "c") and ("a", "b@c") no longer share "a@b@c"
+/// and take each other's place on the shelf; a source without `%` or `@` keeps its old key.
+@Test func comicIdentitySeparatesSourceAndID() {
+    #expect(MangaComic(id: "c", sourceKey: "a@b", title: "").identity == "a%40b@c")
+    #expect(MangaComic(id: "b@c", sourceKey: "a", title: "").identity == "a@b@c")
+    #expect(MangaComic(id: "c", sourceKey: "a%40b", title: "").identity == "a%2540b@c")
+    #expect(MangaComic(id: "b@c", sourceKey: "copy_manga", title: "").identity == "copy_manga@b@c")
+    #expect(MangaComic.identity(source: "a@b", id: "c") == MangaComic(id: "c", sourceKey: "a@b", title: "").identity)
+    let pairs = [("a@b", "c"), ("a", "b@c"), ("a%40b", "c"), ("a", "%40b@c"), ("", "@"), ("@", ""), ("%", "%"), ("%25", "")]
+    #expect(Set(pairs.map { MangaComic.identity(source: $0.0, id: $0.1) }).count == pairs.count)
+}
+
+/// Read marks and update counts saved under the pre-escaping key move to the comic's current key
+/// on load; the favorite and history entry save the comic itself and follow on their own.
+@Test @MainActor func shelfMarksSavedUnderTheOldKeyMoveToTheCurrentKey() throws {
+    let folder = ShelfFolder()
+    let comic = MangaComic(id: "c", sourceKey: "a@b", title: "A")
+    var shelf = MangaShelfState(favorites: [MangaLibrary.Favorite(comic: comic)],
+                                history: [MangaLibrary.Progress(comic: comic, chapterID: "ch1", chapterTitle: "", chapterIndex: 0,
+                                                                chapterCount: 3, page: 0, pageCount: 1)])
+    shelf.read.mark("ch1", of: comic.legacyIdentity)
+    shelf.updates.found(10, for: comic.legacyIdentity)
+    shelf.updates.saw(12, of: comic.legacyIdentity)
+    try folder.plant(shelf)
+
+    let loaded = folder.store().load()
+    #expect(loaded.read.isRead("ch1", of: comic.identity))
+    #expect(loaded.read.read[comic.legacyIdentity] == nil)
+    #expect(loaded.updates.latest[comic.identity] == 12 && loaded.updates.seen[comic.identity] == 12)
+    #expect(loaded.updates.latest[comic.legacyIdentity] == nil)
+    #expect(loaded.favorites.map(\.id) == [comic.identity] && loaded.history.map(\.id) == [comic.identity])
+}
+
+/// With both colliding comics on the shelf, what was saved under the shared old key is the current
+/// key of one of them and stays theirs; the other starts fresh instead of taking it over.
+@Test func shelfMarksUnderASharedOldKeyStayWithTheComicWhoseKeyItIs() {
+    let escaped = MangaComic(id: "c", sourceKey: "a@b", title: "A")
+    let plain = MangaComic(id: "b@c", sourceKey: "a", title: "B")
+    var shelf = MangaShelfState(favorites: [MangaLibrary.Favorite(comic: escaped), MangaLibrary.Favorite(comic: plain)])
+    shelf.read.mark("ch1", of: "a@b@c")
+    shelf.migrateLegacyIdentities()
+    #expect(shelf.read.isRead("ch1", of: plain.identity))
+    #expect(!shelf.read.isRead("ch1", of: escaped.identity))
+    #expect(Set(shelf.favorites.map(\.id)).count == 2)
+}
+
+/// A favorite row saved under the old key: removing the favorite must not leave the old row
+/// behind to bring it back at the next launch.
+@Test @MainActor func removingAFavoriteSavedUnderTheOldKeyDoesNotBringItBack() throws {
+    let folder = ShelfFolder()
+    let comic = MangaComic(id: "c", sourceKey: "a@b", title: "A")
+    let shelf = MangaShelfState(favorites: [MangaLibrary.Favorite(comic: comic)])
+    try folder.plant(shelf)
+    let store = folder.store()
+    #expect(store.load().favorites.map(\.id) == [comic.identity])
+    store.flush()
+    // As an older build's row: the same item under the pre-escaping key.
+    let database = try #require(UserDatabase.open(folder.database))
+    _ = try database.read { try $0.execute("UPDATE items SET id = ? WHERE list = 'mangaFavorites'", [.text(comic.legacyIdentity)]) }
+
+    let next = folder.store()
+    #expect(next.load().favorites.map(\.id) == [comic.identity])
+    next.save(favorites: [])
+    next.flush()
+    #expect(folder.store().load().favorites.isEmpty)
+}

@@ -7,8 +7,9 @@ import Observation
 /// each page's bytes as the reader would have received them, fetched through `MangaImages` (the source's onImageLoad
 /// request, response and unscrambling hooks).
 public struct ComicDownload: Codable, Identifiable, Hashable, Sendable {
-    /// The comic's `MangaComic.identity`.
-    public let comic: String
+    /// The comic's `MangaComic.identity`. Settable only so a chapter saved under the pre-escaping
+    /// key can be rekeyed on read (`ComicDownloadPaths.stored`).
+    public internal(set) var comic: String
     /// The chapter's ID; empty for a one-shot comic.
     public let chapter: String
     public internal(set) var title: String
@@ -53,11 +54,6 @@ public struct ComicDownloadedComic: Codable, Identifiable, Hashable, Sendable {
     public var id: String { comic.identity }
 }
 
-extension MangaComic {
-    /// `identity` for a comic known by its source and ID.
-    public static func identity(source: String, id: String) -> String { source + "@" + id }
-}
-
 extension MangaDetails {
     /// A comic's page from what was cached with its chapters, for when its source can't be reached.
     public static func offline(_ comic: MangaComic, chapters: [MangaChapter]) -> MangaDetails { MangaDetails(files: comic, chapters: chapters) }
@@ -95,7 +91,7 @@ public enum ComicDownloadPaths {
         if let database = DownloadIndex.open(root: root), let rows = try? database.write({ db in
             (try chapters.load(db, importing: Self.chapters(root)), try comics.load(db, importing: Self.comics(root)))
         }) {
-            return (database, rows.0, rows.1, false, false)
+            return (database, rekeyed(rows.0, comics: rows.1, root: root), rows.1, false, false)
         }
         // A list that can't be decoded is set aside (`DamagedFile`) and reported damaged, so an empty list is
         // not written back over where it lived; a missing file with a set-aside copy beside it counts too.
@@ -110,7 +106,27 @@ public enum ComicDownloadPaths {
         }
         let items = read(Self.chapters(root), as: [ComicDownload].self)
         let list = read(Self.comics(root), as: [ComicDownloadedComic].self)
-        return (nil, items.0, list.0, items.1, list.1)
+        return (nil, rekeyed(items.0, comics: list.0, root: root), list.0, items.1, list.1)
+    }
+
+    /// Chapters saved under a comic's pre-escaping key (`MangaComic.legacyIdentity`), rekeyed to
+    /// its current one where the old key is unambiguously that comic's, with its folder (named by
+    /// the key's digest) moved along. The next save writes the new key; until then this runs the
+    /// same way at every read. A folder already at the new name is left as it is — the old folder
+    /// stays beside it rather than merging two comics' pages.
+    private static func rekeyed(_ items: [ComicDownload], comics: [ComicDownloadedComic], root: URL) -> [ComicDownload] {
+        let map = MangaComic.legacyIdentityMap(comics.map(\.comic))
+        guard !map.isEmpty else { return items }
+        for (legacy, current) in map {
+            let from = comicFolder(root, comic: legacy), to = comicFolder(root, comic: current)
+            if FileManager.default.fileExists(atPath: from.path), !FileManager.default.fileExists(atPath: to.path) {
+                try? FileManager.default.moveItem(at: from, to: to)
+            }
+        }
+        return items.map { item in
+            guard let current = map[item.comic] else { return item }
+            var item = item; item.comic = current; return item
+        }
     }
 }
 

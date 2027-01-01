@@ -100,7 +100,10 @@ import WidgetData
             }
         case let .comic(id):
             let manga = MangaStore.shared
-            if let comic = manga.history.first(where: { $0.comic.identity == id })?.comic ?? manga.favorites.first(where: { $0.comic.identity == id })?.comic {
+            // A widget written before the shelf key was escaped still links by the old key; a
+            // current-key match wins, so a comic whose key that is keeps its own link.
+            if let comic = manga.history.first(where: { $0.comic.identity == id })?.comic ?? manga.favorites.first(where: { $0.comic.identity == id })?.comic
+                ?? manga.history.first(where: { $0.comic.legacyIdentity == id })?.comic ?? manga.favorites.first(where: { $0.comic.legacyIdentity == id })?.comic {
                 await push(Route { AnyView(MangaDetailView(comic: comic, continuesReading: true)) }, in: .manga, store)
             } else { show(.manga, store) }
         case let .novel(id):

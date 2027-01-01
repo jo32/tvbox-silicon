@@ -29,6 +29,24 @@ public struct MangaShelfState: Equatable, Sendable {
         updates.keep(Set(favorites.map(\.id)))
         return changed
     }
+
+    /// Moves read marks and update counts saved under a comic's pre-escaping key
+    /// (`MangaComic.legacyIdentity`) to its current key, for the comics on the shelf whose old key
+    /// is unambiguously theirs. Favorites, history and bookmarks save the comic itself, so their
+    /// keys follow on their own. Run on every load: once a save has written the new keys there is
+    /// nothing left to move, and until then the old rows are read the same way each launch.
+    mutating func migrateLegacyIdentities() {
+        let map = MangaComic.legacyIdentityMap(favorites.map(\.comic) + history.map(\.comic) + bookmarks.map(\.comic))
+        for (legacy, current) in map {
+            if let marks = read.read.removeValue(forKey: legacy) { read.read[current, default: []].formUnion(marks) }
+            if let latest = updates.latest.removeValue(forKey: legacy) {
+                updates.latest[current] = max(updates.latest[current] ?? 0, latest)
+            }
+            if let seen = updates.seen.removeValue(forKey: legacy) {
+                updates.seen[current] = max(updates.seen[current] ?? 0, seen)
+            }
+        }
+    }
 }
 
 /// Where the comic shelf is saved: rows of a `UserDatabase` (the main profile's: the shelf is the app's, not a
@@ -74,13 +92,14 @@ public struct MangaShelfState: Equatable, Sendable {
     public func load() -> MangaShelfState {
         if let url = databaseURL, let opened = UserDatabase.open(url) {
             do {
-                let shelf = try opened.write { db in
+                var shelf = try opened.write { db in
                     MangaShelfState(favorites: try favoriteRows.load(db, importing: file(.favorites)),
                                history: try historyRows.load(db, importing: file(.history)),
                                bookmarks: try bookmarkRows.load(db, importing: file(.bookmarks)),
                                read: try readRows.load(db, importing: file(.read)),
                                updates: try updateRows.load(db, importing: file(.updates)))
                 }
+                shelf.migrateLegacyIdentities()
                 database = opened
                 current = shelf
                 return shelf
@@ -90,6 +109,7 @@ public struct MangaShelfState: Equatable, Sendable {
         }
         current = MangaShelfState(favorites: json(.favorites) ?? [], history: json(.history) ?? [], bookmarks: json(.bookmarks) ?? [],
                              read: json(.read) ?? .init(), updates: json(.updates) ?? .init())
+        current.migrateLegacyIdentities()
         return current
     }
 

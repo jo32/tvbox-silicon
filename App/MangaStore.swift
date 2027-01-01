@@ -466,11 +466,25 @@ import TVCore
         shelfStore.save(bookmarks: bookmarks)
     }
 
-    func mode(for comic: MangaComic) -> MangaReaderMode { modes[comic.identity].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode }
+    func mode(for comic: MangaComic) -> MangaReaderMode {
+        if let saved = modes[comic.identity] { return MangaReaderMode(rawValue: saved) ?? readerMode }
+        // Saved under the pre-escaping key, unless that key is another shelf comic's current key.
+        let legacy = comic.legacyIdentity
+        if legacy != comic.identity,
+           !(favorites.contains { $0.id == legacy } || history.contains { $0.id == legacy }) {
+            return modes[legacy].flatMap(MangaReaderMode.init(rawValue:)) ?? readerMode
+        }
+        return readerMode
+    }
     func setMode(_ mode: MangaReaderMode, for comic: MangaComic) {
         // The last mode chosen is the default a new comic opens in (#4565), not only this comic's.
         readerMode = mode
         modes[comic.identity] = mode.rawValue
+        // The pre-escaping key goes, unless it is another shelf comic's current key.
+        if comic.legacyIdentity != comic.identity,
+           !(favorites.contains { $0.id == comic.legacyIdentity } || history.contains { $0.id == comic.legacyIdentity }) {
+            modes[comic.legacyIdentity] = nil
+        }
         profileDefaults.set(modes, forKey: "manga.readerModes")
     }
 

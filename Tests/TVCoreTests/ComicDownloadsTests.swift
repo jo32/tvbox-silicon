@@ -224,3 +224,25 @@ private final class PageGate: @unchecked Sendable {
     }
 
 }
+
+/// A chapter cached under the comic's pre-escaping key is rekeyed on read, folder and all, so the
+/// reader's lookups by the current key find its pages.
+@Test func cachedChaptersSavedUnderTheOldKeyAreRekeyed() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "ComicDownloadsTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let comic = MangaComic(id: "c", sourceKey: "a@b", title: "A")
+    let chapter = ComicDownload(comic: comic.legacyIdentity, chapter: "ch1", title: "1", index: 0)
+    let encoder = JSONEncoder()
+    try encoder.encode([chapter]).write(to: root.appending(path: "chapters.json"))
+    try encoder.encode([ComicDownloadedComic(comic: comic, chapters: [MangaChapter(id: "ch1", title: "1")], added: Date())])
+        .write(to: root.appending(path: "comics.json"))
+    let oldFolder = ComicDownloadPaths.comicFolder(root, comic: comic.legacyIdentity)
+    try FileManager.default.createDirectory(at: oldFolder, withIntermediateDirectories: true)
+    try Data("cover".utf8).write(to: oldFolder.appending(path: "cover"))
+
+    let stored = ComicDownloadPaths.stored(root, chapters: ComicDownloadPaths.chapterRows(), comics: ComicDownloadPaths.comicRows())
+    #expect(stored.chapters.map(\.comic) == [comic.identity])
+    #expect(FileManager.default.fileExists(atPath: ComicDownloadPaths.cover(root, comic: comic.identity).path))
+    #expect(!FileManager.default.fileExists(atPath: oldFolder.path))
+}

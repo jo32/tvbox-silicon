@@ -16,7 +16,34 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
         let id: String
     }
     public var listID: ListID { ListID(source: sourceKey, id: id) }
-    public var identity: String { sourceKey + "@" + id }
+    /// The shelf key: the source percent-escaped (`%` and `@` only), then `@`, then the ID as it is.
+    /// The escaped source holds no `@`, so the first `@` is the separator and no two (source, ID)
+    /// pairs share a key — plain `sourceKey + "@" + id` gave ("a@b", "c") and ("a", "b@c") the same
+    /// "a@b@c", and the shelf took one comic for the other. A source with neither character (nearly
+    /// every source) keeps the key it always had, so only comics whose source contains `%` or `@`
+    /// change key; what was saved under their old key is moved on read (`legacyIdentity`).
+    public var identity: String { Self.identity(source: sourceKey, id: id) }
+    /// `identity` for a comic known by its source and ID.
+    public static func identity(source: String, id: String) -> String {
+        source.replacingOccurrences(of: "%", with: "%25").replacingOccurrences(of: "@", with: "%40") + "@" + id
+    }
+    /// The key builds before the escaping saved this comic under; the same as `identity` unless the
+    /// source contains `%` or `@`. Only for reading what those builds saved (read marks, update
+    /// counts, reader modes, cached chapters, widget links) — never for saving.
+    public var legacyIdentity: String { sourceKey + "@" + id }
+    /// Old key to new key for the comics in `comics` whose key changed, where the old key can only
+    /// be theirs: it names one new key among them, and it is no comic's current key. ("a@b", "c")
+    /// and ("a", "b@c") shared the old key "a@b@c", which is still ("a", "b@c")'s key, so what was
+    /// saved under it stays that comic's and ("a@b", "c") starts fresh rather than taking it over;
+    /// with only ("a@b", "c") known, its saved marks move to its new key.
+    static func legacyIdentityMap(_ comics: [MangaComic]) -> [String: String] {
+        let current = Set(comics.map(\.identity))
+        var news: [String: Set<String>] = [:]
+        for comic in comics where comic.legacyIdentity != comic.identity {
+            news[comic.legacyIdentity, default: []].insert(comic.identity)
+        }
+        return news.compactMapValues { $0.count == 1 ? $0.first : nil }.filter { !current.contains($0.key) }
+    }
     /// A spider may put its session port in the comic ID as well as the cover.
     public var carriesPythonProxy: Bool { id.contains("/py-proxy") || cover.contains("/py-proxy") }
 

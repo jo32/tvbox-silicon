@@ -206,11 +206,17 @@ enum DownloadIndex {
             }
             let decoder = JSONDecoder()
             var unreadable: [Data] = []
-            let rows = try db.query("SELECT ord, item FROM items WHERE list = ? ORDER BY ord", [.text(name)]) { row -> (ord: Int, item: Item)? in
+            var rekeyed = false
+            let rows = try db.query("SELECT ord, item, id FROM items WHERE list = ? ORDER BY ord", [.text(name)]) { row -> (ord: Int, item: Item)? in
                 guard let data = row.data(1), let item = try? decoder.decode(Item.self, from: data) else {
                     if let data = row.data(1) { unreadable.append(data) }
                     return nil
                 }
+                // A row saved under an older spelling of the item's ID (a comic's pre-escaping
+                // shelf key): the item reads fine, but a save that only deletes by the current ID
+                // would leave the old row behind to bring the item back, so the list is written
+                // whole next save, as after a failed write.
+                if row.string(2) != id(item) { rekeyed = true }
                 return (ord: row.int(0), item: item)
             }.compactMap { $0 }
             written = Dictionary(rows.map { (id($0.item), $0) }, uniquingKeysWith: { first, _ in first })
@@ -222,7 +228,7 @@ enum DownloadIndex {
                 DamagedFile.preserve(kept, as: "\(name)-rows", in: aside)
                 Diagnostics.shared.record(.warning, "downloads", "\(name) has \(unreadable.count) unreadable rows; kept aside")
             }
-            lock.withLock { stale = all != written.count }
+            lock.withLock { stale = rekeyed || all != written.count }
             return rows.map(\.item)
         }
 
