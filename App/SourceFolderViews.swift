@@ -163,6 +163,9 @@ struct SourceFolderPicker: View {
     let folder: SourceFolder
     @State private var selected = Set<String>()
     @State private var query = ""
+    /// Organizing a long list: what stays listed is what is still ungrouped (#11564). Off unless turned on,
+    /// as a source in another group can still be moved here from this list.
+    @State private var hidesGrouped = false
     /// Groups opened, by group id. Every group starts folded (#8080): a subscription can list hundreds of
     /// sources, and open lists buried the groups below the first under hundreds of rows to scroll past;
     /// each header still shows how many of its sources are ticked, and Select All beside it ticks them
@@ -181,12 +184,13 @@ struct SourceFolderPicker: View {
     private var groups: [SourceGroup] {
         guard let target = store.sourceFolders.folder(id: folder.id) else { return [] }
         let alreadyIn = store.sourceFolderKeys(target.id)
+        let grouped = hidesGrouped ? Set(store.sourceFolders.folders.flatMap { store.sourceFolderKeys($0.id) }) : []
         // Once per group, not once overall: a source in another of the viewer's groups is in its subscription's too, and
         // both list it (owner, 12-20). Picking it in either picks the same key.
         var seen = Set<String>()
         func keep(_ site: Site) -> Bool {
             let key = key(site)
-            return !key.isEmpty && !alreadyIn.contains(key) && seen.insert(key).inserted
+            return !key.isEmpty && !alreadyIn.contains(key) && !grouped.contains(key) && seen.insert(key).inserted
         }
         var groups = store.sourceGroups(includeHidden: false).compactMap { group -> SourceGroup? in
             var group = group
@@ -235,6 +239,8 @@ struct SourceFolderPicker: View {
                         .foregroundStyle(.secondary)
                     Text(L10n.text("Sources already in this group aren't listed here."))
                         .foregroundStyle(.secondary)
+                    Toggle(L10n.text("Hide Grouped Sources"), isOn: $hidesGrouped)
+                        .accessibilityIdentifier("sources.group.picker.hideGrouped")
                     TextField(L10n.text("Find a source"), text: $query)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("sources.group.picker.search")
