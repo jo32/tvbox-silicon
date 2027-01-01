@@ -107,9 +107,19 @@ struct NovelDetailView: View {
     private func load(refresh: Bool = false) async {
         failure = nil
         if refresh { details = nil; chapters = [] }
+        // The saved table of contents first: with its source out of reach, a book read before spun here with Continue
+        // waiting, and then showed only the error (#11796).
+        if chapters.isEmpty, let saved = await NovelBooks.shared.savedChapters(book), !Task.isCancelled, chapters.isEmpty { chapters = saved }
+        if continuesReading, !continued, reading == nil, !chapters.isEmpty, !Task.isCancelled { continued = true; readOn() }
         do {
-            let filled = try await NovelBooks.shared.details(book)
-            details = filled
+            let filled: NovelBook
+            do {
+                filled = try await NovelBooks.shared.details(book)
+                details = filled
+            } catch {
+                guard !chapters.isEmpty, !Task.isCancelled else { throw error }
+                filled = book
+            }
             // A book already on the shelf used to read only its saved table of contents, so new chapters never
             // showed until it was removed and re-added (#2742): refresh on open too. Offline, chapters() still
             // falls back to the saved copy.
@@ -124,7 +134,7 @@ struct NovelDetailView: View {
             #endif
         } catch is CancellationError {
         } catch {
-            failure = error.novelMessage
+            if chapters.isEmpty { failure = error.novelMessage }
         }
     }
 

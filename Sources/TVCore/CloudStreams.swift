@@ -82,10 +82,12 @@ public enum CloudStreams {
             self.init(drive: drive, refused: true, reason: Self.reason(refusal))
         }
 
-        /// The reasons a drive gives that the viewer can act on: free accounts may not download large files.
+        /// The reasons a drive gives that the viewer can act on: free accounts may not download large files, and the TV
+        /// sign-in that may is refused while the account is signed in on too many devices (#11790).
         static func reason(_ answer: String) -> String? {
             let text = answer.lowercased()
             if text.contains("size limit") || text.contains("23018") { return L10n.text("download size limit") }
+            if text.contains("设备数") { return L10n.text("too many devices signed in to the account") }
             return nil
         }
 
