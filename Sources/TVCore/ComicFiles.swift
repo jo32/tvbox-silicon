@@ -283,13 +283,15 @@ public enum ComicFiles {
     }
 
     /// The comic's volumes as chapters (none when it is one volume), and its first page as its cover.
-    static func details(_ id: String, sourceKey: String = sourceKey) async throws -> MangaDetails {
+    /// `fresh` (the page's Refresh) asks the drive again instead of taking the volumes and pages
+    /// remembered for ten minutes, so pictures or chapters added on the drive show at once (#11626).
+    static func details(_ id: String, sourceKey: String = sourceKey, fresh: Bool = false) async throws -> MangaDetails {
         guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
-        let found = try await volumes(location)
+        let found = try await volumes(location, fresh: fresh)
         guard let first = found.first else { throw ComicArchiveError.noImages }
         var comic = comic(location, drive: CloudFiles.drive(key: location.drive), sourceKey: sourceKey)
         comic.id = id
-        comic.cover = (try? await pages(first.volume).first) ?? ""
+        comic.cover = (try? await pages(first.volume, fresh: fresh).first) ?? ""
         // Kept for the library's cards, which otherwise reopen the archive or
         // relist the folder just to learn this address again. The file's size
         // and date aren't known here, so a record a card kept with them stands
@@ -304,12 +306,13 @@ public enum ComicFiles {
         return MangaDetails(files: comic, chapters: chapters)
     }
 
-    /// A volume's pages: the chapter's, or the only volume's.
-    static func pages(comic id: String, chapter: String?) async throws -> [String] {
-        if let chapter, let volume = decode(ComicVolume.self, chapter) { return try await pages(volume) }
+    /// A volume's pages: the chapter's, or the only volume's. `fresh` lists the drive's folder
+    /// (or reopens the archive) again instead of taking the remembered page list.
+    static func pages(comic id: String, chapter: String?, fresh: Bool = false) async throws -> [String] {
+        if let chapter, let volume = decode(ComicVolume.self, chapter) { return try await pages(volume, fresh: fresh) }
         guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
-        guard let first = try await volumes(location).first else { throw ComicArchiveError.noImages }
-        return try await pages(first.volume)
+        guard let first = try await volumes(location, fresh: fresh).first else { throw ComicArchiveError.noImages }
+        return try await pages(first.volume, fresh: fresh)
     }
 
     /// Where a picture in a comic's own folder reads from: the folder's volume (0 when the comic is one volume) and the
@@ -342,8 +345,8 @@ public enum ComicFiles {
 
     /// The volumes of a comic, in reading order, each titled by the folders and archives it is in, less what they all
     /// share ("Vol 1", not "One Piece / Vol 1").
-    static func volumes(_ location: ComicLocation) async throws -> [(volume: ComicVolume, title: String)] {
-        if let kept = await ComicMemo.shared.volumes(location.key) { return kept }
+    static func volumes(_ location: ComicLocation, fresh: Bool = false) async throws -> [(volume: ComicVolume, title: String)] {
+        if !fresh, let kept = await ComicMemo.shared.volumes(location.key) { return kept }
         var found: [(volume: ComicVolume, path: [String])] = []
         var complete = true
         if location.isFolder && location.inner.isEmpty {
@@ -351,7 +354,7 @@ public enum ComicFiles {
             try await walk(folder: location, path: [], depth: 0, budget: &budget, complete: &complete, into: &found)
             if !complete { Diagnostics.shared.record(.warning, "comics", "folder read in part: volumes=\(found.count)") }
         } else {
-            try await walk(archive: location, path: [], depth: 0, into: &found)
+            try await walk(archive: location, path: [], depth: 0, fresh: fresh, into: &found)
         }
         // What every volume's path starts with, keeping at least one part of the shortest.
         var shared = found.first?.path ?? []
@@ -368,9 +371,9 @@ public enum ComicFiles {
 
     /// An archive's volumes: each folder of pictures in it, and each archive in it, those stored as they are opened
     /// and walked in place, compressed ones a volume each, unpacked only when read.
-    private static func walk(archive location: ComicLocation, path: [String], depth: Int,
+    private static func walk(archive location: ComicLocation, path: [String], depth: Int, fresh: Bool = false,
                              into found: inout [(volume: ComicVolume, path: [String])]) async throws {
-        let archive = try await ComicArchives.shared.archive(location)
+        let archive = try await ComicArchives.shared.archive(location, fresh: fresh)
         // An EPUB is one book however its pictures are foldered inside: one volume, its
         // pages in the book's own order (`epubPages`), not a chapter per folder.
         if ComicNames.ext(location.ownName) == "epub" {
@@ -393,7 +396,7 @@ public enum ComicFiles {
                 let parts = extend(path, directory(entry.path).split(separator: "/").map(String.init) + [ComicNames.title(entry.name)])
                 let inner = location.entering(entry.path)
                 if entry.isStored, depth + 1 < depthLimit, archive.index.format != .sevenZip {
-                    do { try await walk(archive: inner, path: parts, depth: depth + 1, into: &found); continue } catch {
+                    do { try await walk(archive: inner, path: parts, depth: depth + 1, fresh: fresh, into: &found); continue } catch {
                         Diagnostics.shared.record(.warning, "comics", "nested archive skipped: \(error.localizedDescription)")
                     }
                 }
@@ -446,9 +449,9 @@ public enum ComicFiles {
 
     // MARK: Pages
 
-    static func pages(_ volume: ComicVolume) async throws -> [String] {
+    static func pages(_ volume: ComicVolume, fresh: Bool = false) async throws -> [String] {
         let key = token(volume)
-        if let kept = await ComicMemo.shared.pages(key) { return kept }
+        if !fresh, let kept = await ComicMemo.shared.pages(key) { return kept }
         let pages: [String]
         if volume.location.isFolder && volume.location.inner.isEmpty {
             guard let drive = CloudFiles.drive(key: volume.location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
@@ -457,7 +460,7 @@ public enum ComicFiles {
                 token(ComicPage(location: ComicLocation(drive: volume.location.drive, id: file.id, name: file.name, isFolder: false), entry: nil))
             }
         } else {
-            let archive = try await ComicArchives.shared.archive(volume.location)
+            let archive = try await ComicArchives.shared.archive(volume.location, fresh: fresh)
             let paths = archive.index.entries.map(\.path).filter { path in
                 ComicNames.isImage(path) && !ComicNames.hidden(path) && (volume.folder == nil || directory(path) == volume.folder)
             }

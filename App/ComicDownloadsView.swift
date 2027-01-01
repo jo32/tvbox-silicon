@@ -41,6 +41,11 @@ struct MangaChapterCacheMenuItems: View {
                 if item.status == .failed || item.status == .paused {
                     Button(L10n.text("Retry"), menuIcon: "arrow.clockwise") { library.retry(item.id) }
                 }
+                if item.status == .completed {
+                    // Pictures added on the drive or at the source since this chapter was cached
+                    // (#11629): list it again and cache what is new, without removing it first.
+                    Button(L10n.text("Update Cache"), menuIcon: "arrow.clockwise") { library.updateCache(item.id) }
+                }
                 Button(L10n.text(item.status == .completed ? "Remove from Cache" : "Cancel Caching"), menuIcon: "trash", role: .destructive) {
                     library.remove([item.id])
                 }

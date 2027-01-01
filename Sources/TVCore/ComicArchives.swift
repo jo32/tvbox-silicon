@@ -11,13 +11,16 @@ actor ComicArchives {
     private var order: [String] = []
     private static let kept = 8
 
-    func archive(_ location: ComicLocation) async throws -> OpenComicArchive {
+    /// `fresh` reopens the archive instead of taking the copy already open: the file on the
+    /// drive may have been replaced under the same id since it was opened (#11626).
+    func archive(_ location: ComicLocation, fresh: Bool = false) async throws -> OpenComicArchive {
+        if fresh { forget(location) }
         let key = location.key
         if let task = open[key] {
             order.removeAll { $0 == key }; order.append(key)
             do { return try await task.value } catch { if open[key] == task { open[key] = nil }; throw error }
         }
-        let task = Task { try await Self.make(location) }
+        let task = Task { try await Self.make(location, fresh: fresh) }
         open[key] = task; order.append(key)
         while order.count > Self.kept { open[order.removeFirst()] = nil }
         do { return try await task.value } catch {
@@ -42,18 +45,18 @@ actor ComicArchives {
     func provide(_ bytes: any RandomAccessBytes, for location: ComicLocation) { provided[location.key] = bytes }
     private func providedBytes(_ key: String) -> (any RandomAccessBytes)? { provided[key] }
 
-    private static func make(_ location: ComicLocation) async throws -> OpenComicArchive {
+    private static func make(_ location: ComicLocation, fresh: Bool = false) async throws -> OpenComicArchive {
         let bytes: any RandomAccessBytes
         if let last = location.inner.last {
             var outer = location
             outer.inner.removeLast()
-            bytes = try await shared.archive(outer).nested(last, key: location.key)
+            bytes = try await shared.archive(outer, fresh: fresh).nested(last, key: location.key)
         } else if let given = await shared.providedBytes(location.key) {
             bytes = given
         } else {
             bytes = try await ComicFiles.bytes(location)
         }
-        let index = try await ComicCache.index(location, bytes: bytes)
+        let index = try await ComicCache.index(location, bytes: bytes, fresh: fresh)
         return OpenComicArchive(location: location, bytes: bytes, index: index)
     }
 }
@@ -235,11 +238,13 @@ enum ComicCache {
         root.appending(path: kind, directoryHint: .isDirectory).appending(path: PluginChecksum.sha256(Data(key.utf8)), directoryHint: .isDirectory)
     }
 
-    static func index(_ location: ComicLocation, bytes: any RandomAccessBytes) async throws -> ComicArchiveIndex {
+    static func index(_ location: ComicLocation, bytes: any RandomAccessBytes, fresh: Bool = false) async throws -> ComicArchiveIndex {
         let file = folder("Index", location.key + "|\(bytes.size)").appendingPathExtension("json")
         // Reading a folder on this device again costs nothing.
         let keeps = !location.drive.hasPrefix("local.")
-        if keeps, let data = try? Data(contentsOf: file), let index = try? JSONDecoder().decode(ComicArchiveIndex.self, from: data) { return index }
+        // `fresh` reads the table of contents from the bytes again: the cached index is keyed by
+        // where the file is and its size, and a replacement on the drive can share both.
+        if !fresh, keeps, let data = try? Data(contentsOf: file), let index = try? JSONDecoder().decode(ComicArchiveIndex.self, from: data) { return index }
         let started = ContinuousClock.now
         let index = try await freshIndex(bytes)
         Diagnostics.shared.record(.info, "comics", "index \(index.format.rawValue) solid=\(index.solid) entries=\(index.entries.count) in \(started.duration(to: .now))")

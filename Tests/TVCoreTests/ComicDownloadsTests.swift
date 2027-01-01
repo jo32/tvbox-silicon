@@ -5,7 +5,7 @@ import Testing
 /// A comic site for the cache's queue: page lists of `count` pages, pages that take a moment, pages that fail once,
 /// and pages from `holdFrom` on that never come (until cancelled).
 private actor ComicSite {
-    let count: Int
+    var count: Int
     var holdFrom: Int?
     var failOnce: Set<String> = []
     private(set) var lists = 0
@@ -14,6 +14,8 @@ private actor ComicSite {
     private(set) var peakPages = 0, peakChapters = 0
 
     init(count: Int = 6, holdFrom: Int? = nil) { self.count = count; self.holdFrom = holdFrom }
+
+    func grow(to count: Int) { self.count = count }
 
     func list(_ comic: MangaComic, _ chapter: String?) -> [String] {
         lists += 1
@@ -113,6 +115,30 @@ private final class PageGate: @unchecked Sendable {
         // Asking again for cached chapters queues nothing new.
         library.download(chapters.prefix(3).map { $0 }, of: comic, in: chapters)
         #expect(library.items.count == 3 && library.pending.isEmpty)
+    }
+
+    /// A chapter cached, then its folder on the drive gains a picture (#11629): asking to cache
+    /// it again queues nothing, but Update Cache lists it afresh and caches the new page.
+    @Test func updateCachePicksUpNewPages() async throws {
+        let root = folder(), site = ComicSite(count: 2)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = ComicDownloadLibrary(root: root, fetcher: site.fetcher)
+        library.download([chapters[0]], of: comic, in: chapters)
+        let id = ComicDownload.id(comic: comic.identity, chapter: "ch1")
+        try await wait("cached") { library.item(id: id)?.status == .completed }
+        #expect(pageFiles(root, "ch1").count == 2)
+        await site.grow(to: 3)
+        library.download([chapters[0]], of: comic, in: chapters)
+        #expect(library.pending.isEmpty)
+        library.updateCache(id)
+        try await wait("updated") { library.item(id: id)?.status == .completed && library.item(id: id)?.pages.count == 3 }
+        #expect(library.item(id: id)?.saved == 3)
+        #expect(pageFiles(root, "ch1") == (1...3).map { String(format: "%04d", $0) })
+        let folder = ComicDownloadPaths.chapterFolder(root, comic: comic.identity, chapter: "ch1")
+        let third = try #require(library.item(id: id)?.pages.last)
+        #expect(try Data(contentsOf: ComicDownloadPaths.page(folder, 2)) == Data(third.utf8))
+        // The reader's lookup answers with the new list too.
+        #expect(library.index.pages(comic: comic.identity, chapter: "ch1")?.count == 3)
     }
 
     @Test func resumesAfterRelaunch() async throws {
