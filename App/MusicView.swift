@@ -339,7 +339,7 @@ struct MusicView: View {
                 #endif
                 if !isSearchPage {
                     #if os(iOS)
-                    if LayoutBoard.draws(.music) {
+                    if LayoutBoard.draws(.music) || PlayerLayoutLibrary.shared.standardPages.contains(.music) {
                         Menu {
                             StandardLayoutButton(page: .music)
                             Button(L10n.text("Music Settings"), menuIcon: "slider.horizontal.3") { showsSettings = true }
