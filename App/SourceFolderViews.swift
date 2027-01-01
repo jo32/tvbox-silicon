@@ -241,6 +241,12 @@ struct SourceFolderPicker: View {
                         .foregroundStyle(.secondary)
                     Toggle(L10n.text("Hide Grouped Sources"), isOn: $hidesGrouped)
                         .accessibilityIdentifier("sources.group.picker.hideGrouped")
+                        .onChange(of: hidesGrouped) { _, hides in
+                            // A ticked source the switch then hides would stay ticked invisibly: Add stayed
+                            // lit for sources it no longer moved, and tapping it dismissed having moved
+                            // none of them (#11564).
+                            if hides { selected.subtract(store.sourceFolders.folders.flatMap { store.sourceFolderKeys($0.id) }) }
+                        }
                     TextField(L10n.text("Find a source"), text: $query)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("sources.group.picker.search")
