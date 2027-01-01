@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.73",
+          "buildVersion": "112",
+          "date": "2027-01-02",
+          "localizedDescription": "• 换一套布局，换一个样子\n• 制作并分享自己的布局\n• 播放器更顺手\n• 发现页海报更清晰\n• B 站搜索可以筛选\n• 音乐、漫画与小说\n• 订阅和片源更好管理\n• 修复与数据保护\n\n• A New Look for Every Page\n• Make and Share Your Own Layout\n• A Calmer Player\n• Clearer Posters on Discover\n• Filters for Bilibili Search\n• Music, Comics and Novels\n• Tidier Subscriptions and Sources\n• Fixes and Safer Data",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.73/Yingxia-1.8.73-ios.ipa",
+          "size": 211861763,
+          "sha256": "92bac5860cc2036970eecca40e9084dcfd4c91e8fc1b92d089d386da2dd4f820",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.72",
           "buildVersion": "111",
           "date": "2027-01-01",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-ios.ipa",
           "size": 276145291,
           "sha256": "6caacfc09b50bb7d9c3aff86d57fc22c085d8bab81614352b5315f251b2ff014",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.68",
-          "buildVersion": "107",
-          "date": "2026-12-28",
-          "localizedDescription": "• 自动接着播下一集\n• 弹幕更丰富\n• 发现页新增“即将上映”\n• 漫画翻译与上色\n• 关闭书本，继续听书\n• 电台、音乐与耳机\n• 播放历史由你决定\n• 动画同步到 Bangumi\n• 修复\n\n• The Next Episode Plays by Itself\n• Fuller Danmaku\n• Coming Soon on Discover\n• Comics: Translation and Coloring\n• Keep Listening to Your Book\n• Radio, Music and Headphones\n• Choose What History Keeps\n• Anime on Bangumi\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.68/Yingxia-1.8.68-ios.ipa",
-          "size": 275414072,
-          "sha256": "02ecdd7fea0dd1279bc35682d3926e9692f828bf5ac256f91e85bfa82737ba47",
           "minOSVersion": "17.0"
         }
       ],
