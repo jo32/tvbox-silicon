@@ -639,6 +639,9 @@ public final class FeedLibrary: @unchecked Sendable {
                 cache.read.removeFirst(cache.read.count - Self.maxReadKeysPerFeed)
             }
             var full = fullCache(feed)
+            // The listing copy still holds the articles when the full copy doesn't (damaged, or a write
+            // stopped between the two): writing the empty full copy back would clear both.
+            if full.items.isEmpty { full.items = cache.items }
             full.read = cache.read
             write(full, for: feed)
             return cache.unread
@@ -694,20 +697,29 @@ public final class FeedLibrary: @unchecked Sendable {
 
     /// A feed's listing copy; made from the full copy when there is none yet.
     private func listCache(_ address: URL) -> Cache {
-        if let data = try? Data(contentsOf: file(address, in: "Lists")),
-           let cache = try? JSONDecoder().decode(Cache.self, from: data) { return cache }
-        return fullCache(address).listing
+        decodedCache(file(address, in: "Lists")) ?? fullCache(address).listing
     }
 
+    /// A feed's full copy. When it is missing or damaged the listing copy stands in for it, so the next
+    /// write (a read-state change, a refresh merging) doesn't replace both copies with an empty cache
+    /// and lose the articles the listing still holds; `write` keeps the damaged bytes beside themselves.
     private func fullCache(_ address: URL) -> Cache {
-        (try? Data(contentsOf: file(address, in: "Articles")))
-            .flatMap { try? JSONDecoder().decode(Cache.self, from: $0) } ?? Cache()
+        decodedCache(file(address, in: "Articles")) ?? decodedCache(file(address, in: "Lists")) ?? Cache()
     }
 
-    /// Writes both copies of a feed's cache; callers hold `fileLock`.
+    private func decodedCache(_ file: URL) -> Cache? {
+        (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Cache.self, from: $0) }
+    }
+
+    /// Writes both copies of a feed's cache; callers hold `fileLock`. A copy this build can't decode is
+    /// kept beside itself before this write replaces it (`DamagedFile`), as the feed and starred lists are.
     private func write(_ cache: Cache, for address: URL) {
         for (folder, copy) in [("Articles", cache), ("Lists", cache.listing)] {
             let target = file(address, in: folder)
+            if let data = try? Data(contentsOf: target), !data.isEmpty,
+               (try? JSONDecoder().decode(Cache.self, from: data)) == nil {
+                DamagedFile.keep(data, of: target)
+            }
             try? FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if let data = try? JSONEncoder().encode(copy) { try? data.write(to: target, options: .atomic) }
         }
