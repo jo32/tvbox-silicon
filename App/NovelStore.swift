@@ -1385,8 +1385,7 @@ private struct NovelReaderSettings {
         font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
         theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
         alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
-        // On unless turned off (#11779): readers asked for the time on the page, and a saved false is a choice.
-        showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? true
+        showTimeAndBattery = defaults.object(forKey: "novel.showTimeAndBattery") as? Bool ?? false
         let savedChromeFontSize = defaults.object(forKey: "novel.chromeFontSize") as? Double ?? NovelStore.defaultChromeFontSize
         chromeFontSize = NovelStore.chromeFontSizeRange.contains(savedChromeFontSize) ? savedChromeFontSize : NovelStore.defaultChromeFontSize
         chromeColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.chromeColor") ?? "") ?? .theme

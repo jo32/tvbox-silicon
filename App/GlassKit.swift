@@ -1446,7 +1446,7 @@ extension View {
             PinTabButton(pinned: pinned, toggle: pin)
             Button(action: watchNow) {
                 Label(L10n.text(onWatchNow ? "Remove from Watch Now" : "Add to Watch Now"),
-                      menuIcon: onWatchNow ? "minus.circle" : "rectangle.stack.badge.plus")
+                      menuIcon: onWatchNow ? "minus.circle" : "text.badge.plus")
             }
             if canMoveLeft {
                 Button { move(-1) } label: { Label(L10n.text("Move Left"), menuIcon: "arrow.left") }

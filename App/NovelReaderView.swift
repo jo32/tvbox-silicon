@@ -3328,7 +3328,7 @@ struct NovelReaderView: View {
                     .padding(.trailing, 8)
             }
             #endif
-            // On unless turned off (#7956, #8153, #11779): the top of each page, or over the scrolling column.
+            // Off by default (#7956, #8153): the top of each page, or over the scrolling column (#11779).
             HStack(spacing: 12) {
                 Text(L10n.text("Show Time and Battery")).font(.caption).opacity(0.75)
                     .fixedSize(horizontal: false, vertical: true)

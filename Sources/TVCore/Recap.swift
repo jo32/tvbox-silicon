@@ -339,30 +339,33 @@ public actor RecapTitles {
 
     /// The name a logged title is searched by: its own, without the season a source listed it
     /// under ("X 第五季" is the work X on TMDB, which the exact-name match below never found).
-    static func searchName(_ title: String) -> String {
-        let core = SeasonTitles.parse(title).core.trimmingCharacters(in: .whitespaces)
-        return core.isEmpty ? title : core
+    /// Later seasons say so: a source dates "X 第五季" by that season, years after the work TMDB lists.
+    static func searchName(_ title: String) -> (name: String, later: Bool) {
+        let parsed = SeasonTitles.parse(title)
+        guard let season = parsed.season, !parsed.core.isEmpty else { return (title, false) }
+        return (parsed.core, season > 1)
     }
 
     private func search(_ item: YearLog.Item) async -> Recap.Title? {
-        let name = Self.searchName(item.title)
-        let year = item.detail.flatMap { Int($0.prefix(4)) }, key = "q|\(name)|\(year ?? 0)"
+        let (name, later) = Self.searchName(item.title)
+        let year = item.detail.flatMap { Int($0.prefix(4)) }, key = "q|\(name)|\(year ?? 0)\(later ? "+" : "")"
         if let known = searched[key] { return known }
         guard searched.count(where: { $0.key.hasPrefix("q|") }) < Self.searchLimit else { return nil }
         searched[key] = .some(nil)
         guard let results = try? await TMDBMatch.search(name) else { searched[key] = nil; return nil }
-        let title = Self.only(results, named: name, year: year).map { Recap.Title(work: $0.key, name: $0.name, poster: $0.poster, backdrop: $0.backdrop) }
+        let title = Self.only(results, named: name, year: year, later: later).map { Recap.Title(work: $0.key, name: $0.name, poster: $0.poster, backdrop: $0.backdrop) }
         searched[key] = title
         return title
     }
 
-    /// The one result with this very name, from that year if it is known. Two such, and it isn't clear which was watched.
-    static func only(_ results: [TMDBMatch.SearchResult], named name: String, year: Int?) -> TMDBMatch.SearchResult? {
+    /// The one result with this very name, from that year if it is known (or, for a `later` season, a show that began by
+    /// then). Two such, and it isn't clear which was watched.
+    static func only(_ results: [TMDBMatch.SearchResult], named name: String, year: Int?, later: Bool = false) -> TMDBMatch.SearchResult? {
         let wanted = TitleMatch.normalize(name)
         let same = results.filter { result in
             guard TitleMatch.normalize(result.name) == wanted || result.originalName.map(TitleMatch.normalize) == wanted else { return false }
             guard let year, let its = result.year else { return year == nil }
-            return abs(year - its) <= 1
+            return later ? result.mediaType == .tv && its <= year : abs(year - its) <= 1
         }
         return same.count == 1 ? same[0] : nil
     }

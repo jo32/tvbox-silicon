@@ -322,6 +322,7 @@ struct SourcesLibraryView: View {
     @State private var adding = false
     /// The page this is to `ImportConflictDialog` for a file dropped on the library (#10691).
     @State private var dropConflictPresenter = UUID()
+    @State private var dropping = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
     /// Edit, by the overview's Library heading: which of its tiles show, and in what order (#9428).
@@ -544,6 +545,16 @@ struct SourcesLibraryView: View {
                 reload()
             }
             return true
+        } isTargeted: { over in
+            withAnimation(.smooth(duration: 0.2)) { dropping = over }
+        }
+        .overlay {
+            // The page says it takes the file before it is let go.
+            if dropping {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .padding(6).allowsHitTesting(false).transition(.opacity)
+            }
         }
         .importConflictDialog(presenter: dropConflictPresenter)
         #endif
@@ -1086,7 +1097,8 @@ struct SourcesLibraryView: View {
                        headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
             #if !os(tvOS)
             // A directory can leave hundreds here (#11775); a list that fits on a screen needs no field.
-            if all.count > 12 {
+            // It stays while it holds a search, or removing matches could leave the list narrowed with no field to clear.
+            if all.count > 12 || searching {
                 SourceFilterField(query: $subscriptionQuery, placeholder: L10n.text("Find a subscription"))
                     .accessibilityIdentifier("sources.subscriptions.find")
             }

@@ -127,12 +127,17 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
             return tracks
         case .added, .addedOldest:
             let newestFirst = order == .added
-            let dated = tracks.enumerated()
-                .compactMap { index, track in added[track.id].map { (index: index, track: track, date: $0) } }
-                .sorted { $0.date != $1.date ? (newestFirst ? $0.date > $1.date : $0.date < $1.date) : $0.index < $1.index }
-                .map(\.track)
+            var dated: [(index: Int, track: MusicTrack, date: Date)] = []
+            for (index, track) in tracks.enumerated() {
+                if let date = added[track.id] { dated.append((index, track, date)) }
+            }
+            dated.sort { a, b in
+                if a.date == b.date { return a.index < b.index }
+                return newestFirst ? a.date > b.date : a.date < b.date
+            }
+            let listed = dated.map(\.track)
             let undated = tracks.filter { added[$0.id] == nil }
-            return newestFirst ? dated + undated.reversed() : undated + dated
+            return newestFirst ? listed + undated.reversed() : undated + listed
         case .title, .artist, .album:
             // The names are read once: a long list compares them thousands of times.
             let keyed = tracks.enumerated().map { (offset: $0.offset, track: $0.element, keys: Self.sortKeys($0.element, for: order)) }
