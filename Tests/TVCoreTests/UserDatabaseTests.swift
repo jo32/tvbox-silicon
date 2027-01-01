@@ -278,3 +278,38 @@ private func rows(_ url: URL) throws -> [(entry: PlaybackHistoryEntry, seq: Int)
     #expect(await reopened.choice(for: "s|c") == .work(.movie, 7, season: nil))
     #expect(await reopened.choice(for: "s|z") == nil)
 }
+
+/// A history JSON file this build can't read — damaged, or past the size limit — is kept beside itself
+/// and its copy into the database is not noted as done: a readable file put back in its place is still
+/// copied in at the next launch, instead of the old history being ignored for good.
+@Test @MainActor func damagedHistoryJSONIsKeptAsideAndItsImportNotMarkedDone() throws {
+    for damaged in [Data("[{\"context\":".utf8), Data(repeating: 0x20, count: 2 * 1024 * 1024 + 1)] {
+        let folder = Folder()
+        try damaged.write(to: folder.json)
+        do {
+            let history = PlaybackHistory(file: folder.json, database: folder.database,
+                                          cache: MediaCache(root: folder.url.appending(path: "cache")))
+            #expect(history.entries.isEmpty)
+        }
+        let kept = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+        let copy = try #require(kept.first { $0.hasPrefix("playback-history-v1.json.corrupt-") })
+        #expect(try Data(contentsOf: folder.url.appending(path: copy)) == damaged)
+        // The file made readable again (a newer build, a repair): the next launch copies it in.
+        try JSONEncoder().encode([entry("recovered", at: 100)]).write(to: folder.json)
+        let reopened = PlaybackHistory(file: folder.json, database: folder.database,
+                                       cache: MediaCache(root: folder.url.appending(path: "cache")))
+        #expect(reopened.entries.map(\.context.videoID) == ["recovered"])
+        #expect(try rows(folder.database).map(\.entry.context.videoID) == ["recovered"])
+    }
+}
+
+/// An empty history file is an empty history, not damage: nothing is set aside and the copy is done.
+@Test @MainActor func emptyHistoryJSONIsAnEmptyHistory() throws {
+    let folder = Folder()
+    try Data().write(to: folder.json)
+    let history = PlaybackHistory(file: folder.json, database: folder.database,
+                                  cache: MediaCache(root: folder.url.appending(path: "cache")))
+    #expect(history.entries.isEmpty)
+    let kept = try FileManager.default.contentsOfDirectory(atPath: folder.url.path)
+    #expect(!kept.contains { $0.hasPrefix("playback-history-v1.json.corrupt-") })
+}
