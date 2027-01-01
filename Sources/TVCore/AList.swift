@@ -121,12 +121,20 @@ public enum AListServers {
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
     }
 
-    /// Adds servers, or updates the saved one at the same address and folder. Returns the servers as saved.
+    /// The same saved server, to update rather than add beside: same address and folder, same account,
+    /// and same kind (nil is AList, from before kinds were saved). Two accounts on one server, or an
+    /// AList entry and a WebDAV share at one address, are two servers.
+    static func isSame(_ saved: AListServer, _ server: AListServer) -> Bool {
+        saved.address == server.address && saved.root == server.root
+            && saved.username == server.username && (saved.kind ?? .alist) == (server.kind ?? .alist)
+    }
+
+    /// Adds servers, or updates the saved one that is the same server (`isSame`). Returns the servers as saved.
     @discardableResult
     public static func add(_ servers: [AListServer]) throws -> [AListServer] {
         var saved = try loadOrThrow(), result: [AListServer] = []
         for var server in servers {
-            if let index = saved.firstIndex(where: { $0.address == server.address && $0.root == server.root }) {
+            if let index = saved.firstIndex(where: { isSame($0, server) }) {
                 server.id = saved[index].id
                 // A list that is added again doesn't know the other address the viewer gave (#2552).
                 if server.backupAddress == nil { server.backupAddress = saved[index].backupAddress }
