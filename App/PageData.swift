@@ -273,28 +273,37 @@ import TVCore
         set(["lists": .array((page == .explore ? ["featured", "trending"] : ["continue", "favorites"]).map { list($0, "A List", titles) })])
     }
     @ObservationIgnored private(set) var samples: LayoutSamples?
+    /// How far a sample was watched: an episode of a series, or a film.
+    func sampleProgress(_ index: Int, _ one: JSONValue) -> [String: JSONValue] {
+        let series = one.object?["kind"] == .string("tv"), progress = 0.25 + Double(index * 3 % 5) * 0.15, duration = series ? 1500.0 : 7200
+        return ["episode": .string(series ? L10n.text("Episode %lld", index + 2) : ""), "source": .string(""), "progress": .number(progress), "position": .number(duration * progress), "duration": .number(duration)]
+    }
     /// The samples a layout's pictures are full of (`LayoutPreview`), which also answer what its script asks.
     func dress(_ samples: LayoutSamples) {
         self.samples = samples
         arrange(LayoutSampleParts.sections(page), eager: nil, wide: false, panel: nil)
-        let films = samples.titles, titles = films.map(item), film = films.first, song = samples.songs.first, book = samples.books.first
+        let films = samples.staged, titles = films.map(item), film = films.first, song = samples.songs.first, book = page == .comic ? samples.comics.first : samples.books.first
         func turned(_ by: Int) -> [JSONValue] { titles.isEmpty ? [] : Array(titles[(by % titles.count)...] + titles[..<(by % titles.count)]) }
         switch page {
         case .player: player(.init(), visible: true)
         case .explore:
             set(["lists": .array([list("featured", DiscoverSection.hero.title, turned(0)), list("trending", DiscoverSection.trending.title, turned(3)), list("nowPlaying", DiscoverSection.nowPlaying.title, turned(5)), list("topMovies", DiscoverSection.rankings.title, turned(1)), list("upcoming", DiscoverSection.upcoming.title, turned(7))])])
         case .watchNow:
-            let watched = turned(1).enumerated().map { index, one in JSONValue.object((one.object ?? [:]).merging(["episode": .string(L10n.text("Episode %lld", index + 1)), "source": .string(""), "progress": .number(0.2 + Double(index % 5) * 0.15), "position": .number(600), "duration": .number(1500)]) { $1 }) }
+            let watched = turned(1).enumerated().map { index, one in JSONValue.object((one.object ?? [:]).merging(sampleProgress(index, one)) { $1 }) }
             set(["lists": .array([list("continue", L10n.text("Continue Watching"), Array(watched.prefix(6))), list("favorites", L10n.text("Favorites"), turned(4))])])
         case .detail, .watch:
-            show(.init(name: film?.displayName ?? "", overview: film?.displayOverview ?? LayoutSamples.overview, kind: "movie", genres: film?.genreNames ?? "", year: film?.year, rating: film?.rating, minutes: 15, poster: film?.poster, backdrop: film?.backdrop))
-        case .album: show(.init(name: song?.name ?? "", kind: "album", year: 2026, poster: song?.cover, author: song?.author ?? "", count: 8), items: samples.rows(), playing: true)
-        case .artist: show(.init(name: song?.author ?? "", kind: "artist", poster: song?.cover, count: 48), items: samples.rows(), playing: true)
-        case .book, .comic: show(.init(name: book?.name ?? "", overview: LayoutSamples.overview, kind: page.rawValue, poster: book?.cover, author: book?.author ?? "", count: 24, place: L10n.text("Chapter %lld", 4), saved: true), items: LayoutSamples.chapters(), related: Array(samples.volumes.dropFirst()))
-        case .comics, .books: shelf(samples.volumes, filter: nil)
+            show(.init(name: film?.displayName ?? "", overview: film?.displayOverview ?? LayoutSamples.overview, kind: film?.mediaType.rawValue ?? "movie", genres: film?.genreNames ?? "", year: film?.year, rating: film?.rating, minutes: samples.minutes(film), poster: film?.poster, backdrop: film?.backdrop))
+        case .album: show(.init(name: song?.album ?? "", kind: "album", poster: song?.cover, author: song?.author ?? "", count: samples.albumRows().count), items: samples.albumRows(), playing: true)
+        case .artist: show(.init(name: song?.author ?? "", kind: "artist", poster: samples.singer ?? song?.cover, count: 48), items: samples.artistRows(), playing: true)
+        case .book, .comic: show(.init(name: book?.name ?? "", overview: LayoutSamples.about(comic: page == .comic), kind: page.rawValue, poster: book?.cover, author: book?.author ?? "", count: 24, place: L10n.text("Chapter %lld", 4), saved: true), items: LayoutSamples.chapters(), related: Array(samples.volumes(comics: page == .comic).dropFirst()))
+        case .comics, .books: shelf(samples.volumes(comics: page == .comics), filter: nil)
         case .musicPlayer: play(.init(song: samples.rows()[0], upNext: Array(samples.rows().dropFirst()), first: 1, playing: true))
         case .music:
-            func shelf(_ id: String, _ title: String, _ kind: String, _ from: Int) -> Shelf { .init(id: id, title: title, kind: kind, items: Array(samples.rows().dropFirst(from) + samples.rows().prefix(from)), open: { _ in }, all: {}) }
+            func shelf(_ id: String, _ title: String, _ kind: String, _ from: Int) -> Shelf {
+                // Albums go by their own names.
+                let named = kind == "albums" ? samples.songs.map { Row(name: $0.album, artist: $0.author, poster: $0.cover) } : samples.rows()
+                return .init(id: id, title: title, kind: kind, items: Array(named.dropFirst(from) + named.prefix(from)), open: { _ in }, all: {})
+            }
             music([shelf("songs", L10n.text("Popular Songs on Yingxia"), "songs", 1), shelf("albums", L10n.text("Popular Albums on Yingxia"), "albums", 3), shelf("charts", L10n.text("Top Charts"), "charts", 5)],
                   places: [.init(id: "liked", name: L10n.text("Liked Songs"), symbol: "liked", count: 48, open: {}), .init(id: "playlists", name: L10n.text("Playlists"), symbol: "playlists", count: 6, open: {})], now: samples.rows()[0], playing: true, source: "", loading: false)
         }

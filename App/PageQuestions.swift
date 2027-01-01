@@ -368,41 +368,43 @@ extension PageData {
 
     /// The same questions in a picture or a trial of a layout: nothing of the viewer's.
     private func sampled(_ name: String, _ options: [String: JSONValue], _ samples: LayoutSamples) -> JSONValue {
-        let titles = samples.titles.map(item), songs = rows(samples.rows(), "list/songs") { _ in }.array ?? [], people = samples.books.map { person(nil, $0.author, L10n.text("Actor"), nil) }
+        let titles = samples.staged.map(item), songs = rows(samples.rows(), "list/songs") { _ in }.array ?? [], people = samples.cast.map { person(nil, ContentText.display($0.name), $0.role.map { ContentText.display($0) } ?? L10n.text("Actor"), $0.profile) }
+        let viewers = LayoutSamples.viewers.map { person(nil, $0.name, nil, nil) }
         func turned(_ by: Int) -> [JSONValue] { titles.isEmpty ? [] : Array(titles[(by % titles.count)...] + titles[..<(by % titles.count)]) }
         let scored = JSONValue.object(["douban": .number(8.1), "imdb": .number(7.6), "rottenTomatoes": .number(91)])
-        let said = people.prefix(2).map { JSONValue.object(["text": .string(LayoutSamples.overview), "date": .string("2026-01-01T12:00:00Z"), "person": $0]) }
+        let said = zip(viewers, LayoutSamples.viewers).map { JSONValue.object(["text": .string($1.note), "date": .string("2026-01-01T12:00:00Z"), "person": $0]) }
         switch name {
         case "music.now": return .object(["song": songs.first ?? .null, "playing": .bool(true), "duration": .number(200), "saved": .bool(true), "items": .array(Array(songs.dropFirst()))])
         case "music.search" where options["kind"] == nil || options["kind"] == .string("songs"), "music.recent", "music.liked", "music.playlist": return list(songs, ["name": .string(L10n.text("Liked Songs")), "count": .number(Double(songs.count))])
-        case "music.playlists", "music.search": return list(samples.songs.enumerated().map { .object(["id": .string("list/albums/\($0)"), "name": .string($1.name), "artist": .string($1.author), "count": .number(12), "poster": named.name($1.cover)]) })
-        case "books.shelf", "comics.shelf": return list(samples.volumes.map(volume), ["count": .number(Double(samples.volumes.count))])
+        case "music.playlists", "music.search": return list(samples.songs.enumerated().map { .object(["id": .string("list/albums/\($0)"), "name": .string($1.album), "artist": .string($1.author), "count": .number(12), "poster": named.name($1.cover)]) })
+        case "books.shelf", "comics.shelf": let all = samples.volumes(comics: name == "comics.shelf"); return list(all.map(volume), ["count": .number(Double(all.count))])
         case "live.favorites", "live.recent": return list((1...6).map { .object(["id": .string("sample/channel/\($0)"), "name": .string(L10n.text("Live TV") + " \($0)"), "group": .string(""), "kind": .string("live"), "poster": .null]) })
         case "watch.history", "watch.continue", "downloads.list":
-            return list(turned(1).enumerated().map { index, one in .object((one.object ?? [:]).merging(["episode": .string(L10n.text("Episode %lld", index + 1)), "source": .string(""), "status": .string("completed"), "size": .number(7e8), "progress": .number(0.2 + Double(index % 5) * 0.15), "position": .number(600), "duration": .number(1500)]) { $1 }) })
+            return list(turned(1).enumerated().map { index, one in .object((one.object ?? [:]).merging(sampleProgress(index, one)) { $1 }.merging(["status": .string("completed"), "size": .number(7e8)]) { $1 }) })
         case "item.saved": return .object(["saved": .bool(true)])
         case "watch.following": return list(titles.map { .object(($0.object ?? [:]).merging(["next": .object(["season": .number(1), "episode": .number(5), "episodes": .string("5"), "date": .string(DiscoverFollowing.today)])]) { $1 }) })
         case "explore.ratings": return list((options["items"]?.array ?? titles).map { .object(["id": $0.object?["id"] ?? $0, "ratings": scored]) })
         case "explore.calendar":
             return .object(["days": .array((1...7).map { day in .object(["date": .string("2026-01-0\(day + 4)"), "weekday": .number(Double(day)), "today": .bool(day == 3), "items": .array(turned(day).prefix(4).map { .object(($0.object ?? [:]).merging(["season": .number(1), "episode": .number(Double(day)), "time": .null, "network": .null]) { $1 }) })]) }), "credits": .array([])])
         case "explore.brands": return .object(["networks": .array([]), "studios": .array([])])
-        case "yingxia.commented": return list(titles.map { .object(($0.object ?? [:]).merging(["count": .number(2), "notes": .array(said)]) { $1 }) })
+        case "yingxia.commented": return list(titles.map { .object(($0.object ?? [:]).merging(["count": .number(Double(said.count)), "notes": .array(said)]) { $1 }) })
         case "yingxia.notes": return .object(["items": .array(said), "count": .number(Double(said.count)), "more": .bool(false)])
         case "yingxia.audience":
-            guard let many = options["items"]?.array else { return list(people, ["count": .number(Double(people.count))]) }
-            return list(many.map { .object(["id": $0.object?["id"] ?? $0, "count": .number(Double(people.count)), "people": .array(Array(people.prefix(3)))]) })
+            guard let many = options["items"]?.array else { return list(viewers, ["count": .number(Double(viewers.count))]) }
+            return list(many.map { .object(["id": $0.object?["id"] ?? $0, "count": .number(Double(viewers.count)), "people": .array(Array(viewers.prefix(3)))]) })
         case "app.sections": return list([AppSection.home, .discover, .live, .music, .manga, .novels, .settings].map { .object(["id": .string("section/" + AgentNavigator.name($0)), "name": .string($0.title), "icon": .string($0.icon)]) })
         case "explore.people": return list(people)
         case "explore.person": return .object((people.first?.object ?? [:]).merging(["overview": .string(LayoutSamples.overview), "birthday": .null, "birthplace": .null, "items": .array(titles)]) { $1 })
-        case "explore.season": return list(titles.enumerated().map { index, one in .object((one.object ?? [:]).merging(["number": .number(Double(index + 1)), "minutes": .number(45), "date": .string("2026-01-01")]) { $1 }) }, ["name": .string(""), "overview": .string(""), "poster": .null])
+        case "explore.season": return list(samples.episodes.map { .object(["number": .number(Double($0.number)), "name": .string(ContentText.display($0.name)), "overview": .string(ContentText.display($0.overview)), "minutes": .number($0.runtime ?? 24), "date": text($0.airDate), "rating": $0.rating.map(JSONValue.number) ?? .null, "poster": named.name($0.still), "backdrop": named.name($0.still)]) }, ["name": .string(""), "overview": .string(""), "poster": .null])
         case "explore.title":
-            let id = asked(options), one = titles.first { $0.object?["id"]?.string == id } ?? titles.first
-            var all = one?.object ?? [:]
+            let id = asked(options), place = titles.firstIndex { $0.object?["id"]?.string == id } ?? 0, film = samples.titles.indices.contains(place) ? samples.titles[place] : nil, known = film.flatMap { samples.details[$0.key] }
+            var all = (titles.indices.contains(place) ? titles[place].object : nil) ?? [:]
             for key in ["genreList", "countries", "networks", "studios", "seasons"] { all[key] = .array([]) }
             for key in ["tagline", "status", "logo"] { all[key] = .null }
-            all["originalName"] = all["name"] ?? .null; all["minutes"] = .number(15); all["votes"] = .number(1200); all["date"] = .string("2026-01-01")
-            all["stills"] = .array(titles.map { let picture = $0.object?["backdrop"] ?? .null; return .object(["poster": picture, "backdrop": picture]) })
-            all["cast"] = .array(people); all["crew"] = .array(people); all["related"] = .array(turned(2))
+            all["originalName"] = film.map { .string($0.originalName) } ?? .null; all["minutes"] = .number(samples.minutes(film)); all["votes"] = .number(1200); all["date"] = text(film?.date)
+            all["stills"] = .array((known?.stills ?? []).prefix(12).map { let picture = named.name($0); return .object(["poster": picture, "backdrop": picture]) })
+            let cast = (known?.cast ?? []).filter { $0.profile != nil }.prefix(8).map { person(nil, ContentText.display($0.name), $0.role.map { ContentText.display($0) } ?? L10n.text("Actor"), $0.profile) }
+            all["cast"] = .array(cast.isEmpty ? people : cast); all["crew"] = .array((known?.crew ?? []).prefix(4).map { person(nil, ContentText.display($0.name), $0.role.map { ContentText.display($0) } ?? "", $0.profile) }); all["related"] = .array(turned(place + 2))
             return .object(all)
         default: return list(turned(options["list"]?.string?.count ?? 0), ["page": .number(1), "pages": .number(1)])
         }
