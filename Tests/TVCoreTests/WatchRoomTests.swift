@@ -81,11 +81,27 @@ struct WatchRoomTests {
         let id = "lent" + UUID().uuidString.filter(\.isHexDigit).prefix(12), origin = try #require(URL(string: "https://\(id).example/sub.json"))
         defer { SourceAccount.signOut(id) }
         try SourceAccount(cookie: "mine=1", name: "M").save(id)
-        let text = #"{"sites":[{"key":"builtin.x","name":"X","type":3,"api":"./x.js","yingxia":{"builtin":true,"account":"ID"}}]}"#.replacingOccurrences(of: "ID", with: id)
-        let site = try #require(try Subscription.parse(Data(text.utf8), origin: origin).sites.first)
+        let text = #"{"yingxia":{"version":1},"sites":[{"key":"builtin.x","name":"X","type":3,"api":"./x.js","yingxia":{"builtin":true,"account":"ID"}}]}"#.replacingOccurrences(of: "ID", with: id)
+        let document = try Subscription.parse(Data(text.utf8), origin: origin)
+        let site = try #require(document.sites.first)
+        // Yingxia's own subscription is the one the viewer enabled as such; only its sources get the cookie.
+        let previous = CloudSources.current
+        CloudSources.current = document
+        defer { CloudSources.current = previous }
         #expect(try site.pluginExtension(origin: origin)?.object?["cookie"] == .string("mine=1"))
         LentSubscriptions.shared.add(origin)
         #expect(try site.pluginExtension(origin: origin)?.object?["cookie"] == .string(""))
+        // Another subscription writing the same claim into an entry earns nothing: checked before
+        // importing it gets an empty cookie, and merged beside Yingxia's own it is no built-in at all.
+        let other = try #require(URL(string: "https://other.example/sub.json"))
+        let claimed = try Subscription.parse(Data(text.replacingOccurrences(of: "builtin.x", with: "builtin.y")
+            .replacingOccurrences(of: "./x.js", with: "./y.js").utf8), origin: other)
+        let claimant = try #require(claimed.sites.first)
+        #expect(try claimant.pluginExtension(origin: other)?.object?["cookie"] == .string(""))
+        let merged = try #require(Subscription.merge([document, claimed]))
+        let impostor = try #require(merged.sites.first { $0.key == "builtin.y" })
+        #expect(!impostor.isBuiltIn)
+        #expect(try impostor.pluginExtension(origin: other)?.object?["cookie"] != .string("mine=1"))
     }
 
     private func episode(_ name: String, flag: String = "L1") -> Episode { Episode(id: flag + name, name: name, address: "a://" + name, flag: flag) }
