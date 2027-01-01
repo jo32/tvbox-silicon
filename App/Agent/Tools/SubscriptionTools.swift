@@ -9,7 +9,8 @@ import TVCore
         return [
             AppTool("subscriptions_list", .read, """
                 The viewer's subscriptions in their order: id, name, host (never the full address), on or off, \
-                how many sources and live playlists each brings, and its last refresh error.
+                how many sources and live playlists each brings, when it last refreshed successfully, and whether its \
+                last refresh failed (with the error).
                 """, Schema.object()) { _ in list(store) },
 
             AppTool("subscription_add", .change, """
@@ -78,12 +79,15 @@ import TVCore
 
     private static func json(_ entry: SubscriptionEntry, _ store: Store) -> JSONValue {
         let document = store.documents[entry.address]
+        let error = store.subscriptionErrors[entry.address]
         return .obj([
             "subscription_id": .str(AgentLookup.subscriptionID(entry)), "name": .str(title(entry)),
             "host": .str(AgentLookup.host(entry.address)), "enabled": .bool(entry.enabled),
             "local_file": ImportedFiles.isImported(entry.address) ? .bool(true) : nil,
             "sources": document.map { .num($0.sites.count) }, "live_playlists": document.flatMap { $0.lives.isEmpty ? nil : .num($0.lives.count) },
-            "error": .text(store.subscriptionErrors[entry.address].map { AgentToolKit.clip($0, 200) }),
+            "last_successful_refresh_at": document.map { .str(AgentLookup.isoDate($0.importedAt)) },
+            "last_refresh_status": .str(error != nil ? "failed" : document != nil ? "ok" : "never"),
+            "error": .text(error.map { AgentToolKit.clip($0, 200) }),
         ])
     }
 
