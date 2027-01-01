@@ -10,9 +10,12 @@ enum WidgetEntries {
     /// The app's language, for the gallery's names and descriptions.
     static var strings: WidgetStrings { WidgetStrings(language: storage?.readShared()?.language) }
 
-    static func entry(profile: String?, lists: [WidgetList], nowPlaying: Bool = false, date: Date = Date()) -> YingxiaEntry {
+    /// `perList` caps how many thumbnails each list decodes (the dashboard draws a few of many lists, and the
+    /// extension's memory is small); lists it doesn't name get `WidgetLimits.shown`.
+    static func entry(profile: String?, lists: [WidgetList], nowPlaying: Bool = false, date: Date = Date(),
+                      perList: [WidgetList: Int] = [:]) -> YingxiaEntry {
         let library = WidgetLibrary.load(storage, profile: profile)
-        let items = lists.flatMap { library.items($0).prefix(WidgetLimits.shown) }
+        let items = lists.flatMap { library.items($0).prefix(perList[$0] ?? WidgetLimits.shown) }
         let images = WidgetImageSet.load(items, extra: [nowPlaying ? library.nowPlaying?.image : nil], from: storage)
         return YingxiaEntry(date: date, library: library, images: images)
     }
@@ -88,6 +91,56 @@ struct ProfileProvider: AppIntentTimelineProvider {
         let dates = WidgetEntries.days(from: Date(), count: days)
         let entries = dates.map { WidgetEntries.entry(profile: configuration.profile?.id, lists: lists, date: $0) }
         return Timeline(entries: entries, policy: days > 0 ? .after(dates.last!.addingTimeInterval(3600)) : .never)
+    }
+}
+
+/// The Dashboard's configuration: the profile, plus which rows it shows and how tightly. The defaults show
+/// everything, so the widget needs no setup.
+struct DashboardWidgetIntent: WidgetConfigurationIntent {
+    static let title = LocalizedStringResource("Dashboard", table: "Widgets")
+    static let description = IntentDescription(LocalizedStringResource("Choose whose library this widget shows.", table: "Widgets"))
+
+    @Parameter(title: LocalizedStringResource("Profile", table: "Widgets"))
+    var profile: WidgetProfileEntity?
+
+    @Parameter(title: LocalizedStringResource("Show Live TV", table: "Widgets"), default: true)
+    var showLive: Bool
+
+    @Parameter(title: LocalizedStringResource("Show Reading", table: "Widgets"), default: true)
+    var showReading: Bool
+
+    @Parameter(title: LocalizedStringResource("Compact Rows", table: "Widgets"), default: false)
+    var compact: Bool
+}
+
+/// The Dashboard: several lists in one entry, each capped to the thumbnails its row draws. Counts come from the
+/// snapshot lists themselves, so airing today decodes no pictures at all.
+struct DashboardProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> YingxiaEntry { WidgetEntries.sample() }
+
+    private func lists(_ configuration: DashboardWidgetIntent) -> [WidgetList] {
+        [.watching, .upNext, .airingToday] + (configuration.showLive ? [.channels] : [])
+            + (configuration.showReading ? [.comics, .novels] : [])
+    }
+
+    private func entry(_ configuration: DashboardWidgetIntent, date: Date = Date()) -> YingxiaEntry {
+        var entry = WidgetEntries.entry(profile: configuration.profile?.id, lists: lists(configuration), date: date,
+                                        perList: [.watching: 1, .upNext: 3, .airingToday: 0, .channels: 6, .comics: 2, .novels: 2])
+        entry.dashboard = WidgetDashboardOptions(showLive: configuration.showLive, showReading: configuration.showReading,
+                                                 compact: configuration.compact)
+        return entry
+    }
+
+    func snapshot(for configuration: DashboardWidgetIntent, in context: Context) async -> YingxiaEntry {
+        let entry = entry(configuration)
+        return context.isPreview ? WidgetEntries.preview(entry, lists: lists(configuration)) : entry
+    }
+
+    func timeline(for configuration: DashboardWidgetIntent, in context: Context) async -> Timeline<YingxiaEntry> {
+        // Midnights too, so the airing count and My Shows move on without the app.
+        let dates = WidgetEntries.days(from: Date(), count: 3)
+        return Timeline(entries: dates.map { entry(configuration, date: $0) },
+                        policy: .after(dates.last!.addingTimeInterval(3600)))
     }
 }
 
