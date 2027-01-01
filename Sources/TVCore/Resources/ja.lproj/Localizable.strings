@@ -985,6 +985,7 @@
 "Demo" = "デモ";
 "Other Version" = "別バージョン";
 "Unknown format" = "不明な形式";
+"Hi-Res first" = "ハイレゾ優先";
 "Lossless first" = "ロスレス優先";
 "Lossless only" = "ロスレスのみ";
 "High (320 kbps)" = "高（320 kbps）";
@@ -1408,6 +1409,7 @@
 "Top Rated Movies" = "高評価の映画";
 "Top Rated TV Shows" = "高評価のテレビ番組";
 "Coming Soon" = "近日公開";
+"Airing Later" = "今後放送";
 "Chinese TV Shows" = "中国語のドラマ";
 "Korean TV Shows" = "韓国語のドラマ";
 "Variety Shows" = "バラエティ";
@@ -1448,8 +1450,8 @@
 "Edit Layout" = "レイアウトを編集";
 "Autoplay Trailers" = "予告編を自動再生";
 "Auto Search Sources" = "配信元を自動検索";
-"Show Favorite Movies in Favorites" = "お気に入りの映画をお気に入りに表示";
-"Movies starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画をお気に入りページにも表示します。";
+"Show Starred Titles in Favorites" = "星を付けた作品をお気に入りに表示";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "「見つける」で星を付けた映画やテレビ番組をお気に入りページにも表示します。";
 "When off, a title's page waits for Search Sources before searching your sources." = "オフにすると、作品ページは「配信元を検索」が押されるまで配信元を検索しません。";
 "Featured Titles" = "注目の作品";
 "Featured Collections" = "特集";
@@ -2238,7 +2240,7 @@
 "%@ before the end" = "終了の %@ 前";
 "Clear Intro and Outro" = "オープニングとエンディングを消去";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "「ロスレス優先」は、どのチャンネルにもロスレス音源がない場合、最良の非可逆音源をその音質と明示して再生します。「ロスレスのみ」では再生を停止します。";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "「ハイレゾ優先」は、24-bit または 48 kHz を超えるロスレスがあるチャンネルではそれを要求し、なければロスレスを使います。「ロスレス優先」は、ロスレス音声のあるチャンネルがないとき、最良の非可逆圧縮音声をその旨を表示して再生します。「ロスレスのみ」は再生しません。";
 
 "The video servers could not be reached. Try again later." = "動画サーバーに接続できませんでした。時間をおいてもう一度お試しください。";
 
@@ -2313,8 +2315,10 @@
 "Remove %lld books from the Bookshelf?" = "本棚から %lld 冊を削除しますか？";
 "Search All Sources" = "すべてのソースを検索";
 "Search Books" = "本を検索";
+"Search Audiobooks" = "オーディオブックを検索";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "検索はオンのソースすべてに問い合わせます。応答しないソースをオフにすると速くなります。";
 "Searches all %lld switched-on book sources." = "オンのブックソース %lld 件をすべて検索します。";
+"Searches all %lld switched-on audiobook sources." = "オンのオーディオブックソース %lld 件をすべて検索します。";
 "Sepia" = "セピア";
 "The source listed no chapters for this book." = "ソースにこの本の章がありません。";
 "The source returned an empty chapter." = "ソースが空の章を返しました。";
@@ -2502,6 +2506,8 @@
 "Unfollow Show" = "フォローを解除";
 "Following Show" = "フォロー中";
 "Favorite Movies" = "お気に入りの映画";
+"Favorite TV Shows" = "お気に入りのテレビ番組";
+"Favorite Movies and TV Shows" = "お気に入りの映画とテレビ番組";
 "Favorited" = "お気に入り済み";
 "Add to Favorites" = "お気に入りに追加";
 "Following Calendar" = "フォロー中の番組";
@@ -2877,11 +2883,16 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "オープニングとエンディングの時間をオンラインで調べる";
 "Detect Repeated Intros and Outros" = "繰り返されるオープニングとエンディングを検出";
+"Detected by Sound" = "音声による検出";
+"Detect intros and outros for this series" = "この作品のオープニングとエンディングを検出";
+"Clear detection data for this series" = "この作品の検出データを消去";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "各話の冒頭と終わりの音をこの端末で比較し、2話目以降で繰り返される部分を見つけて、スキップするか「スキップ」ボタンを表示します。アップロードはされません。各話の冒頭と終わりをソースからもう一度読み込むため追加のデータ通信が発生し、モバイル通信では動作しません。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "ドラマのエピソードや映画のオープニングとエンディングの時間を TheIntroDB、IntroDB、TheOtherDB で調べます。これらのサービスには再生中の作品が伝わります。その時間では「スキップ」ボタンが表示されるだけで、自動ではスキップしません。";
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "この作品を選ぶ…";
+"Match This Title" = "作品を照合";
+"Try another name, or paste a TMDB or Douban link." = "別の名前で試すか、TMDBまたは豆瓣のリンクを貼り付けてください。";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "作品は特定できましたが、シーズンまたはエピソード番号を確認できませんでした。オープニングとエンディングの時間を手動で設定してください。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "この動画は TMDB の作品と紐づいていないため、調べられません。";
 "No intro or outro times found for this episode." = "このエピソードのオープニングとエンディングの時間は見つかりませんでした。";
@@ -3782,10 +3793,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "空欄の場合はAMLL公式サービスを使用します。ミラーには曲IDを表す %s を含むHTTPSアドレスを指定してください。%p は ncm-lyrics または qq-lyrics に置換されます。ミラーでは曲IDのみで検索します。";
 "Enter an HTTPS address containing %s, or leave it empty." = "%s を含むHTTPSアドレスを入力するか、空欄にしてください。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "有効にすると、楽曲 ID が歌詞提供元に送信されます。公式サービスでは照合のために曲名も送信されることがあります。";
-"Import TTML…" = "TTMLを読み込む…";
-"Word timing from a local lyrics file" = "ローカル歌詞ファイルの単語ごとのタイミング";
+"Import Lyrics…" = "歌詞を読み込む…";
+"Choose a local LRC or TTML file" = "ローカルのLRCまたはTTMLファイルを選択";
 "Unable to Import Lyrics" = "歌詞を読み込めません";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "同じ曲の再生中に、1 MB未満のUTF-8 TTMLファイルを選んでください。";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "同じ曲の再生中に、タイムスタンプ付きのLRCファイルか、UTF-8のTTMLファイルを選んでください。ファイルサイズは1 MB以下にしてください。";
 "Choose Lyrics…" = "歌詞を選ぶ…";
 "Song title or artist" = "曲名またはアーティスト";
 "Lyrics Source" = "歌詞の提供元";
@@ -4726,6 +4737,7 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · ポッドキャスト";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "この番組は Apple Podcasts で公開フィードがないため、追加できません。Apple Podcasts でしか聴けない番組（サブスクライバー限定の番組など）は、ほかのアプリで登録できません。";
 "This podcast's host didn't send its episode list." = "ポッドキャストの配信元からエピソード一覧が届きませんでした。";
+"This feed has items but no playable audio or video." = "このフィードには項目がありますが、再生できる音声や動画がありません。";
 "My Library" = "ライブラリ";
 "Expanded" = "展開済み";
 "Collapsed" = "折りたたみ済み";
@@ -5389,8 +5401,8 @@
 "Remind Me (%lld)" = "通知する（%lld）";
 "%lld reminders set" = "%lld件の通知を設定しました";
 "In theaters today" = "本日公開";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AIモデル";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "ダウンロード済みモデル";
 "Colors black-and-white comic pages" = "白黒のコミックに色を付けます";
 "Reads comic pages for Translate Page" = "「このページを翻訳」のためにコミックの文字を読み取ります";
 "Sharpens anime and comic pages quickly" = "アニメとコミックをすばやく鮮明にします";
@@ -5661,43 +5673,60 @@
 
 /* Hiding the comic source being browsed (#10896) */
 "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "「%@」を隠しました。再び表示するには「コミックソース › コミックソースをチェック」を開いてください。";
-"Player Layouts" = "プレーヤーのレイアウト";
+"Layouts" = "レイアウト";
+"A layout project can have at most %d files." = "レイアウトプロジェクトのファイルは最大 %d 個です。";
+"The layout project is too large: 2 MB of scripts and 10 MB of pictures at most." = "レイアウトプロジェクトが大きすぎます。スクリプトは 2 MB、画像は 10 MB までです。";
+"The layout project has no project.json." = "レイアウトプロジェクトに project.json がありません。";
+"project.json can't be read." = "project.json を読み取れません。";
+"project.json: there is no page “%@”. The pages are %@." = "project.json: ページ「%@」はありません。使えるページ: %@";
+"project.json: the file of the page “%@” isn't there." = "project.json: ページ「%@」のファイルがありません。";
+"project.json: the page “%@” can't be drawn as “%@”." = "project.json: ページ「%@」は「%@」では描画できません。";
+"project.json names no pages." = "project.json にページが指定されていません。";
+"“%@” can't be a file of a layout project." = "「%@」はレイアウトプロジェクトのファイルにできません。";
+"The page has no Episodes, so nothing could be played." = "ページに Episodes がないため、何も再生できません。";
+"Use Standard Layout" = "標準のレイアウトを使用";
+"New Project" = "新規プロジェクト";
+"Add File" = "ファイルを追加";
+"Copy Page Guide" = "ページのガイドをコピー";
+"The page needs one of these: %@." = "ページには次のどれかが必要です：%@。";
+"Album Page" = "アルバムページ";
+"Artist Page" = "アーティストページ";
+"Book Page" = "本のページ";
+"Music Player" = "ミュージックプレーヤー";
+"Title Page" = "作品ページ";
+"The page “%@” shows the standard layout. %@" = "ページ「%@」は標準のレイアウトで表示しています。%@";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "レイアウトはネットワーク、ファイル、アカウントを使えません。プレーヤーのレイアウトには視聴中の内容が伝わらず、ページのレイアウトにはそのページに表示される内容が見えます。";
 "The layout's script failed: %@" = "レイアウトのスクリプトでエラーが起きました：%@";
 "The layout's script took too long." = "レイアウトのスクリプトに時間がかかりすぎました。";
 "The layout has no Back button." = "このレイアウトには戻るボタンがありません。";
 "The layout can't be read." = "レイアウトを読み込めません。";
-"This address is a web page, not a player layout. Enter the address of the layout's file." = "このアドレスはWebページで、プレーヤーのレイアウトではありません。レイアウトのファイルのアドレスを入力してください。";
+"This address is a web page, not a layout. Enter the address of the layout's file." = "このアドレスはWebページで、レイアウトではありません。レイアウトのファイルのアドレスを入力してください。";
 "The player shows the standard layout. %@" = "プレーヤーは標準のレイアウトを表示しています。%@";
 "Layouts need New Player Controls, in Settings › Playback." = "レイアウトを使うには、「設定 › 再生」で新しいプレーヤーコントロールをオンにしてください。";
-"The controls of the video player on iPhone and iPad." = "iPhoneとiPadのビデオプレーヤーのコントロールです。";
 "Layout Address" = "レイアウトのアドレス";
 "Add a Layout" = "レイアウトを追加";
-"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "レイアウトが行うのはプレーヤーの配置だけです。ネットワーク、ファイル、アカウントは使えず、何を見ているかもわかりません。";
-"Copy Template" = "テンプレートをコピー";
 "Make Your Own" = "自分で作る";
 "The layout wasn't added. %@" = "レイアウトは追加されませんでした。%@";
 "Button" = "ボタン";
 "The layout is larger than 256 KB." = "レイアウトが256 KBを超えています。";
 "My Layout" = "マイレイアウト";
 "New Layout" = "新しいレイアウト";
-"Edit a Copy" = "コピーを編集";
 "Paste or Write" = "貼り付けまたは作成";
-"Copy Guide" = "ガイドをコピー";
-"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "テンプレートは標準のレイアウトをスクリプトにしたもので、ガイドに書き方の説明があります。ここでもほかの場所でも変更でき、アシスタントに希望を伝えて書いてもらうこともできます。";
-"Changing the player layout…" = "プレーヤーのレイアウトを変更中…";
-"Changed the player layout" = "プレーヤーのレイアウトを変更しました";
-"Testing the player layout…" = "プレーヤーのレイアウトをテスト中…";
-"Tested the player layout" = "プレーヤーのレイアウトをテストしました";
+"Copy Player Guide" = "プレーヤーのガイドをコピー";
+"Changing the layout…" = "レイアウトを変更中…";
+"Changed the layout" = "レイアウトを変更しました";
+"Testing the layout…" = "レイアウトをテスト中…";
+"Tested the layout" = "レイアウトをテストしました";
 "Undoing the change…" = "変更を取り消し中…";
 "Undid the change" = "変更を取り消しました";
-"Looking at the player layouts…" = "プレーヤーのレイアウトを確認中…";
-"Looked at the player layouts" = "プレーヤーのレイアウトを確認しました";
-"Undo changes to the player layout “%@”?" = "プレーヤーのレイアウト「%@」の変更を取り消しますか？";
-"Use the player layout “%@”?" = "プレーヤーのレイアウト「%@」を使いますか？";
-"Add a player layout from %@?" = "%@ からプレーヤーのレイアウトを追加しますか？";
-"Delete the player layout “%@”?" = "プレーヤーのレイアウト「%@」を削除しますか？";
-"Make a new player layout?" = "新しいプレーヤーのレイアウトを作りますか？";
-"Change the player layout “%@”?" = "プレーヤーのレイアウト「%@」を変更しますか？";
+"Looking at the layouts…" = "レイアウトを確認中…";
+"Looked at the layouts" = "レイアウトを確認しました";
+"Undo changes to the layout “%@”?" = "レイアウト「%@」の変更を取り消しますか？";
+"Use the layout “%@”?" = "レイアウト「%@」を使いますか？";
+"Add a layout from %@?" = "%@ からレイアウトを追加しますか？";
+"Delete the layout “%@”?" = "レイアウト「%@」を削除しますか？";
+"Make a new layout?" = "新しいレイアウトを作りますか？";
+"Change the layout “%@”?" = "レイアウト「%@」を変更しますか？";
 
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "その他のドライブ";
@@ -5773,3 +5802,109 @@
 "Use App Settings" = "アプリの設定を使用";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "オフにすると、このソース専用のドライブ順を設定できます。iCloud同期でほかのデバイスにも反映されます。";
 "Select a drive to put it first." = "ドライブを選択すると先頭に移動します。";
+"Start Without Waiting" = "プレイリストを待たずに再生";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "「プレイリストを待たずに再生」をオンにすると、読み込み中でも4秒後にチャンネルの再生が始まります。ほかのチャンネルは読み込み後に表示されます。";
+"Title, or a TMDB or Douban link" = "タイトル、または TMDB・Douban のリンク";
+"Nothing was found at that link." = "このリンクの作品は見つかりませんでした。";
+"Reset Reader Settings" = "読書設定をリセット";
+"Reset all reader settings?" = "すべての読書設定をリセットしますか？";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "文字、色、背景、ページめくりが初期設定に戻ります。本と読書位置はそのままです。";
+"Cache all chapters of %lld comics?" = "%lld 件の漫画の全話をキャッシュしますか？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "選んだ漫画の全話がキャッシュ待ちに追加されます。すでにキャッシュ済みの話はスキップされます。";
+"%lld comics queued for caching." = "%lld 件の漫画をキャッシュ待ちに追加しました。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 件の漫画をキャッシュ待ちに追加できませんでした。ソースを確認して再試行してください。";
+
+/* #10945 */
+"%lld Music Videos" = "%lld 本の MV";
+/* #11494 */
+"Java Plugins" = "Java プラグイン";
+"Node.js Runtime" = "Node.js ランタイム";
+"Python Runtime" = "Python ランタイム";
+"LX Music Scripts" = "LX 音楽スクリプト";
+"Downloaded Packages" = "ダウンロード済みパッケージ";
+"Script Module Cache" = "スクリプトモジュールキャッシュ";
+"Plugin Host Sessions" = "プラグインホストセッション";
+/* #11007 */
+"Create the script “%@”?" = "スクリプト「%@」を作成しますか？";
+"Set source variable “%@”?" = "ソース変数「%@」を設定しますか？";
+"Remove source variable “%@”?" = "ソース変数「%@」を削除しますか？";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "%d チャプターの後";
+"Expand" = "展開";
+"Large Tiles" = "大きいタイル";
+"Medium Tiles" = "中くらいのタイル";
+"Small Tiles" = "小さいタイル";
+"Storage by Plugin Type" = "種類別の使用量";
+"Checking source variables…" = "ソース変数を確認中…";
+"Checked source variables" = "ソース変数を確認しました";
+"Changing a source variable…" = "ソース変数を変更中…";
+"Changed a source variable" = "ソース変数を変更しました";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "黒帯を使う";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "映像の上下に黒帯がある場合、字幕をその中に置けます。";
+"Removed" = "削除しました";
+"Still in Playback History" = "再生履歴には残ります";
+"Remove from Continue Watching" = "「視聴を続ける」から外す";
+"A page that doesn't work here has no picture. Fix it before you publish." = "ここで動作しないページには画像がありません。公開する前に修正してください。";
+"Choose a Template" = "テンプレートを選択";
+"Copy & Edit" = "複製して編集";
+"Customize" = "カスタマイズ";
+"Everyone can see it, with your name and picture. It is checked first, which takes up to a minute." = "名前と写真とともに全員に公開されます。公開前に確認があり、最大1分ほどかかります。";
+"Featured" = "注目";
+"Files" = "ファイル";
+"From Yingxia" = "映匣から";
+"From the Store" = "ストアから";
+"In Use" = "使用中";
+"It copies someone else's work" = "他人の作品をコピーしている";
+"It doesn't work" = "動作しない";
+"It shows something offensive" = "不快な内容が含まれる";
+"Layout Store" = "レイアウトストア";
+"Layouts are checked before others see them, and that can't be done right now. Try again later." = "公開前の確認が現在行えません。あとでもう一度お試しください。";
+"Let others make their own from it" = "ほかの人がこれをもとに作ることを許可";
+"Likes" = "いいね";
+"Made by you" = "自分で作成";
+"Made from “%@”" = "「%@」をもとに作成";
+"Magazine" = "マガジン";
+"Make one and publish it: it could be the first." = "作って公開すれば、最初の1つになるかもしれません。";
+"My Layouts" = "マイレイアウト";
+"New in the Store" = "ストアの新着";
+"No layouts here yet" = "まだレイアウトがありません";
+"Pages It Changes" = "変更されるページ";
+"People Use It" = "人が使用";
+"Popular in the Store" = "ストアの人気";
+"Publish" = "公開";
+"Publish Layout" = "レイアウトを公開";
+"Publish to the Store" = "ストアに公開";
+"Report" = "報告";
+"Retro" = "レトロ";
+"Search Layouts" = "レイアウトを検索";
+"Sort" = "並べ替え";
+"Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written." = "好きなテンプレートからプロジェクトを始めて自由に変更できます。アシスタントに希望を伝えて書いてもらうこともできます。書き方はガイドにあります。";
+"Take Down from the Store" = "ストアから取り下げる";
+"Thank you. We'll look at it." = "ありがとうございます。確認します。";
+"The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover." = "画像はすべてサンプルで、視聴・読書・再生したものは表示されません。タップすると表紙になります。";
+"The store can't be reached" = "ストアに接続できません";
+"The store can't take this layout." = "このレイアウトはストアに公開できません。";
+"Themes by Yingxia" = "映匣のテーマ";
+"This account can't publish layouts." = "このアカウントはレイアウトを公開できません。";
+"This device can't draw 3D pages." = "このデバイスでは3Dページを表示できません。";
+"This layout can't be in the store: %@" = "このレイアウトは公開できません：%@";
+"This layout isn't in the store any more." = "このレイアウトはもうストアにありません。";
+"This layout was taken down, so it can't be published again." = "このレイアウトは取り下げられたため、再公開できません。";
+"This makes a layout of your own that starts out the same." = "同じ内容から始まる、自分用のレイアウトを作成します。";
+"Update in Store" = "ストアを更新";
+"Update in the Store" = "ストアで更新";
+"Use" = "使う";
+"Version %lld" = "バージョン %lld";
+"What is it like?" = "どんなレイアウトですか？";
+"What is wrong with this layout?" = "このレイアウトの問題は何ですか？";
+"What this title is about stands here, in a few lines, as on every title's page." = "ここには作品のあらすじが数行で表示されます。";
+"What's new in this version?" = "このバージョンの変更点は？";
+"Yingxia's own pages. Start here to change just a little." = "映匣標準のページです。少しだけ変えたいときはここから。";
+"You have 50 layouts in the store. Take one down first." = "ストアに50個のレイアウトがあります。先に1つ取り下げてください。";
+"This address didn't return a feed or program guide that can be read." = "このアドレスからは、読み取れるフィードまたは番組表が返されませんでした。";

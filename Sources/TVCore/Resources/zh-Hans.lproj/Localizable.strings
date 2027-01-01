@@ -986,6 +986,7 @@
 "Demo" = "小样";
 "Other Version" = "其他版本";
 "Unknown format" = "未知格式";
+"Hi-Res first" = "Hi-Res 优先";
 "Lossless first" = "无损优先";
 "Lossless only" = "仅无损";
 "High (320 kbps)" = "高（320 kbps）";
@@ -1412,6 +1413,7 @@
 "Top Rated Movies" = "高分电影";
 "Top Rated TV Shows" = "高分剧集";
 "Coming Soon" = "即将上映";
+"Airing Later" = "更晚播出";
 "Chinese TV Shows" = "华语剧集";
 "Korean TV Shows" = "韩语剧集";
 "Variety Shows" = "综艺";
@@ -1452,8 +1454,8 @@
 "Edit Layout" = "编辑布局";
 "Autoplay Trailers" = "自动播放预告片";
 "Auto Search Sources" = "自动搜索片源";
-"Show Favorite Movies in Favorites" = "在收藏中显示收藏的电影";
-"Movies starred on Discover also appear on the Favorites page." = "在「发现」中加星的电影也会出现在「收藏」页面。";
+"Show Starred Titles in Favorites" = "在收藏中显示加星的影视";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "在「发现」中加星的电影和剧集也会出现在「收藏」页面。";
 "When off, a title's page waits for Search Sources before searching your sources." = "关闭后，影片详情页会等你点按“搜索片源”后才搜索你的源。";
 "Featured Titles" = "精选影片";
 "Featured Collections" = "精选专题";
@@ -2242,7 +2244,7 @@
 "%@ before the end" = "结束前 %@";
 "Clear Intro and Outro" = "清除片头片尾时间";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "无损优先会在所有渠道都没有无损音频时，播放最佳的有损音频并标明音质。仅限无损则会停止播放。";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "“Hi-Res 优先”会先让提供 24-bit 或 48 kHz 以上无损的渠道提供 Hi-Res，没有时再用无损。“无损优先”在没有渠道提供无损音频时，会播放最好的有损版本并加以标注；“仅无损”则停止播放。";
 
 "The video servers could not be reached. Try again later." = "无法连接视频服务器，请稍后重试。";
 
@@ -2317,8 +2319,10 @@
 "Remove %lld books from the Bookshelf?" = "要从书架移除 %lld 本？";
 "Search All Sources" = "搜索全部书源";
 "Search Books" = "搜索书籍";
+"Search Audiobooks" = "搜索听书";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "搜索会询问所有已开启的书源。关掉从不响应的书源可以搜得更快。";
 "Searches all %lld switched-on book sources." = "搜索全部 %lld 个已开启的书源。";
+"Searches all %lld switched-on audiobook sources." = "搜索全部 %lld 个已开启的听书源。";
 "Sepia" = "羊皮纸";
 "The source listed no chapters for this book." = "书源没有列出这本书的章节。";
 "The source returned an empty chapter." = "书源返回了空章节。";
@@ -2506,6 +2510,8 @@
 "Unfollow Show" = "取消追剧";
 "Following Show" = "已追剧";
 "Favorite Movies" = "收藏的电影";
+"Favorite TV Shows" = "收藏的剧集";
+"Favorite Movies and TV Shows" = "收藏的电影和剧集";
 "Favorited" = "已收藏";
 "Add to Favorites" = "加入收藏";
 "Following Calendar" = "追剧日历";
@@ -2883,11 +2889,16 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "在线查找片头片尾时间";
 "Detect Repeated Intros and Outros" = "识别重复的片头片尾";
+"Detected by Sound" = "声音识别";
+"Detect intros and outros for this series" = "识别本剧的片头片尾";
+"Clear detection data for this series" = "清除本剧的识别数据";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "在本机比对每集开头和结尾的声音，从第二集起找出重复的部分，然后跳过或显示“跳过”按钮。不会上传任何内容。每集的开头和结尾会从源再读取一次，会多用一些流量，因此使用蜂窝网络时不运行。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "在 TheIntroDB、IntroDB 和 TheOtherDB 中查找剧集或电影的片头片尾时间，这些服务会因此得知你在播放什么。它们的时间只显示“跳过”按钮，不会自动跳过。";
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "匹配这部作品…";
+"Match This Title" = "匹配影片";
+"Try another name, or paste a TMDB or Douban link." = "换个名称试试，或粘贴 TMDB、豆瓣链接。";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "已匹配到作品，但无法确认季或集数。请手动设置片头片尾时间。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "这个视频没有匹配到 TMDB 作品，所以无法查找。";
 "No intro or outro times found for this episode." = "没有找到这一集的片头片尾时间。";
@@ -3791,10 +3802,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服务。镜像须填写 HTTPS 地址，用 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。镜像仅按歌曲 ID 查找。";
 "Enter an HTTPS address containing %s, or leave it empty." = "请输入包含 %s 的 HTTPS 地址，或留空。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "启用后，会向歌词提供方发送歌曲 ID。官方服务还可能接收歌曲标题以查找匹配歌词。";
-"Import TTML…" = "导入 TTML…";
-"Word timing from a local lyrics file" = "使用本地歌词文件中的逐字时间";
+"Import Lyrics…" = "导入歌词…";
+"Choose a local LRC or TTML file" = "选择本地 LRC 或 TTML 文件";
 "Unable to Import Lyrics" = "无法导入歌词";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "请在同一首歌曲播放期间选择小于 1 MB 的 UTF-8 TTML 文件。";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "请在同一首歌曲播放期间，选择带时间戳的 LRC 文件或 UTF-8 编码的 TTML 文件。文件大小不能超过 1 MB。";
 "Choose Lyrics…" = "选择歌词…";
 "Song title or artist" = "歌名或歌手";
 "Lyrics Source" = "歌词来源";
@@ -4735,6 +4746,7 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "这个节目在 Apple 播客中没有公开的订阅源，无法添加。只能在 Apple 播客中收听的节目（例如订阅者专享节目）无法在其他 App 中订阅。";
 "This podcast's host didn't send its episode list." = "播客的托管方没有返回节目列表。";
+"This feed has items but no playable audio or video." = "这个订阅源有条目，但没有可播放的音频或视频。";
 "My Library" = "我的资料库";
 "Expanded" = "已展开";
 "Collapsed" = "已收起";
@@ -5390,8 +5402,8 @@
 "Remind Me (%lld)" = "提醒我（%lld）";
 "%lld reminders set" = "已预约 %lld 部";
 "In theaters today" = "今天上映";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AI 模型";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "已下载的模型";
 "Colors black-and-white comic pages" = "为黑白漫画上色";
 "Reads comic pages for Translate Page" = "识别漫画里的文字，供“翻译本页”使用";
 "Sharpens anime and comic pages quickly" = "让动画和漫画更清晰，速度快";
@@ -5664,43 +5676,60 @@
 
 /* Hiding the comic source being browsed (#10896) */
 "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "已隐藏“%@”。可在“漫画源 › 检查漫画源”中重新显示。";
-"Player Layouts" = "播放器布局";
+"Layouts" = "布局";
+"A layout project can have at most %d files." = "布局项目最多可以有 %d 个文件。";
+"The layout project is too large: 2 MB of scripts and 10 MB of pictures at most." = "布局项目太大：脚本最多 2 MB，图片最多 10 MB。";
+"The layout project has no project.json." = "布局项目里没有 project.json。";
+"project.json can't be read." = "无法读取 project.json。";
+"project.json: there is no page “%@”. The pages are %@." = "project.json：没有页面“%@”。可用的页面有 %@。";
+"project.json: the file of the page “%@” isn't there." = "project.json：找不到页面“%@”的文件。";
+"project.json: the page “%@” can't be drawn as “%@”." = "project.json：页面“%@”不能用“%@”绘制。";
+"project.json names no pages." = "project.json 没有写明任何页面。";
+"“%@” can't be a file of a layout project." = "“%@”不能作为布局项目的文件。";
+"The page has no Episodes, so nothing could be played." = "页面里没有 Episodes，无法播放任何内容。";
+"Use Standard Layout" = "使用标准布局";
+"New Project" = "新建项目";
+"Add File" = "添加文件";
+"Copy Page Guide" = "复制页面指南";
+"The page needs one of these: %@." = "页面里至少要有其中一个：%@。";
+"Album Page" = "专辑详情页";
+"Artist Page" = "艺人详情页";
+"Book Page" = "书籍详情页";
+"Music Player" = "音乐播放器";
+"Title Page" = "影片详情页";
+"The page “%@” shows the standard layout. %@" = "页面“%@”已改用标准布局。%@";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "布局无法使用网络、你的文件或账号。播放器布局不知道你在看什么；页面布局能看到该页面显示的内容。";
 "The layout's script failed: %@" = "布局脚本出错：%@";
 "The layout's script took too long." = "布局脚本运行时间过长。";
 "The layout has no Back button." = "这个布局没有返回按钮。";
 "The layout can't be read." = "无法读取这个布局。";
-"This address is a web page, not a player layout. Enter the address of the layout's file." = "这个地址是网页，不是播放器布局。请输入布局文件的地址。";
+"This address is a web page, not a layout. Enter the address of the layout's file." = "这个地址是网页，不是布局。请输入布局文件的地址。";
 "The player shows the standard layout. %@" = "播放器正在使用标准布局。%@";
 "Layouts need New Player Controls, in Settings › Playback." = "布局需要先在“设置 › 播放”中打开新播放器控件。";
-"The controls of the video player on iPhone and iPad." = "iPhone 和 iPad 上视频播放器的控件布局。";
 "Layout Address" = "布局地址";
 "Add a Layout" = "添加布局";
-"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "布局只能安排播放器界面。它不能联网，不能访问你的文件和账号，也不知道你在看什么。";
-"Copy Template" = "拷贝模板";
 "Make Your Own" = "自己制作";
 "The layout wasn't added. %@" = "布局未添加。%@";
 "Button" = "按钮";
 "The layout is larger than 256 KB." = "布局超过 256 KB。";
 "My Layout" = "我的布局";
 "New Layout" = "新布局";
-"Edit a Copy" = "编辑副本";
 "Paste or Write" = "粘贴或编写";
-"Copy Guide" = "拷贝编写指南";
-"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "模板就是用脚本写成的标准布局，指南说明怎么写。可以在这里或其他地方修改，也可以把想要的效果告诉助手，由它来写布局。";
-"Changing the player layout…" = "正在修改播放器布局…";
-"Changed the player layout" = "修改了播放器布局";
-"Testing the player layout…" = "正在测试播放器布局…";
-"Tested the player layout" = "测试了播放器布局";
+"Copy Player Guide" = "复制播放器指南";
+"Changing the layout…" = "正在修改布局…";
+"Changed the layout" = "修改了布局";
+"Testing the layout…" = "正在测试布局…";
+"Tested the layout" = "测试了布局";
 "Undoing the change…" = "正在撤销修改…";
 "Undid the change" = "撤销了修改";
-"Looking at the player layouts…" = "正在查看播放器布局…";
-"Looked at the player layouts" = "查看了播放器布局";
-"Undo changes to the player layout “%@”?" = "要撤销对播放器布局“%@”的修改吗？";
-"Use the player layout “%@”?" = "要使用播放器布局“%@”吗？";
-"Add a player layout from %@?" = "要从 %@ 添加播放器布局吗？";
-"Delete the player layout “%@”?" = "要删除播放器布局“%@”吗？";
-"Make a new player layout?" = "要新建播放器布局吗？";
-"Change the player layout “%@”?" = "要修改播放器布局“%@”吗？";
+"Looking at the layouts…" = "正在查看布局…";
+"Looked at the layouts" = "查看了布局";
+"Undo changes to the layout “%@”?" = "要撤销对布局“%@”的修改吗？";
+"Use the layout “%@”?" = "要使用布局“%@”吗？";
+"Add a layout from %@?" = "要从 %@ 添加布局吗？";
+"Delete the layout “%@”?" = "要删除布局“%@”吗？";
+"Make a new layout?" = "要新建布局吗？";
+"Change the layout “%@”?" = "要修改布局“%@”吗？";
 
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "其他网盘";
@@ -5771,3 +5800,109 @@
 "Use App Settings" = "使用 App 设置";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "关闭后可单独设置这个源的网盘顺序，并通过 iCloud 同步到你的其他设备。";
 "Select a drive to put it first." = "选择一个网盘即可排到最前。";
+"Start Without Waiting" = "不等待播放列表";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "开启“不等待播放列表”后，即使列表还在加载，四秒后也会先播放该频道，其他频道在加载完成后出现。";
+"Title, or a TMDB or Douban link" = "片名，或 TMDB、豆瓣链接";
+"Nothing was found at that link." = "这个链接没有找到对应的影片。";
+"Reset Reader Settings" = "重置阅读设置";
+"Reset all reader settings?" = "重置全部阅读设置？";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "文字、颜色、背景和翻页方式会恢复默认，书架和阅读进度不受影响。";
+"Cache all chapters of %lld comics?" = "缓存 %lld 部漫画的全部章节？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所选漫画的每一章都会加入缓存队列；已经缓存的章节会跳过。";
+"%lld comics queued for caching." = "%lld 部漫画已加入缓存队列。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫画没能加入缓存队列。请检查它们的源后重试。";
+
+/* #10945 */
+"%lld Music Videos" = "共 %lld 支 MV";
+/* #11494 */
+"Java Plugins" = "Java 插件";
+"Node.js Runtime" = "Node.js 运行时";
+"Python Runtime" = "Python 运行时";
+"LX Music Scripts" = "LX 音乐脚本";
+"Downloaded Packages" = "已下载插件包";
+"Script Module Cache" = "脚本模块缓存";
+"Plugin Host Sessions" = "插件宿主会话";
+/* #11007 */
+"Create the script “%@”?" = "要新建脚本“%@”吗？";
+"Set source variable “%@”?" = "要设置源变量“%@”吗？";
+"Remove source variable “%@”?" = "要移除源变量“%@”吗？";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "读完 %d 章后";
+"Expand" = "展开";
+"Large Tiles" = "大磁贴";
+"Medium Tiles" = "中磁贴";
+"Small Tiles" = "小磁贴";
+"Storage by Plugin Type" = "各类插件占用";
+"Checking source variables…" = "正在查看源变量…";
+"Checked source variables" = "已查看源变量";
+"Changing a source variable…" = "正在更改源变量…";
+"Changed a source variable" = "已更改源变量";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "使用黑边";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "影片上下有黑边时，字幕可以放到黑边里。";
+"Removed" = "已移除";
+"Still in Playback History" = "仍在播放历史中";
+"Remove from Continue Watching" = "从继续观看移除";
+"A page that doesn't work here has no picture. Fix it before you publish." = "在这里无法运行的页面没有图片。请修好后再发布。";
+"Choose a Template" = "选择模板";
+"Copy & Edit" = "复制并编辑";
+"Customize" = "自定义";
+"Everyone can see it, with your name and picture. It is checked first, which takes up to a minute." = "所有人都能看到它，以及你的名字和头像。发布前会先审核，最多约一分钟。";
+"Featured" = "精选";
+"Files" = "文件";
+"From Yingxia" = "映匣官方";
+"From the Store" = "来自商店";
+"In Use" = "使用中";
+"It copies someone else's work" = "抄袭了别人的作品";
+"It doesn't work" = "无法正常使用";
+"It shows something offensive" = "含有不当内容";
+"Layout Store" = "布局商店";
+"Layouts are checked before others see them, and that can't be done right now. Try again later." = "布局公开前需要审核，目前无法审核，请稍后再试。";
+"Let others make their own from it" = "允许别人以它为模板修改";
+"Likes" = "喜欢";
+"Made by you" = "我制作的";
+"Made from “%@”" = "基于“%@”制作";
+"Magazine" = "杂志风";
+"Make one and publish it: it could be the first." = "做一个发布出来，说不定就是第一个。";
+"My Layouts" = "我的布局";
+"New in the Store" = "商店上新";
+"No layouts here yet" = "这里还没有布局";
+"Pages It Changes" = "会改变的页面";
+"People Use It" = "人在用";
+"Popular in the Store" = "商店热门";
+"Publish" = "发布";
+"Publish Layout" = "发布布局";
+"Publish to the Store" = "发布到商店";
+"Report" = "举报";
+"Retro" = "复古";
+"Search Layouts" = "搜索布局";
+"Sort" = "排序";
+"Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written." = "从任意模板新建项目，想改哪里就改哪里；也可以告诉助手你想要的样子，由它来写。指南说明了布局的写法。";
+"Take Down from the Store" = "从商店下架";
+"Thank you. We'll look at it." = "谢谢，我们会查看。";
+"The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover." = "图片里都是示例内容，不会出现你看过、读过或听过的东西。轻点一张设为封面。";
+"The store can't be reached" = "无法连接商店";
+"The store can't take this layout." = "商店无法接受这个布局。";
+"Themes by Yingxia" = "映匣主题";
+"This account can't publish layouts." = "这个账户无法发布布局。";
+"This device can't draw 3D pages." = "这台设备无法显示 3D 页面。";
+"This layout can't be in the store: %@" = "这个布局不能上架：%@";
+"This layout isn't in the store any more." = "这个布局已不在商店里。";
+"This layout was taken down, so it can't be published again." = "这个布局已被下架，不能再次发布。";
+"This makes a layout of your own that starts out the same." = "这会新建一个属于你的布局，起初与它完全一样。";
+"Update in Store" = "更新到商店";
+"Update in the Store" = "更新到商店";
+"Use" = "使用";
+"Version %lld" = "版本 %lld";
+"What is it like?" = "它是什么样的？";
+"What is wrong with this layout?" = "这个布局有什么问题？";
+"What this title is about stands here, in a few lines, as on every title's page." = "这里用几行文字介绍作品的内容，每部作品的页面上都有。";
+"What's new in this version?" = "这个版本有什么新变化？";
+"Yingxia's own pages. Start here to change just a little." = "映匣自带的页面。只想改一点点，就从这里开始。";
+"You have 50 layouts in the store. Take one down first." = "你在商店里已有 50 个布局，请先下架一个。";
+"This address didn't return a feed or program guide that can be read." = "此地址返回的内容不是可读取的订阅或节目单。";

@@ -62,17 +62,19 @@ public enum LXSourceKey {
         }
     }
 
-    /// The quality a lookup asks for: lossless at CD quality first, as the other channels do; the
-    /// stream is probed anyway. High and Standard ask only for a lossy tier the source declared,
-    /// and a source with none is skipped rather than sent lossless audio the viewer chose to avoid.
+    /// The quality a lookup asks for: Hi-Res asks for the 24-bit tier first (#10530), lossless at CD
+    /// quality first, as the other channels do; the stream is probed anyway. High and Standard ask
+    /// only for a lossy tier the source declared, and a source with none is skipped rather than sent
+    /// lossless audio the viewer chose to avoid.
     public static func quality(from declared: [String], for quality: MusicAudioQuality) -> String? {
         if declared.isEmpty {
             switch quality {
-            case .lossless, .high: return "320k"
+            case .hiRes, .lossless, .high: return "320k"
             case .standard: return "128k"
             }
         }
         switch quality {
+        case .hiRes: return ["flac24bit", "flac", "320k", "128k"].first(where: declared.contains) ?? "320k"
         case .lossless: return ["flac", "flac24bit", "320k", "128k"].first(where: declared.contains) ?? "320k"
         case .high: return ["320k", "128k"].first(where: declared.contains)
         case .standard: return ["128k"].first(where: declared.contains)
@@ -526,6 +528,7 @@ public struct LXMusicProvider: MusicStreamAlternatives {
 
         func supports(_ quality: MusicAudioQuality) -> Bool {
             switch quality {
+            case .hiRes: tier == "flac24bit"
             case .lossless: declaresLossless
             case .high: tier == "320k"
             case .standard: tier == "128k"
@@ -629,6 +632,7 @@ public struct LXMusicProvider: MusicStreamAlternatives {
     private static func canPreempt(_ probe: MusicProbeResult, quality: MusicAudioQuality) -> Bool {
         guard probe.completeness == .complete else { return false }
         let format = probe.format
+        if quality == .hiRes { return format.isHiRes }
         if quality == .lossless { return format.isLossless }
         guard !format.isLossless, format.codec != .unknown, let bitrate = format.bitrate else { return false }
         return quality == .high ? bitrate >= 320 : (1...128).contains(bitrate)
@@ -660,7 +664,7 @@ public struct LXMusicProvider: MusicStreamAlternatives {
                     if index == 0 {
                         // A playable primary never has to wait for a bitrate estimate from a backup.
                         if case .playable(let verified)? = reply,
-                           !startedFallback || quality != .lossless || Self.canPreempt(verified.probe, quality: quality) {
+                           !startedFallback || (quality != .lossless && quality != .hiRes) || Self.canPreempt(verified.probe, quality: quality) {
                             group.cancelAll()
                             return [0: .playable(verified)]
                         }

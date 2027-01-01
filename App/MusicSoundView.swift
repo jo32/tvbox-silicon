@@ -462,10 +462,11 @@ private struct MusicSoundTVPresets: View {
 /// The song's quality in Now Playing (#4882): what plays now, read from the audio, and the quality for this song or as
 /// the default (Music Settings › Audio Quality).
 enum MusicQualityChoice: CaseIterable, Identifiable {
-    case lossless, high, standard
+    case hiRes, lossless, high, standard
     var id: Self { self }
     var preference: MusicQualityPreference {
         switch self {
+        case .hiRes: .hiResPreferred
         case .lossless: .losslessOnly
         case .high: .high
         case .standard: .standard
@@ -473,6 +474,7 @@ enum MusicQualityChoice: CaseIterable, Identifiable {
     }
     var title: String {
         switch self {
+        case .hiRes: L10n.text("Hi-Res")
         case .lossless: L10n.text("Lossless")
         case .high: L10n.text("High (320 kbps)")
         case .standard: L10n.text("Standard (128 kbps)")
@@ -481,6 +483,7 @@ enum MusicQualityChoice: CaseIterable, Identifiable {
     /// The tier a stream's format belongs to.
     static func of(_ format: MusicAudioFormat?) -> MusicQualityChoice? {
         guard let format, format.codec != .unknown else { return nil }
+        if format.isHiRes { return .hiRes }
         if format.isLossless { return .lossless }
         guard let bitrate = format.bitrate else { return nil }
         return bitrate >= 250 ? .high : .standard

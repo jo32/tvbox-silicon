@@ -341,6 +341,7 @@ struct MusicNowPlaying: View {
                 } else {
                     Button { showsChannels = true } label: { Image(systemName: "antenna.radiowaves.left.and.right") }
                         .controlButton().accessibilityLabel(L10n.text("Audio Source"))
+                        .disabled(music.cued)
                 }
                 Button {
                     #if os(tvOS)
@@ -371,6 +372,7 @@ struct MusicNowPlaying: View {
                 Button { music.openInVideoPlayer() } label: { Label(L10n.text("Open in Video Player"), menuIcon: "play.rectangle") }
             } else {
                 Button { showsChannels = true } label: { Label(L10n.text("Audio Source"), menuIcon: "antenna.radiowaves.left.and.right") }
+                    .disabled(music.cued)
             }
             #if !os(tvOS)
             // A book's intro and outro, for all its chapters (#1486); never a song's.
@@ -1136,7 +1138,7 @@ struct MusicSettingsView: View {
     #endif
 
     private static var qualityNote: String {
-        L10n.text("Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
+        L10n.text("Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
     }
 
     /// Cycles one per-place quality through Follow Default and every choice, for Apple TV's one-press rows (#8155).
@@ -1503,6 +1505,7 @@ struct MusicSheet<Content: View>: View {
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
+        .environment(\.swapRoute, stack.swapper)
         #else
         NavigationStack {
             content

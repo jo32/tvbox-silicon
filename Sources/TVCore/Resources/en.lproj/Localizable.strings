@@ -987,6 +987,7 @@
 "Demo" = "Demo";
 "Other Version" = "Other Version";
 "Unknown format" = "Unknown format";
+"Hi-Res first" = "Hi-Res first";
 "Lossless first" = "Lossless first";
 "Lossless only" = "Lossless only";
 "High (320 kbps)" = "High (320 kbps)";
@@ -1412,6 +1413,7 @@
 "Top Rated Movies" = "Top Rated Movies";
 "Top Rated TV Shows" = "Top Rated TV Shows";
 "Coming Soon" = "Coming Soon";
+"Airing Later" = "Airing Later";
 "Chinese TV Shows" = "Chinese TV Shows";
 "Korean TV Shows" = "Korean TV Shows";
 "Variety Shows" = "Variety Shows";
@@ -1452,8 +1454,8 @@
 "Edit Layout" = "Edit Layout";
 "Autoplay Trailers" = "Autoplay Trailers";
 "Auto Search Sources" = "Auto Search Sources";
-"Show Favorite Movies in Favorites" = "Show Favorite Movies in Favorites";
-"Movies starred on Discover also appear on the Favorites page." = "Movies starred on Discover also appear on the Favorites page.";
+"Show Starred Titles in Favorites" = "Show Starred Titles in Favorites";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "Movies and TV shows starred on Discover also appear on the Favorites page.";
 "When off, a title's page waits for Search Sources before searching your sources." = "When off, a title's page waits for Search Sources before searching your sources.";
 "Featured Titles" = "Featured Titles";
 "Featured Collections" = "Featured Collections";
@@ -2242,7 +2244,7 @@
 "%@ before the end" = "%@ before the end";
 "Clear Intro and Outro" = "Clear Intro and Outro";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.";
 
 "The video servers could not be reached. Try again later." = "The video servers could not be reached. Try again later.";
 
@@ -2317,8 +2319,10 @@
 "Remove %lld books from the Bookshelf?" = "Remove %lld books from the Bookshelf?";
 "Search All Sources" = "Search All Sources";
 "Search Books" = "Search Books";
+"Search Audiobooks" = "Search Audiobooks";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "Search asks every source that is on. Turn off the ones that never answer to make it faster.";
 "Searches all %lld switched-on book sources." = "Searches all %lld switched-on book sources.";
+"Searches all %lld switched-on audiobook sources." = "Searches all %lld switched-on audiobook sources.";
 "Sepia" = "Sepia";
 "The source listed no chapters for this book." = "The source listed no chapters for this book.";
 "The source returned an empty chapter." = "The source returned an empty chapter.";
@@ -2506,6 +2510,8 @@
 "Unfollow Show" = "Unfollow Show";
 "Following Show" = "Following";
 "Favorite Movies" = "Favorite Movies";
+"Favorite TV Shows" = "Favorite TV Shows";
+"Favorite Movies and TV Shows" = "Favorite Movies and TV Shows";
 "Favorited" = "Favorited";
 "Add to Favorites" = "Add to Favorites";
 "Following Calendar" = "My Shows";
@@ -2883,11 +2889,16 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "Look Up Intro and Outro Times Online";
 "Detect Repeated Intros and Outros" = "Detect Repeated Intros and Outros";
+"Detected by Sound" = "Detected by Sound";
+"Detect intros and outros for this series" = "Detect intros and outros for this series";
+"Clear detection data for this series" = "Clear detection data for this series";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular.";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves.";
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "Match This Title…";
+"Match This Title" = "Match This Title";
+"Try another name, or paste a TMDB or Douban link." = "Try another name, or paste a TMDB or Douban link.";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually.";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "This video isn't matched to a TMDB title, so there is nothing to look up.";
 "No intro or outro times found for this episode." = "No intro or outro times found for this episode.";
@@ -3785,10 +3796,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only.";
 "Enter an HTTPS address containing %s, or leave it empty." = "Enter an HTTPS address containing %s, or leave it empty.";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match.";
-"Import TTML…" = "Import TTML…";
-"Word timing from a local lyrics file" = "Word timing from a local lyrics file";
+"Import Lyrics…" = "Import Lyrics…";
+"Choose a local LRC or TTML file" = "Choose a local LRC or TTML file";
 "Unable to Import Lyrics" = "Unable to Import Lyrics";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing.";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller.";
 "Choose Lyrics…" = "Choose Lyrics…";
 "Song title or artist" = "Song title or artist";
 "Lyrics Source" = "Lyrics Source";
@@ -4729,6 +4740,7 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.";
 "This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";
+"This feed has items but no playable audio or video." = "This feed has items but no playable audio or video.";
 "My Library" = "My Library";
 "Expanded" = "Expanded";
 "Collapsed" = "Collapsed";
@@ -5392,8 +5404,8 @@
 "Remind Me (%lld)" = "Remind Me (%lld)";
 "%lld reminders set" = "%lld reminders set";
 "In theaters today" = "In theaters today";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AI Models";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "Downloaded Models";
 "Colors black-and-white comic pages" = "Colors black-and-white comic pages";
 "Reads comic pages for Translate Page" = "Reads comic pages for Translate Page";
 "Sharpens anime and comic pages quickly" = "Sharpens anime and comic pages quickly";
@@ -5664,43 +5676,60 @@
 
 /* Hiding the comic source being browsed (#10896) */
 "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources.";
-"Player Layouts" = "Player Layouts";
+"Layouts" = "Layouts";
+"A layout project can have at most %d files." = "A layout project can have at most %d files.";
+"The layout project is too large: 2 MB of scripts and 10 MB of pictures at most." = "The layout project is too large: 2 MB of scripts and 10 MB of pictures at most.";
+"The layout project has no project.json." = "The layout project has no project.json.";
+"project.json can't be read." = "project.json can't be read.";
+"project.json: there is no page “%@”. The pages are %@." = "project.json: there is no page “%@”. The pages are %@.";
+"project.json: the file of the page “%@” isn't there." = "project.json: the file of the page “%@” isn't there.";
+"project.json: the page “%@” can't be drawn as “%@”." = "project.json: the page “%@” can't be drawn as “%@”.";
+"project.json names no pages." = "project.json names no pages.";
+"“%@” can't be a file of a layout project." = "“%@” can't be a file of a layout project.";
+"The page has no Episodes, so nothing could be played." = "The page has no Episodes, so nothing could be played.";
+"Use Standard Layout" = "Use Standard Layout";
+"New Project" = "New Project";
+"Add File" = "Add File";
+"Copy Page Guide" = "Copy Page Guide";
+"The page needs one of these: %@." = "The page needs one of these: %@.";
+"Album Page" = "Album Page";
+"Artist Page" = "Artist Page";
+"Book Page" = "Book Page";
+"Music Player" = "Music Player";
+"Title Page" = "Title Page";
+"The page “%@” shows the standard layout. %@" = "The page “%@” shows the standard layout. %@";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows.";
 "The layout's script failed: %@" = "The layout's script failed: %@";
 "The layout's script took too long." = "The layout's script took too long.";
 "The layout has no Back button." = "The layout has no Back button.";
 "The layout can't be read." = "The layout can't be read.";
-"This address is a web page, not a player layout. Enter the address of the layout's file." = "This address is a web page, not a player layout. Enter the address of the layout's file.";
+"This address is a web page, not a layout. Enter the address of the layout's file." = "This address is a web page, not a layout. Enter the address of the layout's file.";
 "The player shows the standard layout. %@" = "The player shows the standard layout. %@";
 "Layouts need New Player Controls, in Settings › Playback." = "Layouts need New Player Controls, in Settings › Playback.";
-"The controls of the video player on iPhone and iPad." = "The controls of the video player on iPhone and iPad.";
 "Layout Address" = "Layout Address";
 "Add a Layout" = "Add a Layout";
-"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch.";
-"Copy Template" = "Copy Template";
 "Make Your Own" = "Make Your Own";
 "The layout wasn't added. %@" = "The layout wasn't added. %@";
 "Button" = "Button";
 "The layout is larger than 256 KB." = "The layout is larger than 256 KB.";
 "My Layout" = "My Layout";
 "New Layout" = "New Layout";
-"Edit a Copy" = "Edit a Copy";
 "Paste or Write" = "Paste or Write";
-"Copy Guide" = "Copy Guide";
-"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout.";
-"Changing the player layout…" = "Changing the player layout…";
-"Changed the player layout" = "Changed the player layout";
-"Testing the player layout…" = "Testing the player layout…";
-"Tested the player layout" = "Tested the player layout";
+"Copy Player Guide" = "Copy Player Guide";
+"Changing the layout…" = "Changing the layout…";
+"Changed the layout" = "Changed the layout";
+"Testing the layout…" = "Testing the layout…";
+"Tested the layout" = "Tested the layout";
 "Undoing the change…" = "Undoing the change…";
 "Undid the change" = "Undid the change";
-"Looking at the player layouts…" = "Looking at the player layouts…";
-"Looked at the player layouts" = "Looked at the player layouts";
-"Undo changes to the player layout “%@”?" = "Undo changes to the player layout “%@”?";
-"Use the player layout “%@”?" = "Use the player layout “%@”?";
-"Add a player layout from %@?" = "Add a player layout from %@?";
-"Delete the player layout “%@”?" = "Delete the player layout “%@”?";
-"Make a new player layout?" = "Make a new player layout?";
-"Change the player layout “%@”?" = "Change the player layout “%@”?";
+"Looking at the layouts…" = "Looking at the layouts…";
+"Looked at the layouts" = "Looked at the layouts";
+"Undo changes to the layout “%@”?" = "Undo changes to the layout “%@”?";
+"Use the layout “%@”?" = "Use the layout “%@”?";
+"Add a layout from %@?" = "Add a layout from %@?";
+"Delete the layout “%@”?" = "Delete the layout “%@”?";
+"Make a new layout?" = "Make a new layout?";
+"Change the layout “%@”?" = "Change the layout “%@”?";
 
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "Other Drives";
@@ -5773,3 +5802,109 @@
 "Use App Settings" = "Use App Settings";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices.";
 "Select a drive to put it first." = "Select a drive to put it first.";
+"Start Without Waiting" = "Start Without Waiting";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has.";
+"Title, or a TMDB or Douban link" = "Title, or a TMDB or Douban link";
+"Nothing was found at that link." = "Nothing was found at that link.";
+"Reset Reader Settings" = "Reset Reader Settings";
+"Reset all reader settings?" = "Reset all reader settings?";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "Text, colors, background and page turning go back to how they came. Your books and places stay.";
+"Cache all chapters of %lld comics?" = "Cache all chapters of %lld comics?";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped.";
+"%lld comics queued for caching." = "%lld comics queued for caching.";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld comics could not be queued for caching. Check their sources and try again.";
+
+/* #10945 */
+"%lld Music Videos" = "%lld Music Videos";
+/* #11494 */
+"Java Plugins" = "Java Plugins";
+"Node.js Runtime" = "Node.js Runtime";
+"Python Runtime" = "Python Runtime";
+"LX Music Scripts" = "LX Music Scripts";
+"Downloaded Packages" = "Downloaded Packages";
+"Script Module Cache" = "Script Module Cache";
+"Plugin Host Sessions" = "Plugin Host Sessions";
+/* #11007 */
+"Create the script “%@”?" = "Create the script “%@”?";
+"Set source variable “%@”?" = "Set source variable “%@”?";
+"Remove source variable “%@”?" = "Remove source variable “%@”?";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "After %d Chapters";
+"Expand" = "Expand";
+"Large Tiles" = "Large Tiles";
+"Medium Tiles" = "Medium Tiles";
+"Small Tiles" = "Small Tiles";
+"Storage by Plugin Type" = "Storage by Plugin Type";
+"Checking source variables…" = "Checking source variables…";
+"Checked source variables" = "Checked source variables";
+"Changing a source variable…" = "Changing a source variable…";
+"Changed a source variable" = "Changed a source variable";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "Use Black Bars";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "Subtitles can sit in the black bars above and below the picture, where a film has them.";
+"Removed" = "Removed";
+"Still in Playback History" = "Still in Playback History";
+"Remove from Continue Watching" = "Remove from Continue Watching";
+"A page that doesn't work here has no picture. Fix it before you publish." = "A page that doesn't work here has no picture. Fix it before you publish.";
+"Choose a Template" = "Choose a Template";
+"Copy & Edit" = "Copy & Edit";
+"Customize" = "Customize";
+"Everyone can see it, with your name and picture. It is checked first, which takes up to a minute." = "Everyone can see it, with your name and picture. It is checked first, which takes up to a minute.";
+"Featured" = "Featured";
+"Files" = "Files";
+"From Yingxia" = "From Yingxia";
+"From the Store" = "From the Store";
+"In Use" = "In Use";
+"It copies someone else's work" = "It copies someone else's work";
+"It doesn't work" = "It doesn't work";
+"It shows something offensive" = "It shows something offensive";
+"Layout Store" = "Layout Store";
+"Layouts are checked before others see them, and that can't be done right now. Try again later." = "Layouts are checked before others see them, and that can't be done right now. Try again later.";
+"Let others make their own from it" = "Let others make their own from it";
+"Likes" = "Likes";
+"Made by you" = "Made by you";
+"Made from “%@”" = "Made from “%@”";
+"Magazine" = "Magazine";
+"Make one and publish it: it could be the first." = "Make one and publish it: it could be the first.";
+"My Layouts" = "My Layouts";
+"New in the Store" = "New in the Store";
+"No layouts here yet" = "No layouts here yet";
+"Pages It Changes" = "Pages It Changes";
+"People Use It" = "People Use It";
+"Popular in the Store" = "Popular in the Store";
+"Publish" = "Publish";
+"Publish Layout" = "Publish Layout";
+"Publish to the Store" = "Publish to the Store";
+"Report" = "Report";
+"Retro" = "Retro";
+"Search Layouts" = "Search Layouts";
+"Sort" = "Sort";
+"Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written." = "Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written.";
+"Take Down from the Store" = "Take Down from the Store";
+"Thank you. We'll look at it." = "Thank you. We'll look at it.";
+"The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover." = "The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover.";
+"The store can't be reached" = "The store can't be reached";
+"The store can't take this layout." = "The store can't take this layout.";
+"Themes by Yingxia" = "Themes by Yingxia";
+"This account can't publish layouts." = "This account can't publish layouts.";
+"This device can't draw 3D pages." = "This device can't draw 3D pages.";
+"This layout can't be in the store: %@" = "This layout can't be in the store: %@";
+"This layout isn't in the store any more." = "This layout isn't in the store any more.";
+"This layout was taken down, so it can't be published again." = "This layout was taken down, so it can't be published again.";
+"This makes a layout of your own that starts out the same." = "This makes a layout of your own that starts out the same.";
+"Update in Store" = "Update in Store";
+"Update in the Store" = "Update in the Store";
+"Use" = "Use";
+"Version %lld" = "Version %lld";
+"What is it like?" = "What is it like?";
+"What is wrong with this layout?" = "What is wrong with this layout?";
+"What this title is about stands here, in a few lines, as on every title's page." = "What this title is about stands here, in a few lines, as on every title's page.";
+"What's new in this version?" = "What's new in this version?";
+"Yingxia's own pages. Start here to change just a little." = "Yingxia's own pages. Start here to change just a little.";
+"You have 50 layouts in the store. Take one down first." = "You have 50 layouts in the store. Take one down first.";
+"This address didn't return a feed or program guide that can be read." = "This address didn't return a feed or program guide that can be read.";
