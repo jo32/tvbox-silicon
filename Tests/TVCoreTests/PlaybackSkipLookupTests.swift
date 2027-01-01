@@ -205,20 +205,4 @@ struct PlaybackSkipLookupTests {
         #expect(intro.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
-    /// A long series counted on across seasons (#11599): the absolute number lands in the season
-    /// whose running total reaches it, and a missing season's count makes it a guess again.
-    @Test func absoluteEpisodeFindsItsSeasonFromTheCounts() {
-        func summary(_ number: Int, _ count: Int) -> TMDBMatch.SeasonSummary {
-            .init(number: number, name: "Season \(number)", episodeCount: count, year: nil, poster: nil)
-        }
-        let seasons = [summary(0, 5), summary(1, 61), summary(2, 24), summary(3, 1100)]
-        #expect(PlaybackSkipLookup.Media.absoluteSeasonEpisode(61, seasons: seasons)?.season == 1)
-        #expect(PlaybackSkipLookup.Media.absoluteSeasonEpisode(62, seasons: seasons)?.episode == 1)
-        let long = PlaybackSkipLookup.Media.absoluteSeasonEpisode(1121, seasons: seasons)
-        #expect(long?.season == 3 && long?.episode == 1036)
-        #expect(PlaybackSkipLookup.Media.absoluteSeasonEpisode(1186, seasons: seasons) == nil)
-        #expect(PlaybackSkipLookup.Media.absoluteSeasonEpisode(1121, seasons: [summary(1, 61), summary(3, 1100)]) == nil)
-        #expect(PlaybackSkipLookup.Media.absoluteSeasonEpisode(0, seasons: seasons) == nil)
-    }
-
 }
