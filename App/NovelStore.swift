@@ -69,7 +69,7 @@ import TVCore
     var font: NovelFontChoice { didSet { UserDefaults.standard.set(font.rawValue, forKey: "novel.font") } }
     var theme: NovelTheme { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "novel.theme") } }
     var alwaysShowStatusBar: Bool { didSet { UserDefaults.standard.set(alwaysShowStatusBar, forKey: "novel.alwaysShowStatusBar") } }
-    /// Shows the current time (and battery on iPhone/iPad) in the reader's running head (#7956, #8153).
+    /// Shows the current time (and battery on iPhone/iPad) on the page (#7956, #8153, #11779).
     var showTimeAndBattery: Bool { didSet { UserDefaults.standard.set(showTimeAndBattery, forKey: "novel.showTimeAndBattery") } }
     var chromeFontSize: Double { didSet { UserDefaults.standard.set(chromeFontSize, forKey: "novel.chromeFontSize") } }
     var chromeColor: NovelTextColor { didSet { UserDefaults.standard.set(chromeColor.rawValue, forKey: "novel.chromeColor") } }

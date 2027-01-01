@@ -115,6 +115,20 @@ enum SubscriptionStatusFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/// Finding one subscription in a long list (#11775): a directory (多仓) adds every subscription it
+/// lists, switched off, so the list can run to hundreds with no way to reach one by name. Matches
+/// what the card shows and what tells same-named subscriptions apart: its title, the viewer's
+/// note and its address.
+enum SubscriptionSearch {
+    static func matches(_ entry: SubscriptionEntry, query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return true }
+        return entry.title.localizedCaseInsensitiveContains(needle)
+            || entry.note.localizedCaseInsensitiveContains(needle)
+            || entry.address.localizedCaseInsensitiveContains(needle)
+    }
+}
+
 #if !os(tvOS)
 /// A subscription with just one live playlist opens on it, imported or remote (#11348);
 /// a single site opens directly only from an imported file. Count the whole document before
@@ -270,6 +284,7 @@ struct SourcesLibraryView: View {
     @State private var subscriptionDropTarget: String?
     @State private var folderDropTarget: String?
     #if !os(tvOS)
+    @ScaledMetric(relativeTo: .subheadline) private var coverTextScale: CGFloat = 1
     /// A switch's size, measured once on the page: the room each subscription card keeps for its own.
     @State private var switchSize = SubscriptionSwitchSizeKey.defaultValue
     #endif
@@ -305,6 +320,9 @@ struct SourcesLibraryView: View {
     @State private var sourceQuery = ""
     #endif
     @State private var adding = false
+    /// The page this is to `ImportConflictDialog` for a file dropped on the library (#10691).
+    @State private var dropConflictPresenter = UUID()
+    @State private var dropping = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
     /// Edit, by the overview's Library heading: which of its tiles show, and in what order (#9428).
@@ -321,6 +339,10 @@ struct SourcesLibraryView: View {
     }
     /// Not saved: a filter forgotten from last time would look like lost subscriptions.
     @State private var subscriptionStatus = SubscriptionStatusFilter.all
+    #if !os(tvOS)
+    /// A subscription's name being looked for in the Subscriptions / Turned Off list (#11775). Not saved, like the status filter.
+    @State private var subscriptionQuery = ""
+    #endif
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -329,6 +351,8 @@ struct SourcesLibraryView: View {
     @StoredSetting(Self.hideAccountsKey) private var hidesAccounts = false
     static let hideAccountsKey = "sources.hideAccounts"
     @State private var removing: SubscriptionEntry?
+    /// A directory's switched-off batch (#11775), waiting on the same Remove question as one entry.
+    @State private var removingDirectoryBatch: SubscriptionEntry?
     #if !os(tvOS)
     /// The subscriptions chosen while the section is selecting, to turn on, off or remove together (#6827, #7048); nil
     /// when it isn't.
@@ -511,6 +535,28 @@ struct SourcesLibraryView: View {
             }
         }
         .sheet(isPresented: $adding, onDismiss: { reload(); openAdded() }) { AddSourceSheet { openAfterAdding = $0 } }
+        // A source file dropped on the library is added as Add from File adds it (#10691): the same import,
+        // with its question about a clashing name, instead of opening the sheet and picking the file again.
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter(SubscriptionFile.handles)
+            guard !files.isEmpty, !store.importing else { return false }
+            store.importConflicts.start(dropConflictPresenter) {
+                _ = await store.importSubscriptionFiles(files, presenter: dropConflictPresenter)
+                reload()
+            }
+            return true
+        } isTargeted: { over in
+            withAnimation(.smooth(duration: 0.2)) { dropping = over }
+        }
+        .overlay {
+            // The page says it takes the file before it is let go.
+            if dropping {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .padding(6).allowsHitTesting(false).transition(.opacity)
+            }
+        }
+        .importConflictDialog(presenter: dropConflictPresenter)
         #endif
         .sheet(isPresented: $hidingSources) { HiddenSourcesEditor() }
         .sheet(isPresented: $arrangingOrder) {
@@ -542,6 +588,16 @@ struct SourcesLibraryView: View {
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { entry in
             Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+        .alert(L10n.text("Remove %lld Subscriptions",
+                         removingDirectoryBatch?.switchedOffFromSameDirectory(in: store.subscriptions).count ?? 0),
+               isPresented: Binding(get: { removingDirectoryBatch != nil },
+                                    set: { if !$0 { removingDirectoryBatch = nil } }),
+               presenting: removingDirectoryBatch) { entry in
+            Button(L10n.text("Remove"), role: .destructive) {
+                store.removeSubscriptions(Set(entry.switchedOffFromSameDirectory(in: store.subscriptions).map(\.address)))
+            }
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
         .sourceFolderNaming($namingFolder)
@@ -824,14 +880,14 @@ struct SourcesLibraryView: View {
             let shown = away.isEmpty ? subscriptions
                 : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
             let shelf = shelfSubscriptions(unhidden(shown, groups: groups))
-            let size = OverviewMetrics.cover(roomy: overviewRoomy)
+            let size = OverviewMetrics.cover(roomy: overviewRoomy, textScale: coverTextScale)
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 if !shelf.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
                             ForEach(shelf, id: \.address) { entry in
-                                shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                                shelfCard(entry, size: size, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                             }
                         }
                         // Room for a pressed card's shadow and scale.
@@ -878,9 +934,9 @@ struct SourcesLibraryView: View {
     }
 
     /// A subscription's cover: it opens as its card does, and its menu is the card's (Turn On or Off among it).
-    private func shelfCard(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+    private func shelfCard(_ entry: SubscriptionEntry, size: CGSize, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
         RouteLink { Self.destination(entry, card: opening) } label: {
-            SubscriptionCover(entry: entry, sites: opening?.sites ?? [])
+            SubscriptionCover(entry: entry, sites: opening?.sites ?? [], size: size)
         }
         .buttonStyle(OverviewPressStyle())
         // Built when the menu opens, as the card's (#7701).
@@ -1018,11 +1074,20 @@ struct SourcesLibraryView: View {
         let off = filter == .off || page == .off
         let all = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
         // The status filter (#6467) narrows what shows; selecting then acts on the shown subscriptions.
-        let subscriptions = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
+        let byStatus = off ? all : all.filter { subscriptionStatus.keeps($0, hasError: store.subscriptionErrors[$0.address] != nil) }
+        #if os(tvOS)
+        let subscriptions = byStatus
+        let searching = false
+        #else
+        // The find field narrows the same way, so Select All in a search turns on, off or removes only what matched (#11775).
+        let subscriptions = byStatus.filter { SubscriptionSearch.matches($0, query: subscriptionQuery) }
+        let searching = !subscriptionQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        #endif
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
         // Hiding grouped subscriptions (#9935) is display only too, and never while selecting, under a status or in the
         // turned-off view, where every card is the way back to managing that subscription. One with a problem keeps its card.
-        let away = hidesGrouped && !off && !selecting && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
+        // A search reaches a filed-away subscription too: hiding grouped ones must not hide the one being looked for.
+        let away = hidesGrouped && !off && !selecting && !searching && subscriptionStatus == .all ? store.filedAway(subscriptions, groups: groups) : []
         let visible = away.isEmpty ? subscriptions
             : subscriptions.filter { !away.contains($0.address) || store.subscriptionErrors[$0.address] != nil }
         let shown = subscriptionOrder.sorted(visible, hasError: { store.subscriptionErrors[$0.address] != nil })
@@ -1030,7 +1095,21 @@ struct SourcesLibraryView: View {
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: visible.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
                        headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
-            subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
+            #if !os(tvOS)
+            // A directory can leave hundreds here (#11775); a list that fits on a screen needs no field.
+            // It stays while it holds a search, or removing matches could leave the list narrowed with no field to clear.
+            if all.count > 12 || searching {
+                SourceFilterField(query: $subscriptionQuery, placeholder: L10n.text("Find a subscription"))
+                    .accessibilityIdentifier("sources.subscriptions.find")
+            }
+            #endif
+            if subscriptions.isEmpty, !all.isEmpty {
+                Text(L10n.text("No Matching Subscriptions"))
+                    .font(LibraryFont.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
+            } else {
+                subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: searching ? [] : collections)
+            }
         }
     }
 
@@ -1091,13 +1170,14 @@ struct SourcesLibraryView: View {
     }
 
     /// Cards that lay out alike, for the grid's guess at the height of the ones it hasn't built: whether the counts show,
-    /// whether a problem takes the status line (with the time under it), and whether the list is loaded at all.
+    /// whether a problem takes the status line (with the time under it), whether the list is loaded and whether
+    /// a file badge sits under the symbol.
     private func subscriptionsKind(_ item: SubscriptionsItem) -> Int {
         guard case .subscription(let entry) = item else { return 0 }
         let copy = store.documents[entry.address]
         let counts = copy.map { !$0.sites.isEmpty || !$0.lives.isEmpty } ?? false
         let problem = store.subscriptionErrors[entry.address] != nil || !entry.enabled
-        return 1 + (counts ? 1 : 0) + (problem ? 2 : 0) + (copy == nil ? 4 : 0)
+        return 1 + (counts ? 1 : 0) + (problem ? 2 : 0) + (copy == nil ? 4 : 0) + (entry.fileFormat != nil ? 8 : 0)
     }
 
     @ViewBuilder
@@ -1322,6 +1402,15 @@ struct SourcesLibraryView: View {
                 }
             }
             #endif
+            // A directory added this among hundreds, all switched off (#11775): the rest of that batch
+            // still off goes with it in one choice. One turned on since is kept, as are other lists'.
+            let batch = entry.switchedOffFromSameDirectory(in: store.subscriptions)
+            if batch.count > 1 {
+                Button(role: .destructive) { removingDirectoryBatch = entry } label: {
+                    Label(L10n.text("Remove %lld Switched-Off from This Directory", batch.count), menuIcon: "trash")
+                }
+                .tint(.red)
+            }
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
     }
@@ -2663,7 +2752,9 @@ enum OverviewMetrics {
     static let tileRadius: CGFloat = 20
     static let shelfSpacing: CGFloat = 12
     static let tileSpacing: CGFloat = 12
-    static func cover(roomy: Bool) -> CGSize { roomy ? CGSize(width: 212, height: 140) : CGSize(width: 168, height: 112) }
+    static func cover(roomy: Bool, textScale: CGFloat) -> CGSize {
+        CGSize(width: roomy ? 212 : 168, height: (roomy ? 140 : 112) * max(1, textScale))
+    }
     /// Two across on a phone, three on an iPad held upright, four in a wide window.
     static func tileMin(roomy: Bool) -> CGFloat { roomy ? 206 : 150 }
     static func tileHeight(roomy: Bool) -> CGFloat { roomy ? 128 : 116 }
@@ -2854,11 +2945,10 @@ private struct HeaderCanvas: View {
 /// is greyed, dimmed and tagged Off.
 private struct SubscriptionCover: View {
     @Environment(Store.self) private var store
-    @Environment(\.overviewRoomy) private var roomy
     let entry: SubscriptionEntry
     let sites: [Site]
+    let size: CGSize
     var body: some View {
-        let size = OverviewMetrics.cover(roomy: roomy)
         let shape = RoundedRectangle(cornerRadius: OverviewMetrics.coverRadius, style: .continuous)
         let copy = store.documents[entry.address]
         let (dot, status, problem) = SubscriptionStatus.of(entry, copy: copy, failing: sites.filter(store.isFailing).count, store: store)
@@ -2874,27 +2964,34 @@ private struct SubscriptionCover: View {
                 .accessibilityHidden(true)
             LinearGradient(colors: [.clear, .black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if !entry.enabled {
+                        Text(L10n.text("Off"))
+                            .font(LibraryFont.caption.weight(.bold))
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                            .padding(.horizontal, 8).frame(minHeight: 20)
+                            .background(.black.opacity(0.32), in: Capsule())
+                    }
+                    if let format = entry.fileFormat {
+                        SubscriptionFileBadge(format: format, fill: .black.opacity(0.32))
+                    }
+                }
+                .padding([.horizontal, .top], 10)
+                Spacer(minLength: 0)
                 Text(entry.title)
                     .font(LibraryFont.subheadline.weight(.semibold))
                     .lineLimit(2).multilineTextAlignment(.leading)
                     .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                    .padding(.horizontal, 12)
                 HStack(spacing: 5) {
                     Circle().fill(dot).frame(width: 6, height: 6)
                     Text(detail).lineLimit(1)
                 }
                 .font(LibraryFont.caption.weight(.medium))
                 .foregroundStyle(.white.opacity(0.84))
+                .padding([.horizontal, .bottom], 12)
             }
             .foregroundStyle(.white)
-            .padding(12)
-            if !entry.enabled {
-                Text(L10n.text("Off"))
-                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.white)
-                    .padding(.horizontal, 8).frame(height: 20)
-                    .background(.black.opacity(0.32), in: Capsule())
-                    .padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
@@ -3351,6 +3448,22 @@ private struct FocusInk {
 
 // MARK: Cards
 
+private struct SubscriptionFileBadge: View {
+    let format: String
+    let fill: Color
+    var body: some View {
+        Text(format)
+            .font(LibraryFont.caption.weight(.semibold))
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(fill, in: Capsule())
+            // Never cut short: "JS…" would read as another type.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .accessibilityLabel(L10n.text("%@ file", format))
+            .accessibilitySortPriority(-1)
+    }
+}
+
 /// A subscription as one row: a symbol for its kind, its name, what it is and its file, how many sources and live
 /// playlists it brings, and a dot that says it's fine (refreshed when), off, failed or has sources that stopped answering.
 private struct SubscriptionCard: View {
@@ -3388,8 +3501,16 @@ private struct SubscriptionCard: View {
             #if !os(tvOS)
             if let selection { SelectionMark(selected: selection) }
             #endif
-            GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
-                      tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: LibraryMetrics.icon, bold: true)
+            // Keep the file type under the symbol, in its width, so it takes no room from the name.
+            VStack(spacing: 2) {
+                GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
+                          tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: LibraryMetrics.icon, bold: true)
+                if let format = entry.fileFormat {
+                    SubscriptionFileBadge(format: format, fill: ink.primary.opacity(0.16))
+                        .foregroundStyle(ink.primary)
+                }
+            }
+            .frame(width: LibraryMetrics.icon)
             StatusPlacement {
                 VStack(alignment: .leading, spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {

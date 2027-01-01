@@ -4772,6 +4772,13 @@ enum SubscriptionFile {
     static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .pdf, .data]
         + ["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }
         + ["epub"].compactMap { UTType(filenameExtension: $0) }
+    /// The extensions a dropped file is taken by (#10691): the picker's `.data` would claim every file dragged
+    /// over the Sources page, so a drop is read by name instead. A folder, or a link dragged from a browser,
+    /// is not a file to import.
+    static let extensions: Set<String> = ["json", "py", "js", "m3u", "m3u8", "txt", "pdf", "epub", "yxjs", "yxpy"]
+    static func handles(_ url: URL) -> Bool {
+        url.isFileURL && extensions.contains(url.pathExtension.lowercased())
+    }
 }
 
 #if !os(tvOS)

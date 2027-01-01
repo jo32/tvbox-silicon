@@ -115,6 +115,8 @@
 "No Sources Yet" = "No Sources Yet";
 "Add a TVBox subscription in Settings." = "Add a TVBox subscription in Settings.";
 "Find a source" = "Find a source";
+"Find a subscription" = "Find a subscription";
+"No Matching Subscriptions" = "No Matching Subscriptions";
 "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@" = "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@";
 "Search videos" = "Search videos";
 "Search" = "Search";
@@ -807,6 +809,7 @@
 "Remove Subscriptions" = "Remove Subscriptions";
 "Select Turned-Off Subscriptions" = "Select Turned-Off Subscriptions";
 "Remove %lld Subscriptions" = "Remove %lld Subscriptions";
+"Remove %lld Switched-Off from This Directory" = "Remove %lld Switched-Off from This Directory";
 "Couldn't refresh: %@" = "Couldn't refresh: %@";
 "Not loaded yet" = "Not loaded yet";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "This address lists %lld subscriptions. They were added switched off; turn on the ones you want.";
@@ -3393,6 +3396,7 @@
 "Lyrics Text Size" = "Lyrics Text Size";
 
 // Sources library (Sources tab)
+"%@ file" = "%@ file";
 "%lld connected" = "%lld connected";
 "%lld drives connected" = "%lld drives connected";
 "%lld live" = "%lld live";
@@ -3668,6 +3672,7 @@
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu.";
 "Check All" = "Check All";
 "Checking %@ of %@" = "Checking %@ of %@";
+"Add to Watch Now" = "Add to Watch Now";
 "Remove from Watch Now" = "Remove from Watch Now";
 "Edit Watch Now" = "Edit Watch Now";
 "This source has nothing to show here right now. Open it to browse." = "This source has nothing to show here right now. Open it to browse.";

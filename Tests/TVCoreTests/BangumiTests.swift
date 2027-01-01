@@ -57,6 +57,60 @@ private let user = BangumiUser(token: "t", username: "me", nickname: "Me")
 
 // MARK: Anime
 
+private func animeShelf(_ request: URLRequest) -> (type: Int, limit: Int)? {
+    guard let url = request.url, url.path == "/v0/users/me/collections",
+          let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+    func item(_ name: String) -> Int { items.first { $0.name == name }?.value.flatMap(Int.init) ?? 0 }
+    return item("subject_type") == 2 ? (item("type"), item("limit")) : nil
+}
+
+@Test func bangumiPlannedAnimeKeepsTheTotalAndLeavesWatchingAlone() async throws {
+    for available in [true, false] {
+        let client = BangumiClient(store: MemoryBangumiUserStore(user)) { request in
+            var status = 200, answer: [String: Any] = ["total": 0, "data": []]
+            if let shelf = animeShelf(request) {
+                if shelf.type == 1 {
+                    if !available { status = 503 }
+                    let rows = [7, 8].map { ["type": 1, "subject": row($0, "A")] as [String: Any] }
+                    answer = ["total": 42, "data": Array(rows.prefix(shelf.limit))]
+                } else if shelf.type == 3 {
+                    answer = ["total": 1, "data": [["type": 3, "subject": row(9, "B")] as [String: Any]]]
+                }
+            }
+            return (try JSONSerialization.data(withJSONObject: answer), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
+        }
+        let overview = try await client.overview()
+        #expect(overview.watching.map(\.id) == [9])
+        #expect(overview.toWatch.map(\.id) == (available ? [7, 8] : []))
+        #expect(overview.animeCounts[.planned] == (available ? 42 : nil))
+    }
+}
+
+@Test func bangumiLateShelfCannotSignOutAnotherAccount() async throws {
+    let started = AsyncStream<Void>.makeStream(), release = AsyncStream<Void>.makeStream()
+    let server = FakeBangumi(["GET /v0/me": (200, ["username": "other"]), "GET /v0/users/me/collections": (200, ["data": []])])
+    let client = BangumiClient(store: MemoryBangumiUserStore(user)) { request in
+        if animeShelf(request)?.type == 1 {
+            started.continuation.yield(())
+            var iterator = release.stream.makeAsyncIterator()
+            _ = await iterator.next()
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!)
+        }
+        return try await server.transport(request)
+    }
+    let old = Task {
+        defer { started.continuation.finish() }
+        return try? await client.overview()
+    }
+    var iterator = started.stream.makeAsyncIterator()
+    try #require(await iterator.next() != nil)
+    await client.signOut()
+    let signed = try await client.signIn(token: "new")
+    release.continuation.finish()
+    #expect(await old.value == nil)
+    #expect(await client.user == signed)
+}
+
 /// Bangumi with anime: a search, each entry's episodes, and what its viewer has collected.
 private final class FakeAnime: @unchecked Sendable {
     private let lock = NSLock()

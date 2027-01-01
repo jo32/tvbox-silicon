@@ -153,6 +153,19 @@ public enum AgentToolKit {
         return (Array(items.prefix(limit)), max(0, items.count - limit))
     }
 
+    /// A page of items, with total and remaining counts and the next offset when another page exists.
+    public static func paginated<T>(_ items: [T], offset: Int, limit: Int) -> (items: [T], total: Int, more: Int, nextOffset: Int?) {
+        let total = items.count
+        let offset = max(0, offset)
+        let limit = max(0, limit)
+        let start = min(total, offset)
+        let end = limit > 0 && limit > total - start ? total : start + limit
+        let kept = limit > 0 ? Array(items[start..<end]) : []
+        let more = max(0, total - end)
+        let nextOffset = limit > 0 && end < total ? end : nil
+        return (kept, total, more, nextOffset)
+    }
+
     /// A short, stable digest of text that must not be shown (an address that may carry a token), for ids:
     /// FNV-1a, 64 bits, as 16 hex digits. The same on every device and launch.
     public static func digest(_ text: String) -> String {

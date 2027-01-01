@@ -29,6 +29,19 @@ import Testing
     #expect(ipv6Media.path == "/[字幕] 你好.mp4")
 }
 
+@Test func subscriptionFormatComesOnlyFromTheFileInItsAddress() {
+    for (ext, format) in [("PY", "PY"), ("yxpy", "PY"), ("mjs", "JS"), ("yxjs", "JS")] {
+        let local = ImportedFiles.address(named: "本地 1.\(ext)")
+        #expect(SubscriptionEntry(address: local.absoluteString, name: "News.json").fileFormat == format)
+    }
+    #expect(SubscriptionEntry(address: "https://tv.example/a.js?file=b.json").fileFormat == "JS")
+    #expect(SubscriptionEntry(address: "https://tv.example/news.m3u").fileFormat == "M3U")
+    #expect(SubscriptionEntry(address: "https://tv.example/news.M3U8%7CUser-Agent=player.js").fileFormat == "M3U")
+    #expect(SubscriptionEntry(address: "https://tv.example/a.json?key=1#news").fileFormat == "JSON")
+    #expect(SubscriptionEntry(address: "https://tv.example/list?file=a.js", name: "TV.py").fileFormat == nil)
+    #expect(SubscriptionEntry(address: "https://tv.example/a.m3u/").fileFormat == nil)
+}
+
 @Test func subscriptionCommentsPreserveURLsEscapesAndOpaqueValues() throws {
     let text = #"""
     // introduction

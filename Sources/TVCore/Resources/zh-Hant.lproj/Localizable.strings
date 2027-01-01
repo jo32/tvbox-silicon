@@ -115,6 +115,8 @@
 "No Sources Yet" = "尚未匯入隨選來源";
 "Add a TVBox subscription in Settings." = "在設定中新增 TVBox 訂閱。";
 "Find a source" = "尋找訂閱中的來源";
+"Find a subscription" = "尋找訂閱";
+"No Matching Subscriptions" = "沒有符合的訂閱";
 "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@" = "此來源使用需要 Android DEX 和原生函式庫的外掛。此平台尚未提供所需的相容層。\n\n%@";
 "Search videos" = "搜尋影片";
 "Search" = "搜尋";
@@ -805,6 +807,7 @@
 "Remove Subscriptions" = "移除訂閱";
 "Select Turned-Off Subscriptions" = "選擇已關閉的訂閱";
 "Remove %lld Subscriptions" = "移除 %lld 個訂閱";
+"Remove %lld Switched-Off from This Directory" = "移除此多倉中 %lld 個已關閉的訂閱";
 "Couldn't refresh: %@" = "更新失敗：%@";
 "Not loaded yet" = "尚未載入";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "此位址包含 %lld 個訂閱，已全部新增並處於關閉狀態；請開啟你想使用的訂閱。";
@@ -3387,6 +3390,7 @@
 "Lyrics Text Size" = "歌詞文字大小";
 
 // Sources library (Sources tab)
+"%@ file" = "%@ 檔案";
 "%lld connected" = "已連接 %lld 個";
 "%lld drives connected" = "已連接 %lld 個網盤";
 "%lld live" = "%lld 個直播";
@@ -3665,6 +3669,7 @@
 "It can also translate subtitles as you watch: turn on Translate with Assistant in the player's Subtitles menu." = "它還能邊看邊翻譯字幕：在播放器的「字幕」選單裡開啟「用助理翻譯」。";
 "Check All" = "全部檢測";
 "Checking %@ of %@" = "正在檢測 %@/%@";
+"Add to Watch Now" = "加入「立即觀看」";
 "Remove from Watch Now" = "從「立即觀看」中移除";
 "Edit Watch Now" = "編輯「立即觀看」";
 "This source has nothing to show here right now. Open it to browse." = "這個點播來源暫時沒有可顯示的內容，打開它瀏覽吧。";

@@ -26,7 +26,8 @@ import Testing
             #expect(!AgentServerAddresses.isAgentAddress(try #require(URL(string: address))))
             #expect(!AppLink.isOwnPage(try #require(URL(string: address))))
         }
-        for page in [WatchRoom.link("K7PQ2M9X"), Audience.shareURL(recommendation: "abc"), try #require(URL(string: "https://yingxia.getmegaportal.com/altstore.json"))] {
+        for page in [WatchRoom.link("K7PQ2M9X"), Audience.shareURL(recommendation: "abc"), try #require(URL(string: "https://yingxia.getmegaportal.com/altstore.json")),
+                     try #require(URL(string: "https://download.getmegaportal.com/yingxia/1.8.72/Yingxia-1.8.72-ios.ipa"))] {
             #expect(AppLink.isOwnPage(page))
         }
     }

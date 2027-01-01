@@ -36,15 +36,17 @@ public enum MusicPlaylistArtwork {
 }
 
 /// How a playlist's page lists its songs (#6236): in the playlist's own order (the default: songs added since #7862 go on
-/// top, and the listener arranges them by hand), the songs added last first, or by title, artist or album (#10903).
+/// top, and the listener arranges them by hand), by the date they were added either way round (#11756: "Date Added"
+/// alone never said which end was on top), or by title, artist or album (#10903).
 /// Kept per playlist (`MusicPlaylists.order(for:)`); picking one never changes the stored order.
 public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
-    case custom, added, title, artist, album
+    case custom, added, addedOldest, title, artist, album
 
     public var name: String {
         switch self {
         case .custom: L10n.text("Custom Order")
-        case .added: L10n.text("Date Added")
+        case .added: L10n.text("Date Added") + " · " + L10n.text("Newest First")
+        case .addedOldest: L10n.text("Date Added") + " · " + L10n.text("Oldest First")
         case .title: L10n.text("Title")
         case .artist: L10n.text("Artist")
         case .album: L10n.text("Album")
@@ -54,7 +56,7 @@ public enum MusicPlaylistOrder: String, CaseIterable, Codable, Sendable {
     public var symbol: String {
         switch self {
         case .custom: "list.number"
-        case .added: "calendar"
+        case .added, .addedOldest: "calendar"
         case .title: "textformat"
         case .artist: "music.mic"
         case .album: "square.stack"
@@ -111,9 +113,11 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         if let importedFrom { try container.encode(importedFrom, forKey: .importedFrom) }
     }
 
-    /// The songs as the page lists and plays them in `order`. Date Added puts the songs added last first; songs added
-    /// together keep their order among themselves. Songs from before dates were kept come after the dated ones, the
-    /// later-added first: back then the stored order was the order they were added in, oldest first. Title, Artist and
+    /// The songs as the page lists and plays them in `order`. Date Added, newest first, puts the songs added last
+    /// first; oldest first (#11756) is its mirror. Songs added together keep their order among themselves either
+    /// way. Songs from before dates were kept come after the dated ones newest first, the later-added first, and
+    /// before them oldest first, in their stored order: back then the stored order was the order they were added
+    /// in, oldest first. Title, Artist and
     /// Album (#10903) sort by that field as shown, then by the next fields, so songs sharing an artist or an album
     /// stay together in title order; a song with no album sorts after the ones that have one. Ties keep the
     /// playlist's own order.
@@ -121,12 +125,19 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         switch order {
         case .custom:
             return tracks
-        case .added:
-            let dated = tracks.enumerated()
-                .compactMap { index, track in added[track.id].map { (index: index, track: track, date: $0) } }
-                .sorted { $0.date != $1.date ? $0.date > $1.date : $0.index < $1.index }
-                .map(\.track)
-            return dated + tracks.filter { added[$0.id] == nil }.reversed()
+        case .added, .addedOldest:
+            let newestFirst = order == .added
+            var dated: [(index: Int, track: MusicTrack, date: Date)] = []
+            for (index, track) in tracks.enumerated() {
+                if let date = added[track.id] { dated.append((index, track, date)) }
+            }
+            dated.sort { a, b in
+                if a.date == b.date { return a.index < b.index }
+                return newestFirst ? a.date > b.date : a.date < b.date
+            }
+            let listed = dated.map(\.track)
+            let undated = tracks.filter { added[$0.id] == nil }
+            return newestFirst ? listed + undated.reversed() : undated + listed
         case .title, .artist, .album:
             // The names are read once: a long list compares them thousands of times.
             let keyed = tracks.enumerated().map { (offset: $0.offset, track: $0.element, keys: Self.sortKeys($0.element, for: order)) }
@@ -148,7 +159,7 @@ public struct MusicPlaylist: Identifiable, Codable, Hashable, Sendable {
         case .title: [track.displayTitle, track.displayArtistLine, track.displayAlbum ?? ""]
         case .artist: [track.displayArtistLine, track.displayAlbum ?? "", track.displayTitle]
         case .album: [track.displayAlbum ?? "", track.displayArtistLine, track.displayTitle]
-        case .custom, .added: []
+        case .custom, .added, .addedOldest: []
         }
     }
 }

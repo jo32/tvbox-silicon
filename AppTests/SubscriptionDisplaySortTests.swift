@@ -25,6 +25,17 @@ import XCTest
         XCTAssertEqual(sorted.map(\.address), [dated.address, undatedB.address, undatedA.address])
     }
 
+    func testSubscriptionSearchMatchesTitleNoteAndAddress() {
+        var named = entry("https://example.com/alpha.json", name: "Alpha Warehouse", enabled: false)
+        named.note = "weekend"
+        let other = entry("https://example.com/beta.json", name: "Beta", enabled: false)
+        XCTAssertTrue(SubscriptionSearch.matches(named, query: "alpha"))
+        XCTAssertTrue(SubscriptionSearch.matches(named, query: "WEEKEND"))
+        XCTAssertTrue(SubscriptionSearch.matches(named, query: "alpha.json"))
+        XCTAssertTrue(SubscriptionSearch.matches(named, query: "  "))
+        XCTAssertFalse(SubscriptionSearch.matches(other, query: "alpha"))
+    }
+
     func testImportTimeSortRunsAfterStatusFilter() {
         let onOlder = entry("https://example.com/on-older", name: "On older", enabled: true,
                             addedAt: Date(timeIntervalSince1970: 10))
@@ -149,5 +160,16 @@ import XCTest
         // Landing the same copy again changes nothing.
         store.landDeferredCopies([origin.absoluteString: copy])
         XCTAssertEqual(store.sourceFolderKeys(folder).count, 1)
+    }
+}
+
+final class SubscriptionFileDropTests: XCTestCase {
+    func testDroppedSourceFilesAreTakenByExtensionOnly() {
+        for name in ["tvbox.json", "spider.PY", "live.m3u", "book.epub", "private.yxjs"] {
+            XCTAssertTrue(SubscriptionFile.handles(URL(fileURLWithPath: "/tmp/" + name)), name)
+        }
+        XCTAssertFalse(SubscriptionFile.handles(URL(fileURLWithPath: "/tmp/movie.mp4")))
+        XCTAssertFalse(SubscriptionFile.handles(URL(fileURLWithPath: "/tmp/folder")))
+        XCTAssertFalse(SubscriptionFile.handles(URL(string: "https://example.com/tvbox.json")!))
     }
 }
