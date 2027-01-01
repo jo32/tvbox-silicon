@@ -28,6 +28,12 @@ struct PageScene: UIViewRepresentable {
         private let failed: @MainActor (String) -> Void, night: @MainActor (Bool?) -> Void
         private var data: JSONValue?, look: Look?, opened = false, over = false
         private var asking: [Int: Task<Void, Never>] = [:]
+        private var followed: [Int: JSONValue?] = [:]
+        /// When someone last touched it or pressed one of its buttons. Only then, or soon after, when what was thrown comes to rest, can it open,
+        /// play or change something: a script can't take the viewer elsewhere, or play, by itself. Over the video it isn't touched at all.
+        private var touched = -Double.infinity
+        private static let moment = 5.0
+        private var mayAct: Bool { source.page == .player || CACurrentMediaTime() - touched < Self.moment }
         private var place: CGRect?, moment: [Double]?
         private struct Look: Equatable { var dark: Bool, still: Bool, safe: EdgeInsets }
 
@@ -73,7 +79,7 @@ struct PageScene: UIViewRepresentable {
         private func fail(_ reason: String) { guard !over else { return }; over = true; close(); failed(reason) }
         /// No frames for now, whatever the script asks for.
         func rest(_ on: Bool) { film.rest(on) }
-        func close() { film.close(); asking.values.forEach { $0.cancel() }; asking = [:] }
+        func close() { film.close(); over = true; asking.values.forEach { $0.cancel() }; asking = [:]; followed = [:] }
 
         // MARK: To the script
 
@@ -109,6 +115,7 @@ struct PageScene: UIViewRepresentable {
         private static func place(_ rect: CGRect) -> JSONValue { .array([rect.minX, rect.minY, rect.width, rect.height].map { .number(Double($0)) }) }
         /// A finger in that room: `down`, `move`, `up` or `cancel`.
         func touch(_ name: String, _ point: CGPoint) {
+            touched = CACurrentMediaTime()
             let time = JSONValue.number(CACurrentMediaTime() * 1000)
             send(name == "up" || name == "cancel" ? [name: .bool(true), "time": time] : [name: .array([.number(point.x), .number(point.y)]), "time": time])
         }
@@ -117,18 +124,23 @@ struct PageScene: UIViewRepresentable {
 
         private func hear(_ text: String) {
             guard let said = (try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)))?.object else { return }
-            if let id = said["ask"]?.int {
+            if let id = said["unfollow"]?.int { followed[id] = nil }
+            if let id = said["ask"]?.int, said["follow"] == .bool(true) { followed[id] = .some(nil); follow(id, said["name"]?.string ?? "", said["options"]?.object ?? [:]) }
+            else if let id = said["ask"]?.int {
                 asking[id] = Task { [weak self, source] in
                     let answer: [String: JSONValue]
-                    do { answer = ["value": try await source.answer(said["name"]?.string ?? "", said["options"]?.object ?? [:])] }
+                    do {
+                        let name = said["name"]?.string ?? "", options = said["options"]?.object ?? [:]
+                        if let here = try source.follow(name, options, changed: {}) { answer = ["value": here] } else { answer = ["value": try await source.answer(name, options)] }
+                    }
                     catch { answer = ["error": .string(error.localizedDescription)] }
                     guard let self, !Task.isCancelled else { return }
                     self.asking[id] = nil
                     self.send(["answer": .object(answer.merging(["id": .number(Double(id))]) { $1 })])
                 }
             }
-            if let id = said["open"]?.string { source.open(id) }
-            if let name = said["run"]?.string { source.run(.init(name: name, value: said["value"]?.number, text: said["text"]?.string)) }
+            if let id = said["open"]?.string, mayAct { source.open(id) }
+            if let name = said["run"]?.string, mayAct { source.run(.init(name: name, value: said["value"]?.number, text: said["text"]?.string)) }
             if said["haptic"] != nil { UISelectionFeedbackGenerator().selectionChanged() }
             if let list = said["targets"]?.array { describe(list) }
             if let kept = said["kept"] { source.kept = kept }
@@ -138,6 +150,22 @@ struct PageScene: UIViewRepresentable {
             #endif
         }
 
+        /// Tells it the answer now and whenever it changes; what isn't about this device is told once.
+        private func follow(_ id: Int, _ name: String, _ options: [String: JSONValue]) {
+            Task { [weak self, source] in
+                let answer: [String: JSONValue]
+                do {
+                    let here = try source.follow(name, options, changed: { [weak self] in
+                        Task { try? await Task.sleep(for: .milliseconds(250)); if let self, self.followed[id] != nil { self.follow(id, name, options) } }
+                    })
+                    if let here { answer = ["value": here] } else { answer = ["value": try await source.answer(name, options)] }
+                } catch { answer = ["error": .string(error.localizedDescription)] }
+                guard let self, let last = self.followed[id], last == nil || last != answer["value"] else { return }
+                self.followed[id] = .some(answer["value"])
+                self.send(["answer": .object(answer.merging(["id": .number(Double(id))]) { $1 })])
+            }
+        }
+
         /// The labelled things of the scene, as buttons for VoiceOver.
         private func describe(_ list: [JSONValue]) {
             accessibilityElements = list.compactMap { item in
@@ -145,7 +173,7 @@ struct PageScene: UIViewRepresentable {
                 let element = SceneButton(accessibilityContainer: self)
                 element.accessibilityLabel = label; element.accessibilityTraits = .button
                 element.accessibilityFrameInContainerSpace = CGRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3])
-                element.action = { [weak self] in self?.send(["press": .number(Double(id))]) }
+                element.action = { [weak self] in self?.touched = CACurrentMediaTime(); self?.send(["press": .number(Double(id))]) }
                 return element
             }
         }
@@ -197,12 +225,13 @@ struct PageScene: UIViewRepresentable {
             }
         }
         private func send(_ name: String, _ touches: Set<UITouch>) {
+            touched = CACurrentMediaTime()
             guard let place = touches.first?.location(in: self) else { return }
             send([name: .array([.number(place.x), .number(place.y)]), "time": .number((touches.first?.timestamp ?? 0) * 1000)])
         }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { send("down", touches) }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { send("move", touches) }
-        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { send(["up": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { touched = CACurrentMediaTime(); send(["up": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { send(["cancel": .bool(true), "time": .number((touches.first?.timestamp ?? 0) * 1000)]) }
     }
 }

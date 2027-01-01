@@ -116,7 +116,7 @@ struct LayoutPreview: View {
         var now = PageData.Playing(song: songs.first ?? .init(), upNext: Array(songs.dropFirst()), first: 1, playing: true)
         data.playerRun = { [weak data] command in
             switch command.name {
-            case "open":
+            case "open", "play":
                 let id = command.text ?? "", kind = id.split(separator: "/").prefix(2).joined(separator: "/")
                 if id.hasPrefix("title/") { live(.detail) }
                 else if id.hasPrefix("volume/") || id.hasPrefix("resume/") { live(page == .books || page == .book ? .book : .comic) }

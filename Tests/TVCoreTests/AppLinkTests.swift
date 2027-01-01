@@ -16,6 +16,14 @@ struct AppLinkTests {
         #expect(link("yingxia://continue") == .continueWatching)
     }
 
+    /// A shared layout: what the web page opens, and what someone pastes.
+    @Test func layoutsOpenByLink() {
+        let id = "l-42ed44f7619ffc17"
+        #expect(link("yingxia://layout/" + id) == .layout(id) && AppLink(url: AppLink.layout(id).url) == .layout(id))
+        #expect(AppLink.layout(in: " " + LayoutStore.link(id).absoluteString + "\n") == id)
+        for other in ["https://example.com/l/42ed44f7619ffc17", "https://yingxia.getmegaportal.com/l/../x", "https://yingxia.getmegaportal.com/u/42ed44f7619ffc17", "yingxia://layout/l-42ED", "gallery", ""] { #expect(AppLink.layout(in: other) == nil) }
+    }
+
     @Test func anythingElseIsLeftAlone() {
         // Files, other schemes and hostless addresses never play.
         #expect(link("yingxia://play?url=file%3A%2F%2F%2Fetc%2Fpasswd") == nil)

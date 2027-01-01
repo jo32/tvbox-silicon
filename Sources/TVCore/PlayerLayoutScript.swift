@@ -47,7 +47,9 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     public struct Ask: Equatable, Sendable { public let key: String, name: String, options: [String: JSONValue] }
     public struct Answer: Equatable, Sendable { public let view: PlayerLayoutNode; public let commands: [Command]; public let asks: [Ask]; public let run: Int
         /// How many functions the layout gave its views: `call` takes 0 up to it.
-        public let handlers: Int }
+        public let handlers: Int
+        /// Without what it asks the app to do.
+        public var quiet: Answer { Answer(view: view, commands: [], asks: asks, run: run, handlers: handlers) } }
 
     static let memoryLimit = 32 << 20
     /// A run answers in about a millisecond; one that takes this long is stuck.
@@ -120,13 +122,19 @@ public final class PlayerLayoutScript: @unchecked Sendable {
         return pageSamples.map { sample in { layout in
             var answer = try await layout.render(page: sample)
             // What it asks for comes later, so both without and with it.
-            for ask in answer.asks { answer = try await layout.answered(ask, value: .object(["items": .array([title]), "page": .number(1), "pages": .number(2)])) }
+            for ask in answer.asks { answer = try await layout.answered(ask, value: found) }
             return answer
         } }
     }
     private static let title: JSONValue = .object(["id": .string("title/1"), "name": .string("A Title"), "overview": .string("What it is about."), "kind": .string("movie"), "year": .number(2026),
         "rating": .number(7.5), "genres": .string("Drama"), "poster": .string("https://layout.local/cover/0"), "backdrop": .string("https://layout.local/cover/1"),
         "episode": .string("1"), "source": .string("A Source"), "progress": .number(0.4), "position": .number(600), "duration": .number(1500)])
+    /// An answer to any question: an item itself, with lists of more.
+    private static let found: JSONValue = .object((title.object ?? [:]).merging([
+        "items": .array([title]), "page": .number(1), "pages": .number(2), "count": .number(1), "song": title, "playing": .bool(true), "saved": .bool(false), "minutes": .number(90), "tagline": .string("A line"), "date": .string("2026-01-01"),
+        "cast": .array([title]), "crew": .array([title]), "stills": .array([title]), "studios": .array([title]), "related": .array([title]), "genreList": .array([.string("Drama")]), "countries": .array([.string("US")]), "networks": .array([.string("One")]),
+        "seasons": .array([.object(["number": .number(1), "name": .string("Season 1"), "count": .number(8), "year": .number(2026), "poster": .null])]),
+    ]) { $1 })
     /// Before anything has loaded, and after, with the music player's lyrics and its queue open too.
     private static let pageSamples: [JSONValue] = [nil, "", "lyrics", "queue"].map { (panel: String?) in
         let lists = panel == nil ? [] : ["featured", "trending", "continue", "favorites"], bare = JSONValue.object(["id": .string("title/1"), "name": .string("A Title")])
@@ -134,7 +142,7 @@ public final class PlayerLayoutScript: @unchecked Sendable {
         full.merge(["author": .string("Someone"), "artist": .string("Someone"), "album": .string("An Album"), "count": .number(2), "status": .string("Ongoing"), "place": .string("Chapter 1"),
                     "tags": .array([.string("Drama")]), "read": .bool(true), "current": .bool(true)]) { $1 }
         let one = panel == nil ? bare : .object(full), items = JSONValue.array(panel == nil ? [] : [one, one])
-        return .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"),
+        return .object(["lists": .array(lists.map { .object(["id": .string($0), "title": .string("A List"), "items": .array([title, title])]) }), "language": .string("en-US"), "saved": .object([:]),
                         "sections": .array(panel == nil ? [] : ["hero", "trending", "shelf"].map(JSONValue.string)), "eager": .number(1), "title": one, "items": items, "song": one, "upNext": items, "panel": panel.flatMap { $0.isEmpty ? nil : .string($0) } ?? .null,
                         "playing": .bool(panel != nil), "busy": .bool(panel == nil), "sideways": .bool(panel == "queue"), "wide": .bool(panel == "lyrics"), "order": .string("inOrder"), "repeats": .bool(false), "podcast": .bool(false)])
     }
@@ -184,6 +192,9 @@ public final class PlayerLayoutScript: @unchecked Sendable {
     public func call(_ handler: Int, value: Double? = nil, of run: Int) async throws -> Answer {
         try await answer("__layout.call(\(handler), \(value.map { $0.isFinite ? "\($0)" : "0" } ?? "undefined"), \(run))")
     }
+
+    /// With what was typed, chosen or switched.
+    public func call(_ handler: Int, input: JSONValue, of run: Int) async throws -> Answer { try await answer("__layout.call(\(handler), \(Self.literal(input)), \(run))") }
 
     private func answer(_ expression: String) async throws -> Answer {
         let outcome: Result<Answer, PlayerLayoutError> = await thread.run(stopped: .failure(.unreadable)) {
@@ -357,6 +368,8 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         project?.pages[page] != nil && pageFailures[page] == nil && !standardPages.contains(page) ? project : nil
     }
 
+    /// What the layout's scripts keep for themselves.
+    public static func notesKey(_ id: String) -> String { "player.layout.notes." + id }
     private static func standardPagesKey(_ id: String) -> String { "player.layout.standardPages." + id }
     private static func standardPages(_ id: String?, _ defaults: UserDefaults) -> Set<LayoutProject.Page> {
         guard let id else { return [] }
@@ -500,6 +513,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public func remove(_ id: String) {
         defaults.removeObject(forKey: Self.checkedKey(id))
         defaults.removeObject(forKey: Self.standardPagesKey(id))
+        defaults.removeObject(forKey: Self.notesKey(id))
         items.removeAll { $0.id == id }
         for url in [file(id), files(id), past(id)] { try? FileManager.default.removeItem(at: url) }
         save()

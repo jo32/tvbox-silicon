@@ -33,6 +33,7 @@ const words = (problem: unknown) => problem instanceof Error ? problem.message :
 let renderer: THREE.WebGPURenderer, made: Made | null = null, awake = 3, last = 0, broken = false, told = true, place = [0, 0, 0, 0], moment = [0, 0], finger: { x: number; y: number } | null = null;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000), ground = { still: () => look.still, height: () => innerHeight, wake: () => wake() }, x = new Scroll(ground), y = new Scroll(ground);
 const targets: Target[] = [], waiting = new Map<number, [(value: unknown) => void, (problem: Error) => void]>(), pictures = new Map<string, Promise<THREE.Texture>>();
+const followed = new Map<number, (value: unknown) => void>();
 let asks = 0, ids = 0, look: Look = { dark: true, still: false, safe: { top: 0, bottom: 0, left: 0, right: 0 } }, shown: unknown = null;
 function wake() { awake = Math.max(awake, 3); }
 function fail(problem: unknown) { if (broken) return; broken = true; post(JSON.stringify({ type: "error", message: words(problem) })); }
@@ -141,6 +142,17 @@ function ask(name: string, options: object = {}): Promise<unknown> {
   return new Promise((done, not) => { waiting.set(id, [done, not]); say({ ask: id, name: String(name), options }); });
 }
 
+/** The answer of a question about this device, and each new one when it changes, until what this gives is called. */
+function follow(name: string, options: object, action: (value: unknown) => void): () => void {
+  if (typeof action !== "function") throw new TypeError("follow needs a function");
+  if (followed.size >= 40) throw new Error("A page can follow 40 questions; let go of one with what page.follow gave");
+  const id = ++asks;
+  followed.set(id, action);
+  say({ ask: id, name: String(name), options: options ?? {}, follow: true });
+  return () => { if (followed.delete(id)) say({ unfollow: id }); };
+}
+const about = (item: { id?: string } | string) => typeof item === "string" ? item : item?.id ?? "";
+
 /** Rows that scroll sideways by themselves. `hit` says whether a finger at that place is on it. The same key gives the same row. */
 const rails = new Map<string, Scroll & { hit: (x: number, y: number) => boolean }>();
 let left: Record<string, number> = {}, pressed: THREE.Object3D | null = null;
@@ -162,9 +174,12 @@ const page = {
   /** Soft light from all around, for what shines: `scene.environment = page.room(0.03)`. */
   room(blur = 0.03) { const maker = new THREE.PMREMGenerator(renderer), made = maker.fromScene(new RoomEnvironment.RoomEnvironment(), blur).texture; maker.dispose(); return made; },
   /** A data question of the guide's list: `await page.fetch("explore.list", { list: "trending", page: 2 })`. */
-  fetch: ask,
+  fetch: ask, follow,
+  /** Plays an item at once; likes, follows or puts it on the list, and off again. */
+  play: (item: { id?: string } | string) => { keep(); say({ run: "play", text: about(item) }); },
+  favorite: (item: { id?: string } | string) => say({ run: "favorite", text: about(item) }),
   /** Opens what an item of the data stands for, or a page of the app by name. */
-  open: (item: { id?: string } | string) => { keep(); say({ open: typeof item === "string" ? item : item?.id ?? "" }); },
+  open: (item: { id?: string } | string) => { keep(); say({ open: about(item) }); },
   /** What a button of the music player does, `playPause` or `next`; `read` on a book's page. */
   run: (name: string, value?: number) => say({ run: String(name), value }),
   haptic: () => say({ haptic: true }),
@@ -294,7 +309,7 @@ host.__shellEvent = (event) => {
     const now = event.time ?? performance.now();
     if (event.look) { look = event.look; allow(true); made.data?.(shown); }
     if (event.data !== undefined) { shown = event.data; allow(true); made.data?.(shown); }
-    if (event.answer) { const { id, value, error } = event.answer, one = waiting.get(id); waiting.delete(id); allow(true); if (error === undefined) one?.[0](value); else one?.[1](new Error(error)); }
+    if (event.answer) { const { id, value, error } = event.answer, one = waiting.get(id), told = followed.get(id); if (told && error === undefined) { allow(true); told(value); } else if (told) { followed.delete(id); throw new Error(error); } waiting.delete(id); allow(true); if (error === undefined) one?.[0](value); else one?.[1](new Error(error)); }
     if (event.moment) moment = event.moment;
     if (event.place) {
       // Scrolled away it costs nothing.

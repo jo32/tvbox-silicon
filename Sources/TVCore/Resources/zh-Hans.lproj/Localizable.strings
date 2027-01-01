@@ -5713,7 +5713,7 @@
 "Music Player" = "音乐播放器";
 "Title Page" = "影片详情页";
 "The page “%@” shows the standard layout. %@" = "页面“%@”已改用标准布局。%@";
-"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "布局无法使用网络、你的文件或账号。播放器布局不知道你在看什么；页面布局能看到该页面显示的内容。";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "布局无法使用网络、你的文件或账号。播放器布局不知道你在看什么。页面布局能看到你的历史、收藏、下载和书架，但无法把它们发送到任何地方。";
 "The layout's script failed: %@" = "布局脚本出错：%@";
 "The layout's script took too long." = "布局脚本运行时间过长。";
 "The layout has no Back button." = "这个布局没有返回按钮。";
@@ -5952,5 +5952,6 @@
 "Sample titles. Scroll and tap as in the app." = "这里是示例内容，不是你的。像平时一样滑动、轻点即可。";
 "Duplicate Project" = "复制项目";
 "Added to My Layouts" = "已加入“我的布局”";
+"It's in the store now" = "已在商店上架";
 "Published by Me" = "我发布的";
 "Hidden: only you can see it in the store now." = "已隐藏：目前商店里只有你能看到它。";

@@ -3,7 +3,7 @@ import SwiftUI
 import TVCore
 
 /// What a page's script of a layout project may know and do: titles, progress and covers as the page itself shows them, and
-/// a short list of questions. No addresses, sign-ins or sources' keys: an item is an id that only the app can read, and
+/// what it asks for (`PageQuestions.swift`). No addresses, sign-ins or sources' keys: an item is an id that only the app can read, and
 /// so is a cover.
 @MainActor @Observable final class PageData {
     /// A cover's address in the script, `https://layout.local/cover/<n>`, and what it stands for here.
@@ -35,28 +35,42 @@ import TVCore
     /// Where a 3D page was left, for when it starts again.
     @ObservationIgnored var kept: JSONValue?
     private(set) var value: JSONValue = .object([:])
-    @ObservationIgnored private var opens: [String: () -> Void] = [:]
-    @ObservationIgnored private weak var store: Store?
-    @ObservationIgnored private var push: (Route) -> Void = { _ in }
+    @ObservationIgnored var opens: [String: () -> Void] = [:]
+    /// Items that play at once, where opening them shows a page first.
+    @ObservationIgnored var plays: [String: () -> Void] = [:]
+    /// Items that can be liked, followed or put on the list, and whether they are.
+    @ObservationIgnored var saves: [String: (is: () -> Bool, toggle: () -> Void)] = [:]
+    @ObservationIgnored weak var store: Store?
+    @ObservationIgnored var push: (Route) -> Void = { _ in }
     @ObservationIgnored private var search: () -> Void = {}
 
     init(_ page: LayoutProject.Page) { self.page = page }
     func connect(_ store: Store, push: @escaping (Route) -> Void, search: @escaping () -> Void) { self.store = store; self.push = push; self.search = search }
-    func open(_ id: String) { if id == "search" { search() } else { (opens[id] ?? does[id])?() } }
+    func open(_ id: String) {
+        if id == "search" { return search() }
+        if id.hasPrefix("section/"), samples == nil, let store, let section = AgentNavigator.section(named: String(id.dropFirst(8))) { try? AgentNavigator.open(section, in: store); return }
+        (opens[id] ?? does[id])?()
+    }
+    /// What the layout's scripts keep for themselves; in a trial only as long as it lasts.
+    var notes: [String: JSONValue] { samples == nil ? LayoutNotes.shared.now : tried }
+    private var tried: [String: JSONValue] = [:]
     /// What else the page can do or open, by the names a script has for it.
     @ObservationIgnored var does: [String: () -> Void] = [:]
 
     // MARK: Items
 
-    private func item(_ title: TMDBCatalog.Item) -> JSONValue {
+    func item(_ title: TMDBCatalog.Item) -> JSONValue {
         let id = "title/" + title.key
+        saves[id] = (is: { [weak store] in title.mediaType == .tv ? store?.followedShows.contains(title.id) ?? false : store?.followedTitles.contains(title.id) ?? false },
+                     toggle: { [weak store] in guard let store else { return }; if title.mediaType == .tv { DiscoverFollowing.toggle(title, in: store) } else { DiscoverFollowing.toggleFavorite(title, in: store) } })
         opens[id] = { [weak self] in self?.push(Route(page: DiscoverDetailView.self) { AnyView(DiscoverDetailView(item: title)) }) }
         return .object(["id": .string(id), "name": .string(title.displayName), "overview": .string(title.displayOverview), "kind": .string(title.mediaType.rawValue),
                         "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.flatMap { $0 > 0 ? .number($0) : nil } ?? .null,
                         "genres": .string(title.genreNames), "poster": named.name(title.poster), "backdrop": named.name(title.backdrop)])
     }
-    private func item(_ entry: PlaybackHistoryEntry) -> JSONValue {
+    func item(_ entry: PlaybackHistoryEntry) -> JSONValue {
         let id = "history/\(entry.id.hashValue)", context = entry.context
+        plays[id] = { [weak store] in store?.resume(entry) }
         opens[id] = { [weak self] in
             guard let self, let store = self.store else { return }
             if let client = store.historyClient(entry), !store.resumesInMusicPlayer(entry, client: client), UIDevice.current.userInterfaceIdiom == .phone {
@@ -67,7 +81,18 @@ import TVCore
                         "position": .number(entry.position), "duration": .number(entry.duration), "source": .string(context.sourceName),
                         "poster": named.name(context.poster, context.posterHeaders ?? [:])])
     }
-    private func item(_ favorite: FavoriteItem) -> JSONValue? {
+    func item(_ favorite: FavoriteItem) -> JSONValue? {
+        switch favorite {
+        case .episode(let episode):
+            let id = "favorite/\(favorite.key.hashValue)", video = episode.video
+            opens[id] = { [weak store] in store?.play(episode) }
+            return .object(["id": .string(id), "name": .string(video.videoName), "episode": .string(episode.episodeName), "source": .string(video.sourceName), "poster": named.name(video.poster, video.posterHeaders ?? [:])])
+        case .cloud(let file) where file.isFolder != true:
+            let id = "favorite/\(favorite.key.hashValue)"
+            opens[id] = { [weak store] in store?.play(file) }
+            return .object(["id": .string(id), "name": .string(file.fileName), "source": .string(""), "poster": .null])
+        default: break
+        }
         guard case .video(let video) = favorite, let store, let listing = video.listingVideo(), let client = store.catalogClient(for: video) else { return nil }
         let id = "favorite/\(video.videoName.hashValue)/\(video.sourceName.hashValue)"
         opens[id] = { [weak self] in self?.push(Route(page: VideoDetailView.self) { AnyView(VideoDetailView(video: listing, client: client)) }) }
@@ -79,6 +104,8 @@ import TVCore
 
     /// What a title's or a video's page is about.
     struct Title: Equatable {
+        /// A title of TMDB's, for the questions about it.
+        var id = ""
         var name = "", overview = "", kind = "", genres = "", source = "", year: Int?, rating: Double?, minutes: Double?, poster: URL?, backdrop: URL?, headers: [String: String] = [:]
         /// Who made it, how many songs or chapters, where it stands ("Ongoing"), its tags, and where reading stopped.
         var author = "", count: Int?, status = "", tags: [String] = [], place = ""
@@ -98,7 +125,7 @@ import TVCore
     }
     /// As many of a list as a script is given; the page's own part has them all.
     static let mostRows = 300
-    private func rows(_ rows: [Row], _ kind: String, from first: Int = 0, open: @escaping (Int) -> Void) -> JSONValue {
+    func rows(_ rows: [Row], _ kind: String, from first: Int = 0, open: @escaping (Int) -> Void) -> JSONValue {
         .array(rows.prefix(Self.mostRows).enumerated().map { place, row in
             let index = first + place
             let id = "\(kind)/\(index)"
@@ -131,9 +158,18 @@ import TVCore
     @ObservationIgnored var showPanel: (String?) -> Void = { _ in }
     /// Something a script's button asks for.
     func run(_ command: PlayerLayoutScript.Command) {
+        switch command.name {
+        case "save":
+            if samples == nil { LayoutNotes.shared.save(command.text ?? "") } else { tried = LayoutNotes.merged(tried, command.text ?? "") }
+            return
+        case "haptic": return UISelectionFeedbackGenerator().selectionChanged()
+        default: break
+        }
         if let playerRun { return playerRun(command) }
         guard let music = store?.music else { return }
         switch command.name {
+        case "play": let id = command.text ?? ""; if let play = plays[id] { play() } else { open(id) }
+        case "favorite" where command.text?.isEmpty == false: saves[command.text ?? ""]?.toggle()
         case "open": open(command.text ?? "")
         case "show": showPanel(command.text.flatMap { $0.isEmpty ? nil : $0 })
         case "read": read()
@@ -150,12 +186,12 @@ import TVCore
 
     /// More of the list than `items` has, from a place in it on.
     @ObservationIgnored var more: ((Int) -> [Row])?
-    @ObservationIgnored private var openRow: (Int) -> Void = { _ in }
+    @ObservationIgnored private(set) var openRow: (Int) -> Void = { _ in }
     /// The page was opened from a shelf whose book already stands where the page has it.
     @ObservationIgnored var held = false
     func show(_ title: Title, items: [Row] = [], related: [Volume] = [], wide: Bool = false, playing: Bool = false, away: Bool = false, open: @escaping (Int) -> Void = { _ in }) {
         openRow = open
-        set(["held": .bool(held), "away": .bool(away), "playing": .bool(playing), "related": .array(related.map(volume)), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
+        set(["held": .bool(held), "away": .bool(away), "playing": .bool(playing), "related": .array(related.map(volume)), "items": rows(items, "row", open: open), "wide": .bool(wide), "title": .object(["id": title.id.isEmpty ? .null : .string(title.id), "author": .string(title.author), "count": title.count.map { .number(Double($0)) } ?? .null, "status": .string(title.status),
                                "tags": .array(title.tags.map(JSONValue.string)), "saved": .bool(title.saved), "busy": .bool(title.busy), "failed": .string(title.failed), "place": .string(title.place), "name": .string(title.name), "overview": .string(title.overview), "kind": .string(title.kind), "genres": .string(title.genres), "source": .string(title.source),
                                "year": title.year.map { .number(Double($0)) } ?? .null, "rating": title.rating.map(JSONValue.number) ?? .null, "minutes": title.minutes.map(JSONValue.number) ?? .null,
                                "poster": title.comic.map { named.name(comic: title.poster?.absoluteString ?? "", $0) } ?? named.name(title.poster, title.headers), "backdrop": named.name(title.backdrop)])])
@@ -170,9 +206,9 @@ import TVCore
         }
         var open: () -> Void = {}, resume: (() -> Void)?
     }
-    private func volume(_ one: Volume) -> JSONValue {
+    func volume(_ one: Volume) -> JSONValue {
         let id = "volume/" + one.id, resume = "resume/" + one.id
-        opens[id] = one.open; opens[resume] = one.resume ?? one.open
+        opens[id] = one.open; opens[resume] = one.resume ?? one.open; plays[id] = opens[resume]
         return .object(["id": .string(id), "resume": .string(resume), "name": .string(one.name), "author": .string(one.author), "read": one.read.map { .number(Double($0)) } ?? .null, "count": one.total.map { .number(Double($0)) } ?? .null,
                         "progress": .number(one.progress), "fresh": .number(Double(one.fresh)), "started": .bool(one.started), "place": .string(one.place), "audio": .bool(one.audio),
                         "poster": one.comic.map { named.name(comic: one.poster?.absoluteString ?? "", $0) } ?? named.name(one.poster, one.headers)])
@@ -226,7 +262,7 @@ import TVCore
                                                        "genres": .string("Drama"), "episode": .string("Episode \($0)"), "source": .string("A Source"), "progress": .number(0.4), "position": .number(600), "duration": .number(1500), "poster": .null, "backdrop": .null]) }
         set(["lists": .array((page == .explore ? ["featured", "trending"] : ["continue", "favorites"]).map { list($0, "A List", titles) })])
     }
-    @ObservationIgnored private var samples: LayoutSamples?
+    @ObservationIgnored private(set) var samples: LayoutSamples?
     /// The samples a layout's pictures are full of (`LayoutPreview`), which also answer what its script asks.
     func dress(_ samples: LayoutSamples) {
         self.samples = samples
@@ -264,37 +300,6 @@ import TVCore
         self.fields = fields
         let next = JSONValue.object(fields.merging(arranged) { $1 }.merging(["page": .string(page.rawValue), "language": .string(TMDBMatch.language)]) { $1 })
         if next != value { value = next }
-    }
-
-    // MARK: Questions
-
-    func answer(_ name: String, _ options: [String: JSONValue]) async throws -> JSONValue {
-        let page = min(50, max(1, options["page"]?.int ?? 1))
-        if let samples, name != "page.items" {
-            let by = samples.titles.isEmpty ? 0 : (options["list"]?.string?.count ?? 0) % samples.titles.count
-            return .object(["items": .array((samples.titles.dropFirst(by) + samples.titles.prefix(by)).map(item)), "page": .number(1), "pages": .number(1)])
-        }
-        switch name {
-        case "explore.list":
-            let asked = options["list"]?.string ?? ""
-            guard let feed = TMDBCatalog.Feed(rawValue: asked) else { throw Refusal("There is no list “\(asked)”. The lists are: \(TMDBCatalog.Feed.allCases.map(\.rawValue).joined(separator: ", ")).") }
-            let found = try await TMDBCatalog.page(feed, page: page)
-            return .object(["items": .array(found.items.map(item)), "page": .number(Double(found.page)), "pages": .number(Double(found.totalPages))])
-        case "explore.search":
-            let words = String((options["query"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(100))
-            guard !words.isEmpty else { throw Refusal("explore.search needs a query.") }
-            let found = try await TMDBCatalog.search(query: words, kind: options["kind"]?.string == "tv" ? .tv : .movie, page: page)
-            return .object(["items": .array(found.items.map(item)), "page": .number(Double(page))])
-        case "watch.history":
-            return .object(["items": .array((store?.visibleHistory ?? []).prefix(min(200, max(1, options["limit"]?.int ?? 50))).map(item))])
-        case "watch.favorites":
-            return .object(["items": .array((store?.homeFavorites ?? []).prefix(min(200, max(1, options["limit"]?.int ?? 50))).compactMap(item))])
-        case "page.items":
-            let from = max(0, options["from"]?.int ?? 0)
-            guard let more else { throw Refusal("page.items is for a book's or a comic's page.") }
-            return .object(["items": rows(more(from), "row", from: from, open: openRow)])
-        default: throw Refusal("There is no question “\(name)”. The questions are: explore.list, explore.search, watch.history, watch.favorites, page.items.")
-        }
     }
 }
 #endif
