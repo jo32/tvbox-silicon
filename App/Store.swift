@@ -2121,9 +2121,24 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         subscriptions[index].name = name
         saveSubscriptionList()
     }
+    /// The configs entries' sites read `ENV` under: each entry's address, its saved copy's origin, and each
+    /// site's own origin. Source Variables, cookies and drive answers are keyed by these.
+    private func subscriptionConfigs(of entries: [SubscriptionEntry]) -> Set<String> {
+        var found: Set<String> = []
+        for entry in entries {
+            found.insert(entry.address)
+            if let document = savedCopy(of: entry) {
+                found.insert(document.origin.absoluteString)
+                for site in document.sites { found.insert(site.origin(or: document.origin).absoluteString) }
+            }
+        }
+        return found
+    }
     /// Points a subscription at another address: a mirror, or where it moved (#982). The new address must answer with a
     /// subscription. The entry keeps its name, place and switch, and what was saved against its sources (pins, hides,
-    /// the source order, source health, Continue Watching, favorites, intro and outro times) follows it. Nil when it
+    /// the source order, source health, Continue Watching, favorites, intro and outro times) follows it, as do its
+    /// own Source Variables and cookies. Its drive answers do not: consent to read the viewer's cloud-drive
+    /// sign-ins was given to whoever served the old address, so the new one is asked about afresh. Nil when it
     /// worked, else why not; nothing changes then.
     func changeSubscriptionAddress(_ entry: SubscriptionEntry, to typed: String) async -> String? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2151,12 +2166,24 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             return L10n.text("Another subscription already uses this address.")
         }
         let old = savedCopy(of: entry)?.origin ?? URL(string: entry.address)
+        // The configs its variables and cookies are keyed by, less any the new copy's sites still answer from
+        // under their own origin (those values are already where their sources read them). The target is the
+        // new copy's origin, which is what its sites read `ENV` under, not necessarily the typed address.
+        // Only here, on the viewer's own change of address: a refresh that merely redirects elsewhere does
+        // not carry the values to whoever now answers there. An old config another subscription still
+        // answers from keeps its values and the moved subscription gets copies.
+        let target = value.origin.absoluteString
+        let stillAnswered = Set(value.sites.map { $0.origin(or: value.origin).absoluteString }).subtracting([target])
+        let oldConfigs = subscriptionConfigs(of: [subscriptions[index]]).subtracting(stillAnswered)
+        let shared = !oldConfigs.isDisjoint(with: subscriptionConfigs(of: subscriptions.filter { $0.address != entry.address }))
         var moved = subscriptions[index]
         moved.address = url.absoluteString
         subscriptions[index] = moved
         documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
         if persistsChanges { try? FileManager.default.removeItem(at: file(for: entry)) }
         keep(value, for: moved, previousOrigin: old)
+        SourceVariables.move(configs: oldConfigs, to: target, keepingOriginals: shared)
+        SourceCookies.move(configs: oldConfigs, to: target, keepingOriginals: shared)
         saveSubscriptionList()
         rebuildSubscription()
         return nil
@@ -2188,21 +2215,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
         let removedLiveSources = removed.flatMap { savedCopy(of: $0)?.lives ?? [] }
-        // What was saved for the removed subscriptions alone: their own Source Variables, cookies and drive
-        // answers are keyed by the config each site reads `ENV` under. A config another subscription still
-        // answers from keeps its values, and every subscription's values are never touched.
-        func configs(of entries: [SubscriptionEntry]) -> Set<String> {
-            var found: Set<String> = []
-            for entry in entries {
-                found.insert(entry.address)
-                if let document = savedCopy(of: entry) {
-                    found.insert(document.origin.absoluteString)
-                    for site in document.sites { found.insert(site.origin(or: document.origin).absoluteString) }
-                }
-            }
-            return found
-        }
-        let orphaned = configs(of: removed).subtracting(configs(of: subscriptions.filter { !addresses.contains($0.address) }))
+        // What was saved for the removed subscriptions alone: a config another subscription still answers
+        // from keeps its values, and every subscription's values are never touched.
+        let orphaned = subscriptionConfigs(of: removed)
+            .subtracting(subscriptionConfigs(of: subscriptions.filter { !addresses.contains($0.address) }))
         subscriptions.removeAll { addresses.contains($0.address) }
         for entry in removed {
             documents[entry.address] = nil; subscriptionErrors[entry.address] = nil

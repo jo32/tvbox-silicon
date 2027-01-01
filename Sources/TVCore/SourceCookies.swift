@@ -92,6 +92,38 @@ public enum SourceCookies {
         if kept.count != cookies.count { try? save(kept) }
     }
 
+    /// `cookies` with the ones kept for `configs` rekeyed to `config`, as when the viewer points a subscription
+    /// at another address: its own cookies follow it instead of being orphaned under the old address. A cookie
+    /// the new address already has for the same site and name wins and the moved one is dropped, never
+    /// overwriting it; every subscription's (`config` nil) and other subscriptions' stay. `keepingOriginals`
+    /// copies instead of moving, for an old address another subscription still answers from.
+    public static func moving(_ configs: Set<String>, to config: String, keepingOriginals: Bool = false,
+                              from cookies: [SourceCookie]) -> [SourceCookie] {
+        guard !configs.isEmpty else { return cookies }
+        var taken = Set(cookies.filter { $0.config == config }.map { $0.domain + "\t" + $0.name })
+        var moved: [SourceCookie] = []
+        for cookie in cookies {
+            guard let own = cookie.config, configs.contains(own), own != config else {
+                moved.append(cookie)
+                continue
+            }
+            if keepingOriginals { moved.append(cookie) }
+            guard taken.insert(cookie.domain + "\t" + cookie.name).inserted else { continue }
+            var copy = cookie
+            copy.config = config
+            if keepingOriginals { copy.id = UUID() }
+            moved.append(copy)
+        }
+        return moved
+    }
+
+    /// Rekeys the cookies kept for `configs` to `config`, when there are any.
+    public static func move(configs: Set<String>, to config: String, keepingOriginals: Bool = false) {
+        guard !configs.isEmpty, let cookies = try? load() else { return }
+        let moved = moving(configs, to: config, keepingOriginals: keepingOriginals, from: cookies)
+        if moved != cookies { try? save(moved) }
+    }
+
     /// The sites with cookies for `config` (nil: every subscription), by name.
     public static func sites(in cookies: [SourceCookie], config: String?) -> [String] {
         Array(Set(cookies.filter { $0.config == config }.map(\.domain))).sorted()

@@ -50,6 +50,38 @@ public enum SourceVariables {
         if kept.count != variables.count { try? save(kept) }
     }
 
+    /// `variables` with the ones kept for `configs` rekeyed to `config`, as when the viewer points a subscription
+    /// at another address: its own values follow it instead of being orphaned under the old address. A value the
+    /// new address already has for the same key wins and the moved one is dropped, never overwriting it; every
+    /// subscription's (`config` nil) and other subscriptions' stay. `keepingOriginals` copies instead of moving,
+    /// for an old address another subscription still answers from.
+    public static func moving(_ configs: Set<String>, to config: String, keepingOriginals: Bool = false,
+                              from variables: [SourceVariable]) -> [SourceVariable] {
+        guard !configs.isEmpty else { return variables }
+        var taken = Set(variables.filter { $0.config == config }.map(\.key))
+        var moved: [SourceVariable] = []
+        for variable in variables {
+            guard let own = variable.config, configs.contains(own), own != config else {
+                moved.append(variable)
+                continue
+            }
+            if keepingOriginals { moved.append(variable) }
+            guard taken.insert(variable.key).inserted else { continue }
+            var copy = variable
+            copy.config = config
+            if keepingOriginals { copy.id = UUID() }
+            moved.append(copy)
+        }
+        return moved
+    }
+
+    /// Rekeys the values kept for `configs` to `config`, when there are any.
+    public static func move(configs: Set<String>, to config: String, keepingOriginals: Bool = false) {
+        guard !configs.isEmpty, let variables = try? load() else { return }
+        let moved = moving(configs, to: config, keepingOriginals: keepingOriginals, from: variables)
+        if moved != variables { try? save(moved) }
+    }
+
     /// What a source of the subscription at `config` gets: every subscription's values, then its own over them.
     public static func values(for config: String, in variables: [SourceVariable]) -> [String: String] {
         var values: [String: String] = [:]
