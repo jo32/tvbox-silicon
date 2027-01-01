@@ -107,9 +107,23 @@ struct NovelDetailView: View {
     private func load(refresh: Bool = false) async {
         failure = nil
         if refresh { details = nil; chapters = [] }
+        // The saved table of contents first: a shelf book stays readable while its source is
+        // unreachable, instead of spinning with Continue disabled until the fetch gives up.
+        if chapters.isEmpty, let saved = await NovelBooks.shared.savedChapters(book) { chapters = saved }
+        if continuesReading, !continued, reading == nil, !chapters.isEmpty { continued = true; readOn() }
         do {
-            let filled = try await NovelBooks.shared.details(book)
-            details = filled
+            // A details failure must not keep the chapters from loading: with a saved list the
+            // page already has everything Continue needs.
+            let filled: NovelBook
+            do {
+                filled = try await NovelBooks.shared.details(book)
+                details = filled
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if chapters.isEmpty { throw error }
+                filled = book
+            }
             // A book already on the shelf used to read only its saved table of contents, so new chapters never
             // showed until it was removed and re-added (#2742): refresh on open too. Offline, chapters() still
             // falls back to the saved copy.
@@ -124,7 +138,8 @@ struct NovelDetailView: View {
             #endif
         } catch is CancellationError {
         } catch {
-            failure = error.novelMessage
+            // With chapters on the page the book is readable; a failed refresh is not a dead end.
+            if chapters.isEmpty { failure = error.novelMessage }
         }
     }
 
