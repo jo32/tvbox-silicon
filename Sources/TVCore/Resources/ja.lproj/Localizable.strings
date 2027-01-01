@@ -5970,3 +5970,14 @@
 "Drawing the Pages…" = "ページを描画中…";
 "It's in use now" = "使用中になりました";
 "See It" = "見てみる";
+"What to Publish" = "公開するもの";
+"Whole Project" = "プロジェクト全体";
+"Some Pages" = "一部のページ";
+"Tap the player or any other page. Only those are published, with the files they need. The first one you tap is the cover." = "プレーヤーやほかのページをタップして選びます。選んだページと必要なファイルだけが公開され、最初に選んだページが表紙になります。";
+"People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now." = "ほかの人はこれらのページを自分のプロジェクトに追加できます。追加する前に、今動いているページが動かなくなる可能性があると警告されます。";
+"Trying the Pages by Themselves…" = "ページを単独で確認中…";
+"“%@” doesn't work without the rest of the project." = "「%@」はプロジェクトのほかの部分がないと動きません。";
+"Add it to “%@”?" = "「%@」に追加しますか？";
+"Use Only This" = "これだけを使う";
+"“%@” changes only: %@. Used by itself, it puts your other pages back to Standard." = "「%@」が変えるのは次のページだけです：%@。単独で使うと、ほかのページは標準に戻ります。";
+"“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "「%@」はそのまま残ります。それを元にこれらのページを加えた自分のプロジェクトが作られますが、動かないページが出ることがあります。";

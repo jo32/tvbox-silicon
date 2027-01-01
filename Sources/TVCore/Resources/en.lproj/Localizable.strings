@@ -5970,3 +5970,14 @@
 "Drawing the Pages…" = "Drawing the Pages…";
 "It's in use now" = "It's in use now";
 "See It" = "See It";
+"What to Publish" = "What to Publish";
+"Whole Project" = "Whole Project";
+"Some Pages" = "Some Pages";
+"Tap the player or any other page. Only those are published, with the files they need. The first one you tap is the cover." = "Tap the player or any other page. Only those are published, with the files they need. The first one you tap is the cover.";
+"People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now." = "People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now.";
+"Trying the Pages by Themselves…" = "Trying the Pages by Themselves…";
+"“%@” doesn't work without the rest of the project." = "“%@” doesn't work without the rest of the project.";
+"Add it to “%@”?" = "Add it to “%@”?";
+"Use Only This" = "Use Only This";
+"“%@” changes only: %@. Used by itself, it puts your other pages back to Standard." = "“%@” changes only: %@. Used by itself, it puts your other pages back to Standard.";
+"“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work.";

@@ -122,6 +122,22 @@ import Testing
     }
 
     /// A merge brings pages in with what they import, and leaves every other page and its files as they were.
+    /// A page published by itself has what it is made of, and nothing of the others.
+    @Test func somePagesAreAProjectOfTheirOwn() throws {
+        let png = Data([1])
+        let whole = try LayoutProject(files: ["project.json": #"{"name":"N","pages":{"player":"pages/player.js","explore":{"file":"pages/explore.js","dark":true}}}"#,
+            "pages/player.js": "import { a } from '../shared/a.js'; 'art/mine.png'", "pages/explore.js": "import { b } from '../shared/b.js'; 'art/other.png'",
+            "shared/a.js": "export const a = 1", "shared/b.js": "export const b = 1", "readme.md": "x"], assets: ["art/mine.png": png, "art/other.png": png, "art/3.png": png])
+        let part = try whole.only([.player])
+        #expect(Set(part.files.keys) == ["project.json", "pages/player.js", "shared/a.js", "readme.md"])
+        #expect(Set(part.assets.keys) == ["art/mine.png", "art/3.png"])
+        #expect(Array(part.pages.keys) == [.player] && part.info.name == "N")
+        #expect(try whole.only([.player, .explore]) == whole)
+        // The server takes 40 letters, digits and dashes.
+        let id = UUID().uuidString, keys = [LayoutProject.storeKey(id, only: nil), LayoutProject.storeKey(id, only: [.player]), LayoutProject.storeKey(id, only: Set(LayoutProject.Page.allCases.dropFirst()))]
+        #expect(keys[0] == id && Set(keys).count == 3 && keys.allSatisfy { $0.wholeMatch(of: /[A-Za-z0-9-]{4,40}/) != nil })
+    }
+
     @Test func mergesPagesWithoutMixingFiles() throws {
         let mine = try LayoutProject(files: Self.files, assets: ["pictures/a.png": Data([1])])
         let other = try LayoutProject(files: ["project.json": #"{"name":"Other","pages":{"explore":{"file":"pages/explore.js","scene":"s/back.js","dark":true},"music":"pages/music.js"}}"#,
