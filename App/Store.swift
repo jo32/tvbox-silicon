@@ -1778,7 +1778,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
-                notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                // Entries this directory added before they were marked with it (#11775) take the mark
+                // now, so adding the same address again makes the old batch clearable together.
+                for entry in entries {
+                    if let index = subscriptions.firstIndex(where: { $0.address == entry.address }),
+                       subscriptions[index].directory == nil {
+                        subscriptions[index].directory = entry.directory
+                    }
+                }
+                notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", entries.count)
             case .radioPlaylist(let stations):
                 // Kept with Music › Radio, which refreshes it; the address as typed, since a redirect may move.
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)

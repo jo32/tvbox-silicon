@@ -347,6 +347,8 @@ struct SourcesLibraryView: View {
     @StoredSetting(Self.hideAccountsKey) private var hidesAccounts = false
     static let hideAccountsKey = "sources.hideAccounts"
     @State private var removing: SubscriptionEntry?
+    /// A directory's switched-off batch (#11775), waiting on the same Remove question as one entry.
+    @State private var removingDirectoryBatch: SubscriptionEntry?
     #if !os(tvOS)
     /// The subscriptions chosen while the section is selecting, to turn on, off or remove together (#6827, #7048); nil
     /// when it isn't.
@@ -560,6 +562,16 @@ struct SourcesLibraryView: View {
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { entry in
             Button(L10n.text("Remove"), role: .destructive) { store.removeSubscription(entry) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+        .alert(L10n.text("Remove %lld Subscriptions",
+                         removingDirectoryBatch?.switchedOffFromSameDirectory(in: store.subscriptions).count ?? 0),
+               isPresented: Binding(get: { removingDirectoryBatch != nil },
+                                    set: { if !$0 { removingDirectoryBatch = nil } }),
+               presenting: removingDirectoryBatch) { entry in
+            Button(L10n.text("Remove"), role: .destructive) {
+                store.removeSubscriptions(Set(entry.switchedOffFromSameDirectory(in: store.subscriptions).map(\.address)))
+            }
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
         .sourceFolderNaming($namingFolder)
@@ -1362,6 +1374,15 @@ struct SourcesLibraryView: View {
                 }
             }
             #endif
+            // A directory added this among hundreds, all switched off (#11775): the rest of that batch
+            // still off goes with it in one choice. One turned on since is kept, as are other lists'.
+            let batch = entry.switchedOffFromSameDirectory(in: store.subscriptions)
+            if batch.count > 1 {
+                Button(role: .destructive) { removingDirectoryBatch = entry } label: {
+                    Label(L10n.text("Remove %lld Switched-Off from This Directory", batch.count), menuIcon: "trash")
+                }
+                .tint(.red)
+            }
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
     }
