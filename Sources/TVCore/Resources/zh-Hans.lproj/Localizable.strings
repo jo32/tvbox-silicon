@@ -3095,6 +3095,8 @@
 "Continue with ChatGPT" = "通过 ChatGPT 继续";
 "Remove API Key" = "移除 API 密钥";
 "Test the connection to list the server's models." = "测试连接后会列出服务器的模型。";
+"Test the connection to list the server's models. If it has no list, type the model's name in the search field." = "测试连接后会列出服务器的模型。如果服务器没有模型列表，请在搜索框里输入模型名称。";
+"Use “%@”" = "使用“%@”";
 /* Assistant tools (App/Agent/Tools) */
 "%@ s" = "%@ 秒";
 "%@ and %@ more" = "%@ 及另外 %@ 项";

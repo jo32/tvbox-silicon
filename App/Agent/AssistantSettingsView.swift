@@ -472,6 +472,13 @@ private struct AssistantModelPage: View {
         TVSettingsSubpage(symbol: "cpu", title: L10n.text("Model")) {
             TVSettingsSection(footer: model.models.isEmpty ? L10n.text("Test the connection to list the server's models.") : nil) {
                 row(L10n.text("Automatic"), id: nil)
+                // A server without a list: the model's name is typed (#11745).
+                if model.models.isEmpty {
+                    TVSettingsField(title: L10n.text("Model"), text: Binding(get: { model.model ?? "" }, set: {
+                        let name = $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                        model.model = name.isEmpty ? nil : name
+                    }))
+                }
                 ForEach(model.models) { row($0.name, id: $0.id) }
             }
         }
@@ -506,13 +513,22 @@ private struct AssistantModelList: View {
         }
     }
 
+    /// What the field holds, when it isn't a listed model's id.
+    private var typed: String? {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || model.models.contains { $0.id == text } ? nil : text
+    }
+
     var body: some View {
         Form {
             Section {
                 row(L10n.text("Automatic"), id: nil)
+                // A model the server doesn't list: some have no list at all, and nothing could be picked there (#11745).
+                if let typed { row(L10n.text("Use “%@”", typed), id: typed) }
+                else if let picked = model.model, query.isEmpty, !model.models.contains(where: { $0.id == picked }) { row(picked, id: picked) }
             } footer: {
                 if model.models.isEmpty {
-                    Text(L10n.text("Test the connection to list the server's models."))
+                    Text(L10n.text("Test the connection to list the server's models. If it has no list, type the model's name in the search field."))
                 }
             }
             if !found.isEmpty {

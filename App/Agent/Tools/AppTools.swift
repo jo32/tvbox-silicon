@@ -27,8 +27,8 @@ import TVCore
                 ])) { args in try await open(args, context) },
 
             AppTool("recent_log", .read, """
-                The app's most recent diagnostic log lines (already scrubbed of addresses and secrets), newest last: \
-                for finding out why a source, a subscription, a script or playback failed.
+                The app's most recent diagnostic log lines (already scrubbed of addresses and secrets), newest last, \
+                each starting with its date and time: for finding out why a source, a subscription, a script or playback failed.
                 """, Schema.object([
                     "limit": Schema.integer("How many lines, newest last (default 40).", minimum: 1, maximum: 100),
                     "level": Schema.string("Only lines at this level or worse.", enum: ["info", "warning", "error"]),
@@ -121,7 +121,7 @@ import TVCore
             (rank[entry.level.rawValue] ?? 1) >= wanted && (category.map { entry.category.lowercased().contains($0) } ?? true)
         }
         let time = DateFormatter()
-        time.locale = Locale(identifier: "en_US_POSIX"); time.dateFormat = "HH:mm:ss"
+        time.locale = Locale(identifier: "en_US_POSIX"); time.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let lines = entries.suffix(limit).map { entry in
             JSONValue.str("\(time.string(from: entry.date)) \(entry.level.rawValue) \(entry.category): \(AgentToolKit.clip(entry.message, 300))")
         }

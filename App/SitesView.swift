@@ -8553,6 +8553,9 @@ struct EpisodeRow: View {
     let action: () -> Void
     @State private var hovering = false
     static func split(_ name: String) -> (title: String, detail: String?) {
+        // Most names have no bracket in front, and a page of a long series asks for hundreds of them each time it draws:
+        // the pattern alone held the main thread (214fd5d53dea).
+        guard name.first(where: { !$0.isWhitespace }) == "[" else { return (name, nil) }
         if let match = name.firstMatch(of: /^\s*\[([^\]]+)\]\s*(.+)$/) { return (String(match.2), String(match.1)) }
         return (name, nil)
     }

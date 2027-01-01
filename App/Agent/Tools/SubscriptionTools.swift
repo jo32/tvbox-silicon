@@ -9,7 +9,8 @@ import TVCore
         return [
             AppTool("subscriptions_list", .read, """
                 The viewer's subscriptions in their order: id, name, host (never the full address), on or off, \
-                how many sources and live playlists each brings, and its last refresh error.
+                how many sources and live playlists each brings, when it last refreshed successfully \
+                (last_refresh_at) and its last refresh error.
                 """, Schema.object()) { _ in list(store) },
 
             AppTool("subscription_add", .change, """
@@ -83,8 +84,17 @@ import TVCore
             "host": .str(AgentLookup.host(entry.address)), "enabled": .bool(entry.enabled),
             "local_file": ImportedFiles.isImported(entry.address) ? .bool(true) : nil,
             "sources": document.map { .num($0.sites.count) }, "live_playlists": document.flatMap { $0.lives.isEmpty ? nil : .num($0.lives.count) },
+            "last_refresh_at": document.map { .str(Self.stamp($0.importedAt)) },
             "error": .text(store.subscriptionErrors[entry.address].map { AgentToolKit.clip($0, 200) }),
         ])
+    }
+
+    /// A refresh time as the log lines carry it, in the viewer's own time zone.
+    private static func stamp(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return format.string(from: date)
     }
 
     private static func list(_ store: Store) -> JSONValue {

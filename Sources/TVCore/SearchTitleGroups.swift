@@ -276,7 +276,20 @@ public enum VideoQualityHint {
     }
 
     /// "4K", "4K HDR", "1080P", "HDR"; nil when the text says nothing of the picture (or only SD).
+    /// Kept per text: every card of a growing search asks again each time the page draws (3579b4dde15d).
     public static func label(_ text: String) -> String? {
+        let key = text as NSString
+        if let kept = labels.object(forKey: key) { return kept.length == 0 ? nil : kept as String }
+        let found = readLabel(text)
+        labels.setObject((found ?? "") as NSString, forKey: key)
+        return found
+    }
+    nonisolated(unsafe) private static let labels: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 5_000
+        return cache
+    }()
+    private static func readLabel(_ text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)
         let tier = tiers.first { $0.pattern.firstMatch(in: text, range: range) != nil }
         let isHDR = hdr.firstMatch(in: text, range: range) != nil
