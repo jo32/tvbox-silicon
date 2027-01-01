@@ -4534,6 +4534,7 @@
 
 /* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
 "download size limit" = "ダウンロードのサイズ制限";
+"too many devices signed in to the account" = "アカウントのログイン端末数が上限に達しています";
 "%@ plays its transcoded copy, not the original file." = "%@ がクラウドで変換したコピーを再生しています（元のファイルではありません）。";
 "%@ only gave its transcoded copy: it refused the original (%@)." = "%@ はクラウドで変換したコピーしか渡しませんでした。元のファイルは拒否されました（%@）。";
 "%@ only gave its transcoded copy: it refused the original." = "%@ はクラウドで変換したコピーしか渡しませんでした。元のファイルは拒否されました。";

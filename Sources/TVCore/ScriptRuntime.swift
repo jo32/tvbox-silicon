@@ -902,6 +902,44 @@ enum ScriptHTTP {
     }
     typealias Reply = (Data?, URLResponse?, Error?)
 
+    /// The largest answer a script may have. It is held several times over on its way into the script, so one that asked
+    /// for a whole video filled the memory and closed the app.
+    static let answerLimit = 32 << 20
+
+    /// Watches what a request has received: a task with a completion handler gives its bytes only once it has them all.
+    private final class SizeWatch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var watching: NSKeyValueObservation?
+        private var ended = false, passed = false
+        func follow(_ task: URLSessionTask, limit: Int) {
+            let observation = task.observe(\.countOfBytesReceived) { [weak self] task, _ in
+                guard let self, task.countOfBytesReceived > Int64(limit) else { return }
+                lock.withLock { passed = true }
+                task.cancel()
+            }
+            let late = lock.withLock { if !ended { watching = observation }; return ended }
+            if late { observation.invalidate() }
+        }
+        /// The request is over; whether it was stopped for its size.
+        func end() -> Bool {
+            let (observation, passed) = lock.withLock { ended = true; defer { watching = nil }; return (watching, self.passed) }
+            observation?.invalidate()
+            return passed
+        }
+    }
+
+    /// A request whose answer is given up once it passes `limit` bytes. Not started yet.
+    static func task(_ session: URLSession, _ request: URLRequest, limit: Int = answerLimit, finish: @escaping @Sendable (Reply) -> Void) -> URLSessionDataTask {
+        let watch = SizeWatch()
+        let task = session.dataTask(with: request) { data, response, error in
+            guard watch.end() || (data?.count ?? 0) > limit else { return finish((data, response, error)) }
+            Diagnostics.shared.record(.warning, "script", "answer over \(limit >> 20) MB given up host=\(request.url?.host() ?? "")")
+            finish((nil, response, URLError(.dataLengthExceedsMaximum)))
+        }
+        watch.follow(task, limit: limit)
+        return task
+    }
+
     /// Starts one try, and another each time `hedge` seconds pass without an answer or a try fails, up to
     /// `racers` tries. The first HTTP answer below 500 wins and the other tries are cancelled; when none
     /// wins, the last failure is returned. `start` begins a try and returns how to cancel it. Blocks.
@@ -950,9 +988,9 @@ enum ScriptHTTP {
                 let session = URLSession(configuration: .ephemeral, delegate: stopsRedirects ? Redirects() : nil, delegateQueue: nil)
                 do {
                     let id = try scope?.begin()
-                    let task = session.dataTask(with: request) { data, response, error in
+                    let task = Self.task(session, request) { reply in
                         defer { if let id { scope?.finish(id) }; session.finishTasksAndInvalidate() }
-                        finish((data, response, error))
+                        finish(reply)
                     }
                     if let id { scope?.attach(id, cancel: { task.cancel() }) }
                     task.resume()
@@ -964,9 +1002,9 @@ enum ScriptHTTP {
             nonisolated(unsafe) var reply: Reply = (nil, nil, nil)
             let session = stopsRedirects ? jar?.stopping ?? stopping : jar?.following ?? following
             let id = try scope?.begin()
-            let task = session.dataTask(with: request) { data, response, error in
+            let task = Self.task(session, request) { answer in
                 defer { if let id { scope?.finish(id) } }
-                reply = (data, response, error); semaphore.signal()
+                reply = answer; semaphore.signal()
             }
             if let id { scope?.attach(id, cancel: { task.cancel() }) }
             task.resume()
@@ -987,9 +1025,9 @@ enum ScriptHTTP {
             return value
         }()
         let id = try scope?.begin()
-        let task = (stopsRedirects ? stopping : following).dataTask(with: request) { data, response, error in
+        let task = Self.task(stopsRedirects ? stopping : following, request) { reply in
             defer { if let id { scope?.finish(id) } }
-            finish((try? answer((data, response, error), request: request, options: options)) ?? #"{"code":0,"content":"","failed":"Network request failed"}"#)
+            finish((try? answer(reply, request: request, options: options)) ?? #"{"code":0,"content":"","failed":"Network request failed"}"#)
         }
         if let id { scope?.attach(id, cancel: { task.cancel() }) }
         task.resume()

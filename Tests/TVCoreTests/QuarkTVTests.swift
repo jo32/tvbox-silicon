@@ -83,7 +83,17 @@ import Testing
         #expect(saved.account == nil)
         await #expect(throws: CloudFilesError.signInRequired(L10n.text("Quark"))) { try await tv.original("f1", name: "Movie.mkv") }
     }
-
+    /// Too many devices on the account is the reason the viewer can act on, not the size limit the TV sign-in is for (#11790).
+    @Test func anAccountOnTooManyDevicesSaysSo() async throws {
+        QuarkTVStub.reset()
+        let saved = QuarkTVSaved(QuarkTVAccount(deviceID: "dev1", refreshToken: "r2", accessToken: "a2", expires: .distantFuture))
+        let tv = QuarkTV(.quark, session: QuarkTVStub.session, load: { saved.account }, store: { saved.replace($0, with: $1) })
+        let drive = QuarkFiles(.quark, session: QuarkTVStub.session, account: { "__pus=abc" }, tv: tv)
+        let url = try await drive.stream("full", name: "Movie.mkv")
+        defer { CloudStreams.stop(url) }
+        #expect(CloudStreams.driveCopy(url)?.reason == L10n.text("too many devices signed in to the account"))
+        #expect(saved.account?.accessToken == "a2")
+    }
 }
 
 /// The TV sign-in a test's drive reads and saves.
@@ -150,6 +160,7 @@ final class QuarkTVStub: URLProtocol, @unchecked Sendable {
             Self.note("tv file \(query["access_token"] ?? "")")
             if query["access_token"] == "a2", query["method"] == "download", query["fid"] == "f1" {
                 answer = ["status": 0, "data": ["fid": "f1", "file_name": "Movie.mkv", "download_url": "https://cdn.quarktv.test/f1?auth=x"]]
+            } else if query["fid"] == "full" { status = 400; answer = ["status": -1, "errno": 32009, "error_info": "设备数超限"]
             } else { status = 400; answer = ["status": -1, "errno": 11001, "error_info": "Access Token无效"] }
         case ("api.extscreen.com", "/quarkdrive/token"):
             let grant = body["code"] != nil ? "code" : "refresh_token"

@@ -4537,6 +4537,7 @@
 
 /* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
 "download size limit" = "download size limit";
+"too many devices signed in to the account" = "too many devices signed in to the account";
 "%@ plays its transcoded copy, not the original file." = "%@ plays its transcoded copy, not the original file.";
 "%@ only gave its transcoded copy: it refused the original (%@)." = "%@ only gave its transcoded copy: it refused the original (%@).";
 "%@ only gave its transcoded copy: it refused the original." = "%@ only gave its transcoded copy: it refused the original.";

@@ -4543,6 +4543,7 @@
 
 /* A drive gave its transcoded copy, not the file (player notice, Playback Info). */
 "download size limit" = "下载大小限制";
+"too many devices signed in to the account" = "账号登录的设备数已达上限";
 "%@ plays its transcoded copy, not the original file." = "正在播放%@的云端转码版本，不是原画。";
 "%@ only gave its transcoded copy: it refused the original (%@)." = "%@只提供了云端转码版本：原画被拒绝（%@）。";
 "%@ only gave its transcoded copy: it refused the original." = "%@只提供了云端转码版本：原画被拒绝。";
