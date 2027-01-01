@@ -270,6 +270,8 @@ public struct FingerprintSkipTimes: Equatable, Sendable {
         case .outro:
             outroLength = duration - part.start
             outroTail = duration - part.end < 5 ? 0 : duration - part.end
+        // From the comments (`DanmakuJumps`), never from the sound.
+        case .jump: break
         }
     }
 
