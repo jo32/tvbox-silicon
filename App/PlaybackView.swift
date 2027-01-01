@@ -2177,7 +2177,16 @@ import CoreAudio
         clearBoost()
         setDefaultSpeed(speed)
         mpv?.setSpeed(speed)
-        if player.rate != 0 { player.rate = player.defaultRate }
+        if player.rate != 0 {
+            // As a hold's speed does (`applyBoost`, #1457): with video buffered ahead, straight
+            // on at the new speed. A plain `rate` lets AVPlayer first wait to judge whether the
+            // download keeps up at it, which held the picture on every speed-up (#11768).
+            if player.timeControlStatus == .playing, (bufferedAhead() ?? 0) >= 1 {
+                player.playImmediately(atRate: player.defaultRate)
+            } else {
+                player.rate = player.defaultRate
+            }
+        }
         if let skipScope, !isLive { TitleSpeed.remember(speed, for: skipScope, defaults: skipDefaults) }
     }
 
