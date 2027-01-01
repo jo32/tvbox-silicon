@@ -162,8 +162,11 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #EXTINF:-1 group-title="News",Sports
     rtmp://example.com/sports
     https://a.example.com/sports.m3u8
+    #EXTINF:-1,Films
+    #EXTGRP:Cinema
+    https://a.example.com/films.m3u8
     """, origin: base)
-    #expect(channels.map(\.name) == ["News", "Sports"])
+    #expect(channels.map(\.name) == ["News", "Sports", "Films"] && channels[2].group == "Cinema")
     #expect(channels[0].lines.map(\.url.host) == ["a.example.com", "b.example.com"])
     #expect(channels[0].logo?.absoluteString == "https://example.com/logo.png")
     #expect(channels[1].url.absoluteString == "https://a.example.com/sports.m3u8")

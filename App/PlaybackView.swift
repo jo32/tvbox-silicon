@@ -338,7 +338,7 @@ import CoreAudio
             let choice = await TMDBMatchStore.shared.choice(for: key)
             let answer = await TMDBMatchStore.shared.kept(for: key)
             guard !Task.isCancelled else { return }
-            guard let match = PlaybackSkipLookup.Media.match(answer: answer, choice: choice) else {
+            guard var match = PlaybackSkipLookup.Media.match(answer: answer, choice: choice) else {
                 // The video page may still be identifying a title when playback starts. Retry the local cache
                 // on a later sample, without starting another identification request or repeating a known refusal.
                 guard let self, self.skipLookupRevision == revision else { return }
@@ -360,6 +360,11 @@ import CoreAudio
                 if let fresh = try? await TMDBMatch.details(match.mediaType, id: match.id, season: match.season), !Task.isCancelled {
                     details = fresh
                 }
+            }
+            if let other = PlaybackSkipLookup.Media.otherSeason(of: match, details: details, episodeName: episodeName),
+               let fresh = try? await TMDBMatch.details(.tv, id: other.id, season: other.season) {
+                match = other
+                details = fresh
             }
             guard !Task.isCancelled else { return }
             guard let media = PlaybackSkipLookup.Media(match: match, details: details, episodeName: episodeName, duration: duration) else {

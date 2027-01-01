@@ -21,6 +21,8 @@ public enum Playlist {
         var named: [String: Int] = [:]
         var name: String?, logo: URL?, guideID: String?, group = "", entryHeaders = headers, marked = false
         var defaults: [String: String] = [:], catchup: ChannelCatchup?
+        // The open `#EXTINF` already had an address.
+        var addressed = false
         // The header's own agent and referrer, for every entry that names none (#6614).
         var headerHeaders: [String: String] = [:]
         let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").components(separatedBy: .newlines)
@@ -36,6 +38,7 @@ public enum Playlist {
             } else if line.hasPrefix("#EXTINF:") {
                 let parsed = M3UAttributes.parse(extinf: line)
                 name = parsed.title ?? L10n.text("Unnamed channel")
+                addressed = false
                 group = parsed.attributes.groupTitle ?? ""
                 logo = parsed.attributes.tvgLogo.flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
                 guideID = parsed.attributes.guideID
@@ -48,7 +51,8 @@ public enum Playlist {
                 if let referrer = parsed.attributes.referrer, !referrer.isEmpty { entryHeaders["Referer"] = referrer }
             } else if line.hasPrefix("#EXTGRP:") {
                 group = String(line.dropFirst(8))
-                name = nil; logo = nil; guideID = nil; catchup = nil; marked = false
+                // Between an `#EXTINF` and its address it names that channel's group; after the address, a new group starts.
+                if addressed { name = nil; logo = nil; guideID = nil; catchup = nil; marked = false }
             } else if line.hasPrefix("#EXTVLCOPT:") {
                 let option = line.dropFirst(11).split(separator: "=", maxSplits: 1).map(String.init)
                 if option.count == 2 {
@@ -60,6 +64,7 @@ public enum Playlist {
                 // next `#EXTINF`, so each further address is another line of the same channel, not a channel
                 // named after its file.
                 let fromEntry = m3u && name != nil
+                addressed = true
                 var address = line
                 if !m3u {
                     let parts = line.split(separator: ",", maxSplits: 1).map(String.init)

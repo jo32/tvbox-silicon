@@ -255,10 +255,17 @@ public actor Emby {
     /// hold the home up, and one that won't answer keeps its placeholder instead of failing the page.
     public func mediaLibraries(_ server: AListServer) async throws -> [MediaLibrary] {
         var libraries = try await viewItems(server).compactMap { Self.library($0, server: server) }
-        for place in Self.artworkFallbackPlaces(libraries) {
-            let library = libraries[place]
-            guard let poster = try? await titles(server, library: library, start: 0, limit: 1).titles.first?.file.artwork else { continue }
-            libraries[place] = MediaLibrary(id: library.id, name: library.name, kind: library.kind, artwork: poster)
+        // All at once: one after the other, a server with many such libraries kept its home waiting.
+        await withTaskGroup(of: (Int, URL?).self) { group in
+            for place in Self.artworkFallbackPlaces(libraries) {
+                let library = libraries[place]
+                group.addTask { (place, try? await self.titles(server, library: library, start: 0, limit: 1).titles.first?.file.artwork) }
+            }
+            for await (place, poster) in group {
+                guard let poster else { continue }
+                let library = libraries[place]
+                libraries[place] = MediaLibrary(id: library.id, name: library.name, kind: library.kind, artwork: poster)
+            }
         }
         return libraries
     }

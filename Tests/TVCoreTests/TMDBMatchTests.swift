@@ -65,8 +65,8 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.reference("") == nil)
     }
 
-    private func details(season: Int, episodes: Int, seasons: [(Int, Int)]) throws -> TMDBMatch.Details {
-        let list = (1...episodes).map { #"{"number":\#($0),"name":"E\#($0)","overview":"","still":null,"airDate":null,"runtime":45,"rating":null}"# }
+    private func details(season: Int, episodes: Int, from first: Int = 1, seasons: [(Int, Int)]) throws -> TMDBMatch.Details {
+        let list = (first..<first + episodes).map { #"{"number":\#($0),"name":"E\#($0)","overview":"","still":null,"airDate":null,"runtime":45,"rating":null}"# }
         let summaries = seasons.map { #"{"number":\#($0.0),"name":"S\#($0.0)","episodeCount":\#($0.1),"year":null,"poster":null}"# }
         let json = #"""
         {"mediaType":"tv","id":1,"name":"X","originalName":"X","tagline":"","overview":"","year":2020,"date":"2020-01-01","genres":[],
@@ -91,6 +91,25 @@ struct TMDBMatchTests {
         // TMDB's season holds two of the source's: 第01集 is its 6th episode. 第08集 doesn't fit after the offset (13 > 10),
         // so it is TMDB's own number.
         #expect(value.episodes(for: ["第01集", "第05集", "第08集"], numbering: .season, offset: 5).map { $0?.number } == [6, 10, 8])
+    }
+
+    /// #11599: an episode counted on across seasons is skipped in the season it is in, by the number TMDB gives it there.
+    @Test func aRunningEpisodeNumberFindsItsSeason() throws {
+        typealias Media = PlaybackSkipLookup.Media
+        let seasons = [(1, 61), (2, 16), (3, 15)]
+        func match(_ season: Int) -> TMDBMatch.Match {
+            .init(mediaType: .tv, id: 1, season: season, numbering: .season, offset: nil, confidence: 1, unmatched: "")
+        }
+        let first = try details(season: 1, episodes: 61, seasons: seasons)
+        let other = try #require(Media.otherSeason(of: match(1), details: first, episodeName: "80_4K [2.00GB]"))
+        #expect(other.season == 3)
+        // TMDB counts on as well (One Piece), or starts each season at 1.
+        #expect(Media(match: other, details: try details(season: 3, episodes: 15, from: 78, seasons: seasons), episodeName: "80", duration: 1)?.episode == 80)
+        #expect(Media(match: other, details: try details(season: 3, episodes: 15, seasons: seasons), episodeName: "80", duration: 1)?.episode == 3)
+        // In the matched season, one past its end, or with a season missing: nothing to go by.
+        #expect(Media.otherSeason(of: match(1), details: first, episodeName: "61") == nil)
+        #expect(Media.otherSeason(of: match(2), details: try details(season: 2, episodes: 16, seasons: seasons), episodeName: "第17集") == nil)
+        #expect(Media.otherSeason(of: match(1), details: try details(season: 1, episodes: 61, seasons: [(1, 61), (3, 15)]), episodeName: "80") == nil)
     }
 
     @Test func storeKeepsChoicesAndExpiresAnswers() async throws {

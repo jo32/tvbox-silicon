@@ -148,7 +148,8 @@ private struct LocalSubscriptionPage: View {
         // Settings can turn off the subscription or just its sources while this page is open.
         if let entry, store.subscriptionErrors[address] == nil, let document = store.documents[address], let config = store.subscription,
            let source = LocalSubscriptionSource(entry, document: document,
-                                                group: store.sourceGroups(includeHidden: false).first { $0.id == address },
+                                                // Only an imported file opens on its one site.
+                                                group: ImportedFiles.isImported(address) ? store.sourceGroups(includeHidden: false).first { $0.id == address } : nil,
                                                 imported: ImportedFiles.isImported(address),
                                                 liveHidden: store.hiddenLiveSources.contains) {
             // Replacing a file keeps its address, but the channels or videos need to load again.
