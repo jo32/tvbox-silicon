@@ -39,6 +39,27 @@ import Testing
     #expect(AgentToolKit.clip("abc", 4) == "abc")
 }
 
+@Test func agentPaginationHasOffsetsAndTotals() {
+    let first = AgentToolKit.paginated(Array(1...45), offset: 0, limit: 30)
+    #expect(first.items == Array(1...30))
+    #expect(first.total == 45 && first.more == 15 && first.nextOffset == 30)
+
+    let last = AgentToolKit.paginated(Array(1...45), offset: 30, limit: 30)
+    #expect(last.items == Array(31...45))
+    #expect(last.total == 45 && last.more == 0 && last.nextOffset == nil)
+
+    let pastEnd = AgentToolKit.paginated(Array(1...45), offset: 100, limit: 30)
+    #expect(pastEnd.items.isEmpty)
+    #expect(pastEnd.total == 45 && pastEnd.more == 0 && pastEnd.nextOffset == nil)
+
+    let negative = AgentToolKit.paginated(Array(1...45), offset: -10, limit: -1)
+    #expect(negative.items.isEmpty)
+    #expect(negative.total == 45 && negative.more == 45 && negative.nextOffset == nil)
+
+    let exact = AgentToolKit.paginated(Array(1...30), offset: 0, limit: 30)
+    #expect(exact.items.count == 30 && exact.more == 0 && exact.nextOffset == nil)
+}
+
 @Test func scriptPatchReplacesExactlyWhereMeant() throws {
     let text = "a = 1\nb = 2\na = 1\n"
     #expect(throws: AgentToolError.self) { try AgentScriptText.replacing("a = 1", with: "a = 3", in: text) }
