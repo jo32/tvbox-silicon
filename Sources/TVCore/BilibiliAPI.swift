@@ -436,7 +436,8 @@ public struct PlaybackChapter: Hashable, Sendable {
 
 /// A stretch a source marks as skippable: the opening or ending credits (the play result's `skips`).
 public struct PlaybackSkip: Hashable, Sendable {
-    public enum Kind: String, Sendable { case intro, outro }
+    /// `jump`: a stretch the comments say to jump over (`DanmakuJumps`), never one a source sends.
+    public enum Kind: String, Sendable { case intro, outro, jump }
     public let start: Double, end: Double
     public let kind: Kind
     public init(start: Double, end: Double, kind: Kind) { self.start = start; self.end = end; self.kind = kind }
@@ -445,7 +446,7 @@ public struct PlaybackSkip: Hashable, Sendable {
     static func parse(_ value: JSONValue?) -> [PlaybackSkip] {
         (value?.array ?? []).compactMap(\.object).compactMap { item in
             guard let start = item["start"]?.double, let end = item["end"]?.double, start >= 0, end > start,
-                  let kind = item["type"]?.string.flatMap(Kind.init) else { return nil }
+                  let kind = item["type"]?.string.flatMap(Kind.init), kind != .jump else { return nil }
             return PlaybackSkip(start: start, end: end, kind: kind)
         }
     }

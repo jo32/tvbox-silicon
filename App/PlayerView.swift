@@ -242,6 +242,10 @@ struct PlaybackView: View {
     /// Start in Full Screen already turned this player once: later episodes leave the phone as the
     /// viewer left it, instead of turning landscape again after they turned it back upright.
     @State private var turnedForStart = false
+    /// When the first picture appeared, and whether this player's turn by hand was counted (`FullScreenHabit`).
+    @State private var pictureSince: Date?
+    @State private var countedTurn = false
+    @State private var offersFullScreenStart = false
     #endif
 
     private var chromeVisible: Bool {
@@ -374,7 +378,7 @@ struct PlaybackView: View {
                              // The Watch Together chat has the screen to itself, beside the picture.
                              waiting: waitContent, chromeVisible: chromeVisible && !WatchTogether.shared.chatOpen, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
                              close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen },
-                             stopsInline: watch?.stops == true)
+                             stopsInline: watch?.stops == true, turnedByHand: turnedByHand)
             #else
             NativePlayerView(player: session.player, comments: session.danmaku, showsDanmaku: $showsDanmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision,
                              subtitles: session.subtitles).ignoresSafeArea()
@@ -403,6 +407,11 @@ struct PlaybackView: View {
             SourceSkipButton(session: session)
             #endif
             SkipNoticeView(session: session)
+            #endif
+            #if os(iOS)
+            if playerLayout != .inline {
+                FullScreenOffer(shown: $offersFullScreenStart, starts: $startsFullScreen, top: chromeVisible ? 112 : 24)
+            }
             #endif
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "qaPlaybackProbe") {
@@ -587,6 +596,7 @@ struct PlaybackView: View {
         // as the watch page's player does. Watch pages apply the setting themselves, so only the standalone player
         // on a compact phone screen (not iPad or iPhone Duo's inner display).
         .onChange(of: session.showsPicture) { _, showing in
+            if showing, pictureSince == nil { pictureSince = Date() }
             guard showing, startsFullScreen, !turnedForStart, playerLayout == .screen, session.error == nil,
                   PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact else { return }
             turnedForStart = true
@@ -1008,8 +1018,17 @@ struct PlaybackView: View {
             let size = session.player.currentItem?.presentationSize ?? .zero
             Diagnostics.shared.record(.info, "player", "full screen landscape=\(landscape) orientation=\(orientation.rawValue) presented=\(Int(size.width))x\(Int(size.height))")
         }
+        if watch?.fullScreen == false { turnedByHand() }
         watch?.toggleFullScreen(landscape)
         poke()
+    }
+
+    /// Full Screen or Rotate pressed as the video starts: someone who does it every time is offered Start in Full Screen.
+    private func turnedByHand() {
+        guard !countedTurn, !startsFullScreen, PlayerOrientation.available, !session.isLive,
+              pictureSince.map({ Date().timeIntervalSince($0) < FullScreenHabit.early }) ?? true else { return }
+        countedTurn = true
+        if FullScreenHabit.turned() { offersFullScreenStart = true }
     }
 
     /// A tap on the picture shows the controls, or hides them at once.
@@ -2346,7 +2365,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         more.append(TVSubtitleStyleMenu.make(secondary: secondarySubtitleTrack != nil || external?.secondarySelected != nil))
         #endif
         let skipSource = skipSource
-        let skips = skip.map { [UIAction(title: $0.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), image: PlayerIcon.uiImage("forward.fill")) { _ in skipSource() }] } ?? []
+        let skips = skip.map { [UIAction(title: $0.title, image: PlayerIcon.uiImage("forward.fill")) { _ in skipSource() }] } ?? []
         if controller.contextualActions.map(\.title) != skips.map(\.title) { controller.contextualActions = skips }
         if let skipping, !live { more.append(SkipTimesMenu.make(skipping, set: setSkipping, mark: markSkip,
                                                                                  online: onlineSkips, setOnline: setOnlineSkips)) }

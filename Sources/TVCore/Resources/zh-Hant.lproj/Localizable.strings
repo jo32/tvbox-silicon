@@ -5917,6 +5917,11 @@
 "This address didn't return a feed or program guide that can be read." = "此位址傳回的內容不是可讀取的訂閱或節目表。";
 "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "本機：%lld 個訂閱（開啟 %lld 個）· %lld 個來源 · %lld 個直播清單。如果另一台裝置數字不同，表示那邊有訂閱未開啟、未載入或尚未同步。";
 "Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "以下訂閱在本機尚未載入，其來源在這裡缺失：%@。";
+"Skip to %@" = "跳到 %@";
+"Skipped to %@" = "已跳到 %@";
+"Show Video" = "顯示畫面";
+"Always start in full screen?" = "以後都全螢幕開始播放？";
+"On. Change it in Settings › Playback." = "已開啟，可在「設定 › 播放」中更改。";
 
 /* Layouts: merge, duplicate, preview, published */
 "Add to My Project" = "加入我的專案";

@@ -199,6 +199,8 @@ import CoreAudio
     /// plays after all, or the seconds left before it skips the outro, which Cancel keeps.
     enum SkipNotice: Equatable {
         case introSkipped(from: Double)
+        /// A jump the comments pointed out (`DanmakuJumps`), just taken; Undo goes back.
+        case jumped(from: Double, to: Double)
         case outroIn(seconds: Int)
     }
     private(set) var skipNotice: SkipNotice?
@@ -239,7 +241,43 @@ import CoreAudio
         let length = mpv?.duration ?? item?.duration.seconds ?? 0
         let target = skip.target(duration: length)
         Diagnostics.shared.record(.info, "player", "skip source \(skip.kind.rawValue) to=\(Int(target))")
+        if skip.kind == .jump {
+            skipNotice = .jumped(from: mpv?.position ?? player.currentTime().seconds, to: target)
+            introNoticeUntil = Date().addingTimeInterval(Self.introNoticeLength)
+        }
         jump(to: target)
+    }
+
+    /// Back to where the comments' jump was taken, which isn't offered again.
+    func undoJump() {
+        guard case .jumped(let from, _) = skipNotice else { return }
+        skipNotice = nil; introNoticeUntil = nil
+        Diagnostics.shared.record(.info, "player", "comment jump undone")
+        jump(to: from)
+    }
+
+    /// The jumps the episode's comments point out, read again when they change.
+    @ObservationIgnored private var commentJumps: [PlaybackSkip] = []
+    @ObservationIgnored private var commentJumpsKey = ""
+
+    private func readCommentJumps(duration: Double) {
+        guard !isLive, duration.isFinite, duration > 0 else { commentJumps = []; commentJumpsKey = ""; return }
+        let catalog = usesCatalogDanmaku
+        // The source's comments are one list for the whole episode, so their number tells a new one.
+        let key = (catalog ? catalogDanmaku.renderedRevision : catalogDanmaku.sourceRevision.uuidString) + "|\(sourceDanmaku.count)|\(Int(duration))"
+        guard key != commentJumpsKey else { return }
+        commentJumpsKey = key; commentJumps = []
+        let offset = catalog ? catalogDanmaku.offset : 0, comments = ownDanmaku
+        guard !comments.isEmpty else { return }
+        Task { [weak self] in
+            // `ownDanmaku` has the offset in its times already; the times named in the text don't.
+            let found = await Task.detached(priority: .utility) {
+                DanmakuJumps.find(in: comments, shifted: offset, duration: duration)
+            }.value
+            guard let self, self.commentJumpsKey == key else { return }
+            self.commentJumps = found
+            if !found.isEmpty { Diagnostics.shared.record(.info, "player", "comment jumps=\(found.count)") }
+        }
     }
 
     /// Plays the intro after all, from where it was skipped.
@@ -270,8 +308,10 @@ import CoreAudio
     /// The intro's notice until it times out, else the outro's countdown; assigned only when it changes.
     private func updateSkipNotice(time: Double, duration: Double) {
         var notice = skipNotice
-        if case .introSkipped = notice, (introNoticeUntil ?? .distantPast) <= Date() { notice = nil; introNoticeUntil = nil }
-        if case .introSkipped = notice {} else {
+        // What was just skipped stays until its time is up; only then the outro's countdown.
+        var tells = switch notice { case .introSkipped, .jumped: true; default: false }
+        if tells, (introNoticeUntil ?? .distantPast) <= Date() { notice = nil; introNoticeUntil = nil; tells = false }
+        if !tells {
             notice = skipPass.outroCountdown(time: time, duration: duration, settings: effectiveSkipSettings)
                 .map { .outroIn(seconds: max(1, Int($0.rounded(.up)))) }
         }
@@ -302,7 +342,9 @@ import CoreAudio
                      && (skip.kind == .intro ? effectiveSkipSettings.introEnd > 0 && skipSettings.introEnd == 0
                                              : effectiveSkipSettings.outroLength > 0 && skipSettings.outroLength == 0))
         }
-        let markers = sourceSkips + recognised + online
+        readCommentJumps(duration: duration)
+        // Last: an intro or an outro known for sure is offered as that.
+        let markers = sourceSkips + recognised + online + commentJumps
         #if os(tvOS)
         // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
         let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
@@ -6570,6 +6612,17 @@ extension PlaybackSession {
             self.adoptHLSAdapter(prepared, channel: channel, generation: active)
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
+        }
+    }
+}
+
+extension PlaybackSkip {
+    /// The button that skips it: a jump from the comments says where it lands, since only they vouch for it.
+    var title: String {
+        switch kind {
+        case .intro: L10n.text("Skip Intro")
+        case .outro: L10n.text("Skip Outro")
+        case .jump: L10n.text("Skip to %@", EpisodeSkipSettings.formatTime(end))
         }
     }
 }

@@ -388,6 +388,15 @@ struct PlayerPanel: View {
             form {
                 VideoSleepTimerCountdown()
                 SleepTimerMenu(item: .episode, offersEnd: !session.isLive, inline: true)
+                // The other half of listening in bed (#11279): the picture off, the sound on with the phone locked.
+                Section {
+                    Toggle(isOn: $audioOnly) {
+                        Label { Text(L10n.text("Audio Only")) } icon: { PlayerIcon.image("headphones") }
+                    }
+                    .settingsSwitch()
+                    .disabled(!canAudioOnly)
+                    .accessibilityIdentifier("player.sleep.audioOnly")
+                }
             }
         }
     }

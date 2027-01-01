@@ -264,7 +264,7 @@ struct SourceSkipButton: View {
     var body: some View {
         if let skip = session.skipOffer {
             Button { session.skipSourceSegment() } label: {
-                Label(skip.kind == .intro ? L10n.text("Skip Intro") : L10n.text("Skip Outro"), systemImage: "forward.fill")
+                Label(skip.title, systemImage: "forward.fill")
                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 9)
                     .playerSurface(.regular.interactive(), in: Capsule(), backed: true)
             }
@@ -292,6 +292,11 @@ struct SkipNoticeView: View {
                     Button(L10n.text("Undo")) { session.undoIntroSkip() }
                         .foregroundStyle(.orange)
                         .accessibilityIdentifier("player.skipNotice.undo")
+                case .jumped(_, let to):
+                    Text(L10n.text("Skipped to %@", EpisodeSkipSettings.formatTime(to))).monospacedDigit()
+                    Button(L10n.text("Undo")) { session.undoJump() }
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("player.skipNotice.undoJump")
                 case .outroIn(let seconds):
                     Text(L10n.text("Skipping the outro in %@ s", String(seconds)))
                         .contentTransition(.numericText(countsDown: true))

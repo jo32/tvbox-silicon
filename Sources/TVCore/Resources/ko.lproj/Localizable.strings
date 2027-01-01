@@ -5919,6 +5919,11 @@
 "This address didn't return a feed or program guide that can be read." = "이 주소에서 읽을 수 있는 피드나 편성표를 받지 못했습니다.";
 "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "이 기기: 구독 %lld개(켜짐 %lld개) · 소스 %lld개 · 라이브 목록 %lld개. 다른 기기의 숫자가 다르면 그쪽 구독이 꺼져 있거나, 아직 불러오지 않았거나, 아직 동기화되지 않은 것입니다.";
 "Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "이 기기에서 아직 불러오지 못한 구독(해당 소스가 여기에 없습니다): %@.";
+"Skip to %@" = "%@(으)로 건너뛰기";
+"Skipped to %@" = "%@(으)로 건너뜀";
+"Show Video" = "화면 표시";
+"Always start in full screen?" = "항상 전체 화면으로 시작할까요?";
+"On. Change it in Settings › Playback." = "켜졌습니다. 설정 › 재생에서 변경할 수 있습니다.";
 
 /* Layouts: merge, duplicate, preview, published */
 "Add to My Project" = "내 프로젝트에 추가";

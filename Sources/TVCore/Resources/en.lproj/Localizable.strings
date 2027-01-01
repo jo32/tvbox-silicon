@@ -5919,6 +5919,11 @@
 "This address didn't return a feed or program guide that can be read." = "This address didn't return a feed or program guide that can be read.";
 "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet.";
 "Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "Subscriptions that haven't loaded on this device, so their sources are missing here: %@.";
+"Skip to %@" = "Skip to %@";
+"Skipped to %@" = "Skipped to %@";
+"Show Video" = "Show Video";
+"Always start in full screen?" = "Always start in full screen?";
+"On. Change it in Settings › Playback." = "On. Change it in Settings › Playback.";
 
 /* Layouts: merge, duplicate, preview, published */
 "Add to My Project" = "Add to My Project";
