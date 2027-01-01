@@ -668,10 +668,11 @@ extension MangaRuntime {
     }
 
     public func onlineDetails(_ key: String, id: String, fresh: Bool) async throws -> MangaDetails {
-        // A comic read from Cloud Files: its volumes are its chapters.
-        if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
+        // A comic read from Cloud Files: its volumes are its chapters. Refresh asks the drive
+        // again (#11626); without `fresh` the remembered volumes would answer for ten minutes.
+        if ComicFiles.handles(key) { return try await ComicFiles.details(id, fresh: fresh) }
         // An installed comic file reads the same way, under its own source.
-        if isFile(key) { return try await ComicFiles.details(id, sourceKey: key) }
+        if isFile(key) { return try await ComicFiles.details(id, sourceKey: key, fresh: fresh) }
         let kept = "\(key)|\(id)"
         let flight = flightKey(key, kept)
         // Anyone else shares the fetch already asking; Try Again asks afresh itself and
@@ -709,14 +710,26 @@ extension MangaRuntime {
         return details
     }
 
-    /// Page image addresses of a chapter (`nil` for a one-shot comic).
-    public func pages(_ key: String, comic: String, chapter: String?) async throws -> [String] {
-        // A chapter cached for reading offline (#3700) reads the pages it was cached with.
-        if let saved = ComicDownloadIndex.shared.pages(comic: MangaComic.identity(source: key, id: comic), chapter: chapter) { return saved }
-        if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
-        if isFile(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
+    /// Page image addresses of a chapter (`nil` for a one-shot comic). `fresh` asks the source
+    /// (or the drive) again even for a chapter cached for reading offline, whose kept page list
+    /// would otherwise hide pictures added since it was cached (#11629); if asking fails, the
+    /// cached list still answers, so a refresh without a connection loses nothing.
+    public func pages(_ key: String, comic: String, chapter: String?, fresh: Bool = false) async throws -> [String] {
+        let saved = ComicDownloadIndex.shared.pages(comic: MangaComic.identity(source: key, id: comic), chapter: chapter)
+        if !fresh, let saved { return saved }
+        do {
+            return try await listedPages(key, comic: comic, chapter: chapter, fresh: fresh)
+        } catch {
+            if let saved, !(error is CancellationError) { return saved }
+            throw error
+        }
+    }
+
+    private func listedPages(_ key: String, comic: String, chapter: String?, fresh: Bool) async throws -> [String] {
+        if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter, fresh: fresh) }
+        if isFile(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter, fresh: fresh) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
-        if let kept = pageLists[id], kept.revision == revision(of: key),
+        if !fresh, let kept = pageLists[id], kept.revision == revision(of: key),
            Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
         let flight = flightKey(key, id)
         if pagesFlights.task(for: flight) != nil { return try await answer(key, flight, in: pagesFlights) }
