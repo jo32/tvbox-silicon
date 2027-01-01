@@ -380,7 +380,7 @@ struct LayoutProjectEditor: View {
         CodeField(text: Binding(get: { files[file] ?? "" }, set: { if files[file] != nil { files[file] = $0 } }))
             .ignoresSafeArea(.container, edges: .bottom)
             .navigationTitle(page.map(PlayerLayoutsView.name) ?? file).navigationBarTitleDisplayMode(.inline)
-            .toolbar { if let page { ToolbarItem(placement: .primaryAction) { Button { look = page } label: { Label(L10n.text("Preview"), systemImage: "eye") }.accessibilityIdentifier("playerLayouts.preview") } } }
+            .toolbar { if let page { ToolbarItem(placement: .primaryAction) { Button { look = page } label: { Label(L10n.text("Visual Preview"), systemImage: "eye") }.accessibilityIdentifier("playerLayouts.preview") } } }
             .sheet(item: Binding(get: { look.map { Look(page: $0) } }, set: { look = $0?.page })) { LayoutLook(files: files, assets: draft.project.assets, page: $0.page) { tried = $0 } }
     }
     @State private var look: LayoutProject.Page?

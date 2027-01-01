@@ -170,7 +170,7 @@ struct LayoutMergeView: View {
             VStack(spacing: 10) {
                 Button { dismiss() } label: { Text(L10n.text("Done")).font(.headline).foregroundStyle(Brand.onAccent).frame(maxWidth: .infinity).frame(height: 50).background(Brand.accent, in: Capsule()) }.buttonStyle(.plain).accessibilityIdentifier("layoutMerge.done")
                 HStack(spacing: 10) {
-                    second("Preview", "play.fill") { trying = .init(pick: .mine(done.item)) }
+                    second("Visual Preview", "play.fill") { trying = .init(pick: .mine(done.item)) }
                     second(done.duplicate ? "Switch Back" : "Undo", "arrow.uturn.backward") { back(done) }.accessibilityIdentifier("layoutMerge.back")
                 }
             }.frame(maxWidth: 520)

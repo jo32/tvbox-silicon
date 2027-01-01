@@ -139,7 +139,7 @@ struct LayoutMenu: View {
         if let item, item.isOwn {
             Button { desk.edit(item) } label: { Label(L10n.text("Edit"), menuIcon: "square.and.pencil") }
         }
-        Button { desk.trying = .init(pick: pick) } label: { Label(L10n.text("Preview"), menuIcon: "eye") }
+        Button { desk.trying = .init(pick: pick) } label: { Label(L10n.text("Visual Preview"), menuIcon: "eye") }
         // One's own is duplicated; from any other one's own is made.
         if let item, item.isOwn { Button { desk.duplicate(item) } label: { Label(L10n.text("Duplicate Project"), menuIcon: "doc.on.doc") }.accessibilityIdentifier("playerLayouts.duplicate") }
         else if pick.copies { Button { desk.copying = pick } label: { Label(L10n.text("Copy & Edit"), menuIcon: "doc.on.doc") } }
@@ -382,7 +382,7 @@ struct LayoutDetailPage: View {
             HStack(spacing: 10) {
                 Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUseWhole { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUseWhole ? "In Use" : "Use")) }.frame(minWidth: 70) }
                     .buttonStyle(LayoutButtonStyle()).disabled(pick.inUseWhole && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
-                Button { desk.trying = .init(pick: pick, page: shown) } label: { Label(L10n.text("Preview"), systemImage: "play.fill") }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.try")
+                Button { desk.trying = .init(pick: pick, page: shown) } label: { Label(L10n.text("Visual Preview"), systemImage: "play.fill") }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.try")
                 if let layout, !isMine { heart(layout) }
             }.padding(.top, 8)
             HStack(spacing: 10) {

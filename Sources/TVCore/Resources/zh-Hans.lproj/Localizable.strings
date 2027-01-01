@@ -890,6 +890,7 @@
 "Completeness" = "完整度";
 "Complete" = "完整版";
 "Preview" = "试听片段";
+"Visual Preview" = "预览";
 "Unknown" = "未知";
 "Unavailable" = "不可用";
 "Lossy fallback" = "有损降级";
@@ -1680,6 +1681,7 @@
 "Anime" = "番剧";
 "Nothing Airing" = "当天没有播出";
 "Couldn't load the airing schedule." = "无法加载播出时间表。";
+"Couldn't load the picture." = "无法加载图片。";
 "Data:" = "数据来源：";
 "The schedule sources can't be reached right now, so this is an older copy." = "暂时无法连接时间表来源，以下为较早的版本。";
 "Full Schedule" = "完整时间表";
