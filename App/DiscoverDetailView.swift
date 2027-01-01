@@ -1772,9 +1772,11 @@ private struct DiscoverSeasonPicker: View {
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
     /// the next one (#2366, #3524). "Then it stays" is intentional for the success path — this only runs on a
     /// detail-load failure or an empty success, and only while another match is left to try; the last one keeps
-    /// its error card and Retry.
+    /// its error card and Retry. A source the viewer picked themselves is not dropped either: silently
+    /// falling back to the previous source read as Change Source doing nothing (#11766), so their pick
+    /// keeps its error card and Retry, and they can pick another source from there.
     func dropFailed(_ candidate: SourceTitleMatch.Candidate) {
-        guard chosen?.id == candidate.id, matches.count > 1 else { return }
+        guard chosen?.id == candidate.id, matches.count > 1, !pickedByViewer else { return }
         found.removeAll { $0.id == candidate.id }
         matches.removeAll { $0.id == candidate.id }
         chosen = nil; pickedByViewer = false
