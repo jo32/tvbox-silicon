@@ -342,7 +342,9 @@ public final class MangaSources: @unchecked Sendable {
     func addRepository(_ url: URL, name: String? = nil, profile: URL) -> Bool {
         lock.withLock {
             guard profile == root else { return false }
-            if let index = repositoryList.firstIndex(where: { $0.address == url }) {
+            if let index = repositoryList.firstIndex(where: {
+                SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(url)
+            }) {
                 guard let cleaned = Self.cleaned(name), repositoryList[index].name != cleaned else { return true }
                 repositoryList[index].name = cleaned
             } else {

@@ -274,7 +274,9 @@ public final class FeedLibrary: @unchecked Sendable {
     public var subscriptions: [FeedSubscription] { lock.withLock { listed } }
     public var isEmpty: Bool { lock.withLock { listed.isEmpty } }
     public func subscription(_ address: URL) -> FeedSubscription? {
-        lock.withLock { listed.first { $0.address == address } }
+        lock.withLock {
+            listed.first { SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(address) }
+        }
     }
 
     /// A feed's articles for a list, newest first: titles, dates and short summaries, without the full text
@@ -435,6 +437,9 @@ public final class FeedLibrary: @unchecked Sendable {
     /// is updated in place. Adding a feed already subscribed is how it is refreshed by hand.
     @discardableResult
     public func add(_ address: URL, document: FeedDocument) -> FeedSubscription {
+        // The same feed under another spelling refreshes the subscription already kept, at its
+        // address, so its articles and read state stay in one place.
+        let address = subscription(address)?.address ?? address
         let unread: Int = fileLock.withLock {
             var cache = fullCache(address)
             cache.items = Self.merged(existing: cache.items, incoming: document.items)
@@ -484,9 +489,11 @@ public final class FeedLibrary: @unchecked Sendable {
         let (added, recategorised): (Int, Bool) = lock.withLock {
             var added = 0
             var recategorised = false
-            var seen = Set<URL>()
-            for outline in outlines where seen.insert(outline.address).inserted {
-                if let index = listed.firstIndex(where: { $0.address == outline.address }) {
+            var seen = Set<String>()
+            for outline in outlines where seen.insert(SubscriptionAddress.canonicalKey(outline.address)).inserted {
+                if let index = listed.firstIndex(where: {
+                    SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(outline.address)
+                }) {
                     if let folder = outline.folder, listed[index].folder != folder {
                         listed[index].folder = folder
                         recategorised = true

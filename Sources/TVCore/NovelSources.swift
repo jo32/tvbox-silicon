@@ -136,13 +136,19 @@ public final class NovelSources: @unchecked Sendable {
         guard let sources = NovelSource.list(from: data), !sources.isEmpty else {
             throw TVError.unsupported(L10n.text("This address is not a Legado book source list."))
         }
+        // The same list under another spelling updates the entry already kept, at its address, so
+        // its name, place and saved copy carry over instead of a second entry appearing.
+        let existing = lists.first {
+            SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(address)
+        }
+        let kept = existing?.address ?? address
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: file(address), options: .atomic)
-        var list = NovelSourceList(address: address, count: sources.count, updated: Date(), name: Self.cleaned(name))
+        try data.write(to: file(kept), options: .atomic)
+        let list = NovelSourceList(address: kept, count: sources.count, updated: Date(),
+                                   name: Self.cleaned(name) ?? existing?.name)
         lock.withLock {
-            if list.name == nil { list.name = listed.first { $0.address == address }?.name }
-            sourcesByList[address] = sources
-            if let index = listed.firstIndex(where: { $0.address == address }) { listed[index] = list } else { listed.append(list) }
+            sourcesByList[kept] = sources
+            if let index = listed.firstIndex(where: { $0.address == kept }) { listed[index] = list } else { listed.append(list) }
             save()
         }
         changed()

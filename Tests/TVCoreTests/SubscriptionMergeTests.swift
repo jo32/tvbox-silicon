@@ -100,3 +100,36 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     let whole = a.filtered(sites: true, live: true)
     #expect(whole.sites.count == 1 && whole.lives.count == 1)
 }
+
+@Test func oneSubscriptionAddressSpelledSeveralWaysIsOneSubscription() {
+    let kept = SubscriptionEntry(address: "https://Example.com:443/tv/config.json", name: "Mine")
+    for spelling in ["https://example.com/tv/config.json",
+                     "https://example.com/tv/config.json/",
+                     "HTTPS://EXAMPLE.COM/tv/./config.json#top",
+                     "https://example.com/other/../tv/config.json",
+                     "https://example.com/tv/%63onfig.json"] {
+        #expect(kept.isSameSubscription(as: spelling), "\(spelling)")
+    }
+    // A different list stays different: another path, a query, another scheme or port, and the
+    // header suffix that changes what the address answers.
+    for other in ["https://example.com/tv/other.json",
+                  "https://example.com/tv/config.json?token=1",
+                  "http://example.com/tv/config.json",
+                  "https://example.com:8443/tv/config.json",
+                  "https://example.com/tv/config.json%7CUser-Agent=tv"] {
+        #expect(!kept.isSameSubscription(as: other), "\(other)")
+    }
+    #expect(SubscriptionAddress.canonicalKey("https://example.com")
+            == SubscriptionAddress.canonicalKey("https://example.com/"))
+}
+
+@Test func aDirectoryListingOneSubscriptionTwiceAddsItOnce() throws {
+    let document: [String: Any] = ["urls": [
+        ["name": "A", "url": "https://example.com/tv/a.json"],
+        ["name": "A again", "url": "https://EXAMPLE.com:443/tv/a.json/"],
+        ["name": "B", "url": "https://example.com/tv/b.json"],
+    ]]
+    let entries = try #require(Subscription.directory(
+        JSONSerialization.data(withJSONObject: document), origin: first))
+    #expect(entries.map(\.name) == ["A", "B"])
+}

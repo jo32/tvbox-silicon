@@ -141,12 +141,70 @@ extension Subscription {
         var seen = Set<String>()
         let entries = ((raw["urls"]?.array ?? []) + (raw["storeHouse"]?.array ?? [])).compactMap { item -> SubscriptionEntry? in
             guard let fields = item.object, let text = (fields["url"] ?? fields["sourceUrl"])?.string,
-                  let url = try? WebAddress.resolve(text, relativeTo: origin), seen.insert(url.absoluteString).inserted else { return nil }
+                  let url = try? WebAddress.resolve(text, relativeTo: origin),
+                  seen.insert(SubscriptionAddress.canonicalKey(url)).inserted else { return nil }
             return SubscriptionEntry.newlyAdded(address: url.absoluteString,
                                                 name: (fields["name"] ?? fields["sourceName"])?.string ?? "",
                                                 enabled: false, at: addedAt)
         }
         return entries.isEmpty ? nil : entries
+    }
+}
+
+/// When two subscription addresses are the same subscription. Importing an address that is already
+/// kept updates that entry in place instead of adding a second copy, so the comparison has to see
+/// through the spellings one address arrives in: scheme and host case, a default port written out,
+/// a trailing slash, `.`/`..` segments, percent-escapes of unreserved characters, and a fragment
+/// (never sent to the server). The query stays as written — it can name a different list — and so
+/// does a `|User-Agent=…` header suffix, which changes what the address answers.
+public enum SubscriptionAddress {
+    public static func canonicalKey(_ address: String) -> String {
+        URL(string: address).map(canonicalKey) ?? address
+    }
+    public static func canonicalKey(_ url: URL) -> String {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = parts.host, !host.isEmpty else { return url.absoluteString }
+        parts.scheme = scheme
+        parts.host = host.lowercased()
+        if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+        parts.fragment = nil
+        // `percentEncodedPath` keeps the escapes the address arrived with; normalise those, then
+        // resolve dot segments and drop empty ones (a trailing slash, a doubled slash).
+        var segments: [String] = []
+        for segment in normalizedEscapes(parts.percentEncodedPath).split(separator: "/", omittingEmptySubsequences: true) {
+            switch segment {
+            case ".": continue
+            case "..": if !segments.isEmpty { segments.removeLast() }
+            default: segments.append(String(segment))
+            }
+        }
+        parts.percentEncodedPath = segments.isEmpty ? "" : "/" + segments.joined(separator: "/")
+        if let query = parts.percentEncodedQuery {
+            parts.percentEncodedQuery = query.isEmpty ? nil : normalizedEscapes(query)
+        }
+        return parts.string ?? url.absoluteString
+    }
+    /// `%7e` and `~` are one character; the escapes that stay are written in upper case.
+    private static func normalizedEscapes(_ text: String) -> String {
+        var out = "", index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            if text[index] == "%", let hi = text[next...].first, hi.isHexDigit,
+               let lo = text[text.index(after: next)...].first, lo.isHexDigit,
+               let byte = UInt8(String([hi, lo]), radix: 16) {
+                let scalar = UnicodeScalar(byte)
+                if CharacterSet.alphanumerics.contains(scalar) || "-._~".contains(Character(scalar)) {
+                    out.append(Character(scalar))
+                } else {
+                    out += "%" + String([hi, lo]).uppercased()
+                }
+                index = text.index(next, offsetBy: 2)
+            } else {
+                out.append(text[index]); index = next
+            }
+        }
+        return out
     }
 }
 
@@ -166,6 +224,10 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     public var sitesEnabled: Bool = true
     public var liveEnabled: Bool = true
     public var id: String { address }
+    /// Whether `address` names this subscription, however it is spelled (`SubscriptionAddress`).
+    public func isSameSubscription(as address: String) -> Bool {
+        SubscriptionAddress.canonicalKey(self.address) == SubscriptionAddress.canonicalKey(address)
+    }
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
                 sitesEnabled: Bool = true, liveEnabled: Bool = true, addedAt: Date? = nil) {
         self.address = address; self.name = name; self.enabled = enabled; self.addedAt = addedAt; self.note = note

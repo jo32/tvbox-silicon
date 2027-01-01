@@ -239,10 +239,13 @@ public struct RadioSection: Hashable, Sendable, Identifiable {
 
     /// Keeps a playlist's stations, in its place when it is already here. An empty `name` leaves the name it has.
     public func keep(_ stations: [RadioStation], from address: URL, name: String? = nil) {
-        var playlist = playlists.first { $0.address == address } ?? RadioPlaylist(address: address, name: "")
+        let existing = playlists.first {
+            SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(address)
+        }
+        var playlist = existing ?? RadioPlaylist(address: address, name: "")
         if let name, !name.isEmpty { playlist.name = name }
         playlist.fetched = Date()
-        if let index = playlists.firstIndex(where: { $0.address == address }) { playlists[index] = playlist } else { playlists.append(playlist) }
+        if let index = playlists.firstIndex(where: { $0.address == playlist.address }) { playlists[index] = playlist } else { playlists.append(playlist) }
         held[playlist.id] = stations
         failed.remove(playlist.id)
         savePlaylists()
