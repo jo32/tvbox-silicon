@@ -4070,6 +4070,12 @@ import CoreAudio
                             self.externalSubtitles.nativeChosen()
                         }
                         self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
+                        // Which one plays from the start, for "no subtitles until I picked one" (#11598).
+                        if let group = self.mediaTracks.legible, !group.options.isEmpty {
+                            let on = item.currentMediaSelection.selectedMediaOption(in: group.group)
+                            let sound = self.mediaTracks.audio.flatMap { item.currentMediaSelection.selectedMediaOption(in: $0.group) }
+                            Diagnostics.shared.record(.info, "subtitles", "at start on=\(on?.extendedLanguageTag ?? (on == nil ? "none" : "unnamed")) of=\(group.options.map { $0.extendedLanguageTag ?? "-" }.joined(separator: ",")) audio=\(sound?.extendedLanguageTag ?? "-") saved=\(SubtitleChoice.preference(for: self.subtitleScope, source: self.trackSource) != nil)")
+                        }
                         if self.audioChoices.isEmpty, UngroupedAudio.trackIDs(item).count <= (self.mediaTracks.audio?.options.count ?? 0) {
                             _ = self.restoreAudioChoice(item, tracks: self.mediaTracks.audio, scope: self.subtitleScope, source: self.trackSource)
                         }
