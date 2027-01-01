@@ -162,3 +162,14 @@ import XCTest
         XCTAssertEqual(store.sourceFolderKeys(folder).count, 1)
     }
 }
+
+final class SubscriptionFileDropTests: XCTestCase {
+    func testDroppedSourceFilesAreTakenByExtensionOnly() {
+        for name in ["tvbox.json", "spider.PY", "live.m3u", "book.epub", "private.yxjs"] {
+            XCTAssertTrue(SubscriptionFile.handles(URL(fileURLWithPath: "/tmp/" + name)), name)
+        }
+        XCTAssertFalse(SubscriptionFile.handles(URL(fileURLWithPath: "/tmp/movie.mp4")))
+        XCTAssertFalse(SubscriptionFile.handles(URL(fileURLWithPath: "/tmp/folder")))
+        XCTAssertFalse(SubscriptionFile.handles(URL(string: "https://example.com/tvbox.json")!))
+    }
+}
