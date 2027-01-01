@@ -1775,9 +1775,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 }
                 keepImported(selected, title: title, url: url, group: group)
             case .directory(let entries):
-                let added = entries.filter { entry in !subscriptions.contains { $0.isSameSubscription(as: entry.address) } }
+                // Already kept under another spelling, or at the address its copy redirected to:
+                // listing it again adds nothing, and the notice says so instead of counting it new.
+                let kept = Set(subscriptions.map { SubscriptionAddress.canonicalKey($0.address) }
+                    + subscriptions.compactMap { documents[$0.address].map { SubscriptionAddress.canonicalKey($0.origin) } })
+                let added = entries.filter { !kept.contains(SubscriptionAddress.canonicalKey($0.address)) }
                 subscriptions += added
-                notice = L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                notice = added.count == entries.count
+                    ? L10n.text("This address lists %lld subscriptions. They were added switched off; turn on the ones you want.", added.count)
+                    : L10n.text("This address lists %lld subscriptions. %lld were added switched off; the rest were already added.", entries.count, added.count)
             case .radioPlaylist(let stations):
                 // Kept with Music › Radio, which refreshes it; the address as typed, since a redirect may move.
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1886,11 +1892,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // is updated in place: its entry, name (unless this import typed one), note, switches and
         // place in the list stay, and the fresh copy replaces the saved one. Only a new address
         // adds an entry, so importing the same subscription twice never lists it twice.
-        let known = subscriptions.firstIndex {
-            $0.isSameSubscription(as: url.absoluteString)
-                || documents[$0.address].map { SubscriptionAddress.canonicalKey($0.origin) } == SubscriptionAddress.canonicalKey(url)
-                || documents[$0.address].map { SubscriptionAddress.canonicalKey($0.origin) } == SubscriptionAddress.canonicalKey(value.origin)
+        // The address itself decides first. The redirect origin only decides when exactly one kept
+        // subscription landed there: several can redirect to one place (a short link, a CDN, a
+        // landing page), and merging into the first of them would overwrite the wrong entry.
+        let typed = SubscriptionAddress.canonicalKey(url), landed = SubscriptionAddress.canonicalKey(value.origin)
+        let byOrigin = subscriptions.indices.filter { index in
+            documents[subscriptions[index].address].map { SubscriptionAddress.canonicalKey($0.origin) }
+                .map { $0 == typed || $0 == landed } ?? false
         }
+        let known = subscriptions.firstIndex { $0.isSameSubscription(as: url.absoluteString) }
+            ?? (byOrigin.count == 1 ? byOrigin[0] : nil)
         let entry: SubscriptionEntry
         if let known {
             subscriptions[known].enabled = true
@@ -2164,7 +2175,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         do {
             url = try WebAddress.resolve(typed: text)
             guard url.absoluteString != entry.address else { return nil }
-            guard !subscriptions.contains(where: { $0.address == url.absoluteString }) else {
+            guard !subscriptions.contains(where: {
+                $0.address != entry.address && $0.isSameSubscription(as: url.absoluteString)
+            }) else {
                 return L10n.text("Another subscription already uses this address.")
             }
             guard case .subscription(let fetched) = try await http.subscriptionImport(url, fresh: true, radio: false) else {
@@ -2177,7 +2190,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // The list may have changed while the address loaded.
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return nil }
-        guard !subscriptions.contains(where: { $0.address == url.absoluteString }) else {
+        guard !subscriptions.contains(where: {
+            $0.address != entry.address && $0.isSameSubscription(as: url.absoluteString)
+        }) else {
             return L10n.text("Another subscription already uses this address.")
         }
         let old = savedCopy(of: entry)?.origin ?? URL(string: entry.address)
@@ -2394,8 +2409,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             case .success(.subscription(let value)): keep(value, for: entry)
             case .success(.directory(let listed)):
                 guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { continue }
-                let known = Set(subscriptions.map(\.address))
-                subscriptions.replaceSubrange(index...index, with: listed.filter { !known.contains($0.address) })
+                let known = Set(subscriptions.map { SubscriptionAddress.canonicalKey($0.address) })
+                subscriptions.replaceSubrange(index...index, with: listed.filter {
+                    !known.contains(SubscriptionAddress.canonicalKey($0.address))
+                })
             case .success(.comicSources):
                 guard let url else { continue }
                 MangaStore.shared.addRepository(url, name: name)
@@ -3018,20 +3035,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         items += lxSources.compactMap { source in source.origin.map { SubscriptionList.Item(name: source.info.name, address: $0.absoluteString) } }
         items += LivePlugins.shared.sources.map { SubscriptionList.Item(name: $0.name, address: $0.url.absoluteString) }
         var seen = Set<String>()
-        return items.filter { web($0.address) && seen.insert($0.address).inserted }
+        return items.filter { web($0.address) && seen.insert(SubscriptionAddress.canonicalKey($0.address)).inserted }
     }
 
     /// Adds each address of a pasted or opened list that isn't here yet, as Add Subscription would. Returns how many were
     /// added and the addresses that failed.
     func importSubscriptionList(_ items: [SubscriptionList.Item], progress: (Int) -> Void) async -> (added: Int, failed: [String]) {
-        var known = Set(subscriptionListItems.map(\.address) + subscriptions.map(\.address))
+        var known = Set((subscriptionListItems.map(\.address) + subscriptions.map(\.address))
+            .map(SubscriptionAddress.canonicalKey))
         var added = 0, failed: [String] = []
         for (index, item) in items.enumerated() {
             progress(index)
-            guard !known.contains(item.address) else { continue }
-            // A directory can list the same address twice. Remember it before the next item, or the
-            // second copy is imported again and counted as another added subscription.
-            known.insert(item.address)
+            guard !known.contains(SubscriptionAddress.canonicalKey(item.address)) else { continue }
+            // A directory can list the same address twice, in two spellings. Remember it before the
+            // next item, or the second copy is imported again and counted as another added subscription.
+            known.insert(SubscriptionAddress.canonicalKey(item.address))
             await importSubscription(address: item.address, name: item.name)
             if importError == nil { added += 1 } else { failed.append(item.name.isEmpty ? item.address : item.name) }
         }

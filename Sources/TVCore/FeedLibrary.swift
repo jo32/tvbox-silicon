@@ -274,8 +274,9 @@ public final class FeedLibrary: @unchecked Sendable {
     public var subscriptions: [FeedSubscription] { lock.withLock { listed } }
     public var isEmpty: Bool { lock.withLock { listed.isEmpty } }
     public func subscription(_ address: URL) -> FeedSubscription? {
-        lock.withLock {
-            listed.first { SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(address) }
+        let key = SubscriptionAddress.canonicalKey(address)
+        return lock.withLock {
+            listed.first { SubscriptionAddress.canonicalKey($0.address) == key }
         }
     }
 
@@ -490,10 +491,13 @@ public final class FeedLibrary: @unchecked Sendable {
             var added = 0
             var recategorised = false
             var seen = Set<String>()
+            var byKey: [String: Int] = [:]
+            for (index, feed) in listed.enumerated() {
+                let key = SubscriptionAddress.canonicalKey(feed.address)
+                if byKey[key] == nil { byKey[key] = index }
+            }
             for outline in outlines where seen.insert(SubscriptionAddress.canonicalKey(outline.address)).inserted {
-                if let index = listed.firstIndex(where: {
-                    SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(outline.address)
-                }) {
+                if let index = byKey[SubscriptionAddress.canonicalKey(outline.address)] {
                     if let folder = outline.folder, listed[index].folder != folder {
                         listed[index].folder = folder
                         recategorised = true

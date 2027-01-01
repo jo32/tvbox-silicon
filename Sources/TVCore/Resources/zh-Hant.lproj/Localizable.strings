@@ -804,6 +804,7 @@
 "Couldn't refresh: %@" = "更新失敗：%@";
 "Not loaded yet" = "尚未載入";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "此位址包含 %lld 個訂閱，已全部新增並處於關閉狀態；請開啟你想使用的訂閱。";
+"This address lists %lld subscriptions. %lld were added switched off; the rest were already added." = "此位址包含 %lld 個訂閱，其中 %lld 個已新增並處於關閉狀態；其餘此前已新增。";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld 個訂閱更新失敗，將繼續使用上次的副本。";
 "%lld sources could not be refreshed. Their last copies stay in use." = "%lld 個來源未能更新，繼續使用上次的副本。";
 "Couldn't Update" = "未能更新";

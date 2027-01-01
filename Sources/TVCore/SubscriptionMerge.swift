@@ -166,8 +166,13 @@ public enum SubscriptionAddress {
               let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = parts.host, !host.isEmpty else { return url.absoluteString }
         parts.scheme = scheme
-        parts.host = host.lowercased()
+        // A trailing dot names the same host (`example.com.` is `example.com`).
+        var name = host.lowercased()
+        while name.hasSuffix(".") { name.removeLast() }
+        parts.host = name
         if parts.port == (scheme == "https" ? 443 : 80) { parts.port = nil }
+        if let user = parts.percentEncodedUser { parts.percentEncodedUser = normalizedEscapes(user) }
+        if let password = parts.percentEncodedPassword { parts.percentEncodedPassword = normalizedEscapes(password) }
         parts.fragment = nil
         // `percentEncodedPath` keeps the escapes the address arrived with; normalise those, then
         // resolve dot segments and drop empty ones (a trailing slash, a doubled slash).

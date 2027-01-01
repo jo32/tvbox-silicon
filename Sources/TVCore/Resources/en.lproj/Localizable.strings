@@ -806,6 +806,7 @@
 "Couldn't refresh: %@" = "Couldn't refresh: %@";
 "Not loaded yet" = "Not loaded yet";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "This address lists %lld subscriptions. They were added switched off; turn on the ones you want.";
+"This address lists %lld subscriptions. %lld were added switched off; the rest were already added." = "This address lists %lld subscriptions. %lld were added switched off; the rest were already added.";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld subscriptions could not be refreshed; their last copies stay in use.";
 "%lld sources could not be refreshed. Their last copies stay in use." = "%lld sources could not be refreshed. Their last copies stay in use.";
 "Couldn't Update" = "Couldn't Update";

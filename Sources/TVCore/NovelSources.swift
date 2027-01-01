@@ -138,9 +138,8 @@ public final class NovelSources: @unchecked Sendable {
         }
         // The same list under another spelling updates the entry already kept, at its address, so
         // its name, place and saved copy carry over instead of a second entry appearing.
-        let existing = lists.first {
-            SubscriptionAddress.canonicalKey($0.address) == SubscriptionAddress.canonicalKey(address)
-        }
+        let key = SubscriptionAddress.canonicalKey(address)
+        let existing = lists.first { SubscriptionAddress.canonicalKey($0.address) == key }
         let kept = existing?.address ?? address
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file(kept), options: .atomic)

@@ -805,6 +805,7 @@
 "Couldn't refresh: %@" = "更新失败：%@";
 "Not loaded yet" = "尚未加载";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "此地址包含 %lld 个订阅，已全部添加并处于关闭状态；请打开你想用的订阅。";
+"This address lists %lld subscriptions. %lld were added switched off; the rest were already added." = "此地址包含 %lld 个订阅，其中 %lld 个已添加并处于关闭状态；其余此前已添加。";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld 个订阅更新失败，将继续使用上次的副本。";
 "%lld sources could not be refreshed. Their last copies stay in use." = "%lld 个源未能更新，继续使用上次的副本。";
 "Couldn't Update" = "未能更新";

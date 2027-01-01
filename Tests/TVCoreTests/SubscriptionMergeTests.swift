@@ -107,6 +107,7 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
                      "https://example.com/tv/config.json/",
                      "HTTPS://EXAMPLE.COM/tv/./config.json#top",
                      "https://example.com/other/../tv/config.json",
+                     "https://example.com./tv/config.json",
                      "https://example.com/tv/%63onfig.json"] {
         #expect(kept.isSameSubscription(as: spelling), "\(spelling)")
     }
@@ -116,11 +117,21 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
                   "https://example.com/tv/config.json?token=1",
                   "http://example.com/tv/config.json",
                   "https://example.com:8443/tv/config.json",
+                  // Deliberately not merged: another host spelling that can answer differently,
+                  // a default document, and a query in another order (a signed query can care).
+                  "https://www.example.com/tv/config.json",
+                  "https://example.com/tv/index.json",
                   "https://example.com/tv/config.json%7CUser-Agent=tv"] {
         #expect(!kept.isSameSubscription(as: other), "\(other)")
     }
     #expect(SubscriptionAddress.canonicalKey("https://example.com")
             == SubscriptionAddress.canonicalKey("https://example.com/"))
+    #expect(SubscriptionAddress.canonicalKey("https://example.com/tv/config.json?")
+            == SubscriptionAddress.canonicalKey("https://example.com/tv/config.json"))
+    #expect(SubscriptionAddress.canonicalKey("https://example.com/tv/a%2fb.json")
+            != SubscriptionAddress.canonicalKey("https://example.com/tv/a/b.json"))
+    #expect(SubscriptionAddress.canonicalKey("https://example.com/tv/config.json?a=1&b=2")
+            != SubscriptionAddress.canonicalKey("https://example.com/tv/config.json?b=2&a=1"))
 }
 
 @Test func aDirectoryListingOneSubscriptionTwiceAddsItOnce() throws {
