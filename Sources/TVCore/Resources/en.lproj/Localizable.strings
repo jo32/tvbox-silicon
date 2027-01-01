@@ -2604,7 +2604,7 @@
 "Feedback Sent" = "Feedback Sent";
 "+%lld each, up to %lld a day · %lld counted" = "+%lld each, up to %lld a day · %lld counted";
 "Feedback Adopted" = "Feedback Adopted";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "Bug fixed +%lld · idea +%lld · %lld counted";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted";
 "Fixed" = "Fixed";
 "Merged Pull Requests" = "Merged Pull Requests";
 "+%lld each, less for easy ones · %lld merged" = "+%lld each, less for easy ones · %lld merged";

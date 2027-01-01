@@ -738,7 +738,7 @@ struct AccountView: View {
                          detail: L10n.text("+%lld each, up to %lld a day · %lld counted", rules.sent, rules.sentPerDay, points.sent),
                          earned: points.sent * rules.sent),
                 EarnTile(symbol: "checkmark.seal.fill", tint: .green, artwork: "k-badge-verified-green", title: L10n.text("Feedback Adopted"),
-                         detail: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
+                         detail: L10n.text("Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted", rules.fixed, rules.adopted, points.fixed, points.adopted),
                          earned: points.feedbackEarned),
                 EarnTile(symbol: "arrow.triangle.merge", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-merge-purple", title: L10n.text("Merged Pull Requests"),
                          detail: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
@@ -805,7 +805,7 @@ struct AccountView: View {
                           rule: L10n.text("+%lld each, up to %lld a day · %lld counted", rules.sent, rules.sentPerDay, points.sent),
                           earned: points.sent * rules.sent)
                 pointsRow(symbol: "checkmark.seal.fill", tint: .green, title: L10n.text("Feedback Adopted"),
-                          rule: L10n.text("Bug fixed +%lld · idea +%lld · %lld counted", rules.fixed, rules.adopted, points.fixed + points.adopted),
+                          rule: L10n.text("Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted", rules.fixed, rules.adopted, points.fixed, points.adopted),
                           earned: points.feedbackEarned)
                 pointsRow(symbol: "arrow.triangle.merge", tint: .purple, title: L10n.text("Merged Pull Requests"),
                           rule: L10n.text("+%lld each, less for easy ones · %lld merged", rules.pullRequest, points.merged),
