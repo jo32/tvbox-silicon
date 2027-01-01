@@ -69,7 +69,7 @@ import TVCore
                     "subscription_id": Schema.string("Only sources from this subscription (from subscriptions_list)."),
                     "include_hidden": Schema.boolean("Also list the sources the viewer hid (marked hidden)."),
                     "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
-                    "limit": Schema.integer("How many sources (1-100; default 120 with brief, otherwise 30).", minimum: 1, maximum: 100),
+                    "limit": Schema.integer("How many sources (1-120; default 120 with brief, otherwise 30).", minimum: 1, maximum: 120),
                 ])) { args in try sources(args, store) },
         ]
     }
@@ -197,7 +197,7 @@ import TVCore
         let brief = try args.bool("brief") ?? false
         let limit: Int
         if let requested = try args.int("limit") {
-            guard (1...100).contains(requested) else { throw AgentToolError("`limit` must be between 1 and 100.") }
+            guard (1...120).contains(requested) else { throw AgentToolError("`limit` must be between 1 and 120.") }
             limit = requested
         } else {
             limit = brief ? 120 : 30
