@@ -31,6 +31,21 @@ import Testing
         #expect(summary.first?.title == "Show" && summary.last?.title == "Film")
     }
 
+    @Test func seedingKeepsTitlesStoppedBeforeHalf() {
+        let year = store()
+        // Stopped a fifth into an episode, none played to its end: the history still knows the title (#11646).
+        let show = entry("Show", "第3集", at: day(3, 6), progress: 0.2)
+        let film = entry("Film", "HD", at: day(3, 5), progress: 0.2)
+        year.seed(history: [show, film], songs: [], novels: [], comics: [], readChapters: MangaLibrary.ReadChapters())
+        var summary = year.log(2026).summary
+        #expect(summary.videos.map(\.title) == ["Show", "Film"])
+        #expect(summary.episodes == 1 && summary.months[2] == 2)
+        // Seeding again at every launch counts nothing twice.
+        year.seed(history: [show, film], songs: [], novels: [], comics: [], readChapters: MangaLibrary.ReadChapters())
+        summary = year.log(2026).summary
+        #expect(summary.videos.count == 2 && summary.episodes == 1 && summary.months[2] == 2)
+    }
+
     @Test func removingForgetsAndFilesKeepTheYear() async {
         let folder = FileManager.default.temporaryDirectory.appending(path: "year-\(UUID().uuidString)")
         let year = YearLogStore(folder: folder, calendar: calendar)

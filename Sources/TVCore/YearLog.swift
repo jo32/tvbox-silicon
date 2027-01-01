@@ -251,7 +251,12 @@ public struct YearLog: Codable, Equatable, Sendable {
                      comics: [MangaLibrary.Progress], readChapters: MangaLibrary.ReadChapters) {
         guard records() else { return }
         for entry in history {
-            watched(entry, parts: (entry.watchedEpisodes ?? []).map { Self.part($0.components(separatedBy: "\u{1F}").last ?? $0) })
+            var parts = (entry.watchedEpisodes ?? []).map { Self.part($0.components(separatedBy: "\u{1F}").last ?? $0) }
+            // A title stopped before half of its current episode, with no episode played to its end kept, added
+            // nothing at all: the history knows it was watched, but the recap never showed it (#11646). Its
+            // current episode stands for it, as a comic's current chapter does below; `add` counts it once.
+            if parts.isEmpty, entry.progress < Self.watchedShare { parts = [Self.part(entry.context.episodeName)] }
+            watched(entry, parts: parts)
         }
         for entry in songs {
             guard let track = entry.track, track.source == nil else { continue }
