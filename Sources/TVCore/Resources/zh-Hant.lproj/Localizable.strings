@@ -228,6 +228,10 @@
 
 "Export Logs" = "匯出日誌";
 
+"Clear Logs" = "清空日誌";
+
+"All diagnostic logs on this device are deleted. This cannot be undone." = "本機上的全部診斷日誌都會被刪除，且無法復原。";
+
 "Share Logs" = "分享日誌";
 
 "Open Log Folder" = "開啟日誌資料夾";

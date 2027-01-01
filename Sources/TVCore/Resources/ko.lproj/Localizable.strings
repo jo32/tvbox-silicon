@@ -229,6 +229,10 @@
 
 "Export Logs" = "로그 내보내기";
 
+"Clear Logs" = "로그 지우기";
+
+"All diagnostic logs on this device are deleted. This cannot be undone." = "이 기기의 진단 로그가 모두 삭제됩니다. 되돌릴 수 없습니다.";
+
 "Share Logs" = "로그 공유";
 
 "Open Log Folder" = "로그 폴더 열기";

@@ -228,6 +228,10 @@
 
 "Export Logs" = "ログを書き出す";
 
+"Clear Logs" = "ログを消去";
+
+"All diagnostic logs on this device are deleted. This cannot be undone." = "このデバイスの診断ログがすべて削除されます。元に戻せません。";
+
 "Share Logs" = "ログを共有";
 
 "Open Log Folder" = "ログフォルダを開く";
