@@ -139,6 +139,8 @@ actor QuarkFiles {
             return source
         } catch {
             Diagnostics.shared.record(.warning, "files", "\(service) tv original failed: \(QuarkTV.describe(error))")
+            // With the TV sign-in there, its reason is the one to act on: the web API's size limit is what it gets round.
+            if case TVError.unsupported(let reason) = error, CloudStreams.DriveCopy.reason(reason) != nil { throw error }
             throw refusal
         }
     }
