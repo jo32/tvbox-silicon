@@ -90,3 +90,20 @@ private actor FetchCancellationProbe {
     #expect(model.videos.first?.name == "new")
     #expect(model.error == nil)
 }
+
+/// A page opened on a category from Watch Now has categories but no home answer: its search still learns its filters,
+/// without touching the results, and asks for them once.
+@MainActor @Test func searchFiltersArriveBesideTheResults() async {
+    let model = CatalogBrowser()
+    model.seed(categories: [Category(id: "c", name: "c")])
+    await model.load(.list(category: nil, query: "q", page: 1)) { _ in page("found") }
+    await model.loadSearchFilters {
+        CatalogPage(json: ["searchFilters": .array([.object(["key": .string("days"), "name": .string("Published"), "init": .string(""), "value": .array([
+            .object(["n": .string("Any"), "v": .string("")]), .object(["n": .string("Week"), "v": .string("7")])])])])],
+                    origin: URL(string: "https://example.com")!)
+    }
+    #expect(model.searchFilters.map(\.key) == ["days"])
+    #expect(model.videos.map(\.id) == ["found"])
+    #expect(model.categories.map(\.id) == ["c"])
+    await model.loadSearchFilters { Issue.record("asked again"); return page("home") }
+}

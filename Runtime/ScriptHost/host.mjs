@@ -465,7 +465,7 @@ async function call(spider, params) {
     let method, args;
     if ('play' in params) { method = 'play'; args = [params.flag || '', params.play, []]; }
     else if ('ids' in params) { method = 'detail'; args = [params.ids]; }
-    else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1']; }
+    else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1', ...(params.filters ? [JSON.parse(params.filters)] : [])]; }
     else if ('t' in params) { method = 'category'; args = [params.t, params.pg || '1', true, params.filters ? JSON.parse(params.filters) : {}]; }
     else { method = 'home'; args = [true]; }
     if (typeof spider[method] !== 'function') {

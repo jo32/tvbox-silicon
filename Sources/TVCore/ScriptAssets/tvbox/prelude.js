@@ -460,7 +460,8 @@ globalThis.__tvbox = {
             // Yingxia extension: the recommended music script lists songs like a song, `similar(flag, id)` (MusicRadio.swift).
             else if ('similar' in params) { method = 'similar'; args = [params.flag || '', params.similar]; }
             else if ('ids' in params) { method = 'detail'; args = [params.ids]; }
-            else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1']; }
+            // Yingxia extension: the choices of the home answer's `searchFilters` follow as a fourth argument, once any is made.
+            else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1', ...(params.filters ? [JSON.parse(params.filters)] : [])]; }
             else if ('t' in params) { method = 'category'; args = [params.t, params.pg || '1', true, params.filters ? JSON.parse(params.filters) : {}]; }
             else { method = 'home'; args = [true]; }
             if (typeof spider?.[method] !== 'function') {

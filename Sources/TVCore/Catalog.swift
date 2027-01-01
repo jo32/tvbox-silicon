@@ -69,9 +69,14 @@ public struct CategoryFilter: Identifiable, Hashable, Sendable, Codable {
         var value = value
         if let text = value?.string, let data = text.data(using: .utf8) { value = try? JSONDecoder().decode(JSONValue.self, from: data) }
         return (value?.object ?? [:]).compactMapValues { list in
-            let filters = (list.array ?? []).compactMap { $0.object.flatMap(CategoryFilter.init(json:)) }
+            let filters = group(list)
             return filters.isEmpty ? nil : filters
         }
+    }
+
+    /// One list of filters: a category's, or a home answer's `searchFilters`.
+    static func group(_ value: JSONValue?) -> [CategoryFilter] {
+        (value?.array ?? []).compactMap { $0.object.flatMap(CategoryFilter.init(json:)) }
     }
 
     /// The choices a category opens with: each filter's initial value, as other TVBox clients send them.
@@ -457,10 +462,13 @@ public struct CatalogPage: Sendable {
     public let categories: [Category]
     public let videos: [Video]
     public let pageCount: Int
+    /// The filters the source's search takes (Yingxia extension: a home answer's `searchFilters`, a list like one
+    /// category's `filters`). Their choices reach the script's `search` as a fourth argument, `extend`.
+    public let searchFilters: [CategoryFilter]
     /// The shape the answer gives its covers (TVBox `style`), width over height; nil when it gives none (#3622).
     public let coverRatio: Double?
     init(videos: [Video], pageCount: Int = 1) {
-        categories = []; self.videos = videos; self.pageCount = pageCount; coverRatio = nil
+        categories = []; self.videos = videos; self.pageCount = pageCount; searchFilters = []; coverRatio = nil
     }
     public init(json: [String: JSONValue], origin: URL) {
         let filters = CategoryFilter.all(json["filters"])
@@ -471,6 +479,7 @@ public struct CatalogPage: Sendable {
         }
         videos = (json["list"]?.array ?? []).compactMap { $0.object.flatMap { Video(json: $0, origin: origin) } }
         pageCount = max(1, json["pagecount"]?.int ?? 1)
+        searchFilters = CategoryFilter.group(json["searchFilters"])
         coverRatio = CoverShape.ratio(style: json["style"])
     }
 }
@@ -783,11 +792,16 @@ public struct CatalogClient: Sendable {
         }.filter { seen.insert($0.id).inserted }
         return (items, CatalogPage(json: json, origin: origin).categories)
     }
-    /// A search (`query`) or one page of a category, narrowed by the category's filter `choices` (key to value).
+    /// Whether a search can carry filter choices: only the app's own JavaScript runtime hands them to `search`.
+    public var takesSearchFilters: Bool { site.type == 3 && site.runtime == .javascript && !site.isCatPawOpen }
+    /// A search (`query`) or one page of a category, narrowed by its filter `choices` (key to value): the category's,
+    /// or the search's own (`CatalogPage.searchFilters`).
     public func list(category: String?, query: String, page: Int, filters choices: [String: String] = [:]) async throws -> CatalogPage {
         var params = ["pg": String(page)]
-        if !query.isEmpty { params["wd"] = query; params["quick"] = "false" }
-        else {
+        if !query.isEmpty {
+            params["wd"] = query; params["quick"] = "false"
+            if takesSearchFilters { params.merge(Self.filterParameters(choices, siteType: site.type)) { _, new in new } }
+        } else {
             params["ac"] = "detail"; params["t"] = category
             params.merge(Self.filterParameters(choices, siteType: site.type)) { _, new in new }
         }
