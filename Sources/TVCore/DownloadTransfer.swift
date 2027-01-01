@@ -358,9 +358,7 @@ struct Transfer: Sendable {
             done = plan.files.reduce(0) { $0 + ($1.ranged ? $1.done.count : 0) }
             total = plan.files.reduce(0) { $0 + $1.chunks }
         case .hls:
-            let present = plan.parts.compactMap { part -> Int64? in
-                (try? folder.appending(path: part.name).resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
-            }
+            let present = plan.parts.compactMap { savedSize(of: $0) }
             saved = present.reduce(0, +); done = present.count; total = plan.parts.count
         }
         meter.reset(received: saved, parts: done, total: total, expected: plan.expected)
@@ -378,7 +376,7 @@ struct Transfer: Sendable {
         case .file, .dash:
             for index in plan.files.indices { try await fetch(file: index, box: box, live: plan.kind == .file ? live : nil) }
         case .hls:
-            let pending = plan.parts.filter { !FileManager.default.fileExists(atPath: folder.appending(path: $0.name).path) }
+            let pending = plan.parts.filter { savedSize(of: $0) == nil }
             let queue = WorkQueue(pending)
             live.fetching(box, parts: queue)
             try await withThrowingTaskGroup(of: Void.self) { group in
@@ -389,11 +387,21 @@ struct Transfer: Sendable {
                             let target = folder.appending(path: part.name)
                             try await DownloadStream.exclusive(target.path) {
                                 // The player, playing this download, asked for the piece first and saved it.
-                                if let size = try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize {
-                                    meter.add(Int64(size))
+                                if let size = savedSize(of: part) {
+                                    meter.add(size)
                                 } else {
                                     var (data, _) = try await get([part.url], headers: plan.headers, range: part.range)
+                                    // An empty answer, or one that isn't the byte range asked for, is not the
+                                    // piece: saving it would count the download finished with a hole in it,
+                                    // as a chunk of a ranged file is checked (`fetch(chunk:of:...)`).
+                                    guard !data.isEmpty, part.range.map({ data.count == $0.count }) ?? true else {
+                                        meter.add(-Int64(data.count)); throw TransferError.incomplete
+                                    }
+                                    let received = data.count
                                     if part.transportStream { data = MediaPayload.transportStream(data) }
+                                    guard !data.isEmpty else {
+                                        meter.add(-Int64(received)); throw TransferError.incomplete
+                                    }
                                     try Self.writing { try data.write(to: target, options: .atomic) }
                                 }
                                 meter.finishedPart()
@@ -404,6 +412,16 @@ struct Transfer: Sendable {
                 try await group.waitForAll()
             }
         }
+    }
+
+    /// The bytes of a part already on disk, when they can be the whole part: an empty file, or one whose size
+    /// isn't its byte range's, is fetched again instead of counting as done. A transport-stream part was saved
+    /// with its disguise stripped, so its size is not its range's and only emptiness tells.
+    func savedSize(of part: TransferPlan.Part) -> Int64? {
+        guard let size = try? folder.appending(path: part.name).resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size > 0 else { return nil }
+        if let range = part.range, !part.transportStream, Int64(size) != Int64(range.count) { return nil }
+        return Int64(size)
     }
 
     private func fetch(file index: Int, box: PlanBox, live: LiveTransfer?) async throws {
