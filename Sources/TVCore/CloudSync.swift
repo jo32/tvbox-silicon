@@ -198,6 +198,12 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     var adoptingAccount = false
     /// Set by `rejoin()`: the next flush restores cloud items absent locally instead of stamping them removed.
     var rejoining = false
+    /// The ledger file was there but this build could not read it: a copy is kept beside it
+    /// (`DamagedFile.keep`) and the file itself is left alone until a flush can rebuild the ledger
+    /// from the cloud's copy (`recoverDamagedLedger`). Reading it as empty and noting what this
+    /// device holds would stamp every local item newer than another device's removal of it, so
+    /// deleted items came back on every device, and the first save destroyed the damaged bytes.
+    private var ledgerDamaged = false
     /// The cloud's copy was sent back only to rename its items (`migrateID`) since launch.
     private var rewrote = false
     /// The cloud bytes this channel last merged or pushed, and whether there were any. A flush that finds the
@@ -215,7 +221,26 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         self.key = key; self.file = file; self.delay = delay; self.limit = limit; self.current = current; self.apply = apply
         self.migrateID = migrateID
         self.modifiedAt = modifiedAt; self.movedAt = movedAt; self.combining = combining
-        ledger = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(CloudSyncLedger<Value>.self, from: $0) } ?? CloudSyncLedger()
+        if let data = try? Data(contentsOf: file) {
+            if let decoded = try? JSONDecoder().decode(CloudSyncLedger<Value>.self, from: data) {
+                ledger = decoded
+            } else {
+                // There, but unreadable (truncated, or written by a newer build): not an empty ledger.
+                ledger = CloudSyncLedger()
+                ledgerDamaged = true
+                if data.isEmpty {
+                    Diagnostics.shared.record(.warning, "icloud", "\(file.lastPathComponent) is empty; sync of \(key) waits for the cloud copy")
+                } else {
+                    DamagedFile.keep(data, of: file)
+                }
+            }
+        } else if FileManager.default.fileExists(atPath: file.path) {
+            ledger = CloudSyncLedger()
+            ledgerDamaged = true
+            Diagnostics.shared.record(.warning, "icloud", "\(file.lastPathComponent) can't be read; sync of \(key) waits for the cloud copy")
+        } else {
+            ledger = CloudSyncLedger()
+        }
     }
 
     /// Rename live keys and tombstones together so migration cannot resurrect a removal. `removed` holds the new names
@@ -240,7 +265,12 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         if adoptingAccount {
             // Nothing goes up until the new account's own copy has been read: one this build cannot read is
             // left alone and tried again, never replaced with what the old account left here (#2347).
-            if adopt(cloud, cutoff: cutoff, now: now) { adoptingAccount = false; rejoining = false }
+            // Adopting replaces the ledger whole, so it also settles a damaged one.
+            if adopt(cloud, cutoff: cutoff, now: now) { adoptingAccount = false; rejoining = false; ledgerDamaged = false }
+            return
+        }
+        if ledgerDamaged {
+            recoverDamagedLedger(cloud, cutoff: cutoff, now: now)
             return
         }
         let remoteData = cloud.data(forKey: key)
@@ -277,6 +307,41 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         guard rewrite || ledger != remote else { lastRemote = remoteData; hasSeenRemote = true; return }
         if rewrite { rewrote = true }
         remember(push(cloud))
+    }
+
+    /// The ledger file could not be read, so what this device holds cannot be told apart from what
+    /// another device already removed: the cloud's copy is the ledger again, and only an item the
+    /// cloud has never heard of is taken from here, as an addition. An item the cloud holds removed
+    /// stays removed here, however new noting it here would have stamped it. A cloud copy this
+    /// build cannot read leaves everything as it is, damaged file included, and the next flush
+    /// tries again; a kind the cloud has never held has nothing to rebuild from, so what this
+    /// device holds is noted and pushed as on a first sync (the damaged bytes stay kept beside
+    /// the file either way).
+    private func recoverDamagedLedger(_ cloud: any CloudValueStore, cutoff: Date, now: Date) {
+        guard let data = cloud.data(forKey: key) else {
+            ledgerDamaged = false
+            rejoining = false
+            let noted = ledger.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining)
+            save()
+            if noted { remember(push(cloud)) } else { lastRemote = nil; hasSeenRemote = true }
+            return
+        }
+        guard var remote = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return }
+        remote.useModificationDates(modifiedAt)
+        remote.prune(before: cutoff)
+        var held = Set<String>()
+        let rewrite = migrate(&remote, removed: remote.removed, held: &held)
+        let local = held.isEmpty ? current() : current().filter { !held.contains($0.key) }
+        var additions = CloudSyncLedger<Value>()
+        let noted = additions.note(local.filter { remote.records[$0.key] == nil }, now: now,
+                                   modifiedAt: modifiedAt, movedAt: movedAt, combining: combining)
+        ledger = remote
+        ledger.merge(additions, movedAt: movedAt, combining: combining)
+        ledgerDamaged = false
+        rejoining = false
+        save()
+        if ledger.values != local { apply(ledger.live) }
+        if rewrite || noted { remember(push(cloud)) } else { lastRemote = data; hasSeenRemote = true }
     }
 
     func adoptAccount() { adoptingAccount = true }

@@ -305,3 +305,47 @@ import Testing
     phone.sync.flush(); tv.sync.flush()
     #expect(tv.names == ["b": "Beta"])
 }
+
+/// A ledger file that can't be read is not an empty ledger: noting what this device still holds
+/// would stamp it newer than another device's removal and bring the deleted item back everywhere,
+/// and the first save would destroy the damaged bytes. The cloud's copy rebuilds the ledger, an
+/// item only this device has is kept as an addition, and a copy of the damaged bytes stays beside it.
+@Test @MainActor func aDamagedLedgerIsRebuiltFromTheCloudAndDoesNotResurrectRemovals() throws {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud, names: ["a": "Alpha", "b": "Beta"]), tv = Device(cloud)
+    phone.sync.flush(); tv.sync.flush()
+    tv.names["a"] = nil
+    tv.sync.flush()
+    // The phone's ledger is damaged before it ever sees the removal; it still holds both names,
+    // and one the cloud has never heard of.
+    let ledgerFile = phone.directory.appending(path: "names.json")
+    try Data("not a ledger".utf8).write(to: ledgerFile)
+    let recovered = Device(cloud, names: ["a": "Alpha", "b": "Beta", "c": "Gamma"],
+                           directory: phone.directory, defaults: phone.defaults)
+    recovered.sync.flush(); tv.sync.flush()
+    #expect(recovered.names == ["b": "Beta", "c": "Gamma"])
+    #expect(tv.names == ["b": "Beta", "c": "Gamma"])
+    let kept = try FileManager.default.contentsOfDirectory(atPath: phone.directory.path)
+    #expect(kept.contains { $0.hasPrefix("names.json.corrupt-") })
+    // The rebuilt ledger is saved and syncs on as usual: a removal now travels.
+    recovered.names["b"] = nil
+    recovered.sync.flush(); tv.sync.flush()
+    #expect(tv.names == ["c": "Gamma"])
+}
+
+/// While the cloud's copy can't be read either, a damaged ledger pauses its kind: nothing is
+/// pushed over the cloud copy and the damaged file is left exactly as it was.
+@Test @MainActor func aDamagedLedgerWithAnUnreadableCloudCopyWaits() throws {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud, names: ["a": "Alpha"])
+    phone.sync.flush()
+    let unreadable = Data("not a ledger".utf8)
+    cloud.values["sync.names"] = unreadable
+    let ledgerFile = phone.directory.appending(path: "names.json")
+    try Data("damaged".utf8).write(to: ledgerFile)
+    let recovered = Device(cloud, names: ["a": "Alpha"], directory: phone.directory, defaults: phone.defaults)
+    recovered.sync.flush()
+    #expect(cloud.values["sync.names"] == unreadable)
+    #expect(try Data(contentsOf: ledgerFile) == Data("damaged".utf8))
+    #expect(recovered.names == ["a": "Alpha"])
+}
