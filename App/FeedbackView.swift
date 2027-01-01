@@ -1277,12 +1277,10 @@ private struct FeedbackElsewhere: View {
                     row(issue)
                 }
             }
-            #if os(iOS)
-            .background { SettingsStyle.glassPlate(radius: 14) }
-            #else
+            // Not glass, as the list above: Show All makes this card many screens tall, and glass that size
+            // flickers and goes blank (#11160).
             .background { Self.card.fill(FeedbackPage.fill) }
             .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
-            #endif
             if shown.count < issues.count {
                 Button(L10n.text("Show All")) { showsAll = true }
                     .buttonStyle(.borderless).font(.callout).padding(.horizontal, 4)
