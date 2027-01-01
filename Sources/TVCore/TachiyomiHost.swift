@@ -64,6 +64,9 @@ enum TachiyomiHost {
             Diagnostics.shared.record(.info, "tachiyomi.call",
                                       "source=\(key) \(params["op"] ?? "") ok \(started.duration(to: .now))")
             return value
+        } catch is CancellationError {
+            // A page the viewer left or a search they replaced: not the source's failure.
+            throw CancellationError()
         } catch {
             Diagnostics.shared.record(.error, "tachiyomi.call",
                                       "source=\(key) \(params["op"] ?? "") failed: \(error.localizedDescription.prefix(300))")

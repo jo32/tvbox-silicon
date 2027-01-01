@@ -392,13 +392,13 @@ private struct MusicLibraryTile: View {
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: 0)
                 Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
-                if let detail = item.detail {
-                    Text(detail).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                }
+                // Keep the names level even when only Podcasts has a second line (#9670).
+                Text(item.detail ?? " ").font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                    .accessibilityHidden(item.detail == nil)
             }
-            .padding(12)
+            .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
             .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))

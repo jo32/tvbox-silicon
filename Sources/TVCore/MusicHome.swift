@@ -94,10 +94,10 @@ public enum MusicHomeSource: Hashable, Sendable, Identifiable {
         return extras.map(\.id).joined(separator: "\n")
     }
 
-    /// Every source with a home to show: the catalogs, the sources marked music in the subscription's order, then the
+    /// Every source with a home to show: the catalogs, the sources marked music in Play Order's order (#6891), then the
     /// enabled extensions with charts or playlists.
     public static var available: [MusicHomeSource] {
-        catalogs.map { .catalog($0) } + MusicSpiders.shared.all.map { .spider($0.id) }
+        catalogs.map { .catalog($0) } + MusicSearchOrder.providers(in: .current).compactMap(\.spiderID).map { .spider($0) }
             + MusicExtensionLibrary.shared.enabled.filter { $0.has("getConfig") }.map { .ext($0.id) }
     }
 }

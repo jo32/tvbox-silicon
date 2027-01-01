@@ -327,7 +327,7 @@ extension View {
 }
 
 /// Settings › Bangumi. Signed out: one button that goes for the token and one field that takes it, signing in as soon as it is
-/// pasted. Signed in: who it is, their numbers, and what they are reading.
+/// pasted. Signed in: who it is, their numbers, and their anime and books.
 struct BangumiAccountView: View {
     @State private var user: BangumiUser?
     @State private var overview: BangumiOverview?
@@ -341,23 +341,30 @@ struct BangumiAccountView: View {
 
     var body: some View {
         page
-            .task { user = await BangumiClient.shared.user; loaded = true }
+            .task { setUser(await BangumiClient.shared.user); loaded = true }
             // Again after each thing Bangumi was told, so what was just watched or read is there.
             .onReceive(NotificationCenter.default.publisher(for: .bangumiProgressChanged).receive(on: RunLoop.main)) { _ in changes += 1 }
             .task(id: "\(user?.username ?? "") \(changes)") {
-                guard user != nil else { overview = nil; return }
+                guard let account = user else { return }
                 // What couldn't be sent before has another try.
                 BangumiSync.shared.flush()
                 let found = try? await BangumiClient.shared.overview()
                 // A token Bangumi no longer takes has signed out meanwhile.
                 let still = await BangumiClient.shared.user
-                guard !Task.isCancelled else { return }
-                withAnimation(.smooth) { if let found { overview = found }; user = still }
+                guard !Task.isCancelled, user == account else { return }
+                withAnimation(.smooth) {
+                    if still == account, let found { overview = found }
+                    else { setUser(still) }
+                }
             }
     }
 
+    private func setUser(_ signed: BangumiUser?) {
+        if signed != user { overview = nil; user = signed }
+    }
+
     private func signOut() {
-        withAnimation(.smooth) { user = nil }
+        withAnimation(.smooth) { setUser(nil) }
         Task { await BangumiClient.shared.signOut() }
     }
 
@@ -368,7 +375,7 @@ struct BangumiAccountView: View {
             do {
                 let signed = try await BangumiClient.shared.signIn(token: token)
                 token = ""
-                withAnimation(.smooth) { user = signed }
+                withAnimation(.smooth) { setUser(signed) }
             } catch { self.error = error.localizedDescription }
             working = false
         }
@@ -529,6 +536,12 @@ struct BangumiAccountView: View {
             if user.username != user.nickname { Text("@" + user.username).font(.subheadline).foregroundStyle(.secondary).padding(.top, 3) }
             section(L10n.text("Anime"), animeNumbers).padding(.top, 26)
             if let watching = overview?.watching, !watching.isEmpty { shelf(watching, title: Bangumi.Status.reading.animeTitle, anime: true).padding(.top, 20).transition(.opacity) }
+            if let overview, !overview.toWatch.isEmpty {
+                let count = overview.toWatch.count
+                let total = overview.animeCounts[.planned] ?? count
+                let title = Bangumi.Status.planned.animeTitle + (count < total ? " · " + L10n.text("%lld of %lld", count, total) : "")
+                shelf(overview.toWatch, title: title, anime: true).padding(.top, 20).transition(.opacity)
+            }
             section(L10n.text("Novels and Comics"), bookNumbers).padding(.top, 34)
             if let reading = overview?.reading, !reading.isEmpty { shelf(reading, title: Bangumi.Status.reading.title).padding(.top, 20).transition(.opacity) }
             Text(Self.note).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)

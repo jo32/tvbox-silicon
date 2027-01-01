@@ -100,3 +100,26 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
     let whole = a.filtered(sites: true, live: true)
     #expect(whole.sites.count == 1 && whole.lives.count == 1)
 }
+
+@Test func aDirectoryBatchClearsOnlyItsSwitchedOffEntries() throws {
+    let directory = URL(string: "https://dir.example/list.json")!
+    let data = try JSONSerialization.data(withJSONObject: ["urls": [
+        ["name": "A", "url": "https://a.example/one.json"],
+        ["name": "B", "url": "https://b.example/two.json"],
+        ["name": "C", "url": "https://c.example/three.json"],
+    ]])
+    var entries = try #require(Subscription.directory(data, origin: directory))
+    #expect(entries.count == 3 && entries.allSatisfy { !$0.enabled && $0.directory == directory.absoluteString })
+    // One turned on is the viewer's now; a subscription added on its own is never swept up.
+    entries[0].enabled = true
+    let own = SubscriptionEntry(address: "https://own.example/x.json", enabled: false)
+    let batch = entries[1].switchedOffFromSameDirectory(in: entries + [own])
+    #expect(batch.map(\.address) == [entries[1].address, entries[2].address])
+    #expect(own.switchedOffFromSameDirectory(in: entries + [own]).isEmpty)
+    // The directory it came from survives saving; an older save without it still loads.
+    let saved = try JSONDecoder().decode(SubscriptionEntry.self, from: JSONEncoder().encode(entries[1]))
+    #expect(saved.directory == directory.absoluteString)
+    let older = try JSONDecoder().decode(SubscriptionEntry.self,
+                                         from: Data(#"{"address":"https://a.example/one.json","enabled":false}"#.utf8))
+    #expect(older.directory == nil && !older.enabled)
+}
