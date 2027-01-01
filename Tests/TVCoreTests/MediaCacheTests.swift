@@ -74,3 +74,9 @@ import Testing
     }
     #expect(cache.summary(now: now).bytes == 0)
 }
+
+@Test func emptySummaryIsAllZeroesUntilMeasured() {
+    // The Local Cache page shows this before its off-main-thread measure lands (#11663).
+    let empty = MediaCache.Summary.empty
+    #expect(empty.bytes == 0 && empty.artwork == 0 && empty.danmaku == 0 && empty.lookups == 0 && empty.catalogs == 0)
+}
