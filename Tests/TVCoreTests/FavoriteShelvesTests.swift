@@ -74,3 +74,35 @@ private func show(_ id: String, _ name: String, source: String = "Source", origi
         #expect(older.favoriteFolders == nil && older.favoritePins == nil)
     }
 }
+
+/// Unliking by any path leaves the pin and the folders too, as `toggle` and `remove` already did:
+/// a live channel dropped with its subscription, a song unstarred by its server (`setLiked`), and
+/// songs unliked in bulk. Kept favorites keep theirs.
+@Test @MainActor func everyUnlikePathForgetsPinsAndFolders() throws {
+    try withFavorites { favorites, _ in
+        var gone = Channel(name: "Gone", group: "TV", url: URL(string: "https://example.com/gone.m3u8")!)
+        gone.sourceID = "removed"
+        var kept = Channel(name: "Kept", group: "TV", url: URL(string: "https://example.com/kept.m3u8")!)
+        kept.sourceID = "other"
+        let liveGone = FavoriteItem.live(gone), liveKept = FavoriteItem.live(kept)
+        let starred = MusicTrack(platform: .qq, songID: "1", title: "Starred", artists: ["A"])
+        let bulk = MusicTrack(platform: .qq, songID: "2", title: "Bulk", artists: ["A"])
+        let songKept = MusicTrack(platform: .qq, songID: "3", title: "Kept Song", artists: ["A"])
+        favorites.toggle(liveGone); favorites.toggle(liveKept)
+        favorites.setLiked(starred, true)
+        _ = favorites.like([bulk, songKept])
+        let all = [liveGone, liveKept, .music(starred), .music(bulk), .music(songKept)]
+        for item in all { favorites.pin(item) }
+        let folder = try #require(favorites.createFolder(named: "F", with: all))
+        #expect(favorites.pins.count == 5 && favorites.folder(id: folder)?.keys.count == 5)
+
+        favorites.removeLive(sourceIDs: ["removed"])
+        favorites.setLiked(starred, false)
+        #expect(favorites.unlike([bulk]) == 1)
+
+        let remaining = [liveKept.key, FavoriteItem.music(songKept).key]
+        #expect(Set(favorites.pins) == Set(remaining))
+        #expect(Set(favorites.folder(id: folder)?.keys ?? []) == Set(remaining))
+        #expect(Set(favorites.items.map(\.key)) == Set(remaining))
+    }
+}

@@ -550,15 +550,17 @@ extension FavoriteItem {
     /// favorites with no source are matched by address, so a channel re-liked from another source is left alone.
     public func removeLive(sourceIDs: Set<String> = [], channelIDs: Set<String> = []) {
         guard !sourceIDs.isEmpty || !channelIDs.isEmpty else { return }
-        let before = items.count
+        var gone = Set<String>()
         items.removeAll { item in
             guard case .live(let channel) = item else { return false }
-            if let sourceID = channel.sourceID { return sourceIDs.contains(sourceID) }
-            return channelIDs.contains(channel.id)
+            let drop = channel.sourceID.map(sourceIDs.contains) ?? channelIDs.contains(channel.id)
+            if drop { gone.insert(item.key) }
+            return drop
         }
-        guard items.count != before else { return }
+        guard !gone.isEmpty else { return }
         persist()
         notifyChange()
+        forgetShelves(gone)
     }
 
     /// Called after the listener likes (true) or unlikes a song: a song of their own server is starred there (#4817).
@@ -569,9 +571,11 @@ extension FavoriteItem {
         let item = FavoriteItem.music(track)
         let index = items.firstIndex { $0.matches(item) }
         guard liked != (index != nil) else { return }
-        if let index { items.remove(at: index) } else { items.insert(item, at: 0) }
+        var removedKey: String?
+        if let index { removedKey = items.remove(at: index).key } else { items.insert(item, at: 0) }
         persist()
         notifyChange()
+        if let removedKey { forgetShelves([removedKey]) }
     }
 
     /// Every item by its key, as iCloud sync compares them: all but own songs, which `ownSongSyncValues` carries.
@@ -812,6 +816,7 @@ extension FavoriteItem {
         items.removeAll { keys.contains($0.key) }
         persist()
         notifyChange()
+        forgetShelves(Set(removed.map(\.key)))
         for case .music(let track) in removed { Self.musicToggled?(track, false) }
         return removed.count
     }
