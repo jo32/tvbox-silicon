@@ -889,6 +889,7 @@
 "Completeness" = "収録状態";
 "Complete" = "フルバージョン";
 "Preview" = "試聴版";
+"Visual Preview" = "プレビュー";
 "Unknown" = "不明";
 "Unavailable" = "利用不可";
 "Lossy fallback" = "非可逆音質へのフォールバック";
@@ -1676,6 +1677,7 @@
 "Anime" = "アニメ";
 "Nothing Airing" = "この日の放送はありません";
 "Couldn't load the airing schedule." = "放送スケジュールを読み込めませんでした。";
+"Couldn't load the picture." = "画像を読み込めませんでした。";
 "Data:" = "データ提供：";
 "The schedule sources can't be reached right now, so this is an older copy." = "スケジュールの提供元に接続できないため、以前のデータを表示しています。";
 "Full Schedule" = "すべてのスケジュール";

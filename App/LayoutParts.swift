@@ -72,11 +72,13 @@ enum LayoutPick: Hashable, Identifiable {
 struct LayoutPhoto: View {
     let url: URL?
     var pixels = 900
+    /// Says that one from the store is still on its way, or didn't come: a slow network left an empty phone.
+    var tells = false
     @State private var local: UIImage?
     var body: some View {
         Color.primary.opacity(0.06).overlay {
             if let url, url.isFileURL { if let local { Image(uiImage: local).resizable().scaledToFill().transition(.opacity) } }
-            else if let url { PosterImage(url: url, symbol: nil, pixels: pixels) }
+            else if let url { LayoutSentPhoto(url: url, pixels: pixels, tells: tells).id(url) }
         }
         .task(id: url) {
             guard let url, url.isFileURL else { return }
@@ -84,6 +86,28 @@ struct LayoutPhoto: View {
             let image = await UIImage(contentsOfFile: url.path())?.byPreparingThumbnail(ofSize: url.lastPathComponent == "player.jpg" ? CGSize(width: side, height: side * 0.46) : CGSize(width: side * 0.46, height: side))
             withAnimation(.easeOut(duration: 0.25)) { local = image }
         }
+    }
+}
+
+private struct LayoutSentPhoto: View {
+    let url: URL, pixels: Int, tells: Bool
+    /// Known once it is there.
+    @State private var aspect: CGFloat?
+    @State private var failed = false
+    @State private var tries = 0
+    var body: some View {
+        PosterImage(url: url, symbol: nil, aspect: $aspect, pixels: pixels, onFailure: { failed = true }).id(tries)
+            .overlay {
+                if tells, aspect == nil {
+                    if !failed { ProgressView() }
+                    else if pixels > 620 {
+                        Button { failed = false; tries += 1 } label: {
+                            VStack(spacing: 10) { Image(systemName: "wifi.exclamationmark").font(.title2); Text(L10n.text("Couldn't load the picture.")).font(.footnote); Text(L10n.text("Try Again")).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(height: 36).background(.primary.opacity(0.1), in: Capsule()) }
+                                .multilineTextAlignment(.center).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+                        }.buttonStyle(.plain)
+                    } else { Image(systemName: "wifi.exclamationmark").font(.title3).foregroundStyle(.secondary) }
+                }
+            }
     }
 }
 
@@ -96,7 +120,7 @@ struct LayoutPhone: View {
     static func height(_ width: CGFloat) -> CGFloat { width * LayoutPreview.size.height / LayoutPreview.size.width }
     var body: some View {
         let long = Self.height(width), side = page == .player, radius = width * 0.135
-        LayoutPhoto(url: url, pixels: width > 170 ? 1200 : 620)
+        LayoutPhoto(url: url, pixels: width > 170 ? 1200 : 620, tells: true)
             .overlay {
                 if let failure { VStack(spacing: 8) { Image(systemName: "exclamationmark.triangle").font(.title3); if width > 170 { Text(failure).font(.caption).multilineTextAlignment(.center).lineLimit(6) } }.foregroundStyle(.secondary).padding(14) }
                 else if url == nil { ProgressView() }

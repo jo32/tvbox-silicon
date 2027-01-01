@@ -891,6 +891,7 @@
 "Completeness" = "Completeness";
 "Complete" = "Complete";
 "Preview" = "Preview";
+"Visual Preview" = "Preview";
 "Unknown" = "Unknown";
 "Unavailable" = "Unavailable";
 "Lossy fallback" = "Lossy fallback";
@@ -1680,6 +1681,7 @@
 "Anime" = "Anime";
 "Nothing Airing" = "Nothing Airing";
 "Couldn't load the airing schedule." = "Couldn't load the airing schedule.";
+"Couldn't load the picture." = "Couldn't load the picture.";
 "Data:" = "Data:";
 "The schedule sources can't be reached right now, so this is an older copy." = "The schedule sources can't be reached right now, so this is an older copy.";
 "Full Schedule" = "Full Schedule";

@@ -889,6 +889,7 @@
 "Completeness" = "完整性";
 "Complete" = "完整版";
 "Preview" = "試聽片段";
+"Visual Preview" = "預覽";
 "Unknown" = "未知";
 "Unavailable" = "無法使用";
 "Lossy fallback" = "有損降級";
@@ -1676,6 +1677,7 @@
 "Anime" = "動畫";
 "Nothing Airing" = "當天沒有播出";
 "Couldn't load the airing schedule." = "無法載入播出時間表。";
+"Couldn't load the picture." = "無法載入圖片。";
 "Data:" = "資料來源：";
 "The schedule sources can't be reached right now, so this is an older copy." = "暫時無法連接時間表來源，以下為較早的版本。";
 "Full Schedule" = "完整時間表";

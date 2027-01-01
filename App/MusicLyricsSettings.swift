@@ -355,7 +355,7 @@ struct MusicLyricsPreview: View {
         .clipShape(.rect(cornerRadius: 12))
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.text("Preview"))
+        .accessibilityLabel(L10n.text("Visual Preview"))
     }
 }
 
