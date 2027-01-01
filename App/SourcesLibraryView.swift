@@ -1048,6 +1048,9 @@ struct SourcesLibraryView: View {
                         .contextMenu {
                             if let folder = group.folderID.flatMap(store.sourceFolders.folder(id:)) {
                                 SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) }
+                                // The same switch as in the sort menu, where the grouped subscription still
+                                // showing outside its group is seen (#11625, #11367).
+                                Toggle(L10n.text("Hide Grouped Subscriptions"), menuIcon: "eye.slash", isOn: $hidesGrouped)
                             }
                             // A channel is removed from its own subscription, whose card sits far down the
                             // list; the Telegram card is where the channel shows, so its menu offers each
