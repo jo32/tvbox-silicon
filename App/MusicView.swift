@@ -921,6 +921,8 @@ struct MusicTrackRow: View {
     let track: MusicTrack
     /// Its place in an album or playlist, shown instead of the cover.
     var number: Int?
+    /// A chart's place, with the cover beside it: every song is another album's, unlike an album's own list (#11559).
+    var artworkBesideNumber = false
     /// The heart at the row's end, which likes the song in one tap (#3182, #5108); on Apple TV a mark on a liked song, as
     /// the remote likes from the row's menu. Off when the list draws its own heart beside the row.
     var showsFavoriteMark = true
@@ -968,10 +970,11 @@ struct MusicTrackRow: View {
         #elseif os(iOS)
         return ZStack(alignment: .leading) {
             playButton
-            if !picking, number == nil, let openRoute, MusicAlbumLookup.hasAlbumID(track),
+            if !picking, number == nil || artworkBesideNumber, let openRoute, MusicAlbumLookup.hasAlbumID(track),
                albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
                 MusicAlbumCoverButton(track: track, size: MusicLayout.art, openRoute: openRoute)
                     .frame(width: MusicLayout.art, height: MusicLayout.art)
+                    .offset(x: artworkBesideNumber ? MusicLayout.art * 0.6 + MusicLayout.gap : 0)
             }
         }
         // The row itself has no background on iOS, so the system's own preview let the rows under it show through
@@ -990,10 +993,11 @@ struct MusicTrackRow: View {
         #else
         return ZStack(alignment: .leading) {
             playButton
-            if !picking, number == nil, let openRoute, MusicAlbumLookup.hasAlbumID(track),
+            if !picking, number == nil || artworkBesideNumber, let openRoute, MusicAlbumLookup.hasAlbumID(track),
                albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
                 MusicAlbumCoverButton(track: track, size: MusicLayout.art, openRoute: openRoute)
                     .frame(width: MusicLayout.art, height: MusicLayout.art)
+                    .offset(x: artworkBesideNumber ? MusicLayout.art * 0.6 + MusicLayout.gap : 0)
             }
         }
         .contextMenu {
@@ -1018,6 +1022,7 @@ struct MusicTrackRow: View {
             if let number {
                 Text("\(number)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     .frame(width: MusicLayout.art * 0.6, alignment: .trailing)
+                if artworkBesideNumber { MusicArtwork(url: track.artwork, size: MusicLayout.art) }
             } else {
                 MusicArtwork(url: track.artwork, size: MusicLayout.art)
             }
@@ -1025,14 +1030,14 @@ struct MusicTrackRow: View {
                 Text(track.displayTitle).font(.headline).lineLimit(1)
                     .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                 #if os(tvOS)
-                Text([soloOnPage ? nil : track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([soloOnPage ? nil : track.displayArtistLine, number == nil || artworkBesideNumber ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
                 // The line under a song is plain text in a list: taps meant for the song kept landing on the
                 // artist or album link instead of playing it (#9269, #8661, #8114, #9112), even after the line
                 // moved 3 pt lower and the separator gained dead ground. The whole row plays the song; Go to
                 // Artist and Go to Album stay in the row's menu, and Now Playing's line still links.
-                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: false)
+                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil || artworkBesideNumber, linked: false)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #endif
             }
@@ -1061,7 +1066,7 @@ struct MusicTrackRow: View {
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, number == nil ? 6 : 10)
+        .padding(.vertical, number == nil || artworkBesideNumber ? 6 : 10)
         .contentShape(Rectangle())
     }
 
