@@ -330,7 +330,9 @@ import TVCore
         #else
         explorable = enabledSources.filter(\.explorable)
         #endif
-        audioExplorable = NovelSource.audioExplorable(explorable)
+        // From every enabled source, not `explorable`: on Apple TV that list leaves audiobook sources
+        // out for Novels, which emptied this one and the Audiobooks page's source row with it (#10045).
+        audioExplorable = NovelSource.audioExplorable(enabledSources)
         audioSearchable = NovelSource.audioSearchable(searchable)
         var counts: [String: Int] = [:]
         for source in searchable { for group in source.groups { counts[group, default: 0] += 1 } }
