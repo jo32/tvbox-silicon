@@ -81,6 +81,17 @@ import TVCore
     /// ASS/SSA the app draws itself through libass (#576 M3): a chosen ASS file, or the item's own ASS track of a
     /// repackaged Matroska file. While it shows, `lines` stays empty.
     @ObservationIgnored let styled = StyledSubtitles()
+    /// Where the item's ASS track stops being whole, while libass draws it: its events ran past the budget
+    /// (`StyledSubtitleEvents.firstDroppedStart`), so from there the plain lines take over (`advance`).
+    @ObservationIgnored private var styledTruncatedFrom: (() -> Int64?)?
+    /// That track, once its plain lines have taken over, by name: it isn't drawn styled again for this item,
+    /// not even after a seek back before the dropped events.
+    @ObservationIgnored private var styledFallbackTrack: String?
+    /// The plain lines AVPlayer handed over while libass drew the track, kept so the fallback shows the line
+    /// already up instead of waiting for the next cue.
+    @ObservationIgnored private var suppressedLines: [String] = []
+    /// The secondary track's plain lines took over the same way; it isn't drawn styled again either.
+    @ObservationIgnored private var secondaryStyledFallback = false
     /// Whether the player's clock must tick for the subtitles (`advance`): a file or styled subtitles show.
     var needsClock: Bool { document != nil || styled.isActive || secondaryTrackID != nil || secondary?.needsClock == true }
     /// Runs when `needsClock` may have changed without a file being chosen (an ASS track came or went).
@@ -128,6 +139,10 @@ import TVCore
         lines = []
         pictureSize = .zero
         lookedForStyled = false
+        styledTruncatedFrom = nil
+        styledFallbackTrack = nil
+        suppressedLines = []
+        secondaryStyledFallback = false
         if styled.trackName != nil { styled.show(nil); clockChanged() }
         schedule.reset()
         heard.reset()
@@ -175,7 +190,13 @@ import TVCore
             guard let item, item.outputs.contains(where: { $0 === output }), document == nil else { return }
             // An ASS track libass draws: its plain lines stay off screen. The first lines tell which track is on.
             if !lookedForStyled { lookedForStyled = true; lookForStyledTrack() }
-            if styled.trackName != nil { if !self.lines.isEmpty { self.lines = [] }; return }
+            if styled.trackName != nil {
+                // Kept, not shown: if the ASS events ran past their budget, these plain lines take over from
+                // the first dropped event (`advance`), starting with the line already up.
+                suppressedLines = style.script.convert(handed)
+                if !self.lines.isEmpty { self.lines = [] }
+                return
+            }
             // Converted here, once (#2725): what the schedule holds and the screen shows is already in the chosen script.
             let lines = style.script.convert(handed)
             heard.record(lines.joined(separator: "\n"), at: itemTime.seconds)
@@ -196,6 +217,13 @@ import TVCore
         if secondaryTrackID != nil, time.isFinite {
             lastAdvanced = time
             let sourceTime = timing.source(at: time)
+            if styled.isActive, let from = secondaryTrack?.truncatedFrom?(), sourceTime >= from {
+                // The ASS events ran past their budget: libass has nothing from here on, so the track's plain
+                // lines (kept without that budget) show instead of nothing.
+                secondaryStyledFallback = true
+                styled.show(nil)
+                Diagnostics.shared.record(.warning, "subtitles", "ass over budget: secondary plain text from \(from / 1_000_000)s")
+            }
             if styled.isActive {
                 styled.render(at: sourceTime)
             } else {
@@ -218,8 +246,23 @@ import TVCore
         if styled.trackName != nil, time.isFinite {
             // The item's own ASS track: AVPlayer's clock, less the subtitle delay (#599).
             lastAdvanced = time
-            styled.render(at: Int64(((time - delay) * 1_000_000).rounded()))
-            return
+            let styledTime = Int64(((time - delay) * 1_000_000).rounded())
+            guard let from = styledTruncatedFrom?(), styledTime >= from else {
+                styled.render(at: styledTime)
+                return
+            }
+            // The ASS events ran past their budget: libass has nothing from here on, so AVPlayer's plain lines
+            // for the same track (kept without that budget) show instead of nothing, starting with the line
+            // already up. With a delay the schedule takes over from the next hand-over.
+            styledFallbackTrack = styled.trackName
+            styledTruncatedFrom = nil
+            styled.show(nil)
+            clockChanged()
+            Diagnostics.shared.record(.warning, "subtitles", "ass over budget: plain text from \(from / 1_000_000)s")
+            if !schedules {
+                if lines != suppressedLines { lines = suppressedLines }
+                return
+            }
         }
         guard schedules, time.isFinite else { return }
         // A seek is the schedule's to tell: it clears the line and what waited for the old place.
@@ -246,6 +289,7 @@ import TVCore
         secondaryTrackID = nil
         secondaryText = nil
         secondaryTrack = nil
+        secondaryStyledFallback = false
         self.timing = timing
         guard document != self.document || hadTrack else { return }
         self.document = document
@@ -282,7 +326,7 @@ import TVCore
         if let document {
             showStyled(document, at: lastAdvanced)
         } else if let secondaryTrack, secondaryTrackID != nil {
-            styled.show(translator == nil ? secondaryTrack.make?() : nil, track: secondaryTrack.name)
+            styled.show(translator == nil && !secondaryStyledFallback ? secondaryTrack.make?() : nil, track: secondaryTrack.name)
         }
         lines = []
         clockChanged()
@@ -332,6 +376,8 @@ import TVCore
         var id: String { "\(position):\(name)" }
         var title: String
         fileprivate let make: (() -> (any StyledSubtitleSource)?)?
+        /// Where an ASS track stops being whole (its events ran past the budget), for the plain-text fallback.
+        fileprivate let truncatedFrom: (() -> Int64?)?
         fileprivate let texts: ((Int64) -> [String])?
         /// The cues between two times, which the assistant translates ahead of the playhead.
         fileprivate var window: ((Int64, Int64) -> [SubtitleDocument.Cue])?
@@ -342,12 +388,13 @@ import TVCore
         let styled = styledTracks(url).map { track in
             let fallback = textTracks.first { $0.position == track.position }
             return SecondaryTrack(name: track.name, position: track.position, title: track.name, make: track.make,
+                                  truncatedFrom: track.truncatedFrom,
                                   texts: fallback.map { text in { text.texts(at: $0) } },
                                   window: fallback.map { text in { text.cues(from: $0, to: $1) } })
         }
         let positions = Set(styled.map(\.position))
         let text = textTracks.filter { !positions.contains($0.position) }.map { track in
-            SecondaryTrack(name: track.name, position: track.position, title: track.name, make: nil, texts: { track.texts(at: $0) },
+            SecondaryTrack(name: track.name, position: track.position, title: track.name, make: nil, truncatedFrom: nil, texts: { track.texts(at: $0) },
                            window: { track.cues(from: $0, to: $1) })
         }
         return (styled + text).sorted { $0.position < $1.position }
@@ -358,6 +405,7 @@ import TVCore
         secondaryTrackID = track.id
         secondaryText = track.texts
         secondaryTrack = track
+        secondaryStyledFallback = false
         schedule.reset()
         lines = []
         self.timing = timing
@@ -371,6 +419,7 @@ import TVCore
     /// An ASS/SSA file is drawn by libass when it starts here; otherwise (or for any other format) as plain lines.
     /// The script is read off the main thread: a karaoke-heavy one runs to megabytes.
     private func showStyled(_ document: SubtitleDocument?, at time: Double?) {
+        styledTruncatedFrom = nil
         styled.show(nil)
         guard let document, let script = document.styledScript, ASSRenderer.isAvailable, translator == nil, !style.overridesASS else {
             // A file put away: the item's own ASS track, if one is on, is drawn again.
@@ -404,12 +453,16 @@ import TVCore
             let option = item.currentMediaSelection.selectedMediaOption(in: group)
             let track = option.flatMap { Self.track(tracks, for: $0, in: group) }
             guard track?.name != self.styled.trackName else { return }
-            if let track, let renderer = track.make() {
+            if let track, track.name != self.styledFallbackTrack, let renderer = track.make() {
+                self.styledTruncatedFrom = track.truncatedFrom
                 self.styled.show(renderer, track: track.name)
                 self.lines = []
                 self.schedule.reset()
                 Diagnostics.shared.record(.info, "subtitles", "styled track \(track.detail)")
             } else {
+                // No styled track, or the one whose plain lines already took over after its events ran past
+                // the budget: AVPlayer's lines for it stay on screen.
+                self.styledTruncatedFrom = nil
                 self.styled.show(nil)
             }
             self.clockChanged()
@@ -422,15 +475,19 @@ import TVCore
         let name: String
         let position: Int
         let detail: String
+        /// Where an ASS track stops being whole (its events ran past the budget), for the plain-text fallback.
+        let truncatedFrom: (() -> Int64?)?
         let make: () -> (any StyledSubtitleSource)?
     }
 
     private static func styledTracks(_ url: URL, includeASS: Bool = true) -> [StyledTrack] {
         let ass = includeASS && ASSRenderer.isAvailable ? Remux.styledSubtitles(url).map { track in
-            StyledTrack(name: track.name, position: track.position, detail: "ass fonts=\(track.fonts.count) events=\(track.count)") { ASSRenderer(track: track) }
+            StyledTrack(name: track.name, position: track.position,
+                        detail: "ass fonts=\(track.fonts.count) events=\(track.count)\(track.droppedCount > 0 ? " dropped=\(track.droppedCount)" : "")",
+                        truncatedFrom: { track.firstDroppedStart }) { ASSRenderer(track: track) }
         } : []
         let bitmaps = Remux.bitmapSubtitles(url).map { track in
-            StyledTrack(name: track.name, position: track.position, detail: "bitmap cues=\(track.count)") { BitmapSubtitleRenderer(track: track) }
+            StyledTrack(name: track.name, position: track.position, detail: "bitmap cues=\(track.count)", truncatedFrom: nil) { BitmapSubtitleRenderer(track: track) }
         }
         return ass + bitmaps
     }
@@ -452,7 +509,7 @@ import TVCore
         // so those change with the next cue instead of being converted a second time.
         if style.overridesASS != previous.overridesASS {
             if let track = secondaryTrack {
-                styled.show(translator == nil && !style.overridesASS ? track.make?() : nil, track: track.name)
+                styled.show(translator == nil && !style.overridesASS && !secondaryStyledFallback ? track.make?() : nil, track: track.name)
                 clockChanged()
             } else {
                 showStyled(document, at: lastAdvanced)

@@ -123,27 +123,50 @@ public final class StyledSubtitleEvents: @unchecked Sendable {
     public let fonts: [StyledSubtitleFont]
     /// Kept events stop growing past this many bytes (a film's are a few hundred KB; karaoke-heavy ones a few MB).
     static let budget = 24 << 20
+    private let budgetLimit: Int
     private let lock = NSLock()
     private var events: [Event] = []
     private var seen: Set<Int> = []
     private var bytes = 0
+    private var dropped = 0
+    private var firstDropped: Int64?
 
-    public init(name: String, position: Int = 0, header: Data, fonts: [StyledSubtitleFont]) {
-        self.name = name; self.position = position; self.header = header; self.fonts = fonts
+    /// `budget` is the kept-events byte limit, `Self.budget` unless a test asks for a smaller one.
+    public init(name: String, position: Int = 0, header: Data, fonts: [StyledSubtitleFont], budget: Int? = nil) {
+        self.name = name; self.position = position; self.header = header; self.fonts = fonts; budgetLimit = budget ?? Self.budget
     }
 
     /// An event, unless the same ReadOrder came already (a segment made again after a seek repeats its events).
+    /// Past the budget the event is dropped, but not silently: it is counted, the earliest dropped start is kept
+    /// (`firstDroppedStart`), and the first drop is recorded, so the player can fall back to the track's plain
+    /// text lines from there instead of showing nothing for the rest of the film.
     func add(_ data: Data, start: Int64, end: Int64) {
         let order = Self.readOrder(data)
-        lock.withLock {
-            guard bytes + data.count <= Self.budget else { return }
-            if let order { guard seen.insert(order).inserted else { return } }
+        let firstDrop: (kept: Int, bytes: Int)? = lock.withLock {
+            if let order { guard seen.insert(order).inserted else { return nil } }
+            guard bytes + data.count <= budgetLimit else {
+                dropped += 1
+                firstDropped = min(firstDropped ?? start, start)
+                return dropped == 1 ? (events.count, bytes) : nil
+            }
             events.append(Event(data: data, start: start, end: end))
             bytes += data.count
+            return nil
+        }
+        if let firstDrop {
+            Diagnostics.shared.record(.warning, "subtitles",
+                "ass events over budget position=\(position) kept=\(firstDrop.kept) bytes=\(firstDrop.bytes) firstDroppedAt=\(start / 1_000_000)s; plain text from there")
         }
     }
 
     public var count: Int { lock.withLock { events.count } }
+
+    /// Events the budget turned away (unique ReadOrders; a repeat of a dropped event is not counted again).
+    public var droppedCount: Int { lock.withLock { dropped } }
+
+    /// When the earliest dropped event starts (microseconds of the player item's clock), nil while nothing was
+    /// dropped. The styled track is whole before it; from it on the plain text lines are the ones to show.
+    public var firstDroppedStart: Int64? { lock.withLock { firstDropped } }
 
     /// The events after the first `index`.
     public func events(from index: Int) -> [Event] {

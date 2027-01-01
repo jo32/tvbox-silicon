@@ -107,6 +107,33 @@ import Testing
         #expect(StyledSubtitleEvents.readOrder(Data("no order".utf8)) == nil)
     }
 
+    @Test func eventsPastTheBudgetAreCountedForThePlainTextFallback() {
+        // 21 + 22 bytes fit the budget exactly; what follows is turned away, but counted, with the earliest
+        // dropped start kept as the point where the plain text lines take over.
+        let events = StyledSubtitleEvents(name: "Signs", header: Data(), fonts: [], budget: 43)
+        events.add(Data("0,0,Red,,0,0,0,,Hello".utf8), start: 1_000_000, end: 3_000_000)
+        events.add(Data("1,0,Top,,0,0,0,,Corner".utf8), start: 4_000_000, end: 6_000_000)
+        #expect(events.count == 2)
+        #expect(events.droppedCount == 0)
+        #expect(events.firstDroppedStart == nil)
+        events.add(Data("2,0,Red,,0,0,0,,Later line here".utf8), start: 7_000_000, end: 9_000_000)
+        // A segment made again repeats the dropped event: not counted twice.
+        events.add(Data("2,0,Red,,0,0,0,,Later line here".utf8), start: 7_000_000, end: 9_000_000)
+        events.add(Data("3,0,Red,,0,0,0,,Hi".utf8), start: 10_000_000, end: 12_000_000)
+        #expect(events.count == 2)
+        #expect(events.droppedCount == 2)
+        #expect(events.firstDroppedStart == 7_000_000)
+
+        // A smaller event after a dropped one can still fit; the fallback point stays at the first hole.
+        let holed = StyledSubtitleEvents(name: "Signs", header: Data(), fonts: [], budget: 50)
+        holed.add(Data("0,0,Red,,0,0,0,,Hello".utf8), start: 1_000_000, end: 3_000_000)
+        holed.add(Data("2,0,Red,,0,0,0,,Later line here".utf8), start: 7_000_000, end: 9_000_000)
+        holed.add(Data("3,0,Red,,0,0,0,,Hi".utf8), start: 10_000_000, end: 12_000_000)
+        #expect(holed.count == 2)
+        #expect(holed.droppedCount == 1)
+        #expect(holed.firstDroppedStart == 7_000_000)
+    }
+
     @Test func refusesWhatIsNotASS() {
         #expect(ASSRenderer(script: "") == nil)
         #expect(ASSRenderer(script: "1\n00:00:01,000 --> 00:00:02,000\nHi\n") == nil)
