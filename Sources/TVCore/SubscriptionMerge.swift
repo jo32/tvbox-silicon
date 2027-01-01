@@ -144,7 +144,7 @@ extension Subscription {
                   let url = try? WebAddress.resolve(text, relativeTo: origin), seen.insert(url.absoluteString).inserted else { return nil }
             return SubscriptionEntry.newlyAdded(address: url.absoluteString,
                                                 name: (fields["name"] ?? fields["sourceName"])?.string ?? "",
-                                                enabled: false, at: addedAt)
+                                                enabled: false, at: addedAt, directory: origin.absoluteString)
         }
         return entries.isEmpty ? nil : entries
     }
@@ -165,18 +165,31 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     /// switched off; entries saved before these existed decode as on.
     public var sitesEnabled: Bool = true
     public var liveEnabled: Bool = true
+    /// The directory (多仓) address this entry came from, when one list added it among many (#11775):
+    /// the batch can then be cleared together instead of one card at a time. Nil for a subscription
+    /// added on its own, and in entries saved before this field existed.
+    public var directory: String?
     public var id: String { address }
     public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
-                sitesEnabled: Bool = true, liveEnabled: Bool = true, addedAt: Date? = nil) {
+                sitesEnabled: Bool = true, liveEnabled: Bool = true, addedAt: Date? = nil,
+                directory: String? = nil) {
         self.address = address; self.name = name; self.enabled = enabled; self.addedAt = addedAt; self.note = note
-        self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled
+        self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled; self.directory = directory
+    }
+
+    /// The switched-off entries the same directory added (#11775), this one among them: a directory can
+    /// list hundreds, all added off, and clearing the ones never turned on is one choice, not hundreds.
+    /// One the viewer turned on is theirs now and stays; entries from elsewhere are never swept up.
+    public func switchedOffFromSameDirectory(in entries: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        guard let directory else { return [] }
+        return entries.filter { $0.directory == directory && !$0.enabled }
     }
     /// A subscription list entry created now, distinct from entries decoded from older saves with no known add date.
     public static func newlyAdded(address: String, name: String = "", enabled: Bool = true,
-                                  at date: Date = Date()) -> SubscriptionEntry {
-        SubscriptionEntry(address: address, name: name, enabled: enabled, addedAt: date)
+                                  at date: Date = Date(), directory: String? = nil) -> SubscriptionEntry {
+        SubscriptionEntry(address: address, name: name, enabled: enabled, addedAt: date, directory: directory)
     }
-    private enum CodingKeys: String, CodingKey { case address, name, enabled, addedAt, note, sitesEnabled, liveEnabled }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, addedAt, note, sitesEnabled, liveEnabled, directory }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -188,6 +201,7 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
         sitesEnabled = try values.decodeIfPresent(Bool.self, forKey: .sitesEnabled) ?? true
         liveEnabled = try values.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? true
+        directory = try values.decodeIfPresent(String.self, forKey: .directory)
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
     /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.

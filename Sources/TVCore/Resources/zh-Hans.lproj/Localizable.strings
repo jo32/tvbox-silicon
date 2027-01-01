@@ -806,6 +806,7 @@
 "Remove Subscriptions" = "移除订阅";
 "Select Turned-Off Subscriptions" = "选择已关闭的订阅";
 "Remove %lld Subscriptions" = "移除 %lld 个订阅";
+"Remove %lld Switched-Off from This Directory" = "移除此多仓中 %lld 个已关闭的订阅";
 "Couldn't refresh: %@" = "更新失败：%@";
 "Not loaded yet" = "尚未加载";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "此地址包含 %lld 个订阅，已全部添加并处于关闭状态；请打开你想用的订阅。";

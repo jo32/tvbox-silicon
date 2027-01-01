@@ -805,6 +805,7 @@
 "Remove Subscriptions" = "配信設定を削除";
 "Select Turned-Off Subscriptions" = "オフの配信設定を選択";
 "Remove %lld Subscriptions" = "%lld 件の配信設定を削除";
+"Remove %lld Switched-Off from This Directory" = "このディレクトリのオフの配信設定 %lld 件を削除";
 "Couldn't refresh: %@" = "更新できませんでした：%@";
 "Not loaded yet" = "まだ読み込まれていません";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "このアドレスには %lld 件の配信設定があります。オフの状態で追加しました。使いたいものをオンにしてください。";

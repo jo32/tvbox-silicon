@@ -806,6 +806,7 @@
 "Remove Subscriptions" = "구독 제거";
 "Select Turned-Off Subscriptions" = "꺼진 구독 선택";
 "Remove %lld Subscriptions" = "구독 %lld개 제거";
+"Remove %lld Switched-Off from This Directory" = "이 디렉터리의 꺼진 구독 %lld개 제거";
 "Couldn't refresh: %@" = "새로 고칠 수 없음: %@";
 "Not loaded yet" = "아직 불러오지 않음";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "이 주소에는 구독 %lld개가 있습니다. 모두 꺼진 상태로 추가되었으니 원하는 구독을 켜세요.";
