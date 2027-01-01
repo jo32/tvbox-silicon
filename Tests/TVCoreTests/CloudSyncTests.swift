@@ -265,6 +265,38 @@ import Testing
     #expect(phone.sync.status.full && phone.sync.room(for: "files") == nil)
 }
 
+/// The per-kind limits do not add up to iCloud's 1 MB, so a push counts every other kind too: one
+/// that would take the whole store over is held back (and the store is reported full, so kinds
+/// that take what the others leave shrink), then goes up on a later flush once there is room.
+@Test @MainActor func aPushThatWouldPassTheWholeStoreLimitIsHeldBack() async {
+    let cloud = MemoryCloud()
+    let phone = Device(cloud)
+    cloud.values["sync.others"] = Data(count: CloudSync.storeLimit - 10)
+    phone.names["a"] = "Alpha"
+    phone.sync.start()
+    #expect(cloud.values["sync.names"] == nil)
+    #expect(phone.sync.status.full)
+    // Room again: the held-back change is retried, not forgotten, and Sync Now clears full.
+    cloud.values["sync.others"] = nil
+    await phone.sync.syncNow(answerWait: .seconds(0))
+    #expect(cloud.values["sync.names"] != nil)
+    #expect(!phone.sync.status.full)
+    let tv = Device(cloud)
+    tv.sync.flush()
+    #expect(tv.names == ["a": "Alpha"])
+}
+
+/// Over the room already, a kind may still shrink itself — that is how the store gets back under —
+/// but it may not grow, and a new kind may not start.
+@Test func shrinkingFitsAnOverfullStoreButGrowingDoesNot() {
+    let limit = CloudSync.storeLimit
+    #expect(CloudSync.fitsStore(others: limit - 100, own: 100, replacing: 0))
+    #expect(!CloudSync.fitsStore(others: limit - 100, own: 101, replacing: 0))
+    #expect(CloudSync.fitsStore(others: limit, own: 100, replacing: 100))
+    #expect(CloudSync.fitsStore(others: limit, own: 99, replacing: 100))
+    #expect(!CloudSync.fitsStore(others: limit, own: 101, replacing: 100))
+}
+
 /// A flush that finds the cloud's bytes unchanged takes nothing from them, but a local change made since still
 /// goes up on that same flush, and the other device still receives it.
 @Test @MainActor func anUnchangedCloudCopyStillLetsLocalChangesUp() {

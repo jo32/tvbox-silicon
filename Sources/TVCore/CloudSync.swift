@@ -169,6 +169,8 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
 
 @MainActor private protocol CloudSyncChannel: AnyObject {
     var delay: Duration { get }
+    /// Its last push was held back because every kind together would pass iCloud's whole room.
+    var blockedByStoreLimit: Bool { get }
     func flush(_ cloud: any CloudValueStore, now: Date)
     /// iCloud's account changed: what this device holds is the other account's, so the next flush takes the
     /// cloud's copy as this account's whole truth instead of merging the two.
@@ -208,6 +210,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// takes the full path and tries again.
     private var lastRemote: Data?
     private var hasSeenRemote = false
+    private(set) var blockedByStoreLimit = false
 
     init(key: String, file: URL, delay: Duration, limit: Int, modifiedAt: ((Value) -> Date)?, movedAt: ((Value) -> Date)?,
          combining: ((Value, Value) -> Value)?, migrateID: ((String) -> String?)?, current: @escaping @MainActor () -> [String: Value],
@@ -236,6 +239,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     }
 
     func flush(_ cloud: any CloudValueStore, now: Date) {
+        blockedByStoreLimit = false
         let cutoff = now.addingTimeInterval(-CloudSync.removalLifetime)
         if adoptingAccount {
             // Nothing goes up until the new account's own copy has been read: one this build cannot read is
@@ -309,11 +313,27 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         return true
     }
 
-    /// The bytes pushed, or nil when nothing went up (over the limit, or unencodable).
+    /// The bytes pushed, or nil when nothing went up (over this kind's limit, over iCloud's whole room
+    /// once every other kind is counted, or unencodable). The per-kind limits alone do not add up to
+    /// that room — most kinds may each take 256 KB of the 1 MB — so the store is checked as a whole
+    /// here, where kinds flush one after another and each push is counted by the next. A push that
+    /// shrinks this kind still goes up over the room: it is part of getting back under it.
     @discardableResult private func push(_ cloud: any CloudValueStore) -> Data? {
         guard let data = CloudSync.encode(ledger) else { return nil }
         guard data.count <= limit else {
             Diagnostics.shared.record(.warning, "icloud", "\(key) is \(data.count) bytes, over the \(limit) byte limit; not synced")
+            return nil
+        }
+        var others = 0, replacing = 0
+        for (otherKey, value) in cloud.dictionaryRepresentation {
+            if otherKey == key { replacing = CloudSync.size(key: otherKey, value: value) }
+            else { others += CloudSync.size(key: otherKey, value: value) }
+        }
+        let own = key.utf8.count + data.count
+        blockedByStoreLimit = !CloudSync.fitsStore(others: others, own: own, replacing: replacing)
+        guard !blockedByStoreLimit else {
+            Diagnostics.shared.record(.warning, "icloud",
+                                      "\(key) would take iCloud to \(others + own) bytes, over the \(CloudSync.storeLimit) byte store limit; not synced")
             return nil
         }
         cloud.set(data, forKey: key)
@@ -454,7 +474,14 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         return Self.storeLimit - Self.headroom - others
     }
 
-    nonisolated private static func size(key: String, value: Any) -> Int {
+    /// Whether a value of `own` bytes (its key included) may go up beside `others` bytes already in
+    /// the store, replacing the `replacing` bytes this kind holds there now: yes while the whole
+    /// store stays within iCloud's room, and yes when it shrinks this kind even over the room.
+    nonisolated static func fitsStore(others: Int, own: Int, replacing: Int) -> Bool {
+        others + own <= storeLimit || own <= replacing
+    }
+
+    nonisolated static func size(key: String, value: Any) -> Int {
         let bytes = switch value {
         case let data as Data: data.count
         case let text as String: text.utf8.count
@@ -505,6 +532,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             if DamagedFile.takeDamaged(String(key.dropFirst("sync.".count))) { channels[key]?.rejoin() }
             channels[key]?.flush(cloud, now: now)
         }
+        // A kind held back by the whole store is the same full store iCloud reports, found before
+        // writing past it: Settings says so, and kinds that take what the others leave shrink to
+        // their fixed share (`room(for:)`) until Sync Now, which is how room is made again.
+        if channels.values.contains(where: { $0.blockedByStoreLimit }) { status.full = true }
         status.lastSync = now
     }
 
@@ -566,7 +597,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     public internal(set) var syncing = false
     /// iCloud refused to sync: no iCloud account on the device, or a build without iCloud.
     public internal(set) var unavailable = false
-    /// iCloud said the app's 1 MB is full.
+    /// The app's 1 MB is full: iCloud said so, or a kind's push was held back to keep it within.
     public internal(set) var full = false
     nonisolated init() {}
 }
