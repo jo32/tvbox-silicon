@@ -118,6 +118,29 @@ public final class Diagnostics: @unchecked Sendable {
         }
     }
 
+    /// Deletes every log this device kept: the entries waiting to be written, the viewer's recent
+    /// ones, the retained files and any earlier export, so a reproduction starts from an empty log
+    /// and nothing from before is left to send (#11644). Entries recorded after the clear are kept.
+    public func clear() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            queue.async {
+                self.lock.withLock { self.pending.removeAll(); self.dropped = 0 }
+                do {
+                    try self.handle?.close(); self.handle = nil; self.size = 0
+                    self.recent.removeAll(); self.reportedDropped = 0
+                    self.fileError = nil; self.retryAfter = .distantPast
+                    let manager = FileManager.default
+                    for index in 0..<self.fileCount where manager.fileExists(atPath: self.file(index).path) {
+                        try manager.removeItem(at: self.file(index))
+                    }
+                    let exported = self.directory.appendingPathComponent("diagnostics-export.jsonl")
+                    if manager.fileExists(atPath: exported.path) { try manager.removeItem(at: exported) }
+                    continuation.resume()
+                } catch { continuation.resume(throwing: error) }
+            }
+        }
+    }
+
     private func file(_ index: Int) -> URL { directory.appendingPathComponent("runtime-\(index).jsonl") }
 
     private func drain() {

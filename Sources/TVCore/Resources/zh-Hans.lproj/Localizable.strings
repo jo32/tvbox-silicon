@@ -228,6 +228,10 @@
 
 "Export Logs" = "导出日志";
 
+"Clear Logs" = "清空日志";
+
+"All diagnostic logs on this device are deleted. This cannot be undone." = "本机上的全部诊断日志都会被删除，且无法恢复。";
+
 "Share Logs" = "分享日志";
 
 "Open Log Folder" = "打开日志文件夹";
@@ -1344,6 +1348,7 @@
 "Country or Region" = "国家或地区";
 "Information" = "信息";
 "Hide Grouped Subscriptions" = "隐藏已分组的订阅";
+"Hide Grouped Sources" = "隐藏已分组的源";
 "Details" = "详情";
 "Details from TMDB" = "详情来自 TMDB";
 "Not This Title?" = "不是这部？";

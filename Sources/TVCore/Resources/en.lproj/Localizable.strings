@@ -229,6 +229,10 @@
 
 "Export Logs" = "Export Logs";
 
+"Clear Logs" = "Clear Logs";
+
+"All diagnostic logs on this device are deleted. This cannot be undone." = "All diagnostic logs on this device are deleted. This cannot be undone.";
+
 "Share Logs" = "Share Logs";
 
 "Open Log Folder" = "Open Log Folder";
@@ -1344,6 +1348,7 @@
 "Country or Region" = "Country or Region";
 "Information" = "Information";
 "Hide Grouped Subscriptions" = "Hide Grouped Subscriptions";
+"Hide Grouped Sources" = "Hide Grouped Sources";
 "Details" = "Details";
 "Details from TMDB" = "Details from TMDB";
 "Not This Title?" = "Not This Title?";
