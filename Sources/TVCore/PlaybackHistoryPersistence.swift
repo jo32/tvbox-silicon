@@ -87,25 +87,37 @@ final class PlaybackHistoryPersistence: @unchecked Sendable {
     }
 
     /// The JSON file's entries, newest first, once each, no more than the limit; nil without the file, or when it can't
-    /// be read, which the log says.
+    /// be read, which the log says. A file that is there but can't be read (damaged, or past the limit) is kept
+    /// beside itself first (`DamagedFile`), so the next save to the file can't be what loses the old history.
+    /// An empty file is an empty history.
     static func entries(inFile file: URL, log: Diagnostics) -> [PlaybackHistoryEntry]? {
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        let data: Data
+        do { data = try Data(contentsOf: file) } catch {
+            log.record(.error, "history", "file read failed: \(describe(error))")
+            return nil
+        }
+        if data.isEmpty { return [] }
+        guard data.count <= 2 * 1024 * 1024 else {
+            DamagedFile.keep(data, of: file)
+            log.record(.error, "history", "file too large to read bytes=\(data.count); a copy is kept")
+            return nil
+        }
         do {
-            let data = try Data(contentsOf: file)
-            guard data.count <= 2 * 1024 * 1024 else {
-                log.record(.error, "history", "file too large to read bytes=\(data.count)")
-                return nil
-            }
             return PlaybackHistory.normalized(try JSONDecoder().decode([PlaybackHistoryEntry].self, from: data))
         } catch {
-            log.record(.error, "history", "file read failed: \(describe(error))")
+            DamagedFile.keep(data, of: file)
+            log.record(.error, "history", "file read failed: \(describe(error)); a copy is kept")
             return nil
         }
     }
 
-    /// The JSON file's entries as the history opened them.
+    /// The JSON file's entries as the history opened them. A file that is there but can't be read throws, so
+    /// the copy is not noted as done (`UserDatabase.importOnce`) and is tried again at the next launch instead
+    /// of the old history being ignored for good, as a damaged download list is (`DownloadIndex.List.load`).
     private static func importFile(_ file: URL, _ db: Database.Connection, _ log: Diagnostics) throws {
-        guard let entries = Self.entries(inFile: file, log: log) else { return }
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        guard let entries = Self.entries(inFile: file, log: log) else { throw CocoaError(.fileReadCorruptFile) }
         let encoder = JSONEncoder()
         for (index, entry) in entries.enumerated() {
             try db.execute("INSERT OR REPLACE INTO history(id, updated, seq, entry) VALUES (?, ?, ?, ?)",
