@@ -532,7 +532,7 @@ public struct DanmakuFilter: Hashable, Sendable {
     /// Off draws every comment in white, for colours that vanish into the picture (#592, #638).
     public var colors: Bool
     /// Comments containing any of these are hidden. An entry between slashes (`/^哈+$/`) is a regular expression,
-    /// as on Bilibili; an invalid one is matched as plain text.
+    /// as on Bilibili; an invalid one — or one `isSafePattern` refuses — is matched as plain text.
     public var words: [String]
     /// Fewer comments in busy moments (#1218), counted once blocked words are out.
     public var density: DanmakuDensity
@@ -551,12 +551,65 @@ public struct DanmakuFilter: Hashable, Sendable {
     public static func stored(_ words: [String]) -> String { words.joined(separator: "\n") }
     public static func isPattern(_ word: String) -> Bool { word.count > 2 && word.hasPrefix("/") && word.hasSuffix("/") }
 
+    /// Whether a viewer's pattern may run over every comment of a track. `NSRegularExpression` has no
+    /// time limit, and a nested quantifier (`/(a+)+$/`, `/(a|aa)*$/`) backtracks exponentially on a
+    /// comment that almost matches — with thousands of comments to test, the player froze. Refused
+    /// patterns fall back to plain text, as invalid ones already did. The limits are deliberately
+    /// conservative: at most 128 characters, at most eight unbounded quantifiers, no backreferences,
+    /// and no group repeated with `+`, `*` or `{…}` when the group itself holds a quantifier or an
+    /// alternation. Ordinary blocking patterns (`/^哈+$/`, `/(剧透|spoiler)/`, `/(?:ab)+/`) pass.
+    private static func isSafePattern(_ pattern: String) -> Bool {
+        guard pattern.count <= 128 else { return false }
+        let chars = Array(pattern)
+        var groups: [Bool] = []   // each open group: it holds a quantifier or an alternation
+        var escaped = false, inClass = false, classStart = -1, quantifiers = 0
+        for (index, char) in chars.enumerated() {
+            if escaped {
+                if char.isNumber, char != "0" { return false }   // a backreference
+                escaped = false
+                continue
+            }
+            switch char {
+            case "\\": escaped = true
+            case "[" where !inClass: inClass = true; classStart = index
+            case "]" where inClass && index != classStart + 1
+                && !(chars[classStart + 1] == "^" && index == classStart + 2): inClass = false
+            case "(" where !inClass: groups.append(false)
+            case ")" where !inClass:
+                guard let risky = groups.popLast() else { return false }
+                if risky {
+                    if index + 1 < chars.count, "+*{".contains(chars[index + 1]) { return false }
+                    if !groups.isEmpty { groups[groups.count - 1] = true }
+                }
+            case "|", "+", "*", "?" where !inClass:
+                // The `?` of `(?:…)`, `(?=…)` and friends is not a quantifier.
+                if char == "?", index > 0, chars[index - 1] == "(" { break }
+                if char == "+" || char == "*" {
+                    quantifiers += 1
+                    guard quantifiers <= 8 else { return false }
+                }
+                if !groups.isEmpty { groups[groups.count - 1] = true }
+            case "{" where !inClass:
+                if index + 1 < chars.count, chars[index + 1].isNumber {
+                    quantifiers += 1
+                    guard quantifiers <= 8 else { return false }
+                    if !groups.isEmpty { groups[groups.count - 1] = true }
+                }
+            default: break
+            }
+        }
+        return true
+    }
+
     public func apply(_ comments: [Danmaku]) -> [Danmaku] {
         guard self != DanmakuFilter() else { return comments }
         // Plain words ignore case and full- or half-width forms.
         let blocked: [(String) -> Bool] = words.map { word in
-            if Self.isPattern(word), let pattern = try? NSRegularExpression(pattern: String(word.dropFirst().dropLast())) {
-                return { text in pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
+            if Self.isPattern(word) {
+                let body = String(word.dropFirst().dropLast())
+                if Self.isSafePattern(body), let pattern = try? NSRegularExpression(pattern: body) {
+                    return { text in pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
+                }
             }
             return { text in text.range(of: word, options: [.caseInsensitive, .widthInsensitive]) != nil }
         }

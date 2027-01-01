@@ -144,3 +144,24 @@ struct DanmakuSettingsTests {
     }
 
 }
+
+/// A blocked-words pattern with a nested quantifier backtracked exponentially over a comment that
+/// almost matched, freezing the player; it is now matched as plain text, as an invalid pattern
+/// already was. Ordinary patterns still work, and an over-long one falls back the same way.
+@Test func danmakuFilterRefusesCatastrophicPatterns() {
+    let long = "/" + String(repeating: "x", count: 200) + "/"
+    let comments = [
+        Danmaku(time: 1, position: .scroll, text: String(repeating: "a", count: 48) + "b"),
+        Danmaku(time: 2, position: .scroll, text: "see /(a+)+$/ here"),
+        Danmaku(time: 3, position: .scroll, text: "哈哈哈"),
+        Danmaku(time: 4, position: .scroll, text: "abab"),
+        Danmaku(time: 5, position: .scroll, text: "前方剧透"),
+        Danmaku(time: 6, position: .scroll, text: String(repeating: "x", count: 200)),
+        Danmaku(time: 7, position: .scroll, text: long),
+    ]
+    let filter = DanmakuFilter(words: ["/(a+)+$/", "/^哈+$/", "/(?:ab)+/", "/(剧透|spoiler)/", long])
+    // 1 stays (the dangerous pattern is plain text now, and the comment is not that text), 2 goes
+    // as that literal text, 3-5 go by their ordinary patterns, 6 stays (over-long pattern is plain
+    // text), 7 goes as that literal text.
+    #expect(filter.apply(comments).map(\.time) == [1, 6])
+}
