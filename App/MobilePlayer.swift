@@ -545,10 +545,12 @@ struct MobilePlayerView: View {
                 && session.error == nil && !pip.active && playingOn == nil && !(compactCorner && (!chromeVisible || locked)) {
                 PlaybackSpeedReadout(session: session)
                     .padding(inline ? 8 : 16)
-                    // Under the time and battery when Always Show keeps them in the top-right corner.
+                    // Under the time and battery when Always Show keeps them in the corner, on whichever
+                    // side Show on Top Left puts them (#11832).
                     .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
-                             : showsStatus && alwaysShowsStatus && !statusOnTopLeft ? 40 : 0)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                             : showsStatus && alwaysShowsStatus ? 40 : 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: speedUnderStatusOnLeft && (!chromeVisible || locked) ? .topLeading : .topTrailing)
                     .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
             // Faded out, the controls take no touches (a view at opacity 0 isn't hit). Hit testing isn't turned off as they
@@ -1640,6 +1642,13 @@ struct MobilePlayerView: View {
             guard !Task.isCancelled else { return }
             boostLabelFaded = true
         }
+    }
+
+    /// The speed line sits under the time and battery on the left when Show on Top Left puts them there
+    /// (#11832): with Compact Corner Readout off the two are separate lines, and the speed stayed in the
+    /// top-right corner while the time went to the top-left.
+    private var speedUnderStatusOnLeft: Bool {
+        !inline && showsStatus && alwaysShowsStatus && statusOnTopLeft
     }
 
     /// The speed line joins the time and battery in the corner (#7551): only with both kept on the picture.
