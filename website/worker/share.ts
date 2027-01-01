@@ -4,10 +4,12 @@
 //   /r/<id>          one recommendation: a film or show and the note that came with it
 //   /y/<id>          someone's year: what they watched, played and read (worker/recap.ts)
 //   /p/<id>          a playlist shared from the Music page: its songs, and a button that opens it in the app to import
+//   /l/<id>          a layout of the store: its pages, and a button that opens it in the app (worker/layout.ts)
 // Data: yingxia-accounts (GET /v1/people/<id>, /v1/recommendations/<id>, /v1/playlists/<id>; private repo
 // jo32/yingxia-accounts, src/recommend.ts and src/music.ts) and yingxia-tmdb (GET /v1/details, pictures through /v1/proxy/ so they load where TMDB's hosts
 // are blocked). Pages are kept at the edge for a few minutes, the TMDB details for a day.
 
+import { layoutPage, type SharedLayout } from "./layout";
 import { recapPage, type Recap } from "./recap";
 
 // ACCOUNTS_ORIGIN: only for local QA (.dev.vars), a yingxia-accounts test server instead of the live one. TMDB_ORIGIN: the same for title details.
@@ -554,6 +556,16 @@ async function yearPage(request: Request, id: string, lang: Lang, version: strin
   return page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/y/${id}`, lang }, body);
 }
 
+// ---- /l/<id> ---------------------------------------------------------------------------------------------------------
+
+async function sharedLayoutPage(request: Request, id: string, lang: Lang): Promise<Response> {
+  const origin = new URL(request.url).origin;
+  let layout: SharedLayout;
+  try { layout = await getJSON(`${ACCOUNTS}/v1/layouts/l-${id}`); } catch (problem) { return gone(request, lang, problem instanceof Missing ? 404 : 502, problem instanceof Missing ? "gone" : "error"); }
+  const { body, ...head } = layoutPage(layout, lang, { esc, fill, https, avatar: (person, size) => avatarHTML(person, size, lang), tier: tierHTML, name: (name) => shownName(name, lang), date: (seconds) => date(seconds, lang), cta: () => cta(lang) });
+  return page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/l/${id}`, lang }, body);
+}
+
 // ---- Worker -----------------------------------------------------------------------------------------------------------
 
 export default {
@@ -591,7 +603,8 @@ export default {
       return response;
     }
     const year = /^\/y\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);
-    if ((!profile && !rec && !playlist && !year) || (request.method !== "GET" && request.method !== "HEAD")) return env.ASSETS.fetch(request);
+    const shared = /^\/l\/([0-9a-f]{16})\/?$/.exec(url.pathname);
+    if ((!profile && !rec && !playlist && !year && !shared) || (request.method !== "GET" && request.method !== "HEAD")) return env.ASSETS.fetch(request);
     if (env.ACCOUNTS_ORIGIN) ACCOUNTS = env.ACCOUNTS_ORIGIN;
     if (env.TMDB_ORIGIN) DETAILS = env.TMDB_ORIGIN;
     const lang = pickLang(request);
@@ -604,6 +617,7 @@ export default {
     if (kept) return kept;
     const response = profile ? await profilePage(request, profile[1], lang)
       : year ? await yearPage(request, year[1], lang, version)
+      : shared ? await sharedLayoutPage(request, shared[1], lang)
       : playlist ? await playlistPage(request, playlist[1], lang) : await recommendationPage(request, rec![1], lang);
     if (response.status === 200 || response.status === 404) await cache.put(key, response.clone());
     return response;
