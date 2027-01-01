@@ -521,7 +521,7 @@ public enum BackupMerge {
 /// The last guard against a secret in a backup: whatever a model carries, a key that names one is dropped. Header maps
 /// (a live channel's, a poster's) are where cookies and tokens would ride along.
 public enum BackupScrubber {
-    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "privatekey", "bearer", "session"]
+    static let secretWords = ["cookie", "authorization", "password", "passwd", "passphrase", "pwd", "token", "secret", "credential", "apikey", "accesskey", "privatekey", "bearer", "session", "jwt"]
 
     public static func isSecret(_ key: String) -> Bool {
         let joined = key.lowercased().filter { $0.isLetter || $0.isNumber }

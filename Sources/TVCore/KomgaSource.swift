@@ -144,12 +144,14 @@ enum KomgaSource {
     /// A redirect's request as it may go: unchanged on the same origin, without the
     /// account headers on any other. Foundation drops `Authorization` itself when the
     /// host changes, but not a custom header, and not on an HTTPS-to-HTTP step down.
+    /// Every header that names a secret goes (`BackupScrubber.isSecret`), not only
+    /// the two spellings this account uses, as the comic image loader has it.
     static func redirected(_ request: URLRequest, from original: URL?) -> URLRequest {
         guard let original, let target = request.url, !sameOrigin(target, original) else { return request }
         var stripped = request
-        stripped.setValue(nil, forHTTPHeaderField: "Authorization")
-        stripped.setValue(nil, forHTTPHeaderField: "X-API-Key")
-        stripped.setValue(nil, forHTTPHeaderField: "Cookie")
+        for name in (stripped.allHTTPHeaderFields ?? [:]).keys where BackupScrubber.isSecret(name) {
+            stripped.setValue(nil, forHTTPHeaderField: name)
+        }
         return stripped
     }
 
