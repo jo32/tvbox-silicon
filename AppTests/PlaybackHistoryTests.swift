@@ -226,7 +226,8 @@ final class PlaybackHistoryTests: XCTestCase {
         defer { session.stop(); try? FileManager.default.removeItem(at: file) }
         try await start(session)
         session.player.pause()
-        try await waitUntil { history.entries.first != nil }
+        // The pause arrives a moment later, and until then the TV's place isn't taken.
+        try await waitUntil { history.entries.first != nil && session.paused }
         // The TV plays on from where this device paused (#10755).
         session.castProgress(position: 90, duration: 120, paused: false, final: false)
         XCTAssertEqual(try XCTUnwrap(history.entries.first).position, 90, accuracy: 0.25)
