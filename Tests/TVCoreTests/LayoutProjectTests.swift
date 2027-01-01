@@ -91,6 +91,29 @@ import Testing
     }
 
     /// The app's own pages as a project: what everybody's first change starts from has to hold together, every page of it.
+    @MainActor @Test func onePageCanGoStandardAlone() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        let item = try await library.keep(try #require(LayoutProject.example))
+        library.choose(item.id)
+        #expect(library.drawn(.books) != nil && library.drawn(.comics) != nil)
+        // The bookshelf alone goes back to the app's own page; the comics shelf keeps the layout (#11666).
+        library.useStandard(.books)
+        #expect(library.drawn(.books) == nil && library.drawing(.books) == nil && library.drawn(.comics) != nil)
+        #expect(library.chosen == item.id)
+        // Kept across launches, and the same menu brings the page back.
+        let again = PlayerLayoutLibrary(folder: folder, defaults: defaults)
+        #expect(again.standardPages == [.books] && again.drawn(.books) == nil)
+        again.useLayout(.books)
+        #expect(again.drawn(.books) != nil && again.standardPages.isEmpty)
+        // Picking the layout in use again takes it whole.
+        again.useStandard(.books)
+        again.choose(item.id)
+        #expect(again.standardPages.isEmpty && again.drawn(.books) != nil)
+    }
+
     @Test func theStandardProjectWorks() async throws {
         let standard = try #require(LayoutProject.standard)
         #expect(standard.pages.count == LayoutProject.Page.allCases.count && standard.pages.values.filter(\.standard).count == standard.pages.count - 1)

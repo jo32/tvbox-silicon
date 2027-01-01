@@ -2604,7 +2604,7 @@
 "Feedback Sent" = "Feedback Sent";
 "+%lld each, up to %lld a day · %lld counted" = "+%lld each, up to %lld a day · %lld counted";
 "Feedback Adopted" = "Feedback Adopted";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "Bug fixed +%lld · idea +%lld · %lld counted";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted";
 "Fixed" = "Fixed";
 "Merged Pull Requests" = "Merged Pull Requests";
 "+%lld each, less for easy ones · %lld merged" = "+%lld each, less for easy ones · %lld merged";
@@ -5694,6 +5694,7 @@
 "“%@” can't be a file of a layout project." = "“%@” can't be a file of a layout project.";
 "The page has no Episodes, so nothing could be played." = "The page has no Episodes, so nothing could be played.";
 "Use Standard Layout" = "Use Standard Layout";
+"Use This Layout" = "Use This Layout";
 "New Project" = "New Project";
 "Add File" = "Add File";
 "Copy Page Guide" = "Copy Page Guide";

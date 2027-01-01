@@ -2600,7 +2600,7 @@
 "Feedback Sent" = "傳送意見";
 "+%lld each, up to %lld a day · %lld counted" = "每則 +%lld，每天最多 %lld 則 · 已計 %lld 則";
 "Feedback Adopted" = "意見被採納";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "修復 +%lld · 採納 +%lld · 已計 %lld 則";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "修復 +%lld，採納 +%lld · 已修復 %lld 則 · 已採納 %lld 則";
 "Fixed" = "已修復";
 "Merged Pull Requests" = "合併的 PR";
 "+%lld each, less for easy ones · %lld merged" = "每個 +%lld，簡單的較少 · 已合併 %lld 個";
@@ -5689,6 +5689,7 @@
 "“%@” can't be a file of a layout project." = "「%@」不能作為版面專案的檔案。";
 "The page has no Episodes, so nothing could be played." = "頁面裡沒有 Episodes，無法播放任何內容。";
 "Use Standard Layout" = "使用標準版面";
+"Use This Layout" = "使用此版面";
 "New Project" = "新增專案";
 "Add File" = "加入檔案";
 "Copy Page Guide" = "複製頁面指南";
