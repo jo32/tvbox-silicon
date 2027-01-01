@@ -65,10 +65,13 @@ import TVCore
     }
 }
 
-/// A page of a layout as it looks on an iPhone, with samples in it: what a layout's pictures are taken of. Nothing in it can be used.
+/// A page of a layout as it looks on an iPhone, with samples in it: what a layout's pictures are taken of. Nothing in it
+/// can be used, unless `live` takes what is tapped: the page it leads to.
 struct LayoutPreview: View {
     let project: LayoutProject
     let page: LayoutProject.Page
+    var live: (@MainActor (LayoutProject.Page) -> Void)?
+    var back: (@MainActor () -> Void)?
     var failed: @MainActor @Sendable (String) -> Void = { _ in }
     var ready: @MainActor @Sendable () -> Void = {}
     @State private var data: PageData
@@ -82,9 +85,10 @@ struct LayoutPreview: View {
     private var samples: LayoutSamples { .shared }
     private var film: TMDBCatalog.Item? { samples.titles.first }
 
-    init(project: LayoutProject, page: LayoutProject.Page, failed: @escaping @MainActor @Sendable (String) -> Void = { _ in }, ready: @escaping @MainActor @Sendable () -> Void = {}) {
-        self.project = project; self.page = page; self.failed = failed; self.ready = ready
+    init(project: LayoutProject, page: LayoutProject.Page, live: (@MainActor (LayoutProject.Page) -> Void)? = nil, back: (@MainActor () -> Void)? = nil, failed: @escaping @MainActor @Sendable (String) -> Void = { _ in }, ready: @escaping @MainActor @Sendable () -> Void = {}) {
+        self.project = project; self.page = page; self.failed = failed; self.ready = ready; self.live = live; self.back = back
         let data = PageData(page); data.dress(.shared)
+        if let live { Self.answer(data, live) }
         _data = State(initialValue: data)
         _runner = State(initialValue: LayoutRunner(failed: failed, answered: ready))
     }
@@ -103,7 +107,30 @@ struct LayoutPreview: View {
         .clipped()
         .environment(\.colorScheme, dark ? .dark : .light)
         .environment(\.horizontalSizeClass, .compact)
-        .allowsHitTesting(false).accessibilityHidden(true)
+        // The player's own buttons reach AirPlay and the like, so it is only looked at.
+        .allowsHitTesting(live != nil && page != .player).accessibilityHidden(live == nil)
+    }
+    /// What a script's buttons do here: they open the layout's own pages and work the made-up music, and reach nothing of the viewer's.
+    private static func answer(_ data: PageData, _ live: @escaping @MainActor (LayoutProject.Page) -> Void) {
+        let page = data.page, songs = LayoutSamples.shared.rows()
+        var now = PageData.Playing(song: songs.first ?? .init(), upNext: Array(songs.dropFirst()), first: 1, playing: true)
+        data.playerRun = { [weak data] command in
+            switch command.name {
+            case "open":
+                let id = command.text ?? "", kind = id.split(separator: "/").prefix(2).joined(separator: "/")
+                if id.hasPrefix("title/") { live(.detail) }
+                else if id.hasPrefix("volume/") || id.hasPrefix("resume/") { live(page == .books || page == .book ? .book : .comic) }
+                else if kind == "list/albums" || kind == "list/charts" || id.hasPrefix("place/") || id.hasPrefix("all/") { live(.album) }
+                else if id.hasPrefix("list/") || id.hasPrefix("now/") || id == "player" || id.hasPrefix("row/") && (page == .album || page == .artist) { live(.musicPlayer) }
+            case "close" where page == .musicPlayer: live(.music)
+            case "playPause" where page == .musicPlayer: now.playing.toggle(); data?.play(now)
+            case "next" where page == .musicPlayer && !now.upNext.isEmpty: now.upNext.append(now.song); now.song = now.upNext.removeFirst(); data?.play(now)
+            case "previous" where page == .musicPlayer && !now.upNext.isEmpty: now.upNext.insert(now.song, at: 0); now.song = now.upNext.removeLast(); data?.play(now)
+            case "repeat" where page == .musicPlayer: now.repeats.toggle(); data?.play(now)
+            case "show" where page == .musicPlayer: now.panel = command.text.flatMap { $0.isEmpty ? nil : $0 }; data?.play(now); data?.arrange(LayoutSampleParts.sections(page), eager: nil, wide: false, panel: now.panel)
+            default: break
+            }
+        }
     }
 
     @ViewBuilder private var ground: some View {
@@ -164,7 +191,7 @@ struct LayoutPreview: View {
             .padding(.horizontal, 34).frame(height: 54, alignment: .bottom).padding(.bottom, 6)
             if page != .musicPlayer, page != .watch {
                 HStack {
-                    if tab == nil { button("chevron.left") }
+                    if tab == nil { if let back { Button(action: back) { button("chevron.left") }.buttonStyle(.plain).accessibilityLabel(L10n.text("Back")) } else { button("chevron.left") } }
                     Spacer()
                     if tab != nil { button("magnifyingglass") }
                     button("ellipsis")
@@ -174,7 +201,8 @@ struct LayoutPreview: View {
             if let tab {
                 HStack(spacing: 0) {
                     ForEach(Array(["play.rectangle.fill", "safari.fill", "music.note", "book.fill", "square.grid.2x2.fill"].enumerated()), id: \.offset) { index, name in
-                        Image(systemName: name).font(.system(size: 19)).foregroundStyle(index == tab ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary)).frame(maxWidth: .infinity)
+                        Image(systemName: name).font(.system(size: 19)).foregroundStyle(index == tab ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+                            .onTapGesture { let pages: [LayoutProject.Page] = [.watchNow, .explore, .music, .comics]; if index < pages.count { live?(pages[index]) } }
                     }
                 }.frame(height: 58).background(dark ? Color(white: 0.13).opacity(0.94) : Color.white.opacity(0.94), in: Capsule()).overlay { Capsule().strokeBorder(.primary.opacity(0.1), lineWidth: 0.7) }.padding(.horizontal, 28).padding(.bottom, 22)
             }

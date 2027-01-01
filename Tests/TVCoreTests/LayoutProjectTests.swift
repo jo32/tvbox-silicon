@@ -90,6 +90,50 @@ import Testing
         #expect(again.project == nil && left == ["layouts.json"])
     }
 
+    /// A merge brings pages in with what they import, and leaves every other page and its files as they were.
+    @Test func mergesPagesWithoutMixingFiles() throws {
+        let mine = try LayoutProject(files: Self.files, assets: ["pictures/a.png": Data([1])])
+        let other = try LayoutProject(files: ["project.json": #"{"name":"Other","pages":{"explore":{"file":"pages/explore.js","scene":"s/back.js","dark":true},"music":"pages/music.js"}}"#,
+            "pages/explore.js": "import { gap } from '../shared/a.js'; Picture('pictures/a.png')", "s/back.js": "image(\"./pictures/a.png\")", "pages/music.js": "1", "shared/a.js": "export const gap = 99"], assets: ["pictures/a.png": Data([2])])
+        let made = try mine.merging(other, pages: [.explore], folder: "灯光 Two!")
+        #expect(made.info == mine.info && made.pages[.player] == mine.pages[.player] && made.pages[.music] == nil)
+        #expect(made.pages[.explore] == .init(file: "two/pages/explore.js", draw: .views, scene: "two/s/back.js", dark: true))
+        #expect(made.files["two/shared/a.js"] == "export const gap = 99" && made.files["two/pages/music.js"] == nil)
+        #expect(made.files["two/pages/explore.js"]?.contains("'two/pictures/a.png'") == true && made.files["two/s/back.js"] == "image(\"./two/pictures/a.png\")")
+        #expect(made.assets == ["pictures/a.png": Data([1]), "two/pictures/a.png": Data([2])])
+        // The page that was there is gone, with what only it used.
+        #expect(made.files["pages/explore.js"] == nil && made.files["shared/a.js"] == nil && made.files["player.js"] == Self.files["player.js"])
+        // Again: the same files, not another set of them.
+        #expect(try made.merging(other, pages: [.explore], folder: "two").files.count == made.files.count)
+    }
+
+    @MainActor @Test func takesALayoutIntoAnother() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
+        defer { try? FileManager.default.removeItem(at: folder); defaults.removePersistentDomain(forName: suite) }
+        let library = PlayerLayoutLibrary(folder: folder, defaults: defaults), example = try #require(LayoutProject.example), standard = try #require(LayoutProject.standard)
+        let mine = try await library.keep(PlayerLayoutLibrary.template, named: "Mine"), before = library.project(of: mine.id)
+        library.choose(mine.id)
+        let copy = try await library.duplicate(mine.id)
+        #expect(copy.id != mine.id && copy.name == "Standard 3" && library.project(of: copy.id) == before && library.chosen == mine.id)
+        // A copy of a copy counts on: no "Standard 3 2".
+        #expect(try await library.duplicate(copy.id).name == "Standard 4")
+        // Into a duplicate: the project itself stays as it is.
+        let tried = try await library.take(example, named: "Gallery", from: "g", into: mine.id, .merge([.detail, .album]), duplicate: true)
+        #expect(library.project(of: mine.id) == before && tried.pages == ["player", "detail", "album"] && tried.copyOf == "g")
+        // Every page of the largest example works from its folder, beside the app's own.
+        let whole = try await library.take(example, named: "Gallery", from: "g", into: mine.id, .merge(Set(LayoutProject.Page.allCases)), duplicate: false)
+        #expect(whole.id == mine.id && whole.name == mine.name && whole.pages?.count == LayoutProject.Page.allCases.count && library.project?.pages[.explore]?.file == "gallery/pages/explore.js")
+        let over = try await library.take(standard, named: "Standard", from: nil, into: mine.id, .override, duplicate: false)
+        #expect(over.name == mine.name && library.project?.files.keys.sorted() == standard.files.keys.sorted())
+        // One that doesn't work changes nothing.
+        let broken = try LayoutProject(files: ["project.json": #"{"pages":{"watch":"w.js"}}"#, "w.js": "export default () => Heading()"]), now = library.project
+        await #expect(throws: PlayerLayoutError.noEpisodes) { try await library.take(broken, named: "B", from: nil, into: mine.id, .merge([.watch]), duplicate: false) }
+        #expect(library.project == now)
+        try await library.restore(mine, #require(before))
+        #expect(library.project == before && library.items.first { $0.id == mine.id } == mine)
+    }
+
     @MainActor @Test func onePageCanGoStandardAlone() async throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let suite = "layouts-" + UUID().uuidString, defaults = try #require(UserDefaults(suiteName: suite))
