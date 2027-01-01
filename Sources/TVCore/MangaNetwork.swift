@@ -30,7 +30,7 @@ enum MangaHTTP {
         var next = request
         if isolated { next.setValue(nil, forHTTPHeaderField: "Cookie") }
         if let original, let target = request.url, !sameOrigin(target, original) {
-            for name in (next.allHTTPHeaderFields ?? [:]).keys where BackupScrubber.isSecret(name) {
+            for name in (next.allHTTPHeaderFields ?? [:]).keys where BackupScrubber.isSecretHeader(name) {
                 next.setValue(nil, forHTTPHeaderField: name)
             }
         }

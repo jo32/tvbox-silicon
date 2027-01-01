@@ -521,7 +521,7 @@ public enum BackupMerge {
 /// The last guard against a secret in a backup: whatever a model carries, a key that names one is dropped. Header maps
 /// (a live channel's, a poster's) are where cookies and tokens would ride along.
 public enum BackupScrubber {
-    static let secretWords = ["cookie", "authorization", "password", "passwd", "passphrase", "pwd", "token", "secret", "credential", "apikey", "accesskey", "privatekey", "bearer", "session", "jwt"]
+    static let secretWords = ["cookie", "authorization", "password", "passwd", "token", "secret", "credential", "apikey", "privatekey", "bearer", "session"]
 
     public static func isSecret(_ key: String) -> Bool {
         let joined = key.lowercased().filter { $0.isLetter || $0.isNumber }
@@ -530,6 +530,13 @@ public enum BackupScrubber {
         return key.split { !$0.isLetter && !$0.isNumber }.contains { part in
             part.lowercased() == "auth" || part.contains(/(^|[a-z0-9])(auth|Auth)($|[A-Z0-9])/) || part.contains(/^[A-Z]+Auth($|[A-Z0-9])/)
         }
+    }
+
+    /// Whether a request header names a secret: the words above and a few more. Those stay out of `isSecret`, because
+    /// what is saved under a share link (`…?pwd=abcd`) belongs in a backup.
+    static func isSecretHeader(_ name: String) -> Bool {
+        let joined = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        return isSecret(name) || ["passphrase", "pwd", "accesskey", "jwt"].contains(where: joined.contains)
     }
 
     public static func scrub(_ value: JSONValue) -> JSONValue {
