@@ -84,3 +84,22 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(id.count == 64 && id.allSatisfy(\.isHexDigit))
     #expect(id != SourceLists.accessibilityID(address + "2"))
 }
+
+/// Two subscriptions whose copies share one origin show the merged sources once, under the first —
+/// the same reading `SubscriptionOwners` names them by. Each used to get the whole union.
+@Test func sameOriginSubscriptionsShareOneGroup() throws {
+    let first = try document("https://one.example/a.json", keys: ["a", "b"])
+    let second = try document("https://one.example/a.json", keys: ["b", "c"])
+    let merged = try #require(Subscription.merge([first, second]))
+    let entries = [
+        entry("https://one.example/a.json", name: "One", enabled: true),
+        entry("https://mirror.example/a.json", name: "Mirror", enabled: true),
+    ]
+    let documents = [
+        "https://one.example/a.json": first,
+        "https://mirror.example/a.json": second,
+    ]
+    let groups = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: first.origin, mergedSites: merged.sites, pinOrder: [], userHidden: { _ in false }, includeHidden: false, jarURL: nil)
+    #expect(groups.map(\.id) == ["https://one.example/a.json"])
+    #expect(Set(groups[0].sites.map(\.sourceKey)) == ["a", "b", "c"])
+}

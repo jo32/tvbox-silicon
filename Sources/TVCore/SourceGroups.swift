@@ -95,8 +95,12 @@ public enum SourceGroups {
         for site in mergedSites where !site.isBuiltIn {
             if let origin = site.provenance?.origin { byOrigin[origin, default: []].append(site) }
         }
+        // Two subscriptions whose copies share one origin (one address redirecting to the other's, say)
+        // bring one merged set of sources between them, and it is the first one's — as
+        // `SubscriptionOwners` names them. Giving each the whole union showed every source twice.
+        var claimedOrigins = Set<URL>()
         for entry in entries where entry.enabled {
-            guard let origin = documents[entry.address]?.origin else { continue }
+            guard let origin = documents[entry.address]?.origin, claimedOrigins.insert(origin).inserted else { continue }
             // A pinned source stays in its subscription too, as a filed one does (#10613): pinning moved it out, which read as lost.
             let own = (byOrigin[origin] ?? []).filter { eligible($0) }
             let arranged = SourceStrategy.arrange(own, where: { _ in true })
