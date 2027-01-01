@@ -616,13 +616,20 @@ struct MusicNowPlayingScreen: View {
             if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
             // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
             if music.offersRepeat { MusicRepeatPicker(music: music) }
-            // The look of this screen; also in Music Settings.
-            Picker(selection: $skin) {
-                MusicPlayerStyleChoices()
-            } label: {
-                Label(L10n.text("Player Style"), menuIcon: "paintpalette")
+            // The look of this screen; also in Music Settings. While a layout project's own
+            // player is up (#11653) the style picker changes nothing on screen, so offer the
+            // way back to the app's own player instead, as the other laid-out pages do; the
+            // style picked before applies again once the layout is off.
+            if PlayerLayoutLibrary.shared.redraws(.musicPlayer) != nil {
+                Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }
+            } else {
+                Picker(selection: $skin) {
+                    MusicPlayerStyleChoices()
+                } label: {
+                    Label(L10n.text("Player Style"), menuIcon: "paintpalette")
+                }
+                .pickerStyle(.menu)
             }
-            .pickerStyle(.menu)
             SleepTimerMenu(item: music.sleepItem)
             Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
         } label: {
