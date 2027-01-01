@@ -347,12 +347,13 @@ final class GlassPlateView: UIView {
         let hold = UIViewPropertyAnimator(duration: 1, curve: .linear) { [blur] in blur.effect = whole }
         hold.fractionComplete = traitCollection.userInterfaceStyle == .dark ? 0.3 : 0.4
         self.hold = hold
-        // Ended where it stands once it has been drawn, so no animation is left behind to keep the app busy.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak hold] in
-            guard let self, let hold, self.hold === hold else { return }
+        // Ended where it stands once it has been drawn, so no animation is left behind to keep the app busy. Kept until
+        // then even when the bar goes first: UIKit ends the app over a paused animator released unfinished (99bb3070e7bd).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard hold.state == .active else { return }
             hold.stopAnimation(false)
             hold.finishAnimation(at: .current)
-            self.hold = nil
+            self?.hold = nil
         }
     }
 
