@@ -304,6 +304,9 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     public private(set) var project: LayoutProject?
     /// Why a page of it isn't showing.
     public private(set) var pageFailures: [LayoutProject.Page: String] = [:]
+    /// Pages of the chosen project the viewer put back to the app's own layout, one page at a time
+    /// (#11666): the rest of the project keeps drawing. Kept per layout, so another layout starts whole.
+    public private(set) var standardPages: Set<LayoutProject.Page> = []
     /// Another count means another script to run: the choice, or an update of it.
     public private(set) var revision = 0
 
@@ -319,6 +322,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         let saved = defaults.string(forKey: Self.chosenKey)
         chosen = items.contains { $0.id == saved } ? saved : nil
         project = chosen.flatMap { self.project(of: $0) }
+        standardPages = Self.standardPages(chosen, defaults)
         // Chosen but unreadable (its file is gone or damaged): the standard layout shows, and says why,
         // instead of a checkmark beside a layout that silently isn't in use.
         if chosen != nil, project == nil { failure = PlayerLayoutError.unreadable.errorDescription }
@@ -341,15 +345,43 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         #if DEBUG
         if let asked = UserDefaults.standard.string(forKey: "qaPlayerLayout") { return (asked == "template" ? Self.template : try? String(contentsOfFile: asked, encoding: .utf8)).map(LayoutProject.init(player:)) }
         #endif
-        return project?.pages[.player] == nil ? nil : project
+        return project?.pages[.player] == nil || standardPages.contains(.player) ? nil : project
     }
 
     /// The project in use, when it draws this page as views and its script hasn't failed.
     public func drawing(_ page: LayoutProject.Page) -> LayoutProject? {
-        project?.pages[page]?.draw == .views && pageFailures[page] == nil ? project : nil
+        project?.pages[page]?.draw == .views && pageFailures[page] == nil && !standardPages.contains(page) ? project : nil
     }
     /// The project in use, when it draws this page at all.
-    public func drawn(_ page: LayoutProject.Page) -> LayoutProject? { project?.pages[page] != nil && pageFailures[page] == nil ? project : nil }
+    public func drawn(_ page: LayoutProject.Page) -> LayoutProject? {
+        project?.pages[page] != nil && pageFailures[page] == nil && !standardPages.contains(page) ? project : nil
+    }
+
+    private static func standardPagesKey(_ id: String) -> String { "player.layout.standardPages." + id }
+    private static func standardPages(_ id: String?, _ defaults: UserDefaults) -> Set<LayoutProject.Page> {
+        guard let id else { return [] }
+        return Set((defaults.stringArray(forKey: standardPagesKey(id)) ?? []).compactMap(LayoutProject.Page.init(rawValue:)))
+    }
+    private func saveStandardPages() {
+        guard let chosen else { return }
+        let pages = standardPages.map(\.rawValue).sorted()
+        if pages.isEmpty { defaults.removeObject(forKey: Self.standardPagesKey(chosen)) }
+        else { defaults.set(pages, forKey: Self.standardPagesKey(chosen)) }
+    }
+    /// This page alone goes back to the app's own layout; the project's other pages keep theirs (#11666).
+    public func useStandard(_ page: LayoutProject.Page) {
+        guard chosen != nil, !standardPages.contains(page) else { return }
+        standardPages.insert(page)
+        saveStandardPages()
+        revision += 1
+    }
+    /// The project draws this page again.
+    public func useLayout(_ page: LayoutProject.Page) {
+        guard standardPages.contains(page) else { return }
+        standardPages.remove(page)
+        saveStandardPages()
+        revision += 1
+    }
 
     /// The chosen player layout's script, when it is one file.
     public var script: String? { chosen.flatMap { text(of: $0) } }
@@ -368,7 +400,15 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     }
 
     public func choose(_ id: String?) {
+        // Picking the layout in use again takes it whole: every page it draws comes back (#11666).
+        if let id, id == chosen, !standardPages.isEmpty {
+            standardPages = []
+            saveStandardPages()
+            revision += 1
+            return
+        }
         chosen = items.contains { $0.id == id } ? id : nil
+        standardPages = Self.standardPages(chosen, defaults)
         if let chosen { defaults.set(chosen, forKey: Self.chosenKey) } else { defaults.removeObject(forKey: Self.chosenKey) }
         restart()
     }
@@ -459,6 +499,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
 
     public func remove(_ id: String) {
         defaults.removeObject(forKey: Self.checkedKey(id))
+        defaults.removeObject(forKey: Self.standardPagesKey(id))
         items.removeAll { $0.id == id }
         for url in [file(id), files(id), past(id)] { try? FileManager.default.removeItem(at: url) }
         save()

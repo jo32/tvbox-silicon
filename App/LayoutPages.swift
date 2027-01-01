@@ -10,7 +10,7 @@ struct LayoutPage<Standard: View>: View {
     private var library: PlayerLayoutLibrary { .shared }
 
     var body: some View {
-        if let project = library.project, let entry = project.pages[page], library.pageFailures[page] == nil, !entry.standard, entry.draw == .views || RecapFilmView.isAvailable {
+        if let project = library.project, let entry = project.pages[page], library.pageFailures[page] == nil, !library.standardPages.contains(page), !entry.standard, entry.draw == .views || RecapFilmView.isAvailable {
             LayoutPageScreen(page: page, project: project, entry: entry).id(library.revision)
         } else { standard() }
     }
@@ -41,7 +41,7 @@ private struct LayoutPageScreen: View {
             // Whatever the script draws, there is a way back to the app's own page.
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }
+                    StandardLayoutButton(page: page)
                 } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 .accessibilityIdentifier("layout.more")
             }
@@ -177,12 +177,16 @@ private struct LayoutCover: View {
     }
 }
 
-/// The way back to the app's own page, for the menus of pages that have one.
+/// The way back to the app's own page, for the menus of pages that have one: this page alone, the
+/// project's other pages keep their layout (#11666). Once standard, the same menu brings it back.
 struct StandardLayoutButton: View {
     let page: LayoutProject.Page
     var body: some View {
+        let library = PlayerLayoutLibrary.shared
         if LayoutBoard.draws(page) || LayoutSections<EmptyView>.arranges(page) {
-            Button { PlayerLayoutLibrary.shared.choose(nil) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }.accessibilityIdentifier("layout.standard")
+            Button { library.useStandard(page) } label: { Label(L10n.text("Use Standard Layout"), menuIcon: "arrow.counterclockwise") }.accessibilityIdentifier("layout.standard")
+        } else if library.standardPages.contains(page), library.project?.pages[page] != nil {
+            Button { library.useLayout(page) } label: { Label(L10n.text("Use This Layout"), menuIcon: "arrow.clockwise") }.accessibilityIdentifier("layout.use")
         }
     }
 }
