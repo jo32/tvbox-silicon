@@ -2599,7 +2599,7 @@
 "Feedback Sent" = "送ったフィードバック";
 "+%lld each, up to %lld a day · %lld counted" = "1件 +%lld、1日 %lld 件まで · %lld 件";
 "Feedback Adopted" = "採用されたフィードバック";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "修正 +%lld · 採用 +%lld · %lld 件";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "修正 +%lld、採用 +%lld · 修正 %lld 件 · 採用 %lld 件";
 "Fixed" = "修正済み";
 "Merged Pull Requests" = "マージされた PR";
 "+%lld each, less for easy ones · %lld merged" = "1件 +%lld、簡単なものは少なめ · %lld 件マージ";

@@ -2599,7 +2599,7 @@
 "Feedback Sent" = "傳送意見";
 "+%lld each, up to %lld a day · %lld counted" = "每則 +%lld，每天最多 %lld 則 · 已計 %lld 則";
 "Feedback Adopted" = "意見被採納";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "修復 +%lld · 採納 +%lld · 已計 %lld 則";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "修復 +%lld，採納 +%lld · 已修復 %lld 則 · 已採納 %lld 則";
 "Fixed" = "已修復";
 "Merged Pull Requests" = "合併的 PR";
 "+%lld each, less for easy ones · %lld merged" = "每個 +%lld，簡單的較少 · 已合併 %lld 個";

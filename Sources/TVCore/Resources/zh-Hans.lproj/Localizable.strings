@@ -2603,7 +2603,7 @@
 "Feedback Sent" = "发送反馈";
 "+%lld each, up to %lld a day · %lld counted" = "每条 +%lld，每天最多 %lld 条 · 已计 %lld 条";
 "Feedback Adopted" = "反馈被采纳";
-"Bug fixed +%lld · idea +%lld · %lld counted" = "修复 +%lld · 采纳 +%lld · 已计 %lld 条";
+"Bug fixed +%lld, idea +%lld · %lld fixed · %lld adopted" = "修复 +%lld，采纳 +%lld · 已修复 %lld 条 · 已采纳 %lld 条";
 "Fixed" = "已修复";
 "Merged Pull Requests" = "合并的 PR";
 "+%lld each, less for easy ones · %lld merged" = "每个 +%lld，简单的较少 · 已合并 %lld 个";
