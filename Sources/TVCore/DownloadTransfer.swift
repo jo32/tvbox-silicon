@@ -416,7 +416,8 @@ struct Transfer: Sendable {
             let writer = try FileWriter(target)
             let before = meter.received
             do {
-                _ = try await get(file.urls, headers: headers, sink: { data in try writer.append(data) })
+                _ = try await get(file.urls, headers: headers, sink: { data in try writer.append(data) },
+                                  restart: { try writer.truncate(0) })
             } catch {
                 meter.add(before - meter.received)
                 throw error
@@ -484,14 +485,18 @@ struct Transfer: Sendable {
     }
 
     /// Fetches one address (trying mirrors, retrying network failures with a pause) into memory, or into `sink`.
+    /// A `sink` only appends, so `restart` empties it before every try: a mirror or retry answering after an
+    /// earlier try sent part of the file must not append the whole file behind that part.
     /// Throws `expired` only when every mirror refused, since renewing the link is then the way on.
     func get(_ urls: [URL], headers: [String: String], range: ClosedRange<Int64>? = nil, limit: Int? = nil,
-             counts: Bool = true, sink: (@Sendable (Data) throws -> Void)? = nil) async throws -> (Data, HTTPURLResponse) {
+             counts: Bool = true, sink: (@Sendable (Data) throws -> Void)? = nil,
+             restart: (@Sendable () throws -> Void)? = nil) async throws -> (Data, HTTPURLResponse) {
         var failure: Error = TransferError.http(0)
         for attempt in 0..<3 {
             if attempt > 0 { try await Task.sleep(for: .seconds(2 * attempt)) }
             var refused = 0
             for url in urls {
+                try restart?()
                 do { return try await once(url, headers: headers, range: range, limit: limit, counts: counts, sink: sink) }
                 catch let error as TransferError {
                     failure = error
