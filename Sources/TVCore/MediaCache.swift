@@ -18,6 +18,8 @@ public final class MediaCache: @unchecked Sendable {
         public let danmaku: Int
         public let lookups: Int
         public let catalogs: Int
+        /// Before anything is measured: a page shows this first, then the real summary replaces it.
+        public static let empty = Summary(bytes: 0, artwork: 0, danmaku: 0, lookups: 0, catalogs: 0)
     }
     private let lock = NSLock()
     private let root: URL
