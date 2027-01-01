@@ -52,11 +52,17 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
             guard let text = entry["server"] as? String, let url = try? WebAddress.resolve(text),
                   var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
             let path = (entry["path"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? parts.path
-            parts.path = ""; parts.query = nil; parts.fragment = nil
+            // An address may carry its account (`https://user:pass@host`): it belongs in the account
+            // fields, which stay on this device, never in `address`, which iCloud sync carries
+            // (`SyncedAListServer`) — WebDAV and Emby imports already strip it the same way.
+            let embeddedUser = parts.user, embeddedPassword = parts.password
+            parts.path = ""; parts.query = nil; parts.fragment = nil; parts.user = nil; parts.password = nil
             guard let address = parts.string else { return nil }
             let login = entry["login"] as? [String: Any]
+            func given(_ field: String) -> String? { (login?[field] as? String).flatMap { $0.isEmpty ? nil : $0 } }
             return AListServer(name: (entry["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url.host() ?? text, address: address,
-                               root: Self.folder(path), username: login?["username"] as? String ?? "", password: login?["password"] as? String ?? "",
+                               root: Self.folder(path), username: given("username") ?? embeddedUser ?? "",
+                               password: given("password") ?? embeddedPassword ?? "",
                                folderPassword: entry["password"] as? String ?? "")
         }
         return servers.isEmpty ? nil : servers
@@ -73,6 +79,13 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     var signInRefused: Error {
         username.isEmpty || password.isEmpty ? CloudFilesError.signInRequired(name)
             : TVError.unsupported(L10n.text("%@ didn't accept the user name and password.", name))
+    }
+
+    /// `address` with any embedded account (`user:pass@`) removed; unchanged when it has none.
+    static func withoutUserinfo(_ address: String) -> String {
+        guard var parts = URLComponents(string: address), parts.user != nil || parts.password != nil else { return address }
+        parts.user = nil; parts.password = nil
+        return parts.string ?? address
     }
 
     static func folder(_ path: String) -> String {
@@ -163,8 +176,12 @@ public enum AListServers {
         public var username: String
         public var kind: AListServer.Kind?
         public init(_ server: AListServer) {
-            id = server.id; name = server.name; address = server.address; root = server.root
-            username = server.username; kind = server.kind
+            id = server.id; name = server.name; root = server.root; kind = server.kind
+            // Never carry an account embedded in the address either (a server saved before imports
+            // stripped it): sync is for where the server lives, not its password. The user name
+            // alone may travel, as it does in its own field.
+            address = AListServer.withoutUserinfo(server.address)
+            username = server.username.isEmpty ? URLComponents(string: server.address)?.user ?? "" : server.username
         }
     }
 
