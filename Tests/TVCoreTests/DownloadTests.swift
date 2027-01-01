@@ -385,3 +385,35 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(left() == 0)
     #expect(files.fileExists(atPath: root.appending(path: "\(keptID)/media.mp4").path))
 }
+
+/// Automatic cleanup counts a finished download's age from when it finished, not from when it was
+/// queued: one that waited a month and finished yesterday stays, one finished past the age goes,
+/// and one finished before that time was kept counts from queueing, as before.
+@MainActor @Test func automaticCleanupCountsFromFinishingNotQueueing() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "downloads-prune-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func daysAgo(_ days: Double) -> Date { now.addingTimeInterval(-days * 86_400) }
+    func item(_ id: String, created: Date, status: DownloadItem.Status, finished: Date?) -> DownloadItem {
+        let episode = Episode(id: id, name: "Episode \(id)", address: "https://example.com/\(id).mp4", flag: "line")
+        return DownloadItem(id: id, title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: created,
+                            status: status, media: status == .completed ? "media.mp4" : nil, finished: finished)
+    }
+    let items = [item("queued-long", created: daysAgo(30), status: .completed, finished: daysAgo(1)),
+                 item("finished-old", created: daysAgo(30), status: .completed, finished: daysAgo(10)),
+                 item("legacy", created: daysAgo(30), status: .completed, finished: nil),
+                 item("paused-old", created: daysAgo(30), status: .paused, finished: nil),
+                 item("recent", created: daysAgo(1), status: .completed, finished: daysAgo(1))]
+    for item in items where item.status == .completed {
+        try FileManager.default.createDirectory(at: root.appending(path: item.id), withIntermediateDirectories: true)
+        try Data("mp4".utf8).write(to: root.appending(path: item.id).appending(path: "media.mp4"))
+    }
+    try JSONEncoder().encode(items).write(to: root.appending(path: "downloads.json"))
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    defaults.set(7, forKey: DownloadLibrary.autoDeleteKey)
+    let library = DownloadLibrary(root: root, defaults: defaults)
+    #expect(library.pruneOld(now: now) == 2)
+    #expect(Set(library.items.map(\.id)) == ["queued-long", "paused-old", "recent"])
+}
