@@ -109,17 +109,32 @@ private func json(_ text: String) throws -> Any {
     #expect(KomgaSource.sameOrigin(URL(string: "https://komga.example.com/a")!,
                                    URL(string: "https://komga.example.com:443/b")!))
 
-    // A redirect keeps the account on the same origin and drops it on any other.
+    // A redirect keeps the account on the same origin and drops it on any other,
+    // under every spelling a credential goes by, while a plain header stays.
     var proposed = URLRequest(url: URL(string: "https://cdn.example.com/cover.jpg")!)
     proposed.setValue("Basic abc", forHTTPHeaderField: "Authorization")
     proposed.setValue("key-1", forHTTPHeaderField: "X-API-Key")
+    proposed.setValue("token-1", forHTTPHeaderField: "X-Auth-Token")
+    proposed.setValue("key-2", forHTTPHeaderField: "X-Access-Key")
+    proposed.setValue("session=abc", forHTTPHeaderField: "Cookie")
+    proposed.setValue("https://komga.example.com/", forHTTPHeaderField: "Referer")
     let stripped = KomgaSource.redirected(proposed, from: cover)
-    #expect(stripped.value(forHTTPHeaderField: "Authorization") == nil)
-    #expect(stripped.value(forHTTPHeaderField: "X-API-Key") == nil)
+    for name in ["Authorization", "X-API-Key", "X-Auth-Token", "X-Access-Key", "Cookie"] {
+        #expect(stripped.value(forHTTPHeaderField: name) == nil, "\(name)")
+    }
+    #expect(stripped.value(forHTTPHeaderField: "Referer") == "https://komga.example.com/")
     var nearby = URLRequest(url: URL(string: "https://komga.example.com:25600/komga/other")!)
     nearby.setValue("key-1", forHTTPHeaderField: "X-API-Key")
-    #expect(KomgaSource.redirected(nearby, from: cover).value(forHTTPHeaderField: "X-API-Key") == "key-1")
+    nearby.setValue("token-1", forHTTPHeaderField: "X-Auth-Token")
+    let kept = KomgaSource.redirected(nearby, from: cover)
+    #expect(kept.value(forHTTPHeaderField: "X-API-Key") == "key-1")
+    #expect(kept.value(forHTTPHeaderField: "X-Auth-Token") == "token-1")
     // The image loader's redirects strip the same way.
     #expect(MangaHTTP.sameOrigin(cover, server.address))
     #expect(!MangaHTTP.sameOrigin(URL(string: "http://komga.example.com:25600/cover.jpg")!, server.address))
+    let imageStripped = MangaHTTP.redirected(proposed, from: cover, isolated: false)
+    for name in ["Authorization", "X-API-Key", "X-Auth-Token", "X-Access-Key", "Cookie"] {
+        #expect(imageStripped.value(forHTTPHeaderField: name) == nil, "\(name)")
+    }
+    #expect(imageStripped.value(forHTTPHeaderField: "Referer") == "https://komga.example.com/")
 }
