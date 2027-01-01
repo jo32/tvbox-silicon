@@ -642,10 +642,11 @@ private struct SourceTick: View {
 /// A field that narrows a list of sources by name: Sources to Search's, and the Sources page's (#3668).
 struct SourceFilterField: View {
     @Binding var query: String
+    var placeholder: String = L10n.text("Find a source")
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.text("Find a source"), text: $query)
+            TextField(placeholder, text: $query)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 #if os(iOS)

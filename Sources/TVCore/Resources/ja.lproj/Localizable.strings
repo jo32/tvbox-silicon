@@ -115,6 +115,8 @@
 "No Sources Yet" = "ソースはまだありません";
 "Add a TVBox subscription in Settings." = "設定で TVBox 配信設定を追加してください。";
 "Find a source" = "ソースを検索";
+"Find a subscription" = "配信設定を検索";
+"No Matching Subscriptions" = "一致する配信設定はありません";
 "This source uses a plugin that requires Android DEX and native libraries. This platform does not yet have the required compatibility layer.\n\n%@" = "このソースは Android DEX とネイティブライブラリを必要とするプラグインを使用しています。このプラットフォームは必要な互換レイヤーにまだ対応していません。\n\n%@";
 "Search videos" = "動画を検索";
 "Search" = "検索";
