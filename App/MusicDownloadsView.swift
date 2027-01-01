@@ -47,7 +47,9 @@ struct MusicDownloadsView: View {
             }
             .musicPickerBar(picker, tracks: tracks)
             #if !os(tvOS)
-            .searchable(text: $query, prompt: Text(L10n.text("Search Cached Songs")))
+            // Always shown, as on other pages: one that hides while scrolling and the Offline Cache page's pinned switch
+            // kept moving each other at the top of the list (#11681).
+            .catalogSearchable(text: $query, prompt: L10n.text("Search Cached Songs"))
             #endif
             #if DEBUG
             // `-qaPlayDownloaded 1` plays the newest saved song as soon as there is one.

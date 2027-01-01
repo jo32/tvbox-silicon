@@ -105,6 +105,22 @@ struct ComicFilesTests {
         return (location, try await ComicFiles.volumes(location))
     }
 
+    /// An archive replaced on the drive under the same id, gaining a chapter (#11626): the
+    /// remembered volumes answer until Refresh asks afresh, which reopens the archive instead
+    /// of taking the copy already open and its remembered table of contents.
+    @Test func freshVolumesReopenAReplacedArchive() async throws {
+        var first = ZipMaker()
+        first.add("第1话/001.jpg", Self.page("1-1"))
+        let (location, volumes) = try await Self.volumes(MemoryBytes(data: first.make()))
+        #expect(volumes.map(\.title) == ["第1话"])
+        var second = ZipMaker()
+        second.add("第1话/001.jpg", Self.page("1-1"))
+        second.add("第2话/001.jpg", Self.page("2-1"))
+        await ComicArchives.shared.provide(MemoryBytes(data: second.make()), for: location)
+        #expect(try await ComicFiles.volumes(location).map(\.title) == ["第1话"])
+        #expect(try await ComicFiles.volumes(location, fresh: true).map(\.title) == ["第1话", "第2话"])
+    }
+
     @Test func aZipReadsFromItsDirectory() async throws {
         var maker = ZipMaker()
         maker.add("漫画/第2话/001.jpg", Self.page("2-1"), deflate: true)

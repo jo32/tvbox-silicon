@@ -139,7 +139,11 @@ public final class ComicDownloadIndex: @unchecked Sendable {
 
     private func fill(_ items: [ComicDownload], _ list: [ComicDownloadedComic]) {
         chapters = [:]
-        for item in items where !item.pages.isEmpty { chapters[item.id] = (item.pages, item.status == .completed) }
+        // A chapter being updated (#11629) is queued or failed while every page it was cached
+        // with is still on disk: it still reads offline until the new list replaces the old.
+        for item in items where !item.pages.isEmpty {
+            chapters[item.id] = (item.pages, item.status == .completed || item.saved >= item.pages.count)
+        }
         comics = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         covers = [:]
         for entry in list where !entry.comic.cover.isEmpty { covers[entry.comic.sourceKey + "\n" + entry.comic.cover] = entry.id }
@@ -210,7 +214,7 @@ public struct ComicDownloadFetcher: Sendable {
     public static let live = ComicDownloadFetcher(
         pages: { comic, chapter, fresh in
             if fresh { await MangaRuntime.shared.forgetPages(comic.sourceKey, comic: comic.id, chapter: chapter) }
-            return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapter)
+            return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapter, fresh: fresh)
         },
         page: { comic, chapter, url in
             try await MangaImages.shared.data(source: comic.sourceKey, url: url, kind: .page, comic: comic.id, chapter: chapter, keeps: false)
@@ -395,6 +399,13 @@ public enum ComicDownloadRetry {
     /// came up at the top of the screen, with a sound at times, on every new chapter (#10683).
     @ObservationIgnored public private(set) var automatic: Set<String> = []
 
+    /// Chapters queued again by Update Cache (#11629): their page list is asked afresh when the
+    /// run starts, instead of fetching only the pages missing from the list they were cached
+    /// with, so pictures added since are cached too. Kept in memory only: a chapter still
+    /// waiting when the app quits goes on as an ordinary queued chapter, and Update Cache can
+    /// be asked again.
+    @ObservationIgnored private var relisting: Set<String> = []
+
     /// Queues `chapters` of `comic` that aren't cached or on their way, in reading order; failed and paused ones go on.
     /// `all` is the comic's whole chapter list, kept for reading offline. No chapters, and none in `all`: a one-shot
     /// comic, cached whole.
@@ -428,6 +439,18 @@ public enum ComicDownloadRetry {
             }
             items.append(ComicDownload(comic: identity, chapter: chapter.id, title: chapter.title, index: chapter.index))
         }
+        save(); schedule()
+    }
+
+    /// Queues a cached chapter again to pick up what its source (or drive folder) has gained
+    /// since it was cached (#11629): the page list is asked afresh, pages the new list moved or
+    /// dropped are invalidated as a relist after a failure invalidates them, and the rest are
+    /// fetched. Only a finished chapter: one on its way already lists or fetches as it goes.
+    public func updateCache(_ id: String) {
+        guard let item = item(id: id), item.status == .completed else { return }
+        relisting.insert(id)
+        automatic.remove(id)
+        update(id) { $0.status = .queued; $0.failure = nil }
         save(); schedule()
     }
 
@@ -474,6 +497,7 @@ public enum ComicDownloadRetry {
 
     /// Stops and deletes chapters, cached or not; a comic left with none goes too.
     public func remove(_ ids: [String]) {
+        relisting.subtract(ids)
         let removing = Set(ids)
         for id in ids {
             stop(id)
@@ -495,6 +519,7 @@ public enum ComicDownloadRetry {
     /// Deletes every cached comic (Settings › Local Cache).
     public func removeAll() {
         for id in Array(running.keys) { stop(id) }
+        relisting = []
         items = []; comics = []
         try? FileManager.default.removeItem(at: root)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -587,6 +612,29 @@ public enum ComicDownloadRetry {
         let folder = ComicDownloadPaths.chapterFolder(root, comic: comic.identity, chapter: chapter ?? "")
         var pages = item(id: id)?.pages ?? []
         let listed = pages.isEmpty
+        if relisting.contains(id), !listed {
+            // Update Cache: ask for the page list again before fetching, or pictures added
+            // since the chapter was cached could never be cached (#11629). The invalidation is
+            // the relist-after-failure one below: files the new list no longer names at their
+            // index go before the new list is saved, so the saved list never points at another
+            // page's bytes. A list that can't be asked fails the chapter with its old list and
+            // files still in place, and Retry tries the whole update again.
+            let again = try await list(id, run: run, comic: comic, chapter: chapter, fresh: true)
+            guard isCurrent(id, run) else { throw CancellationError() }
+            // An empty answer is a source having a bad moment, not a chapter without pages: what is cached stays.
+            if again != pages, !again.isEmpty {
+                // Pages the new list still has in their place stay: one picture more doesn't fetch the rest again.
+                for index in pages.indices where index >= again.count || again[index] != pages[index] {
+                    let file = ComicDownloadPaths.page(folder, index)
+                    if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+                }
+                pages = again
+                let kept = pages.indices.filter { FileManager.default.fileExists(atPath: ComicDownloadPaths.page(folder, $0).path) }.count
+                update(id) { $0.pages = again; $0.saved = kept }
+                save()
+            }
+            relisting.remove(id)
+        }
         if listed {
             pages = try await list(id, run: run, comic: comic, chapter: chapter, fresh: false)
             guard isCurrent(id, run) else { throw CancellationError() }

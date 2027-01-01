@@ -1791,6 +1791,7 @@
 "Unable to Load" = "読み込めません";
 "Unable to Load More" = "これ以上読み込めません";
 "Update" = "アップデート";
+"Update Cache" = "キャッシュを更新";
 "Use Venera's Source List" = "Venera のソースリストを使う";
 "Venera Source List" = "Venera ソースリスト";
 "Version" = "バージョン";

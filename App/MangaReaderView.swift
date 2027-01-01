@@ -259,7 +259,7 @@ import TVCore
         refreshingPages.insert(chapter)
         defer { refreshingPages.remove(chapter) }
         await MangaRuntime.shared.forgetPages(comic.sourceKey, comic: comic.id, chapter: chapters[chapter].id)
-        guard let pages = try? await fetch(chapter),
+        guard let pages = try? await fetch(chapter, fresh: true),
               let at = loaded.firstIndex(where: { $0.index == chapter }) else { return }
         let before = loaded[at].pages.count
         loaded[at] = Chapter(index: chapter, pages: pages, released: loaded[at].released)
@@ -290,7 +290,7 @@ import TVCore
         traceChapter("restore", "chapter=\(chapter)")
     }
 
-    private func fetch(_ chapter: Int) async throws -> [String] {
+    private func fetch(_ chapter: Int, fresh: Bool = false) async throws -> [String] {
         #if DEBUG
         if comic.sourceKey == MangaQA.localSource {
             if MangaQA.failingChapter == chapter {
@@ -301,7 +301,7 @@ import TVCore
             return MangaQA.localPages().map { "\($0)#\(chapter)" }
         }
         #endif
-        return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil)
+        return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapters.indices.contains(chapter) ? chapters[chapter].id : nil, fresh: fresh)
     }
 
     func seen(_ position: Position) {
