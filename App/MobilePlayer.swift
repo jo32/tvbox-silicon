@@ -2178,13 +2178,14 @@ struct MobilePlayerView: View {
     /// opens the fine speed's slider on the panel's speed page (#5363).
     private func speedMenu() -> [UIMenuElement] {
         let slider = PlaybackSpeed.fineControlEnabled()
+        // In their own order, the speed playing among them: moving it to the front put it at the menu's far end
+        // after every pick, and the next change meant hunting for the neighbours it had left (#11213).
         let speeds = slider ? FineSpeedSlider.menuSpeeds(playing: speed) : PlaybackSpeed.menuSpeeds()
-        let offered = speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
         var elements: [UIMenuElement] = []
         if let limit = session.speedLimit {
             elements.append(UIAction(title: L10n.text("This video plays at up to %@", Self.speedLabel(limit)), attributes: .disabled) { _ in })
         }
-        elements.append(UIMenu(options: [.displayInline, .singleSelection], children: offered.map { value in
+        elements.append(UIMenu(options: [.displayInline, .singleSelection], children: speeds.map { value in
             UIAction(title: Self.speedLabel(value), state: value == speed ? .on : .off) { _ in endBoost(); session.setSpeed(value) }
         }))
         if slider {
