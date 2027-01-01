@@ -621,13 +621,12 @@ public enum ComicDownloadRetry {
             // files still in place, and Retry tries the whole update again.
             let again = try await list(id, run: run, comic: comic, chapter: chapter, fresh: true)
             guard isCurrent(id, run) else { throw CancellationError() }
-            if again != pages {
-                if again.count != pages.count { try Self.clear(folder) }
-                else {
-                    for index in again.indices where again[index] != pages[index] {
-                        let file = ComicDownloadPaths.page(folder, index)
-                        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-                    }
+            // An empty answer is a source having a bad moment, not a chapter without pages: what is cached stays.
+            if again != pages, !again.isEmpty {
+                // Pages the new list still has in their place stay: one picture more doesn't fetch the rest again.
+                for index in pages.indices where index >= again.count || again[index] != pages[index] {
+                    let file = ComicDownloadPaths.page(folder, index)
+                    if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
                 }
                 pages = again
                 let kept = pages.indices.filter { FileManager.default.fileExists(atPath: ComicDownloadPaths.page(folder, $0).path) }.count
