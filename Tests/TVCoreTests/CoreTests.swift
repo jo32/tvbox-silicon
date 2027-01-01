@@ -150,6 +150,25 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(m3u.count == 1 && m3u[0].alternates.map(\.headers["User-Agent"]) == ["Other"])
 }
 
+/// #11630: one `#EXTINF` with several address lines under it is one channel with several lines; the next
+/// `#EXTINF` starts the next channel, and an unplayable first address doesn't lose the entry's name.
+@Test func oneExtinfWithSeveralAddressesIsOneChannel() throws {
+    let channels = try Playlist.parse("""
+    #EXTM3U
+    #EXTINF:-1 group-title="News" tvg-logo="https://example.com/logo.png",News
+    https://a.example.com/news.m3u8
+    https://b.example.com/news.m3u8
+    https://a.example.com/news.m3u8
+    #EXTINF:-1 group-title="News",Sports
+    rtmp://example.com/sports
+    https://a.example.com/sports.m3u8
+    """, origin: base)
+    #expect(channels.map(\.name) == ["News", "Sports"])
+    #expect(channels[0].lines.map(\.url.host) == ["a.example.com", "b.example.com"])
+    #expect(channels[0].logo?.absoluteString == "https://example.com/logo.png")
+    #expect(channels[1].url.absoluteString == "https://a.example.com/sports.m3u8")
+}
+
 /// #802: an XMLTV guide (gzipped, as most are) keeps the playlist's channels' programmes in time, matched by tvg-id or
 /// by name however the two spell it.
 @Test func programGuideReadsXMLTV() throws {

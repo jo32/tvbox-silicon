@@ -48,6 +48,7 @@ public enum Playlist {
                 if let referrer = parsed.attributes.referrer, !referrer.isEmpty { entryHeaders["Referer"] = referrer }
             } else if line.hasPrefix("#EXTGRP:") {
                 group = String(line.dropFirst(8))
+                name = nil; logo = nil; guideID = nil; catchup = nil; marked = false
             } else if line.hasPrefix("#EXTVLCOPT:") {
                 let option = line.dropFirst(11).split(separator: "=", maxSplits: 1).map(String.init)
                 if option.count == 2 {
@@ -55,6 +56,10 @@ public enum Playlist {
                     if option[0] == "http-referrer" { entryHeaders["Referer"] = option[1] }
                 }
             } else if !line.hasPrefix("#") {
+                // One `#EXTINF` with several address lines under it (#11630): the entry stays open until the
+                // next `#EXTINF`, so each further address is another line of the same channel, not a channel
+                // named after its file.
+                let fromEntry = m3u && name != nil
                 var address = line
                 if !m3u {
                     let parts = line.split(separator: ",", maxSplits: 1).map(String.init)
@@ -70,7 +75,8 @@ public enum Playlist {
                     if let scheme = address.firstMatch(of: /^\s*([A-Za-z][A-Za-z0-9+.-]*):\/\//)?.1.lowercased(), !["http", "https"].contains(scheme) {
                         otherSchemes.insert(scheme)
                     } else if origin == nil, !address.contains("://") { unresolved += 1 }
-                    name = nil; catchup = nil; marked = false; continue
+                    if !fromEntry { name = nil; catchup = nil; marked = false }
+                    continue
                 }
                 if let name, let at = named[group + "|" + name] {
                     // The same channel again in its group: another line of it, as TVBox players treat it (#679).
@@ -91,7 +97,10 @@ public enum Playlist {
                         result.append(channel)
                     }
                 }
-                name = nil; logo = nil; guideID = nil; catchup = nil; marked = false; entryHeaders = headers.merging(headerHeaders) { _, header in header }
+                if !fromEntry {
+                    name = nil; logo = nil; guideID = nil; catchup = nil; marked = false
+                    entryHeaders = headers.merging(headerHeaders) { _, header in header }
+                }
             }
         }
         guard result.isEmpty else { return result }
