@@ -125,7 +125,18 @@ public struct OfficialDanmakuCatalog: Sendable {
     public init(http: DanmakuHTTP = .init(), titleMatchingMode: DanmakuTitleMatchingMode = DanmakuService.titleMatchingMode()) { self.http = http; self.matchingMode = titleMatchingMode }
     public func iqiyi(_ context: PlaybackHistoryContext) async throws -> DanmakuMapping? {
         let root = try await http.json(Self.iqiyiSearch(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName)), referer: "https://www.iqiyi.com/")
-        guard let mapping = Self.parseIQiyi(root, context: context, matchingMode: matchingMode) else { return nil }
+        if let mapping = Self.parseIQiyi(root, context: context, matchingMode: matchingMode) {
+            return await finishIQiyi(mapping, context: context)
+        }
+        // A source may end a title with its year ("新聊斋2026") where the catalog lists the work without it, and the
+        // services' own search finds nothing for the title as written (#11355, #10416): ask again without the year, as
+        // the custom-server and Dandanplay searches already do. The matcher still only takes a work of that year.
+        guard let dated = CatalogDanmakuMatcher.trailingYear(context.videoName) else { return nil }
+        let retry = try await http.json(Self.iqiyiSearch(dated.title), referer: "https://www.iqiyi.com/")
+        guard let mapping = Self.parseIQiyi(retry, context: context, matchingMode: matchingMode) else { return nil }
+        return await finishIQiyi(mapping, context: context)
+    }
+    private func finishIQiyi(_ mapping: DanmakuMapping, context: PlaybackHistoryContext) async -> DanmakuMapping {
         // iQIYI lists Mango TV's shows by short titles, without the number of an extra cut ("加更版：…"): Mango's own list has it.
         guard mapping.track(for: context, matchingMode: matchingMode) == nil,
               let page = mapping.tracks.compactMap(\.page).first(where: { $0.host() == "www.mgtv.com" }),
@@ -179,7 +190,7 @@ public struct OfficialDanmakuCatalog: Sendable {
     /// 12-episode short drama are both 新聊斋 (2026), and the series was left without comments (#10465, #10586). The ones that
     /// have the episode; then the series rather than the short drama, unless the video's own source is one of short dramas.
     private static func likelier(_ found: [CatalogDanmakuAnime], among works: [CatalogWork], context: PlaybackHistoryContext) -> [CatalogDanmakuAnime] {
-        guard let number = CatalogDanmakuMatcher.explicitEpisodeNumber(context.episodeName) else { return found }
+        guard let number = CatalogDanmakuMatcher.requestedEpisodeNumber(context.episodeName) else { return found }
         let having = found.filter { anime in works.contains { $0.anime == anime && $0.tracks.contains { $0.number == number } } }
         guard having.count > 1, !context.sourceName.contains("短剧") else { return having }
         return having.filter { anime in !works.contains { $0.anime == anime && $0.short } }
@@ -248,14 +259,20 @@ public struct OfficialDanmakuCatalog: Sendable {
         return target
     }
     public func tencent(_ context: PlaybackHistoryContext) async throws -> DanmakuMapping? {
-        let candidates = try await tencentWorks(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))
-        let matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode, in: candidates)
+        var candidates = try await tencentWorks(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))
+        var matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode, in: candidates)
+        // As iQIYI above (#11355): a title ending in its year ("新聊斋2026") is asked again without it when the
+        // title as written finds nothing; the matcher still only takes a work of that year.
+        if matches.isEmpty, let dated = CatalogDanmakuMatcher.trailingYear(context.videoName) {
+            candidates = try await tencentWorks(dated.title)
+            matches = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: .automatic, matchingMode: matchingMode, in: candidates)
+        }
         guard matches.count == 1, let match = matches.first else { return nil }
         let cid = match.id
         let initial = try await tencentPage(cid: cid, pageContext: "cid=\(cid)&detail_page_type=1&req_from=web_vsite&req_type=0")
         var tracks = Self.tencentTracks(initial, cid: cid)
         // Fetch only the tab containing the current episode, never crawl the whole series.
-        if let number = CatalogDanmakuMatcher.episodeNumber(context.episodeName), !tracks.contains(where: { $0.number == number }) {
+        if let number = CatalogDanmakuMatcher.requestedEpisodeNumber(context.episodeName), !tracks.contains(where: { $0.number == number }) {
             let tabs = Self.tencentTabs(initial)
             if let tab = tabs.first(where: { tab in
                 let title = tab["title"] as? String ?? ""

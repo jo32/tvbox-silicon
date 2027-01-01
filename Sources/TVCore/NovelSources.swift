@@ -36,8 +36,8 @@ public final class NovelSources: @unchecked Sendable {
     /// `root` is the Novels section's folder; tests pass their own.
     init(root: URL = NovelLibrary.root) {
         self.root = root
-        listed = (try? JSONDecoder().decode([NovelSourceList].self, from: Data(contentsOf: root.appendingPathComponent("lists.json")))) ?? []
-        switches = (try? JSONDecoder().decode([String: Bool].self, from: Data(contentsOf: root.appendingPathComponent("switches.json")))) ?? [:]
+        listed = DamagedFile.list([NovelSourceList].self, from: root.appendingPathComponent("lists.json"), kind: "novelLists") ?? []
+        switches = DamagedFile.list([String: Bool].self, from: root.appendingPathComponent("switches.json"), kind: "novelSwitches") ?? [:]
         offered = (try? JSONDecoder().decode([NovelSourceOffer].self, from: Data(contentsOf: root.appendingPathComponent("offers.json")))) ?? []
         // A complete list is 20 MB of JSON and takes a second or more to read on Apple TV, so the saved lists load off
         // the main thread; views fill in on `changedNotification`, and lookups that need a source wait (`loaded()`).
@@ -244,11 +244,15 @@ public final class NovelSources: @unchecked Sendable {
     /// A list's name for rows: the one the viewer gave it, else what its address gives.
     public static func title(of list: NovelSourceList) -> String { list.name ?? title(of: list.address) }
 
-    /// A list's name from its address: its file name, or its host.
+    /// A list's name from its address: its file name, or its host. On raw.githubusercontent.com the
+    /// repository stands where the host would (#11528): lists from several repositories there all
+    /// read as that one host with a file name, and the same file name twice could not be told apart.
     public static func title(of url: URL) -> String {
         let name = url.deletingPathExtension().lastPathComponent
-        if !name.isEmpty, name != "/", name.count <= 40 { return (url.host().map { $0 + " · " } ?? "") + name }
-        return url.host() ?? url.absoluteString
+        let parts = url.pathComponents.filter { $0 != "/" }
+        let place = url.host() == "raw.githubusercontent.com" && parts.count > 2 ? parts[0] + "/" + parts[1] : url.host()
+        if !name.isEmpty, name != "/", name.count <= 40 { return (place.map { $0 + " · " } ?? "") + name }
+        return place ?? url.absoluteString
     }
 
     /// The address a Legado import link carries (`legado://import/bookSource?src=…`, `yuedu://booksource/importonline?src=…`),

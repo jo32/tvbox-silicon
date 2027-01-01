@@ -49,6 +49,7 @@ struct MusicView: View {
     private var showsHome: Bool { searchesHere ? store.musicSearch.query.isEmpty && !isSearchPage : true }
     @Environment(Store.self) private var store
     @State private var query = ""
+    @State private var albumOrder = MusicAlbumSearchOrder.relevance
     /// The query Return was pressed for: its direct hit plays once the search knows it. Typing
     /// something else clears it.
     @State private var autoPlayQuery: String?
@@ -138,6 +139,7 @@ struct MusicView: View {
     var body: some View {
         let search = store.musicSearch
         ScrollViewReader { proxy in
+        MusicPageLayout(applies: !isSearchPage, source: home, settings: { showsSettings = true }) {
         ScrollView {
             // A plain VStack: the rows below are the lazy part. A LazyVStack around them only guessed the
             // height of the blocks it had not drawn yet, and the guess changed under the scrolled offset as
@@ -175,6 +177,7 @@ struct MusicView: View {
         }
         .scrolledDown(past: 120, into: $scrolled)
         .screenBackdrop()
+        }
         .modifier(MusicSearchField(query: $query, isSearchPage: isSearchPage))
         #if os(macOS)
         .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
@@ -335,8 +338,17 @@ struct MusicView: View {
                 }
                 #endif
                 if !isSearchPage {
-                    Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
-                        .accessibilityLabel(L10n.text("Music Settings"))
+                    #if os(iOS)
+                    if LayoutBoard.draws(.music) {
+                        Menu {
+                            StandardLayoutButton(page: .music)
+                            Button(L10n.text("Music Settings"), menuIcon: "slider.horizontal.3") { showsSettings = true }
+                        } label: { Image(systemName: "ellipsis") }
+                            .accessibilityLabel(L10n.text("More"))
+                    } else { settingsButton }
+                    #else
+                    settingsButton
+                    #endif
                 }
             }
         }
@@ -374,6 +386,12 @@ struct MusicView: View {
             #endif
         }
     }
+
+    #if !os(tvOS)
+    private var settingsButton: some View {
+        Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }.accessibilityLabel(L10n.text("Music Settings"))
+    }
+    #endif
 
     /// Apple TV leads with All, its results in rows; a phone or iPad has only the kinds.
     private static var chips: [MusicSearchKind] {
@@ -422,7 +440,7 @@ struct MusicView: View {
     /// The filters get a row of their own, so one that is on stays in sight.
     @ViewBuilder private func filters(_ search: MusicSearchModel) -> some View {
         if !MusicSearchFilter.facets(for: search.kind).isEmpty {
-            ChipRow { HStack(spacing: 8) { MusicFilterMenus(search: search) }.padding(.vertical, 4) }
+            ChipRow { HStack(spacing: 8) { MusicFilterMenus(search: search, albumOrder: $albumOrder) }.padding(.vertical, 4) }
                 .padding(.bottom, 8)
                 .tvFocusSection()
         }
@@ -475,7 +493,8 @@ struct MusicView: View {
                 }
             } else {
                 LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
-                    ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
+                    let collections = search.kind == .albums ? albumOrder.sorted(search.collections) : search.collections
+                    ForEach(collections) { collection in MusicCollectionRow(collection: collection) }
                 }
             }
         }
@@ -510,12 +529,14 @@ struct MusicView: View {
 }
 
 /// Year, genre, language and platform menus after the kind chips (#649), as many as the kind's results can be narrowed by.
-/// A menu names its choice once one is made; the cross clears them all.
-private struct MusicFilterMenus: View {
+/// A menu names its choice once one is made; the cross clears the filters, leaving the album order alone.
+struct MusicFilterMenus: View {
     let search: MusicSearchModel
+    @Binding var albumOrder: MusicAlbumSearchOrder
 
     var body: some View {
         let filter = search.filter
+        if search.kind == .albums { Self.albumOrderMenu($albumOrder) }
         ForEach(MusicSearchFilter.facets(for: search.kind), id: \.self) { facet in
             switch facet {
             case .decade: menu("decade", L10n.text("Year"), filter.decade, MusicDecade.allCases, \.name) { $0.decade = $1 }
@@ -549,28 +570,42 @@ private struct MusicFilterMenus: View {
         }
     }
 
+    static func albumOrderMenu(_ selection: Binding<MusicAlbumSearchOrder>) -> some View {
+        let current = selection.wrappedValue
+        return chip(current == .relevance ? L10n.text("Sort By") : current.name, active: current != .relevance) {
+            ForEach(MusicAlbumSearchOrder.allCases, id: \.self) { order in
+                Button { selection.wrappedValue = order } label: { checked(order.name, order == current) }
+            }
+        }
+        .accessibilityIdentifier("music.albums.order")
+    }
+
     private func menu<Value: Hashable>(_ id: String, _ title: String, _ current: Value?, _ values: [Value], _ name: @escaping (Value) -> String,
                                        set: @escaping (inout MusicSearchFilter, Value?) -> Void) -> some View {
         let choose = { (value: Value?) in var next = search.filter; set(&next, value); search.setFilter(next) }
-        return Menu {
-            Button { choose(nil) } label: { checked(L10n.text("Any"), current == nil) }
-            ForEach(values, id: \.self) { value in Button { choose(value) } label: { checked(name(value), current == value) } }
-        } label: {
-            #if os(tvOS)
-            Text(current.map(name) ?? title)
-            #else
-            FilterChipLabel(title: current.map(name) ?? title, open: current != nil)
-            #endif
+        return Self.chip(current.map(name) ?? title, active: current != nil) {
+            Button { choose(nil) } label: { Self.checked(L10n.text("Any"), current == nil) }
+            ForEach(values, id: \.self) { value in Button { choose(value) } label: { Self.checked(name(value), current == value) } }
         }
-        #if os(tvOS)
-        .menuStyle(.button).buttonStyle(DiscoverTVChipStyle(active: current != nil))
-        #else
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        #endif
         .accessibilityIdentifier("music.filter." + id)
     }
 
-    @ViewBuilder private func checked(_ text: String, _ on: Bool) -> some View {
+    private static func chip<Choices: View>(_ title: String, active: Bool, @ViewBuilder choices: () -> Choices) -> some View {
+        Menu(content: choices) {
+            #if os(tvOS)
+            Text(title)
+            #else
+            FilterChipLabel(title: title, open: active)
+            #endif
+        }
+        #if os(tvOS)
+        .menuStyle(.button).buttonStyle(DiscoverTVChipStyle(active: active))
+        #else
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        #endif
+    }
+
+    @ViewBuilder private static func checked(_ text: String, _ on: Bool) -> some View {
         if on { Label(text, menuIcon: "checkmark") } else { Text(text) }
     }
 }
@@ -606,7 +641,7 @@ private struct MusicHome: View {
         // Now Playing already comes first, above the shelves.
         guard store.music.track == nil else { return nil }
         if store.music.library.musicResumePoint?.queue.current != nil { return .song }
-        if store.music.library.listeningResumePoint?.queue.current != nil { return .book }
+        if listeningPoint?.queue.current != nil { return .book }
         return .library
     }
     #endif
@@ -619,11 +654,19 @@ private struct MusicHome: View {
         #endif
     }
 
+    /// Where a book stopped. A subscribed podcast's episode continues on the Podcasts page instead, unless that is hidden (#11312).
+    private var listeningPoint: MusicResumePoint? {
+        guard let point = store.music.library.listeningResumePoint else { return nil }
+        if let episode = point.queue.current?.source, episode.podcastKey != nil,
+           store.podcasts.isSubscribed(episode.context.origin), !store.hiddenSections.contains(.podcasts) { return nil }
+        return point
+    }
+
     @ViewBuilder private var shelves: some View {
         let library = store.music.library
         let browse = store.musicHomes.model(source)
         let resumable = store.music.track == nil ? library.musicResumePoint : nil
-        let listening = store.music.track == nil ? library.listeningResumePoint : nil
+        let listening = store.music.track == nil ? listeningPoint : nil
         let downloads = !MusicDownloadLibrary.shared.items.isEmpty
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && listening == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
@@ -653,6 +696,41 @@ private struct MusicHome: View {
         .focusSection()
         .padding(.bottom, 20)
         #endif
+        #if os(iOS)
+        let shown = MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)
+        LayoutSections(page: .music, sections: ["continue"] + shown.map(\.rawValue) + ["foot"], part: { name, _ in
+            switch name {
+            case "continue": AnyView(continueCards(resumable, listening))
+            case "foot": AnyView(foot(empty))
+            default: MusicHomeSection(rawValue: name).map { AnyView(sectionView($0, browse, resumable, library)) }
+            }
+        }) {
+            continueCards(resumable, listening)
+            ForEach(shown) { sectionView($0, browse, resumable, library) }
+            foot(empty)
+        }
+        #else
+        continueCards(resumable, listening)
+        #if os(tvOS)
+        // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
+        // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
+        MusicLibraryShelf(items: MusicLibraryItem.current(store)).padding(.bottom, 20)
+            .focused($homeFocus, equals: .library)
+        // The newest MVs a music source lists, and nothing when none does.
+        MusicVideoShelf().padding(.bottom, 20)
+        // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
+        MusicHotShelves()
+        sourceShelves(browse, resumable)
+        recentlyPlayed(library)
+        #else
+        // In the viewer's own order, less the ones switched off (#9128).
+        ForEach(MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)) { sectionView($0, browse, resumable, library) }
+        #endif
+        foot(empty)
+        #endif
+    }
+
+    @ViewBuilder private func continueCards(_ resumable: MusicResumePoint?, _ listening: MusicResumePoint?) -> some View {
         // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
         if let point = continuing ?? resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
@@ -667,38 +745,29 @@ private struct MusicHome: View {
                 .focused($homeFocus, equals: .book)
                 #endif
         }
-        #if os(tvOS)
-        // The iPhone's My Library places (#7951) as one row of tiles: liked songs, albums and artists, playlists (always:
-        // the way to make the first one, #7711), podcasts (#7406), music videos, cached songs, servers and the folder.
-        MusicLibraryShelf(items: MusicLibraryItem.current(store)).padding(.bottom, 20)
-            .focused($homeFocus, equals: .library)
-        // The newest MVs a music source lists, and nothing when none does.
-        MusicVideoShelf().padding(.bottom, 20)
-        // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
-        MusicHotShelves()
-        sourceShelves(browse, resumable)
-        recentlyPlayed(library)
-        #else
-        // In the viewer's own order, less the ones switched off (#9128).
-        ForEach(MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections)) { section in
-            switch section {
-            case .library:
-                // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
-                // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
-                MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
-            case .popular:
-                // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
-                MusicHotShelves()
-            case .videos:
-                // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
-                MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
-            case .source:
-                sourceShelves(browse, resumable)
-            case .recent:
-                recentlyPlayed(library)
-            }
+    }
+    #if !os(tvOS)
+    @ViewBuilder private func sectionView(_ section: MusicHomeSection, _ browse: MusicBrowseModel, _ resumable: MusicResumePoint?, _ library: MusicLibrary) -> some View {
+        switch section {
+        case .library:
+            // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than
+            // a stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
+            MusicLibraryGroup(items: MusicLibraryItem.current(store, order: libraryOrder), startsOpen: store.playlists.playlists.isEmpty)
+        case .popular:
+            // What the most people on Yingxia played this week (#7893), whatever source the other shelves come from.
+            MusicHotShelves()
+        case .videos:
+            // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
+            MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+        case .source:
+            sourceShelves(browse, resumable)
+        case .recent:
+            recentlyPlayed(library)
         }
-        #endif
+    }
+    #endif
+
+    @ViewBuilder private func foot(_ empty: Bool) -> some View {
         if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
                       message: L10n.text("Type a song's name, or its name and the artist. Yingxia finds the recording and plays it from the best channel available, lossless first."),
@@ -1113,6 +1182,7 @@ struct MusicArtistMenu: View {
 /// "Go to Album" in a song's menu (#3862), beside Go to Artist: the album's page, as an album found in search opens.
 /// Left out for a song naming no album, and where no stack can take the page.
 struct MusicAlbumMenu: View {
+    @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let track: MusicTrack
@@ -1120,7 +1190,10 @@ struct MusicAlbumMenu: View {
     var body: some View {
         if let openRoute, MusicAlbumLookup.canLook(track), albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button {
-                openRoute(Self.route(for: track))
+                // That album's page is already on screen under the player: close onto it
+                // instead of pushing a second copy of it (#8675).
+                if MusicCurrentPage.isCurrent(albumOf: track) { store.music.presentsPlayer = false }
+                else { openRoute(Self.route(for: track)) }
             } label: { Label(L10n.text("Go to Album"), menuIcon: "square.stack") }
         }
     }
@@ -1138,7 +1211,11 @@ struct MusicQueuePlaylistMenu: View {
 
     var body: some View {
         if let openRoute, let target = Self.target(store) {
-            Button { openRoute(target.route) } label: { Label(L10n.text("Go to Playlist"), menuIcon: "music.note.list") }
+            Button {
+                // The playlist's page is already on screen under the player (#8675).
+                if MusicCurrentPage.isCurrent(playlistOrigin: store.music.queue?.playlistOrigin) { store.music.presentsPlayer = false }
+                else { openRoute(target.route) }
+            } label: { Label(L10n.text("Go to Playlist"), menuIcon: "music.note.list") }
                 .accessibilityIdentifier("music.goToPlaylist")
         }
     }
@@ -1220,7 +1297,10 @@ struct MusicTrackLink<Face: View>: View {
         #endif
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
-            Button { opener(MusicAlbumMenu.route(for: track)) } label: { label }
+            Button {
+                if MusicCurrentPage.isCurrent(albumOf: track) { store.music.presentsPlayer = false }
+                else { opener(MusicAlbumMenu.route(for: track)) }
+            } label: { label }
                 .buttonStyle(PressFade())
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
@@ -1319,6 +1399,36 @@ extension RouteOpener {
 extension EnvironmentValues {
     /// The album whose page is on screen: its songs' menus leave out Go to Album, which would open it again.
     @Entry var musicAlbumOnScreen: String? = nil
+}
+
+/// The album or playlist page on screen, for Go to Album and Go to Playlist from Now Playing (#8675): the
+/// player is presented over that page, so `musicAlbumOnScreen` never reaches it, and entering the same
+/// album or playlist pushed a second copy. The page registers itself as it appears and leaves as it goes;
+/// before pushing, the target is compared by catalog and id, and a match only closes the player onto the
+/// page already there. A song carrying no album id for that catalog never matches, and pushes as before.
+@MainActor enum MusicCurrentPage {
+    private(set) static var collection: MusicCollection?
+    private(set) static var playlistID: String?
+
+    static func show(_ collection: MusicCollection) { self.collection = collection; playlistID = nil }
+    static func show(playlist id: String) { playlistID = id; collection = nil }
+    static func hide(_ collection: MusicCollection) { if self.collection?.id == collection.id { self.collection = nil } }
+    static func hide(playlist id: String) { if playlistID == id { playlistID = nil } }
+
+    /// The track's album is the album page on screen: the same catalog, the same album id.
+    static func isCurrent(albumOf track: MusicTrack) -> Bool {
+        guard let collection, collection.kind == .album else { return false }
+        return track.albumIDs?[collection.platform] == collection.collectionID
+    }
+
+    /// The queue's playlist is the playlist page on screen, the listener's own or a catalog's.
+    static func isCurrent(playlistOrigin origin: MusicQueue.Origin?) -> Bool {
+        switch origin {
+        case .playlist(let id)?: playlistID == id
+        case .collection(let target)?: collection?.id == target.id
+        case nil: false
+        }
+    }
 }
 
 /// A song's album page. A song that carries its album's ID opens it at once; an older saved one, or one only Migu or
@@ -1513,43 +1623,13 @@ struct MusicArtistView: View {
         let tracks = AppleMusicCatalog.ranked(search?.results ?? [], top: apple?.topSongs ?? [])
         let top = Array(tracks.prefix(Self.topCount))
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
-                #if os(tvOS)
-                MusicNowPlayingButton()
-                #endif
-                #if os(tvOS)
-                if picker.active { MusicPickerBar(picker: picker, tracks: top).padding(.bottom, 20) } else { header(tracks).padding(.bottom, 20) }
-                #else
-                header(tracks).padding(.bottom, 20)
-                #endif
-                if let search {
-                    if tracks.isEmpty && (search.busy || search.query.isEmpty) {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
-                    } else if search.failed {
-                        let raw = search.failures.map { "\($0.key.name): \($0.value.localizedDescription) (\($0.value.detail))" }.sorted().joined(separator: "\n")
-                        let shown = ErrorPresentation.summarize(raw, fallback: L10n.text("Check your network connection and try again."))
-                        ErrorState(title: L10n.text("Unable to Search Music"), message: shown.message,
-                                   details: shown.details,
-                                   retry: { search.search(name, kind: .artists, immediately: true) }, busy: search.busy)
-                            .padding(.vertical, 24).tvFocusSection()
-                    } else if search.empty {
-                        EmptyResults(symbol: "music.mic", title: L10n.text("No Matching Songs"))
-                    }
-                }
-                if !top.isEmpty { topSongsHeading(more: tracks.count > top.count) }
-                // A song plays the whole list on from it, as it did before All Songs took the rest.
-                #if os(macOS)
-                MusicSongTable(tracks: top, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
-                #else
-                ForEach(Array(top.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, picker: picker, pickable: top, pageArtist: name) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
-                }
-                #endif
-                if let releases { MusicDiscographyShelves(discography: releases) }
-                if let apple, MusicAppleArtistAbout.shows(apple) { MusicAppleArtistAbout(artist: apple) }
-            }
-            .glassRowInsets()
-            .pageContainer()
+            #if os(iOS)
+            if search?.failed == true, PlayerLayoutLibrary.shared.redraws(.artist) != nil { waiting(tracks).padding(.horizontal, Layout.gutter) }
+            LayoutDetail(page: .artist, title: layoutTitle(tracks), items: PageData.rows(tracks, playing: store.music.track?.id), open: { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) },
+                         part: { layoutPart($0, size: $1, tracks: tracks) }) { blocks(tracks) }
+            #else
+            blocks(tracks)
+            #endif
         }
         .screenBackdrop()
         .screenTitle(name)
@@ -1585,42 +1665,144 @@ struct MusicArtistView: View {
         #endif
     }
 
+    @ViewBuilder private func blocks(_ tracks: [MusicTrack]) -> some View {
+        #if os(iOS)
+        let top = Array(tracks.prefix(Self.topCount))
+        LayoutSections(page: .artist, title: layoutTitle(tracks), part: { name, size in
+            switch name {
+            case "header": AnyView(header(tracks).padding(.bottom, 20))
+            case "waiting": AnyView(waiting(tracks))
+            case "songs": AnyView(LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                if !top.isEmpty { topSongsHeading(more: tracks.count > top.count) }
+                songs(top, of: tracks)
+            })
+            case "albums": releases.map { AnyView(MusicDiscographyShelves(discography: $0)) }
+            case "about": layoutPart("About", size: nil, tracks: tracks)
+            default: layoutPart(name, size: size, tracks: tracks)
+            }
+        }) { lines(tracks) }
+        .glassRowInsets()
+        .pageContainer()
+        #else
+        lines(tracks).glassRowInsets().pageContainer()
+        #endif
+    }
+    private func lines(_ tracks: [MusicTrack]) -> some View {
+        let top = Array(tracks.prefix(Self.topCount))
+        return LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+            #if os(tvOS)
+            MusicNowPlayingButton()
+            #endif
+            #if os(tvOS)
+            if picker.active { MusicPickerBar(picker: picker, tracks: top).padding(.bottom, 20) } else { header(tracks).padding(.bottom, 20) }
+            #else
+            header(tracks).padding(.bottom, 20)
+            #endif
+            waiting(tracks)
+            if !top.isEmpty { topSongsHeading(more: tracks.count > top.count) }
+            // A song plays the whole list on from it, as it did before All Songs took the rest.
+            #if os(macOS)
+            MusicSongTable(tracks: top, picker: picker) { store.music.play(MusicQueue(tracks: tracks, start: $0, source: name)) }
+            #else
+            songs(top, of: tracks)
+            #endif
+            if let releases { MusicDiscographyShelves(discography: releases) }
+            if let apple, MusicAppleArtistAbout.shows(apple) { MusicAppleArtistAbout(artist: apple) }
+        }
+    }
+    @ViewBuilder private func waiting(_ tracks: [MusicTrack]) -> some View {
+        if let search {
+            if tracks.isEmpty && (search.busy || search.query.isEmpty) {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+            } else if search.failed {
+                let raw = search.failures.map { "\($0.key.name): \($0.value.localizedDescription) (\($0.value.detail))" }.sorted().joined(separator: "\n")
+                let shown = ErrorPresentation.summarize(raw, fallback: L10n.text("Check your network connection and try again."))
+                ErrorState(title: L10n.text("Unable to Search Music"), message: shown.message,
+                           details: shown.details,
+                           retry: { search.search(name, kind: .artists, immediately: true) }, busy: search.busy)
+                    .padding(.vertical, 24).tvFocusSection()
+            } else if search.empty {
+                EmptyResults(symbol: "music.mic", title: L10n.text("No Matching Songs"))
+            }
+        }
+    }
+    #if !os(macOS)
+    private func songs(_ top: [MusicTrack], of tracks: [MusicTrack]) -> some View {
+        ForEach(Array(top.enumerated()), id: \.element.id) { index, track in
+            MusicTrackRow(track: track, picker: picker, pickable: top, pageArtist: name) { store.music.play(MusicQueue(tracks: tracks, start: index, source: name)) }
+        }
+    }
+    #endif
+    #if os(iOS)
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private func layoutTitle(_ tracks: [MusicTrack]) -> PageData.Title {
+        .init(name: name, kind: "artist", poster: AppleMusicCatalog.artwork(apple?.artwork, side: 900), count: tracks.isEmpty ? nil : tracks.count)
+    }
+    /// The page's blocks by the names a script has for them, without margins of their own.
+    private func layoutPart(_ name: String, size: CGFloat?, tracks: [MusicTrack]) -> AnyView? {
+        let top = Array(tracks.prefix(Self.topCount))
+        switch name {
+        case "Artwork": return AnyView(photo(size ?? MusicLayout.header))
+        case "Heading": return AnyView(heading(tracks).frame(maxWidth: .infinity, alignment: .leading))
+        case "Actions": return AnyView(buttons(tracks))
+        case "Songs":
+            return AnyView(LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                if search?.failed != true { waiting(tracks) }
+                if !top.isEmpty { topSongsHeading(more: tracks.count > top.count) }
+                songs(top, of: tracks)
+            })
+        case "Albums", "Related": return releases.map { found in AnyView(VStack(alignment: .leading, spacing: 0) { MusicDiscographyShelves(discography: found) }) }
+        case "About": return apple.flatMap { MusicAppleArtistAbout.shows($0) ? AnyView(MusicAppleArtistAbout(artist: $0)) : nil }
+        default: return nil
+        }
+    }
+    #endif
+
     private func header(_ tracks: [MusicTrack]) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .center, spacing: MusicLayout.gap * 1.4) {
-                MusicArtwork(url: AppleMusicCatalog.artwork(apple?.artwork, side: Int(MusicLayout.header * 3)), size: MusicLayout.header, symbol: "music.mic")
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.text("Artist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-                    // The name in the page itself (#7269), beside the photo.
-                    Text(name).font(Self.nameFont).lineLimit(2)
-                    if let counts = counts(tracks) {
-                        Text(counts).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
+                photo(MusicLayout.header)
+                heading(tracks)
             }
-            MusicHeaderButtonRow { playTitled, shuffleTitled in
-                HStack(spacing: 10) {
-                    Group {
-                        Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: name)) } label: {
-                            Label(L10n.text("Play"), systemImage: "play.fill")
-                        }
-                        .labelStyle(TitledLabelStyle(titled: playTitled))
-                        .controlButton(prominent: true)
-                        Button { store.music.play(MusicQueue.shuffled(tracks, source: name)) } label: {
-                            Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                        }
-                        .labelStyle(TitledLabelStyle(titled: shuffleTitled))
-                        .controlButton()
-                    }
-                    .disabled(tracks.isEmpty)
-                    // Liked Artists keeps them (#5389).
-                    MusicArtistLikeButton(name: name, artwork: AppleMusicCatalog.artwork(apple?.artwork, side: 300)).controlButton()
-                    if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
-                }
-            }
-            .tvFocusSection()
+            buttons(tracks)
         }
+    }
+    private func photo(_ size: CGFloat) -> some View {
+        MusicArtwork(url: AppleMusicCatalog.artwork(apple?.artwork, side: Int(size * 3)), size: size, symbol: "music.mic").clipShape(Circle())
+    }
+    private func heading(_ tracks: [MusicTrack]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.text("Artist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+            // The name in the page itself (#7269), beside the photo.
+            Text(name).font(Self.nameFont).lineLimit(2)
+            if let counts = counts(tracks) {
+                Text(counts).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+    private func buttons(_ tracks: [MusicTrack]) -> some View {
+        MusicHeaderButtonRow { playTitled, shuffleTitled in
+            HStack(spacing: 10) {
+                Group {
+                    Button { store.music.play(MusicQueue(tracks: tracks, start: 0, source: name)) } label: {
+                        Label(L10n.text("Play"), systemImage: "play.fill")
+                    }
+                    .labelStyle(TitledLabelStyle(titled: playTitled))
+                    .controlButton(prominent: true)
+                    Button { store.music.play(MusicQueue.shuffled(tracks, source: name)) } label: {
+                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                    }
+                    .labelStyle(TitledLabelStyle(titled: shuffleTitled))
+                    .controlButton()
+                }
+                .disabled(tracks.isEmpty)
+                // Liked Artists keeps them (#5389).
+                MusicArtistLikeButton(name: name, artwork: AppleMusicCatalog.artwork(apple?.artwork, side: 300)).controlButton()
+                if !tracks.isEmpty, !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+            }
+        }
+        .tvFocusSection()
     }
 
     /// "401 songs · 70 albums": the songs once every catalog has answered, the albums once found. Albums only, as the
@@ -1824,44 +2006,16 @@ struct MusicCollectionView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
-                #if os(tvOS)
-                MusicNowPlayingButton()
-                #endif
-                #if os(macOS)
-                MusicCollectionHeader(collection: collection, tracks: tracks, apple: apple?.artwork, picker: picker).padding(.bottom, 28)
-                #elseif os(tvOS)
-                if picker.active { MusicPickerBar(picker: picker, tracks: tracks).padding(.bottom, 24) } else { header.padding(.bottom, 24) }
-                #else
-                header.padding(.bottom, 24)
-                #endif
-                if loading && tracks.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
-                if let error {
-                    let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Check your network connection and try again."))
-                    ErrorState(title: L10n.text("Unable to Load Songs"), message: shown.message,
-                                   details: shown.details, retry: { Task { await load() } }, busy: loading)
-                        .padding(.vertical, 24).tvFocusSection()
-                }
-                #if os(macOS)
-                MusicSongTable(tracks: tracks, numbered: collection.kind == .album, picker: picker) {
-                    store.music.play(MusicQueue(tracks: tracks, start: $0, collection: collection))
-                }
-                #else
-                ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
-                    MusicTrackRow(track: track, number: index + 1, picker: picker, pickable: tracks) {
-                        store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection))
-                    }
-                }
-                #endif
-                if let apple, MusicAppleAlbumAbout.shows(apple) { MusicAppleAlbumAbout(album: apple) }
-                if !more.isEmpty, let artist = Self.artist(of: collection) {
-                    MusicReleaseShelf(title: L10n.text("More by %@", ContentText.display(artist)), releases: more)
-                }
-            }
-            .glassRowInsets()
-            .pageContainer()
+            #if os(iOS)
+            if error != nil, PlayerLayoutLibrary.shared.redraws(.album) != nil { waiting.padding(.horizontal, Layout.gutter) }
+            LayoutDetail(page: .album, title: layoutTitle, items: PageData.rows(tracks, playing: store.music.track?.id), open: { play($0) }, part: layoutPart) { blocks }
+            #else
+            blocks
+            #endif
         }
         .environment(\.musicAlbumOnScreen, collection.kind == .album ? collection.title : nil)
+        .onAppear { MusicCurrentPage.show(collection) }
+        .onDisappear { MusicCurrentPage.hide(collection) }
         .screenBackdrop()
         .screenTitle(ContentText.display(collection.title))
         .musicPickerBar(picker, tracks: tracks)
@@ -1913,43 +2067,132 @@ struct MusicCollectionView: View {
         collection.subtitle?.components(separatedBy: " / ").first.flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    @ViewBuilder private var blocks: some View {
+        #if os(iOS)
+        LayoutSections(page: .album, title: layoutTitle, part: { name, size in
+            switch name {
+            case "header": AnyView(header.padding(.bottom, 24))
+            case "waiting": AnyView(waiting)
+            case "songs": AnyView(LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) { songs })
+            case "about": layoutPart("About", size: nil)
+            case "related": layoutPart("Related", size: nil)
+            default: layoutPart(name, size: size)
+            }
+        }) { lines }
+        .glassRowInsets()
+        .pageContainer()
+        #else
+        lines.glassRowInsets().pageContainer()
+        #endif
+    }
+    private var lines: some View {
+        LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+            #if os(tvOS)
+            MusicNowPlayingButton()
+            #endif
+            #if os(macOS)
+            MusicCollectionHeader(collection: collection, tracks: tracks, apple: apple?.artwork, picker: picker).padding(.bottom, 28)
+            #elseif os(tvOS)
+            if picker.active { MusicPickerBar(picker: picker, tracks: tracks).padding(.bottom, 24) } else { header.padding(.bottom, 24) }
+            #else
+            header.padding(.bottom, 24)
+            #endif
+            waiting
+            #if os(macOS)
+            MusicSongTable(tracks: tracks, numbered: collection.kind == .album, picker: picker) {
+                store.music.play(MusicQueue(tracks: tracks, start: $0, collection: collection))
+            }
+            #else
+            songs
+            #endif
+            if let apple, MusicAppleAlbumAbout.shows(apple) { MusicAppleAlbumAbout(album: apple) }
+            if !more.isEmpty, let artist = Self.artist(of: collection) {
+                MusicReleaseShelf(title: L10n.text("More by %@", ContentText.display(artist)), releases: more)
+            }
+        }
+    }
+
+    @ViewBuilder private var waiting: some View {
+        if loading && tracks.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60) }
+        if let error {
+            let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Check your network connection and try again."))
+            ErrorState(title: L10n.text("Unable to Load Songs"), message: shown.message,
+                           details: shown.details, retry: { Task { await load() } }, busy: loading)
+                .padding(.vertical, 24).tvFocusSection()
+        }
+    }
+    #if !os(macOS)
+    private func play(_ index: Int) { store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection)) }
+    private var songs: some View {
+        ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
+            MusicTrackRow(track: track, number: index + 1, picker: picker, pickable: tracks) { play(index) }
+        }
+    }
+    #endif
+    #if os(iOS)
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private var layoutTitle: PageData.Title {
+        .init(name: ContentText.display(collection.title), kind: collection.kind == .album ? "album" : "playlist", source: collection.platform.name, year: collection.year.flatMap { Int($0.prefix(4)) },
+              poster: collection.artwork, author: collection.subtitle.map { ContentText.display($0) } ?? "", count: tracks.isEmpty ? collection.trackCount : tracks.count)
+    }
+    /// The page's blocks by the names a script has for them, without margins of their own.
+    private func layoutPart(_ name: String, size: CGFloat?) -> AnyView? {
+        switch name {
+        case "Artwork": AnyView(cover(size))
+        case "Heading": AnyView(heading.frame(maxWidth: .infinity, alignment: .leading))
+        case "Actions": AnyView(buttons)
+        case "Songs": AnyView(LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) { if error == nil { waiting }; songs })
+        case "About": apple.flatMap { MusicAppleAlbumAbout.shows($0) ? AnyView(MusicAppleAlbumAbout(album: $0)) : nil }
+        case "Related": more.isEmpty ? nil : Self.artist(of: collection).map { AnyView(MusicReleaseShelf(title: L10n.text("More by %@", ContentText.display($0)), releases: more)) }
+        default: nil
+        }
+    }
+    #endif
+    private func cover(_ size: CGFloat?) -> some View {
+        MusicLargeArtwork(url: collection.artwork, lookup: .album(apple?.artwork), size: size ?? MusicLayout.header,
+                          symbol: collection.kind == .album ? "square.stack" : "music.note.list")
+    }
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
+            Text(ContentText.display(collection.title)).font(.title2.weight(.bold)).lineLimit(2)
+            Text(Self.details(collection)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center, spacing: MusicLayout.gap * 1.4) {
-                MusicLargeArtwork(url: collection.artwork, lookup: .album(apple?.artwork), size: MusicLayout.header,
-                                  symbol: collection.kind == .album ? "square.stack" : "music.note.list")
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.text(collection.kind == .album ? "Album" : "Playlist")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
-                    Text(ContentText.display(collection.title)).font(.title2.weight(.bold)).lineLimit(2)
-                    Text(Self.details(collection)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+            HStack(alignment: .center, spacing: MusicLayout.gap * 1.4) { cover(nil); heading }
+            buttons
+        }
+        .tvFocusSection()
+    }
+    private var buttons: some View {
+        MusicHeaderButtonRow { playTitled, shuffleTitled in
+            HStack(spacing: 10) {
+                Group {
+                    Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                        Label(L10n.text("Play"), systemImage: "play.fill")
+                    }
+                    .labelStyle(TitledLabelStyle(titled: playTitled))
+                    .controlButton(prominent: true)
+                    Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                    }
+                    .labelStyle(TitledLabelStyle(titled: shuffleTitled))
+                    .controlButton()
+                    // A local album is on this device already.
+                    if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
                 }
-            }
-            MusicHeaderButtonRow { playTitled, shuffleTitled in
-                HStack(spacing: 10) {
-                    Group {
-                        Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
-                            Label(L10n.text("Play"), systemImage: "play.fill")
-                        }
-                        .labelStyle(TitledLabelStyle(titled: playTitled))
-                        .controlButton(prominent: true)
-                        Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
-                            Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                        }
-                        .labelStyle(TitledLabelStyle(titled: shuffleTitled))
-                        .controlButton()
-                        // A local album is on this device already.
-                        if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
-                    }
-                    .disabled(tracks.isEmpty)
-                    // Liking needs no tracks, so it stays usable while they load or fail.
-                    MusicCollectionLikeButton(collection: collection, iconOnly: true).controlButton()
-                    if !picker.active {
-                        MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton().disabled(tracks.isEmpty)
-                    }
+                .disabled(tracks.isEmpty)
+                // Liking needs no tracks, so it stays usable while they load or fail.
+                MusicCollectionLikeButton(collection: collection, iconOnly: true).controlButton()
+                if !picker.active {
+                    MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton().disabled(tracks.isEmpty)
                 }
             }
         }
-        .tvFocusSection()
     }
 
     private func load() async {
@@ -2370,3 +2613,92 @@ struct MusicRecentlyPlayedView: View {
         #endif
     }
 }
+
+#if os(iOS)
+/// The Music tab as a layout project draws it, else `standard`.
+private struct MusicPageLayout<Standard: View>: View {
+    let applies: Bool
+    let source: MusicHomeSource
+    let settings: () -> Void
+    @ViewBuilder let standard: () -> Standard
+    var body: some View { if applies, LayoutBoard.draws(.music) { MusicLayoutBoard(source: source, settings: settings) } else { standard() } }
+}
+
+private struct MusicLayoutBoard: View {
+    let source: MusicHomeSource
+    let settings: () -> Void
+    @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
+    @StoredSetting(MusicLibraryOrder.key) private var libraryOrder = ""
+    @StoredSetting(MusicHomeSection.orderKey) private var sectionOrder = ""
+    @StoredSetting(MusicHomeSection.hiddenKey) private var hiddenSections = ""
+    @StoredSetting(MusicBrowse.hiddenShelvesKey) private var hiddenShelves = ""
+    @StoredSetting(MusicBrowse.shelfOrderKey) private var shelfOrder = ""
+    @State private var data = PageData(.music)
+
+    private struct Shown: Equatable { var popular: MusicCommunity.Popular?, sections: [MusicBrowseSection], recent: [String], places: [String], now: String?, playing: Bool, source: String, loading: Bool, order: String }
+    private var shown: Shown {
+        let music = store.music, browse = store.musicHomes.model(source)
+        return .init(popular: popular, sections: browse.sections, recent: music.library.history.prefix(30).map(\.id), places: places.map { "\($0.kind.identifier) \($0.count ?? -1)" }, now: (music.track ?? music.library.musicResumePoint?.queue.current)?.id,
+                     playing: music.isPlaying, source: source.name, loading: browse.loading, order: [libraryOrder, sectionOrder, hiddenSections, hiddenShelves, shelfOrder].joined(separator: "|"))
+    }
+    private var popular: MusicCommunity.Popular? { musicHotShelvesVisible && !store.music.library.history.isEmpty ? MusicHotModel.shared.popular : nil }
+    private var places: [MusicLibraryItem] { MusicLibraryItem.current(store, order: libraryOrder) }
+    private func push<Page: View>(_ page: Page) { openRoute?(Route { AnyView(page) }) }
+
+    var body: some View {
+        if let (project, entry) = LayoutBoard.entry(.music) {
+            LayoutBoard(page: .music, project: project, entry: entry, data: data).id(PlayerLayoutLibrary.shared.revision)
+                .task(id: musicHotShelvesVisible) { if musicHotShelvesVisible { await MusicHotModel.shared.load() } }
+                .onAppear {
+                    data.connect(store, push: { openRoute?($0) }, search: { push(MusicView(isSearchPage: true)) })
+                    data.does = ["settings": settings, "source": { push(MusicHomeSourcePicker()) }, "refresh": { Task { await store.musicHomes.model(source).load(refresh: true) } }, "player": openPlayer, "resume": resume]
+                }
+                .onChange(of: shown, initial: true) { fill() }
+        }
+    }
+    /// Plays on, or pauses.
+    private func resume() {
+        if store.music.track != nil { store.music.toggle() } else if let point = store.music.library.musicResumePoint { store.music.resume(point) }
+    }
+    private func openPlayer() { if store.music.track != nil { store.music.presentsPlayer = true } else { resume() } }
+
+    private func fill() {
+        let music = store.music, now = music.track ?? music.library.musicResumePoint?.queue.current
+        let song: (MusicTrack) -> PageData.Row = { .init(name: $0.displayTitle, artist: $0.displayArtistLine, album: $0.displayAlbum ?? "", duration: $0.duration, poster: $0.artwork, current: $0.id == now?.id) }
+        let album: (MusicCollection) -> PageData.Row = { .init(name: ContentText.display($0.title), artist: $0.subtitle.map { ContentText.display($0) } ?? "", poster: $0.artwork) }
+        var lists: [PageData.Shelf] = []
+        for section in MusicHomeSection.shown(order: sectionOrder, hidden: hiddenSections) {
+            switch section {
+            case .library, .videos: break
+            case .popular:
+                let songs = (popular?.songs ?? []).compactMap { one in one.info.track.map { (one, $0) } }, tracks = songs.map(\.1), title = MusicHotShelves.songsTitle
+                let rows = songs.map { one, track in var row = song(track); row.poster = one.info.artwork ?? row.poster; return row }
+                lists.append(.init(id: "songs", title: title, kind: "songs", items: rows, open: { music.play(MusicQueue(tracks: tracks, start: $0, source: title)) }, all: { push(MusicHotSongsPage(songs: popular?.songs ?? [])) }))
+                let albums = (popular?.albums ?? []).compactMap(\.info.collection)
+                lists.append(.init(id: "albums", title: MusicHotShelves.albumsTitle, kind: "albums", items: albums.map(album), open: { push(MusicCollectionView(collection: albums[$0])) }, all: { push(MusicCollectionsPage(title: MusicHotShelves.albumsTitle, collections: albums)) }))
+            case .source:
+                for one in MusicBrowse.ordered(MusicBrowse.shown(store.musicHomes.model(source).sections, hidden: hiddenShelves), saved: shelfOrder) {
+                    lists.append(.init(id: "source/" + one.id, title: one.title, kind: one.id == MusicBrowse.charts || one.id == MusicBrowse.moreCharts ? "charts" : one.id == MusicBrowse.albums ? "albums" : "playlists", items: one.collections.prefix(40).map(album),
+                                       open: { push(MusicCollectionView(collection: one.collections[$0])) }, all: { push(MusicCollectionsPage(title: one.title, collections: one.collections)) }))
+                }
+            case .recent:
+                let tracks = music.library.history.compactMap(\.track).prefix(30)
+                lists.append(.init(id: "recent", title: L10n.text("Recently Played"), kind: "recent", items: tracks.map(song), open: { music.play(music.library.recentQueue(from: tracks[$0])) }, all: { push(MusicRecentlyPlayedView()) }))
+            }
+        }
+        data.music(lists, places: places.map { one in
+            .init(id: one.kind.identifier, name: one.short, symbol: String(one.kind.identifier.split(separator: ".").dropFirst().first ?? ""), count: one.count, open: { push(one.kind.destination) })
+        }, now: now.map(song), playing: music.isPlaying, source: source.name, loading: store.musicHomes.model(source).loading)
+    }
+}
+#else
+/// The Music tab: only the iPhone and iPad have layout projects.
+private struct MusicPageLayout<Standard: View>: View {
+    let applies: Bool
+    let source: MusicHomeSource
+    let settings: () -> Void
+    @ViewBuilder let standard: () -> Standard
+    var body: some View { standard() }
+}
+#endif

@@ -209,7 +209,7 @@ struct MusicFloatingLyricsView: View {
                 .padding(8)
             }
         }
-        .onHover { hovering = $0 }
+        .onHoverOrTouch($hovering)
         .animation(.easeOut(duration: 0.2), value: hovering)
         .animation(.easeInOut(duration: 0.25), value: content?.current)
         .environment(\.colorScheme, .dark)

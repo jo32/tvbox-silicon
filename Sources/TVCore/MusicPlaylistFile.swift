@@ -9,10 +9,18 @@ public enum MusicPlaylistFile {
         case unreadable
         /// Read, but nothing in it looks like a song.
         case noSongs
+        /// Larger than `maximumBytes`: refused before it is decoded or unpacked.
+        case tooLarge
     }
+
+    /// The most a songs file may be, as the local-network drop already allows (`LANDrop.songsFileLimit`):
+    /// a list of at most `MusicPlaylistReader.songLimit` songs is far under it, and a wrong or endless
+    /// file is refused instead of being read and decoded whole.
+    public static let maximumBytes = LANDrop.songsFileLimit
 
     /// The file as songs. `ext` is its extension; rows past `limit` are dropped, as with a pasted list.
     public static func songs(from data: Data, kind ext: String, limit: Int = MusicPlaylistReader.songLimit) throws -> [MusicImportSong] {
+        guard data.count <= maximumBytes else { throw Failure.tooLarge }
         if ext.lowercased() == "txt" {
             guard let text = decodeText(data) else { throw Failure.unreadable }
             let songs = MusicPlaylistText.songs(from: text, limit: limit)

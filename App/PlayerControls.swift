@@ -288,8 +288,22 @@ final class PlayerButton: UIButton {
         }
     }
 
+    /// The round shape declared for a menu button, once (`layoutSubviews`).
+    private var menuShaped = false
+
     override func layoutSubviews() {
         super.layoutSubviews()
+        // A menu grows out of its button and shrinks back into it. A grouped button is a transparent
+        // square inside the group's capsule, so the danmaku menu's glass collapsed to a square outline
+        // over the picture (#11236); declaring the round shape it sits in lets it collapse into the
+        // button itself, as the subtitles button beside it (a panel, no menu) never showed a box.
+        if showsMenuAsPrimaryAction {
+            layer.cornerRadius = bounds.height / 2
+            if !menuShaped {
+                menuShaped = true
+                if #available(iOS 26, *) { cornerConfiguration = .capsule() }
+            }
+        }
         face.bounds = CGRect(origin: .zero, size: bounds.size)
         face.center = CGPoint(x: bounds.midX, y: bounds.midY)
         surface?.frame = bounds
@@ -497,8 +511,9 @@ final class PlayerControlsController: UIViewController {
     /// The list buttons' words are dropped for want of room (`fitWords`), and the row's width with them.
     private var wordsDropped = false
     private var fullRowWidth: CGFloat = 0
-    /// The viewer's own arrangement (Sources › Player Layouts), in charge once its script answered.
+    /// The viewer's own arrangement (Sources › Layouts), in charge once its script answered.
     private var stage: PlayerLayoutStage?
+    private var layoutScene: LayoutPlayerScene?
     /// The layout that failed, not to be tried again while this player is open.
     private var failedLayout: Int?
     private var leaves: Leaves?
@@ -836,12 +851,12 @@ final class PlayerControlsController: UIViewController {
     /// Off for the standard arrangement alone (`PlayerLayoutComparison`).
     var usesLayouts = true
     /// A script to try out of sight (`PlayerLayoutTrial`) instead of the chosen layout, and how it failed.
-    var trying: String?
+    var trying: LayoutProject?
     private(set) var tryFailure: Error?
     /// They fade on their own.
     private static let apart: Set<String> = ["Lock", "SaveFrame"]
 
-    /// Starts, changes or drops the layout as Sources › Player Layouts says.
+    /// Starts, changes or drops the layout as Sources › Layouts says.
     private func syncLayout() {
         let library = PlayerLayoutLibrary.shared
         guard stage?.revision != library.revision, failedLayout != library.revision else { return }
@@ -856,6 +871,8 @@ final class PlayerControlsController: UIViewController {
             scrub: { [weak self] in self?.seekBar.drag($0, across: $1) },
             changed: { [weak self] in self?.layoutAnswered() },
             failed: { [weak self] in self?.layoutFailed($0) }))
+        // Out of sight (a trial) nothing is drawn in 3D.
+        if trying == nil { layoutScene = LayoutPlayerScene(source, chrome: chrome, clock: clock) { [weak self] in self?.run($0) } }
     }
 
     private func layoutAnswered() {
@@ -879,6 +896,7 @@ final class PlayerControlsController: UIViewController {
         guard let stage else { return }
         stage.stop()
         self.stage = nil
+        layoutScene?.stop(); layoutScene = nil
         for (_, part) in allParts {
             style(part, [:])
             part.isHidden = false
@@ -911,6 +929,7 @@ final class PlayerControlsController: UIViewController {
         for group in [toolbar, audioOverflow, lists, choices] { group.isHidden = true }
         partViews = Dictionary(allParts.map { ($0.name, $0.view) }, uniquingKeysWith: { a, _ in a })
         stage.visible = state.visible
+        layoutScene?.show(layoutContext, room: view.bounds, whole: whole, visible: state.visible, plays: state.bottom != .none)
         stage.place(in: view.bounds, whole: whole, classic: state.classic, scrubbing: state.scrubbing || dragging, parts: allParts, apart: Self.apart)
         // Its place stays empty while the stream connects (#5364).
         if state.bottom == .connecting { seekBar.isHidden = true }
@@ -1121,7 +1140,7 @@ final class PlayerControlsController: UIViewController {
         if animated { UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .curveEaseOut, .allowUserInteraction], animations: change) } else { change() }
     }
 
-    fileprivate func stopLayout() { stage?.stop(); stage = nil }
+    fileprivate func stopLayout() { stage?.stop(); stage = nil; layoutScene?.stop(); layoutScene = nil }
 
     private func put(_ view: UIView, _ size: CGSize, x: CGFloat, middle: CGFloat) {
         // Bounds and centre: a pressed button is scaled.

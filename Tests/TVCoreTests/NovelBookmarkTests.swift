@@ -45,18 +45,33 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     let list = toc(["卷一", "一", "二", "三", "四"], volumes: [0])
     var entry = NovelLibrary.ShelfBook(book: book)
     entry.found(chapters: Array(list.prefix(3)))
-    #expect(entry.newChapters == 0)
+    #expect(entry.chapterCount == 3 && entry.book.lastChapter == "二")
+    #expect(entry.newChapters == 0 && entry.newSince == nil)
     entry.found(chapters: list)
     #expect(entry.newChapters == 2)
+    #expect(entry.book.lastChapter == "四" && !entry.started)
     #expect(entry.readingStart(in: list, fromShelf: true).chapter == 1)
     entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 1, chapterTitle: "一", chapterCount: 3, position: 0.42)
     entry.found(chapters: list)
     entry.found(chapters: [])
-    #expect(entry.newChapters == 2 && entry.chapterCount == 5)
+    #expect(entry.newChapters == 2 && entry.chapterCount == 5 && entry.book.lastChapter == "四")
     let start = entry.readingStart(in: list, fromShelf: true)
     #expect(start.chapter == 1 && start.position == 0.42)
     let moved = entry.readingStart(in: toc(["序", "卷一", "一", "二", "三", "四"], volumes: [1]), fromShelf: true)
     #expect(moved.chapter == 2 && moved.position == 0.42)
+}
+
+@Test func novelShelfRenamesTheLatestChapterWithoutMovingTheReaderOrRepeatingTheAlert() {
+    let book = NovelBook(sourceKey: "s", url: "https://s/book", name: "书", lastChapter: "二")
+    let read = Date(timeIntervalSince1970: 100), found = read.addingTimeInterval(10)
+    var entry = NovelLibrary.ShelfBook(book: book, chapterIndex: 1, chapterTitle: "二", chapterCount: 2, position: 0.6, updated: read)
+    entry.found(chapters: toc(["一", "二", "三", "卷二"], volumes: [3]), at: found)
+    #expect(entry.book.lastChapter == "三" && entry.newChapters == 1)
+
+    entry.found(chapters: toc(["一", "二", "三 相遇", "卷二"], volumes: [3]), at: found.addingTimeInterval(10))
+    #expect(entry.book.lastChapter == "三 相遇")
+    #expect(entry.newChapters == 1 && entry.newSince == found)
+    #expect(entry.chapterIndex == 1 && entry.chapterTitle == "二" && entry.position == 0.6 && entry.updated == read)
 }
 
 @MainActor @Test func novelShelfChecksShareATapAndIsolateFailures() async {

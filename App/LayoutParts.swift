@@ -1,0 +1,262 @@
+#if os(iOS)
+import SwiftUI
+import TVCore
+
+/// A layout to look at or pick: the app's own, one on this device, or one of the store.
+enum LayoutPick: Hashable, Identifiable {
+    case standard, example, mine(PlayerLayoutLibrary.Item), store(LayoutStore.Layout)
+    var id: String { switch self { case .standard: "standard"; case .example: "example"; case .mine(let item): item.id; case .store(let layout): layout.id } }
+
+    /// The one on this device, also of a layout of the store.
+    @MainActor var item: PlayerLayoutLibrary.Item? {
+        switch self {
+        case .standard, .example: nil
+        case .mine(let item): PlayerLayoutLibrary.shared.items.first { $0.id == item.id }
+        case .store(let layout): PlayerLayoutLibrary.shared.item(store: layout.id)
+        }
+    }
+    @MainActor var name: String { switch self { case .standard: L10n.text("Standard"); case .example: LayoutProject.example?.info.name ?? ""; case .mine(let item): (self.item ?? item).displayName; case .store(let layout): layout.name } }
+    @MainActor var inUse: Bool { self == .standard ? PlayerLayoutLibrary.shared.chosen == nil : item.map { $0.id == PlayerLayoutLibrary.shared.chosen } ?? false }
+    var about: String {
+        switch self {
+        case .standard: L10n.text("Yingxia's own pages. Start here to change just a little.")
+        case .mine, .example: ""
+        case .store(let layout): layout.about
+        }
+    }
+    @MainActor var author: String {
+        switch self {
+        case .standard, .example: L10n.text("Yingxia")
+        case .mine(let item): item.isOwn ? L10n.text("Made by you") : !item.author.isEmpty ? item.author : item.store != nil ? L10n.text("Yingxia") : item.address?.host() ?? ""
+        case .store(let layout): layout.person?.shownName ?? L10n.text("Yingxia")
+        }
+    }
+    /// The pages it draws, those that show best what it is like first.
+    @MainActor var pages: [LayoutProject.Page] {
+        let drawn: [LayoutProject.Page] = switch self {
+        case .standard: LayoutProject.Page.allCases
+        case .example: LayoutProject.example.map { Array($0.pages.keys) } ?? []
+        case .mine(let item): item.pages?.compactMap(LayoutProject.Page.init) ?? [.player]
+        case .store(let layout): layout.drawn
+        }
+        return LayoutShots.order.filter(drawn.contains)
+    }
+    /// Whether one's own may be made from it: what others publish says so itself.
+    @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || LayoutShop.shared.known(item.store!)?.copies == true; case .store(let layout): layout.copies || layout.local != nil } }
+    /// Pictures from the store; those of any other are taken here.
+    var sent: [LayoutStore.Shot]? { switch self { case .standard, .example: nil; case .mine(let item): item.shots; case .store(let layout): layout.shots } }
+    @MainActor func project() async throws -> LayoutProject {
+        switch self {
+        case .standard: if let standard = LayoutProject.standard { return standard } else { throw PlayerLayoutError.unreadable }
+        case .example: if let example = LayoutProject.example { return example } else { throw PlayerLayoutError.unreadable }
+        case .mine(let item): if let project = PlayerLayoutLibrary.shared.project(of: item.id) { return project } else { throw PlayerLayoutError.unreadable }
+        case .store(let layout): return try await LayoutStore.project(layout)
+        }
+    }
+    static func == (a: LayoutPick, b: LayoutPick) -> Bool {
+        switch (a, b) {
+        case (.standard, .standard), (.example, .example): true
+        case (.mine(let a), .mine(let b)): a == b
+        case (.store(let a), .store(let b)): a.id == b.id && a.version == b.version && a.likes == b.likes && a.uses == b.uses
+        default: false
+        }
+    }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// A picture of a page, of the store or from this device.
+struct LayoutPhoto: View {
+    let url: URL?
+    var pixels = 900
+    @State private var local: UIImage?
+    var body: some View {
+        Color.primary.opacity(0.06).overlay {
+            if let url, url.isFileURL { if let local { Image(uiImage: local).resizable().scaledToFill().transition(.opacity) } }
+            else if let url { PosterImage(url: url, symbol: nil, pixels: pixels) }
+        }
+        .task(id: url) {
+            guard let url, url.isFileURL else { return }
+            let side = CGFloat(pixels)
+            let image = await UIImage(contentsOfFile: url.path())?.byPreparingThumbnail(ofSize: url.lastPathComponent == "player.jpg" ? CGSize(width: side, height: side * 0.46) : CGSize(width: side * 0.46, height: side))
+            withAnimation(.easeOut(duration: 0.25)) { local = image }
+        }
+    }
+}
+
+/// A page in an iPhone, upright or, for the player, on its side. `width` is the short side.
+struct LayoutPhone: View {
+    let url: URL?
+    let page: LayoutProject.Page?
+    let width: CGFloat
+    var failure: String?
+    static func height(_ width: CGFloat) -> CGFloat { width * LayoutPreview.size.height / LayoutPreview.size.width }
+    var body: some View {
+        let long = Self.height(width), side = page == .player, radius = width * 0.135
+        LayoutPhoto(url: url, pixels: width > 170 ? 1200 : 620)
+            .overlay {
+                if let failure { VStack(spacing: 8) { Image(systemName: "exclamationmark.triangle").font(.title3); if width > 170 { Text(failure).font(.caption).multilineTextAlignment(.center).lineLimit(6) } }.foregroundStyle(.secondary).padding(14) }
+                else if url == nil { ProgressView() }
+            }
+            .frame(width: side ? long : width, height: side ? width : long)
+            .clipShape(.rect(cornerRadius: radius, style: .continuous))
+            .padding(width * 0.022)
+            .background(Color(white: 0.07), in: .rect(cornerRadius: radius * 1.16, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: radius * 1.16, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.12), .white.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: max(0.8, width * 0.006)) }
+            .accessibilityElement().accessibilityLabel(page.map(PlayerLayoutsView.name) ?? "").accessibilityAddTraits(.isImage)
+    }
+}
+
+/// The pictures of a layout, from the store or taken here as they are needed.
+struct LayoutPictures<Content: View>: View {
+    let pick: LayoutPick
+    /// Only this many of its pages, the best first.
+    var most: Int?
+    @ViewBuilder let content: ([(page: LayoutProject.Page, url: URL?, failure: String?)]) -> Content
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @State private var project: LayoutProject?
+    private struct Ask: Hashable { let id: String, dark: Bool, revision: Int, version: String }
+    var body: some View {
+        content(pictures)
+            .task(id: Ask(id: pick.id, dark: scheme == .dark, revision: PlayerLayoutLibrary.shared.revision, version: pick.item?.version ?? "")) {
+                guard pick.sent?.isEmpty ?? true, let project = try? await pick.project() else { return }
+                self.project = project
+                await LayoutShots.shared.take(project, wanted, dark: scheme == .dark, store: store)
+            }
+    }
+    private var wanted: [LayoutProject.Page] { Array(pick.pages.prefix(most ?? 20)) }
+    private var pictures: [(page: LayoutProject.Page, url: URL?, failure: String?)] {
+        if let sent = pick.sent, !sent.isEmpty { return sent.prefix(most ?? 20).compactMap { shot in LayoutProject.Page(rawValue: shot.page).map { ($0, shot.url, nil) } } }
+        let key = project.map { LayoutShots.key($0, dark: scheme == .dark) }
+        return wanted.map { page in (page, key.flatMap { LayoutShots.shared.taken[$0]?[page] }, key.flatMap { LayoutShots.shared.failures[$0]?[page] }) }
+    }
+}
+
+/// The light of a layout's own colours behind its pictures.
+struct LayoutGlow: View {
+    let url: URL?
+    var body: some View {
+        // Decoded this small it is all colour, so the blur costs next to nothing while it moves.
+        LayoutPhoto(url: url, pixels: 90).scaleEffect(1.5).blur(radius: 44, opaque: true).overlay(.black.opacity(0.18)).clipped().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// A layout on a shelf or in the store: its first page in a phone, coming up out of its own light.
+struct LayoutCard: View {
+    let pick: LayoutPick
+    var height: CGFloat = 268
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            LayoutPictures(pick: pick, most: 2) { pictures in
+                let first = pictures.first
+                GeometryReader { room in
+                    let phone = min(room.size.width * 0.6, 170)
+                    ZStack(alignment: .top) {
+                        LayoutGlow(url: first?.url)
+                        if pictures.count > 1, pictures[1].page != .player {
+                            LayoutPhone(url: pictures[1].url, page: pictures[1].page, width: phone * 0.86, failure: pictures[1].failure).rotationEffect(.degrees(7), anchor: .bottom).offset(x: phone * 0.36, y: height * 0.17)
+                        }
+                        LayoutPhone(url: first?.url, page: first?.page, width: first?.page == .player ? phone * 0.62 : phone, failure: first?.failure)
+                            .shadow(color: .black.opacity(0.35), radius: 16, y: 10)
+                            .offset(x: pictures.count > 1 && pictures[1].page != .player ? -phone * 0.16 : 0, y: first?.page == .player ? height * 0.3 : height * 0.09)
+                    }
+                    .frame(width: room.size.width, height: height, alignment: .top)
+                }
+            }
+            .frame(height: height)
+            .accessibilityHidden(true)
+            .clipShape(.rect(cornerRadius: 24, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1) }
+            .overlay(alignment: .topTrailing) { if pick.inUse { LayoutBadge(text: L10n.text("In Use"), symbol: "checkmark").padding(10) } }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pick.name).font(.headline).lineLimit(1)
+                HStack(spacing: 5) {
+                    if case .store(let layout) = pick, let person = layout.person { AudienceAvatar(person: person, size: 16) }
+                    Text(pick.author).lineLimit(1)
+                    if case .store(let layout) = pick, layout.uses > 0 { Spacer(minLength: 4); Image(systemName: "arrow.down.circle"); Text(layout.uses.formatted(.number.notation(.compactName))).monospacedDigit() }
+                }.font(.footnote).foregroundStyle(.secondary)
+            }.padding(.horizontal, 4)
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(pick.inUse ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+struct LayoutBadge: View {
+    let text: String, symbol: String
+    var body: some View { Label(text, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.5), in: Capsule()) }
+}
+
+/// A large button over a layout's own light: white, or see-through.
+struct LayoutButtonStyle: ButtonStyle {
+    var prominent = true
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+            .foregroundStyle(prominent ? .black : .white).padding(.horizontal, 22).frame(minHeight: 48)
+            .background(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.2)), in: Capsule())
+            .opacity(enabled ? configuration.isPressed ? 0.7 : 1 : 0.5).scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.2), value: configuration.isPressed)
+    }
+}
+
+/// The layouts of the store as the page has them: kept while the app runs, asked for again when the page opens.
+@MainActor @Observable final class LayoutShop {
+    static let shared = LayoutShop()
+    private(set) var themes: [LayoutStore.Layout] = []
+    private(set) var popular: [LayoutStore.Layout] = []
+    private(set) var fresh: [LayoutStore.Layout] = []
+    private(set) var published: [LayoutStore.Layout] = []
+    private(set) var liked: Set<String> = []
+    private(set) var failure: String?
+    private(set) var loading = false
+    @ObservationIgnored private var asked: Date?
+
+    func load(again: Bool = false) async {
+        guard !loading, again || asked.map({ $0.timeIntervalSinceNow < -120 }) ?? true else { return }
+        loading = true; defer { loading = false }
+        do {
+            async let themes = LayoutStore.list(.themes, sort: .featured), popular = LayoutStore.list(.store, sort: .popular), fresh = LayoutStore.list(.store, sort: .new)
+            let found = try await (themes.layouts, popular.layouts, fresh.layouts)
+            (self.themes, self.popular, self.fresh) = found
+            asked = .now; failure = nil
+        } catch is CancellationError {} catch { failure = error.localizedDescription }
+        await loadMine()
+    }
+    func loadMine() async {
+        guard AccountStore.shared.signedIn else { published = []; liked = []; return }
+        guard let mine = try? await AccountStore.shared.myLayouts() else { return }
+        published = mine.layouts; liked = Set(mine.liked)
+    }
+    func known(_ id: String) -> LayoutStore.Layout? { (themes + popular + fresh + published).first { $0.id == id } }
+    func published(_ item: PlayerLayoutLibrary.Item) -> LayoutStore.Layout? { published.first { $0.local == item.id } }
+    func like(_ id: String, _ on: Bool) async throws {
+        if on { liked.insert(id) } else { liked.remove(id) }
+        do { try await AccountStore.shared.likeLayout(id, on) } catch { if on { liked.remove(id) } else { liked.insert(id) }; throw error }
+    }
+    func changed() async { asked = nil; await load(again: true) }
+
+    /// Puts a layout in use, taking it in first when it isn't on this device or has a newer version.
+    static func use(_ pick: LayoutPick) async throws {
+        let library = PlayerLayoutLibrary.shared
+        guard case .store(let layout) = pick else { return library.choose(pick.item?.id) }
+        var item = pick.item
+        if item?.storeVersion != layout.version { item = try await library.install(layout) }
+        library.choose(item?.id)
+        if AccountStore.shared.signedIn { Task { try? await AccountStore.shared.usedLayout(layout.id) } }
+    }
+    /// A layout of one's own that starts as `pick` is.
+    static func copy(_ pick: LayoutPick, named name: String) async throws -> PlayerLayoutLibrary.Item {
+        var project = try await pick.project()
+        if project.isFolder, var manifest = (project.files[LayoutProject.manifest]?.data(using: .utf8)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
+            manifest["name"] = name; manifest["author"] = AccountStore.shared.account?.displayName ?? ""; manifest["version"] = "1"
+            let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            project = try project.with(LayoutProject.manifest, String(decoding: data, as: UTF8.self))
+        }
+        var origin: String?
+        if case .store(let layout) = pick { origin = layout.id }
+        let item = try await PlayerLayoutLibrary.shared.keep(project, named: name, from: origin)
+        PlayerLayoutLibrary.shared.choose(item.id)
+        return item
+    }
+}
+#endif

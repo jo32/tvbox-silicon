@@ -274,3 +274,50 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.resumeEpisode(inFreshDetail: [renamed]) == renamed)
     #expect(context.resumeEpisode(inFreshDetail: [renamed, other]) == nil)
 }
+
+@Test func historyKeepsTheLinesEpisodeTotalAndOldHistoryHasNone() throws {
+    let line = (1...3).map { Episode(id: "\($0)", name: "Episode \($0)", address: "a\($0)", flag: "line") }
+    let other = [Episode(id: "9", name: "Episode 1", address: "b1", flag: "other")]
+    #expect(PlaybackHistoryContext.episodeTotal(in: line + other, flag: "line") == 3)
+    #expect(PlaybackHistoryContext.episodeTotal(in: other, flag: "other") == nil)
+    #expect(PlaybackHistoryContext.episodeTotal(in: [], flag: "line") == nil)
+    var context = historyContext()
+    context.episodeTotal = 40
+    let restored = try JSONDecoder().decode(PlaybackHistoryContext.self, from: JSONEncoder().encode(context))
+    #expect(restored.episodeTotal == 40)
+    // History saved before the total was kept still reads, with no total to show.
+    let old = #"{"origin":"https://example.com/sub.json","sourceKey":"source","sourceName":"Movies","videoID":"series","videoName":"Series","episodeID":"1","episodeName":"Episode 1","episodeFlag":"line"}"#
+    #expect(try JSONDecoder().decode(PlaybackHistoryContext.self, from: Data(old.utf8)).episodeTotal == nil)
+}
+
+/// Remove from Continue Watching (#10676) keeps the place, comes back with the next play, and in iCloud beats only the
+/// play it was about: a later one on another device wins and keeps its own place.
+@Test @MainActor func leavingContinueWatchingKeepsThePlaceUntilPlayedAgain() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let suite = "leave-\(UUID().uuidString)", defaults = UserDefaults(suiteName: suite)!
+    defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+    let history = PlaybackHistory(file: root.appending(path: "history.json"), defaults: defaults)
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    history.record(historyContext(), position: 600, duration: 3000, now: start)
+    let played = try #require(history.entries.first)
+    history.leaveContinueWatching([played.id])
+    let left = try #require(history.entries.first)
+    #expect(WatchNowQueue.continueWatching(history.entries).isEmpty)
+    #expect(left.position == 600 && left.updatedAt == played.updatedAt)
+    #expect(try JSONDecoder().decode(PlaybackHistoryEntry.self, from: JSONEncoder().encode(left)) == left)
+
+    func ledger(_ entry: PlaybackHistoryEntry) -> CloudSyncLedger<PlaybackHistoryEntry> {
+        var ledger = CloudSyncLedger<PlaybackHistoryEntry>()
+        ledger.note([entry.id: entry], now: start, modifiedAt: { $0.changedAt })
+        return ledger
+    }
+    var other = ledger(played)
+    other.merge(ledger(left))
+    #expect(other.records[played.id]?.value == left)
+    let later = PlaybackHistoryEntry(context: played.context, position: 900, duration: 3000, updatedAt: start.addingTimeInterval(60))
+    other.merge(ledger(later))
+    #expect(other.records[played.id]?.value == later)
+
+    history.record(historyContext(), position: 700, duration: 3000, now: start.addingTimeInterval(120))
+    #expect(WatchNowQueue.continueWatching(history.entries).map(\.position) == [700])
+}

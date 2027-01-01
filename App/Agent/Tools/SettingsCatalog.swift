@@ -332,6 +332,11 @@ import TVCore
             keywords: ["next episode", "autoplay", "连播", "自动播放"],
             read: { .bool($0.autoPlayNext) }, write: { store, value in store.autoPlayNext = AgentArguments.flag(value) ?? true }))
         list.append(AgentSetting(
+            id: "auto_switch_source", key: nil, title: { L10n.text("Switch source automatically when playback fails") },
+            titleKey: "Switch source automatically when playback fails", page: playback, kind: .bool,
+            keywords: ["source", "fallback", "playback fails", "换源", "自动换源"],
+            read: { .bool($0.autoSwitchSource) }, write: { store, value in store.autoSwitchSource = AgentArguments.flag(value) ?? false }))
+        list.append(AgentSetting(
             id: "skip_intro_outro", key: nil, title: { L10n.text("Automatically skip intro and outro") }, titleKey: "Automatically skip intro and outro", page: playback,
             kind: .bool, keywords: ["intro", "outro", "opening", "片头", "片尾", "跳过"], anchor: "skipIntroOutro",
             read: { .bool(EpisodeSkipSettings.isAutomatic(defaults: $0.playbackDefaults)) },
@@ -388,6 +393,9 @@ import TVCore
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveLastChannel" : "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        list.append(flag("live_play_last_channel_quickly", LastLiveChannel.quickKey, "Start Without Waiting", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.liveLastChannel" : "playback",
+                         keywords: ["live", "last channel", "slow playlist", "直播", "上次频道"]))
         list.append(flag("cache_next_episode", DownloadLibrary.cachesNextKey, "Cache the Next Episode Automatically", page: playback, standard: false,
                          anchor: "playback", keywords: ["cache", "download", "next episode", "offline", "缓存", "下载", "下一集"]))
         // The clock on the picture (Apple TV): off, with the controls, or always (#10915). Always Show Clock
@@ -784,7 +792,7 @@ import TVCore
                               keywords: ["danmaku", "弹幕"], anchor: "danmakuSettings", available: extras),
             AgentSettingsLink(id: "page_local_cache", title: { L10n.text("Local Cache") }, page: { L10n.text("Advanced") },
                               keywords: ["cache", "storage", "clear", "缓存"], anchor: "localCache"),
-            AgentSettingsLink(id: "page_ai_models", title: { L10n.text("AI Models") }, page: { L10n.text("Advanced") },
+            AgentSettingsLink(id: "page_ai_models", title: { L10n.text("Downloaded Models") }, page: { L10n.text("Advanced") },
                               keywords: ["model", "download", "模型"], anchor: "aiModels"),
             AgentSettingsLink(id: "page_diagnostics", title: { L10n.text("Diagnostic Logs") }, page: { L10n.text("Advanced") },
                               keywords: ["log", "debug", "日志"], anchor: "diagnostics"),

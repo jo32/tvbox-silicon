@@ -1,0 +1,19 @@
+{
+  "name": "Gallery",
+  "author": "Yingxia",
+  "version": "1",
+  "pages": {
+    "explore": { "file": "pages/explore.js", "draw": "scene" },
+    "watch-now": { "file": "pages/watch-now.js", "draw": "scene" },
+    "detail": "pages/detail.js",
+    "watch": "pages/watch.js",
+    "album": { "file": "pages/album.js", "scene": "scenes/album.js", "dark": true },
+    "artist": { "file": "pages/artist.js", "scene": "scenes/artist.js", "dark": true },
+    "book": { "file": "pages/book.js", "draw": "scene" },
+    "comic": { "file": "pages/comic.js", "draw": "scene" },
+    "music": { "file": "pages/music.js", "draw": "scene" },
+    "comics": { "file": "pages/comics.js", "draw": "scene" },
+    "books": { "file": "pages/books.js", "draw": "scene" },
+    "music-player": { "file": "pages/music-player.js", "scene": "scenes/turntable.js", "dark": true }
+  }
+}

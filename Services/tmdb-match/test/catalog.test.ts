@@ -64,6 +64,8 @@ test("catalog requests use a fixed allowlist, preserve language and page, and hi
   assert.equal(isCatalogFeed("/account"), false);
   let requested: URL | undefined;
   const tmdb = new TMDB("test", async (url) => {
+    // The title's own page, read for its Chinese name.
+    if (/\/tv\/\d+$/.test(new URL(url).pathname)) return new Response(null, { status: 404 });
     requested = new URL(url);
     return Response.json({ total_pages: 1000, results: [{ id: 1, name: "Animation" }] });
   }, null);
@@ -128,6 +130,7 @@ test("Paramount+ uses network 4330 for TV, not film studio Paramount 4", async (
   const requests: URL[] = [];
   const tmdb = new TMDB("test", async (url) => {
     const request = new URL(url);
+    if (/\/(tv|movie)\/\d+$/.test(request.pathname)) return new Response(null, { status: 404 });
     requests.push(request);
     return Response.json({ results: [request.pathname.endsWith("/tv") ? { id: 1, name: "Series" } : { id: 1, title: "Film" }] });
   }, null);

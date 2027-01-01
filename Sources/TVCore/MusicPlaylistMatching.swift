@@ -59,18 +59,11 @@ public enum MusicPlaylistMatching {
         MusicMatching.baseTitle(simplified(title).folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil))
     }
 
+    /// Through the shared, bounded cache in `NovelScript.convert`, so a title simplified here and
+    /// normalized by `MusicMatching` (which `fold` and `baseTitle` call next) is not kept twice.
     static func simplified(_ text: String) -> String {
-        guard text.unicodeScalars.contains(where: { (0x3400...0x9FFF).contains($0.value) }) else { return text }
-        if let known = simplifiedCache.object(forKey: text as NSString) { return known as String }
-        let value = text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text
-        simplifiedCache.setObject(value as NSString, forKey: text as NSString)
-        return value
+        NovelScript.simplified.convert(text)
     }
-    nonisolated(unsafe) private static let simplifiedCache: NSCache<NSString, NSString> = {
-        let cache = NSCache<NSString, NSString>()
-        cache.countLimit = 4000
-        return cache
-    }()
 
     /// What to search the catalogs for: the cleaned title and the first artist.
     public static func query(for song: MusicImportSong) -> String {

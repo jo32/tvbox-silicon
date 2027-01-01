@@ -340,8 +340,7 @@ struct MusicSourcePage: View {
             .pageContainer()
         }
         .screenBackdrop()
-        .browseSearchable(text: $query, prompt: L10n.text("Search Songs"))
-        .onSearchSubmit { Task { await search(query) } }
+        .browseSearchable(text: $query, prompt: L10n.text("Search Songs"), onSubmit: { Task { await search(query) } })
         #if !os(tvOS)
         // As on the Music page: results follow the typing, a moment after it stops.
         .task(id: query) {

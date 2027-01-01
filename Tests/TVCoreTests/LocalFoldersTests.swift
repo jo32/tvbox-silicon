@@ -50,4 +50,25 @@ struct LocalFoldersTests {
         await #expect(throws: CloudFilesError.self) { try await CloudFiles.stream(drive, id: "/E2.srt", name: "E2.srt") }
     }
 
+    @Test func aDamagedFolderListIsSetAsideNotOverwritten() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "local-folders-" + UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "local-folders.json")
+        let broken = Data("[{\"id\":".utf8)
+        try broken.write(to: file)
+        #expect(LocalFolders.load(from: file).isEmpty)
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+        let copy = try #require(left.first { $0.hasPrefix("local-folders.json.corrupt-") })
+        #expect(try Data(contentsOf: folder.appending(path: copy)) == broken)
+        // Picking a new folder writes a fresh list and keeps the recovery copy beside it.
+        let kept = LocalFolder(name: "Films", path: "/Films", bookmark: nil)
+        try LocalFolders.save([kept], to: file)
+        #expect(LocalFolders.load(from: file) == [kept])
+        #expect(DamagedFile.exists(beside: file))
+        // The last folder can still be removed afterwards.
+        try LocalFolders.save([], to: file)
+        #expect(LocalFolders.load(from: file).isEmpty)
+    }
+
 }

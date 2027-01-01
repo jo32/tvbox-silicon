@@ -11,6 +11,7 @@ import AppKit
 private struct TVBrowseSearch: ViewModifier {
     @Binding var text: String
     let prompt: String
+    let submit: () -> Void
     private enum Target { case content, search }
     @FocusState private var focus: Target?
     @State private var editing = false
@@ -45,27 +46,35 @@ private struct TVBrowseSearch: ViewModifier {
         .fullScreenCover(isPresented: $editing, onDismiss: { focus = .search }) {
             NavigationStack {
                 Button(L10n.text("Done"), action: apply)
+                    .controlButton()
                     .accessibilityIdentifier("browse.search.done")
                     .searchable(text: $draft, prompt: Text(prompt))
                     .onSearchSubmit(apply)
+                    // Submitted once, by `apply`: not by the page's own `onSearchSubmit` as well.
+                    .submitScope()
             }
+            // The cover has no ground of its own: the keyboard lay over the page's titles and covers (#11261).
+            .background { Backdrop() }
         }
     }
 
     private func apply() {
         text = draft
         editing = false
+        submit()
     }
 }
 #endif
 
 extension View {
-    /// Dedicated search destinations still open directly into catalogSearchable.
-    @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false) -> some View {
+    /// Dedicated search destinations still open directly into catalogSearchable. `onSubmit` runs for the keyboard's Search
+    /// and, on Apple TV, for Done, which only filled in the words and searched nothing (#11261).
+    @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false,
+                                       onSubmit submit: @escaping () -> Void = {}) -> some View {
         #if os(tvOS)
-        modifier(TVBrowseSearch(text: text, prompt: prompt))
+        modifier(TVBrowseSearch(text: text, prompt: prompt, submit: submit))
         #else
-        catalogSearchable(text: text, prompt: prompt, endsWhenIdle: endsWhenIdle)
+        catalogSearchable(text: text, prompt: prompt, endsWhenIdle: endsWhenIdle).onSearchSubmit(submit)
         #endif
     }
 
@@ -1383,6 +1392,7 @@ private extension EnvironmentValues { @Entry var chipRowHighlights = false }
 struct ChipRow<Content: View>: View {
     /// The chip the strip keeps in view, such as the selection or a freshly pinned one.
     var scrollTo: String? = nil
+    var followsSelectionOnMac = false
     @ViewBuilder let content: Content
     var body: some View {
         #if os(tvOS)
@@ -1391,7 +1401,7 @@ struct ChipRow<Content: View>: View {
         #else
         // Room inside the strip's clip for the glass chips' edges and hover growth, given back
         // outside so the first chip still lines up with the page.
-        ScrollStrip(scrollTo: scrollTo) {
+        ScrollStrip(scrollTo: scrollTo, followsSelectionOnMac: followsSelectionOnMac) {
             content.environment(\.chipRowHighlights, true)
                 .padding(.horizontal, 6)
                 .backgroundPreferenceValue(SelectedChips.self) { ChipHighlight(chips: $0) }
@@ -1632,7 +1642,12 @@ private struct LevelsPosterTitles: ViewModifier {
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: PosterTitleRows.space)
-            .onPreferenceChange(PosterTitleRows.self) { new in if new != rows { rows = new } }
+            // A lazy row that scrolled off keeps its height. Forgotten, a row with a two-line title shrank as it left, which
+            // brought it back on screen, where it grew and left again: the page shook in place (#11584, #10443).
+            .onPreferenceChange(PosterTitleRows.self) { new in
+                let known = rows.merging(new) { $1 }
+                if known != rows { rows = known }
+            }
             // In the full-title layout, let the row's tallest card set its height naturally. Feeding measurements
             // of potentially very tall titles back into the row's position can otherwise move all the later rows.
             .environment(\.posterTitleRows, fullTitles ? nil : rows)
@@ -1830,6 +1845,11 @@ struct PosterFile {
             disk.store(data, for: resource.cacheKey, kind: .artwork, scope: scope, ttl: 30 * 86400, ticket: ticket)
         }
     }
+}
+
+extension PosterImage {
+    /// Has the picture at hand before it is shown, for one that is drawn from a single frame.
+    nonisolated static func fetch(_ url: URL) async { _ = try? await PosterLoader.shared.load(PosterResource(url: url)) }
 }
 
 private actor PosterLoader {

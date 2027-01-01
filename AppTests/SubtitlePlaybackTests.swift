@@ -295,6 +295,16 @@ private final class FixedSubtitleFrameSource: StyledSubtitleSource {
         try await wait("the secondary subtitle chosen again in the new file") { session.secondarySubtitleTrack == moved.id }
     }
 
+    /// AVPlayer settles its own pick once the item is ready and posts no notification: what is drawn follows it (#11598).
+    func testBitmapTrackDrawnIsTheOneThePlayerSettledOn() async throws {
+        let session = PlaybackSession()
+        defer { session.stop() }
+        let group = try await play("missing", series: UUID().uuidString, in: session)
+        try await wait("the item getting ready") { session.player.currentItem?.status == .readyToPlay }
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(session.subtitles.styled.trackName != nil, session.mediaTracks.selected(in: group) != nil)
+    }
+
     func testTrackMenuAndPerSeriesChoicesWithRealMatroska() async throws {
         var session = PlaybackSession()
         defer { session.stop() }

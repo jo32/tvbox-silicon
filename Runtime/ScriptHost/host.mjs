@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import net from 'node:net';
 import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
 import zlib from 'node:zlib';
@@ -555,13 +556,25 @@ function startedPlaying(flag, id) {
     const known = catTitles.get(id);
     catPlaying = { title: known?.title || '', episodeName: known?.episodeName || '', flag: flag || known?.flag || '', at: Date.now(), asked: 0 };
 }
+// A bundle can serve comments beside its main server (#10999). Check where it listens now: a closed
+// listener's port may already belong to someone else. Keep in step with NodeHost/worker.mjs.
+const ownServers = new Set();
+const address = net.Server.prototype.address;
+function servesComments(url) {
+    for (const own of ownServers) {
+        if (!own.listening) continue;
+        const live = address.call(own);
+        if (live?.address === '127.0.0.1' && url.startsWith(`http://127.0.0.1:${live.port}/`)) return true;
+    }
+    return false;
+}
 // The comments' address for an episode: the one the bundle sent for this play, or else its /danmu/auto for the name
 // the app asks with (a bundle without it answers 404). `pending` while the bundle may still send one: it asks what
 // plays 800 ms after the play and sends the address straight after the answer.
 function danmakuAddress(port, params) {
     const now = Date.now(), name = String(params.name || ''), episode = String(params.episode || '');
     const current = catPlaying.title === name && catPlaying.episodeName === episode;
-    const pushed = current && catPushed.at >= catPlaying.at && catPushed.url.startsWith(`http://127.0.0.1:${port}/`) ? catPushed.url : '';
+    const pushed = current && catPushed.at >= catPlaying.at && servesComments(catPushed.url) ? catPushed.url : '';
     const pending = current && !pushed && now - catPlaying.at < 3000 && !(catPlaying.asked && now - catPlaying.asked > 500);
     const query = new URLSearchParams({ name });
     if (episode) query.set('episode', episode);
@@ -637,6 +650,15 @@ async function startCatPaw() {
     process.on('uncaughtException', error => log('CATPAW_UNCAUGHT', thrownText(error)));
     await new Promise(resolve => messages.listen(0, '127.0.0.1', resolve));
     globalThis.catDartServerPort = () => messages.address()?.port || 0;
+    // Only the bundle's servers, never the host's message port above.
+    const listenOn = net.Server.prototype.listen;
+    net.Server.prototype.listen = function (...args) {
+        this.once('listening', () => {
+            ownServers.add(this);
+            this.once('close', () => ownServers.delete(this));
+        });
+        return listenOn.apply(this, args);
+    };
     // Readable.from() defaults to objectMode: true; clamp byte-sized highWaterMark values so slow
     // readers cannot cause bundles to buffer gigabytes of off-heap ArrayBuffers.
     const originalReadableFrom = Readable.from;

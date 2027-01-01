@@ -1408,6 +1408,7 @@
 "Top Rated Movies" = "高分電影";
 "Top Rated TV Shows" = "高分影集";
 "Coming Soon" = "即將上映";
+"Airing Later" = "更晚播出";
 "Chinese TV Shows" = "華語影集";
 "Korean TV Shows" = "韓語影集";
 "Variety Shows" = "綜藝";
@@ -1448,8 +1449,8 @@
 "Edit Layout" = "編輯版面";
 "Autoplay Trailers" = "自動播放預告片";
 "Auto Search Sources" = "自動搜尋片源";
-"Show Favorite Movies in Favorites" = "在收藏中顯示收藏的電影";
-"Movies starred on Discover also appear on the Favorites page." = "在「探索」中加星的電影也會出現在「收藏」頁面。";
+"Show Starred Titles in Favorites" = "在收藏中顯示加星的影視";
+"Movies and TV shows starred on Discover also appear on the Favorites page." = "在「探索」中加星的電影和影集也會出現在「收藏」頁面。";
 "When off, a title's page waits for Search Sources before searching your sources." = "關閉後，影片詳細頁會等你點按「搜尋片源」後才搜尋你的來源。";
 "Featured Titles" = "精選影片";
 "Featured Collections" = "精選專題";
@@ -2313,8 +2314,10 @@
 "Remove %lld books from the Bookshelf?" = "要從書架移除 %lld 本？";
 "Search All Sources" = "搜尋全部書源";
 "Search Books" = "搜尋書籍";
+"Search Audiobooks" = "搜尋聽書";
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "搜尋會詢問所有已開啟的書源。關掉從不回應的書源可以搜得更快。";
 "Searches all %lld switched-on book sources." = "搜尋全部 %lld 個已開啟的書源。";
+"Searches all %lld switched-on audiobook sources." = "搜尋全部 %lld 個已開啟的聽書源。";
 "Sepia" = "羊皮紙";
 "The source listed no chapters for this book." = "書源沒有列出這本書的章節。";
 "The source returned an empty chapter." = "書源傳回了空章節。";
@@ -2502,6 +2505,8 @@
 "Unfollow Show" = "取消追劇";
 "Following Show" = "已追劇";
 "Favorite Movies" = "收藏的電影";
+"Favorite TV Shows" = "收藏的影集";
+"Favorite Movies and TV Shows" = "收藏的電影與影集";
 "Favorited" = "已收藏";
 "Add to Favorites" = "加入收藏";
 "Following Calendar" = "追劇日曆";
@@ -2877,11 +2882,16 @@
 // Online intro and outro times, opt-in (#2653).
 "Look Up Intro and Outro Times Online" = "在線查找片頭片尾時間";
 "Detect Repeated Intros and Outros" = "識別重複的片頭片尾";
+"Detected by Sound" = "聲音識別";
+"Detect intros and outros for this series" = "識別本劇的片頭片尾";
+"Clear detection data for this series" = "清除此劇的識別資料";
 "Compares the sound of each episode's opening and ending on this device to find the part that repeats, from the second episode on, then skips it or shows a Skip button. Nothing is uploaded. Each episode's ends are read from the source once more, which uses extra data, so it doesn't run on cellular." = "在本機比對每集開頭和結尾的聲音，從第二集起找出重複的部分，然後跳過或顯示「跳過」按鈕。不會上傳任何內容。每集的開頭和結尾會從來源再讀取一次，會多用一些流量，因此使用蜂窩網路時不執行。";
 "Looks up a TV episode's or movie's intro and outro times in TheIntroDB, IntroDB and TheOtherDB, which then learn what you play. Their times show a Skip button; they don't skip by themselves." = "在 TheIntroDB、IntroDB 和 TheOtherDB 中查找劇集或電影的片頭片尾時間，這些服務會因此得知你在播放什麼。它們的時間只顯示「跳過」按鈕，不會自動跳過。";
 
 // What the online intro and outro lookup found (#2653).
 "Match This Title…" = "匹配這部作品…";
+"Match This Title" = "比對影片";
+"Try another name, or paste a TMDB or Douban link." = "換個名稱試試，或貼上 TMDB、豆瓣連結。";
 "This title is matched, but its season or episode number couldn't be confirmed. Set the intro and outro times manually." = "已匹配到作品，但無法確認季或集數。請手動設定片頭片尾時間。";
 "This video isn't matched to a TMDB title, so there is nothing to look up." = "這個影片沒有匹配到 TMDB 作品，所以無法查找。";
 "No intro or outro times found for this episode." = "沒有找到這一集的片頭片尾時間。";
@@ -3788,10 +3798,10 @@
 "Leave empty to use the official AMLL service. A mirror needs an HTTPS address with %s for the song ID and optional %p for ncm-lyrics or qq-lyrics. Mirrors are searched by song ID only." = "留空使用 AMLL 官方服務。鏡像須填寫 HTTPS 位址，以 %s 表示歌曲 ID，可用 %p 表示 ncm-lyrics 或 qq-lyrics。鏡像僅依歌曲 ID 查找。";
 "Enter an HTTPS address containing %s, or leave it empty." = "請輸入包含 %s 的 HTTPS 位址，或留空。";
 "When enabled, sends the song ID to the lyric provider. The official service may also receive the song title to find a match." = "啟用後，會向歌詞提供方傳送歌曲 ID。官方服務還可能接收歌曲標題，以尋找相符歌詞。";
-"Import TTML…" = "匯入 TTML…";
-"Word timing from a local lyrics file" = "使用本機歌詞檔案中的逐字時間";
+"Import Lyrics…" = "匯入歌詞…";
+"Choose a local LRC or TTML file" = "選擇本機 LRC 或 TTML 檔案";
 "Unable to Import Lyrics" = "無法匯入歌詞";
-"Choose a UTF-8 TTML file smaller than 1 MB while the same song is playing." = "請在同一首歌曲播放期間選擇小於 1 MB 的 UTF-8 TTML 檔案。";
+"While the same song is playing, choose an LRC file with timestamps or a UTF-8 TTML file. The file must be 1 MB or smaller." = "請在同一首歌曲播放期間，選擇含時間戳記的 LRC 檔案或 UTF-8 編碼的 TTML 檔案。檔案大小不能超過 1 MB。";
 "Choose Lyrics…" = "選擇歌詞…";
 "Song title or artist" = "歌名或歌手";
 "Lyrics Source" = "歌詞來源";
@@ -4732,6 +4742,7 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "這個節目在 Apple Podcast 中沒有公開的訂閱源，無法加入。只能在 Apple Podcast 中收聽的節目（例如訂閱者專屬節目）無法在其他 App 中訂閱。";
 "This podcast's host didn't send its episode list." = "播客的託管方沒有傳回節目列表。";
+"This feed has items but no playable audio or video." = "這個訂閱源有項目，但沒有可播放的音訊或影片。";
 "My Library" = "我的資料庫";
 "Expanded" = "已展開";
 "Collapsed" = "已收起";
@@ -5387,8 +5398,8 @@
 "Remind Me (%lld)" = "提醒我（%lld）";
 "%lld reminders set" = "已預約 %lld 部";
 "In theaters today" = "今天上映";
-/* Settings › Local Cache › AI Models */
-"AI Models" = "AI 模型";
+/* Settings › Advanced › Downloaded Models */
+"Downloaded Models" = "已下載的模型";
 "Colors black-and-white comic pages" = "為黑白漫畫上色";
 "Reads comic pages for Translate Page" = "辨識漫畫裡的文字，供「翻譯本頁」使用";
 "Sharpens anime and comic pages quickly" = "讓動畫和漫畫更清晰，速度快";
@@ -5659,43 +5670,60 @@
 
 /* Hiding the comic source being browsed (#10896) */
 "Hidden “%@”. Show it again under Comic Sources › Check Comic Sources." = "已隱藏「%@」。可在「漫畫來源 › 檢查漫畫來源」中重新顯示。";
-"Player Layouts" = "播放器版面";
+"Layouts" = "版面";
+"A layout project can have at most %d files." = "版面專案最多可以有 %d 個檔案。";
+"The layout project is too large: 2 MB of scripts and 10 MB of pictures at most." = "版面專案太大：腳本最多 2 MB，圖片最多 10 MB。";
+"The layout project has no project.json." = "版面專案裡沒有 project.json。";
+"project.json can't be read." = "無法讀取 project.json。";
+"project.json: there is no page “%@”. The pages are %@." = "project.json：沒有頁面「%@」。可用的頁面有 %@。";
+"project.json: the file of the page “%@” isn't there." = "project.json：找不到頁面「%@」的檔案。";
+"project.json: the page “%@” can't be drawn as “%@”." = "project.json：頁面「%@」不能用「%@」繪製。";
+"project.json names no pages." = "project.json 沒有寫明任何頁面。";
+"“%@” can't be a file of a layout project." = "「%@」不能作為版面專案的檔案。";
+"The page has no Episodes, so nothing could be played." = "頁面裡沒有 Episodes，無法播放任何內容。";
+"Use Standard Layout" = "使用標準版面";
+"New Project" = "新增專案";
+"Add File" = "加入檔案";
+"Copy Page Guide" = "複製頁面指南";
+"The page needs one of these: %@." = "頁面裡至少要有其中一個：%@。";
+"Album Page" = "專輯詳情頁";
+"Artist Page" = "藝人詳情頁";
+"Book Page" = "書籍詳情頁";
+"Music Player" = "音樂播放器";
+"Title Page" = "影片詳情頁";
+"The page “%@” shows the standard layout. %@" = "頁面「%@」已改用標準版面。%@";
+"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows." = "版面無法使用網路、你的檔案或帳號。播放器版面不知道你在看什麼；頁面版面能看到該頁面顯示的內容。";
 "The layout's script failed: %@" = "版面腳本出錯：%@";
 "The layout's script took too long." = "版面腳本執行時間過長。";
 "The layout has no Back button." = "這個版面沒有返回按鈕。";
 "The layout can't be read." = "無法讀取這個版面。";
-"This address is a web page, not a player layout. Enter the address of the layout's file." = "這個位址是網頁，不是播放器版面。請輸入版面檔案的位址。";
+"This address is a web page, not a layout. Enter the address of the layout's file." = "這個位址是網頁，不是版面。請輸入版面檔案的位址。";
 "The player shows the standard layout. %@" = "播放器正在使用標準版面。%@";
 "Layouts need New Player Controls, in Settings › Playback." = "版面需要先在「設定 › 播放」中開啟新播放器控制項。";
-"The controls of the video player on iPhone and iPad." = "iPhone 和 iPad 上影片播放器的控制項版面。";
 "Layout Address" = "版面位址";
 "Add a Layout" = "加入版面";
-"A layout only arranges the player. It can't use the network, your files or your accounts, and doesn't know what you watch." = "版面只能安排播放器介面。它不能連線，不能存取你的檔案和帳號，也不知道你在看什麼。";
-"Copy Template" = "拷貝範本";
 "Make Your Own" = "自己製作";
 "The layout wasn't added. %@" = "版面未加入。%@";
 "Button" = "按鈕";
 "The layout is larger than 256 KB." = "版面超過 256 KB。";
 "My Layout" = "我的版面";
 "New Layout" = "新版面";
-"Edit a Copy" = "編輯副本";
 "Paste or Write" = "貼上或編寫";
-"Copy Guide" = "拷貝編寫指南";
-"The template is the standard layout as a script; the guide explains it. Change it here or anywhere else, or tell the assistant what you want and it writes the layout." = "範本就是用腳本寫成的標準版面，指南說明怎麼寫。可以在這裡或其他地方修改，也可以把想要的效果告訴助理，由它來寫版面。";
-"Changing the player layout…" = "正在修改播放器版面…";
-"Changed the player layout" = "修改了播放器版面";
-"Testing the player layout…" = "正在測試播放器版面…";
-"Tested the player layout" = "測試了播放器版面";
+"Copy Player Guide" = "複製播放器指南";
+"Changing the layout…" = "正在修改版面…";
+"Changed the layout" = "修改了版面";
+"Testing the layout…" = "正在測試版面…";
+"Tested the layout" = "測試了版面";
 "Undoing the change…" = "正在還原修改…";
 "Undid the change" = "還原了修改";
-"Looking at the player layouts…" = "正在查看播放器版面…";
-"Looked at the player layouts" = "查看了播放器版面";
-"Undo changes to the player layout “%@”?" = "要還原對播放器版面「%@」的修改嗎？";
-"Use the player layout “%@”?" = "要使用播放器版面「%@」嗎？";
-"Add a player layout from %@?" = "要從 %@ 加入播放器版面嗎？";
-"Delete the player layout “%@”?" = "要刪除播放器版面「%@」嗎？";
-"Make a new player layout?" = "要建立新的播放器版面嗎？";
-"Change the player layout “%@”?" = "要修改播放器版面「%@」嗎？";
+"Looking at the layouts…" = "正在查看版面…";
+"Looked at the layouts" = "查看了版面";
+"Undo changes to the layout “%@”?" = "要還原對版面「%@」的修改嗎？";
+"Use the layout “%@”?" = "要使用版面「%@」嗎？";
+"Add a layout from %@?" = "要從 %@ 加入版面嗎？";
+"Delete the layout “%@”?" = "要刪除版面「%@」嗎？";
+"Make a new layout?" = "要建立新的版面嗎？";
+"Change the layout “%@”?" = "要修改版面「%@」嗎？";
 
 /* Preferred Cloud Line priority order strings (#11039) */
 "Other Drives" = "其他網盤";
@@ -5771,3 +5799,109 @@
 "Use App Settings" = "使用 App 設定";
 "Turn this off to give this source its own drive order. iCloud sync brings it to your other devices." = "關閉後可單獨設定這個來源的雲端硬碟順序，並透過 iCloud 同步到你的其他裝置。";
 "Select a drive to put it first." = "選擇一個雲端硬碟即可排到最前。";
+"Start Without Waiting" = "不等待播放清單";
+"With Start Without Waiting on, the channel starts after four seconds even if its playlist is still loading. The other channels appear once it has." = "開啟「不等待播放清單」後，即使清單仍在載入，四秒後也會先播放該頻道，其他頻道在載入完成後出現。";
+"Title, or a TMDB or Douban link" = "片名，或 TMDB、豆瓣連結";
+"Nothing was found at that link." = "此連結找不到對應的影片。";
+"Reset Reader Settings" = "重設閱讀設定";
+"Reset all reader settings?" = "重設所有閱讀設定？";
+"Text, colors, background and page turning go back to how they came. Your books and places stay." = "文字、顏色、背景和翻頁方式會恢復預設，書架和閱讀進度不受影響。";
+"Cache all chapters of %lld comics?" = "快取 %lld 部漫畫的全部章節？";
+"Every chapter of the comics you picked is queued for caching. Chapters already cached are skipped." = "所選漫畫的每一章都會加入快取佇列；已經快取的章節會略過。";
+"%lld comics queued for caching." = "%lld 部漫畫已加入快取佇列。";
+"%lld comics could not be queued for caching. Check their sources and try again." = "%lld 部漫畫沒能加入快取佇列。請檢查它們的來源後重試。";
+
+/* #10945 */
+"%lld Music Videos" = "共 %lld 支 MV";
+/* #11494 */
+"Java Plugins" = "Java 外掛";
+"Node.js Runtime" = "Node.js 執行環境";
+"Python Runtime" = "Python 執行環境";
+"LX Music Scripts" = "LX 音樂腳本";
+"Downloaded Packages" = "已下載外掛套件";
+"Script Module Cache" = "腳本模組快取";
+"Plugin Host Sessions" = "外掛主機工作階段";
+/* #11007 */
+"Create the script “%@”?" = "要新增腳本「%@」嗎？";
+"Set source variable “%@”?" = "要設定來源變數「%@」嗎？";
+"Remove source variable “%@”?" = "要移除來源變數「%@」嗎？";
+
+/* #11350 */
+
+/* #11375 */
+/* #11221 */
+"After %d Chapters" = "讀完 %d 章後";
+"Expand" = "展開";
+"Large Tiles" = "大磁貼";
+"Medium Tiles" = "中磁貼";
+"Small Tiles" = "小磁貼";
+"Storage by Plugin Type" = "各類外掛佔用";
+"Checking source variables…" = "正在查看源變數…";
+"Checked source variables" = "已查看源變數";
+"Changing a source variable…" = "正在更改源變數…";
+"Changed a source variable" = "已更改源變數";
+
+/* Subtitles in the black bars (#11460) */
+"Use Black Bars" = "使用黑邊";
+"Subtitles can sit in the black bars above and below the picture, where a film has them." = "影片上下有黑邊時，字幕可以放到黑邊裡。";
+"Removed" = "已移除";
+"Still in Playback History" = "仍在播放記錄中";
+"Remove from Continue Watching" = "從繼續觀看移除";
+"A page that doesn't work here has no picture. Fix it before you publish." = "在這裡無法執行的頁面沒有圖片。請修好後再發布。";
+"Choose a Template" = "選擇範本";
+"Copy & Edit" = "複製並編輯";
+"Customize" = "自訂";
+"Everyone can see it, with your name and picture. It is checked first, which takes up to a minute." = "所有人都能看到它，以及你的名字和頭像。發布前會先審核，最多約一分鐘。";
+"Featured" = "精選";
+"Files" = "檔案";
+"From Yingxia" = "映匣官方";
+"From the Store" = "來自商店";
+"In Use" = "使用中";
+"It copies someone else's work" = "抄襲了別人的作品";
+"It doesn't work" = "無法正常使用";
+"It shows something offensive" = "含有不當內容";
+"Layout Store" = "版面商店";
+"Layouts are checked before others see them, and that can't be done right now. Try again later." = "版面公開前需要審核，目前無法審核，請稍後再試。";
+"Let others make their own from it" = "允許別人以它為範本修改";
+"Likes" = "喜歡";
+"Made by you" = "我製作的";
+"Made from “%@”" = "基於「%@」製作";
+"Magazine" = "雜誌風";
+"Make one and publish it: it could be the first." = "做一個發布出來，說不定就是第一個。";
+"My Layouts" = "我的版面";
+"New in the Store" = "商店上新";
+"No layouts here yet" = "這裡還沒有版面";
+"Pages It Changes" = "會改變的頁面";
+"People Use It" = "人在用";
+"Popular in the Store" = "商店熱門";
+"Publish" = "發布";
+"Publish Layout" = "發布版面";
+"Publish to the Store" = "發布到商店";
+"Report" = "檢舉";
+"Retro" = "復古";
+"Search Layouts" = "搜尋版面";
+"Sort" = "排序";
+"Start a project from any template and change what you like, or tell the assistant what you want and it writes the layout. The guides explain how layouts are written." = "從任意範本新建專案，想改哪裡就改哪裡；也可以告訴助理你想要的樣子，由它來寫。指南說明了版面的寫法。";
+"Take Down from the Store" = "從商店下架";
+"Thank you. We'll look at it." = "謝謝，我們會查看。";
+"The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover." = "圖片裡都是範例內容，不會出現你看過、讀過或聽過的東西。點一下設為封面。";
+"The store can't be reached" = "無法連接商店";
+"The store can't take this layout." = "商店無法接受這個版面。";
+"Themes by Yingxia" = "映匣主題";
+"This account can't publish layouts." = "這個帳號無法發布版面。";
+"This device can't draw 3D pages." = "這台裝置無法顯示 3D 頁面。";
+"This layout can't be in the store: %@" = "這個版面不能上架：%@";
+"This layout isn't in the store any more." = "這個版面已不在商店裡。";
+"This layout was taken down, so it can't be published again." = "這個版面已被下架，不能再次發布。";
+"This makes a layout of your own that starts out the same." = "這會新建一個屬於你的版面，起初與它完全一樣。";
+"Update in Store" = "更新到商店";
+"Update in the Store" = "更新到商店";
+"Use" = "使用";
+"Version %lld" = "版本 %lld";
+"What is it like?" = "它是什麼樣的？";
+"What is wrong with this layout?" = "這個版面有什麼問題？";
+"What this title is about stands here, in a few lines, as on every title's page." = "這裡用幾行文字介紹作品的內容，每部作品的頁面上都有。";
+"What's new in this version?" = "這個版本有什麼新變化？";
+"Yingxia's own pages. Start here to change just a little." = "映匣自帶的頁面。只想改一點點，就從這裡開始。";
+"You have 50 layouts in the store. Take one down first." = "你在商店裡已有 50 個版面，請先下架一個。";
+"This address didn't return a feed or program guide that can be read." = "此位址傳回的內容不是可讀取的訂閱或節目表。";

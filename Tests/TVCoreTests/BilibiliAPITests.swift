@@ -17,6 +17,16 @@ import Testing
         #expect(BilibiliAPI.commentFields("好", aid: 5, root: root, to: answer) == ["type": "1", "oid": "5", "plat": "1", "message": "回复 @乙 :好", "root": "10", "parent": "11"])
     }
 
+    @Test func commentLikeStateAndFields() throws {
+        let liked = try #require(BilibiliAPI.comment(["rpid": .number(42), "mid": .number(7), "like": .number(9), "action": .number(1)]))
+        let unliked = try #require(BilibiliAPI.comment(["rpid": .number(43), "mid": .number(7), "like": .number(3), "action": .number(0)]))
+        #expect(liked.liked)
+        #expect(liked.likes == 9)
+        #expect(!unliked.liked)
+        #expect(BilibiliAPI.likeCommentFields(42, aid: 99, liked: true) == ["type": "1", "oid": "99", "rpid": "42", "action": "1"])
+        #expect(BilibiliAPI.likeCommentFields(42, aid: 99, liked: false) == ["type": "1", "oid": "99", "rpid": "42", "action": "0"])
+    }
+
     @Test func csrfComesFromTheAccountCookie() {
         #expect(BilibiliAPI.csrf("SESSDATA=a; bili_jct=token; DedeUserID=1") == "token")
         #expect(BilibiliAPI.csrf("SESSDATA=a") == nil)

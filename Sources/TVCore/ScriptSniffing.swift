@@ -35,8 +35,14 @@ extension Subscription {
         var sites = sites
         let pending = sites.indices.filter { sites[$0].needsSniffing }
         guard !pending.isEmpty else { return self }
+        // A few at a time, as the badge pictures are fetched (`BadgePackDownloads`): every pending site
+        // at once held each answer whole — up to `HTTPClient.subscriptionLimit` apiece — so a subscription
+        // naming many script addresses could hold them all in memory together. A finished one lets the
+        // next start, so a slow site holds only its own place.
         let found = await withTaskGroup(of: (Int, SourceRuntime?).self) { group in
-            for index in pending {
+            var queue = pending[...]
+            func next() {
+                guard !Task.isCancelled, let index = queue.popFirst() else { return }
                 let site = sites[index], origin = origin
                 group.addTask {
                     guard let url = try? site.scriptURL(origin: origin),
@@ -44,8 +50,12 @@ extension Subscription {
                     return (index, Site.sniffedRuntime(data))
                 }
             }
+            for _ in 0..<6 { next() }
             var found: [(Int, SourceRuntime?)] = []
-            for await result in group { found.append(result) }
+            while let result = await group.next() {
+                found.append(result)
+                next()
+            }
             return found
         }
         for (index, runtime) in found {

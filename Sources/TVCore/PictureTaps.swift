@@ -521,3 +521,20 @@ public enum PictureLevel {
         return min(max(0, start - y / (height * 0.75)), 1)
     }
 }
+
+/// A swipe in from the left edge of the full-screen player leaves it, as it leaves any other page (#10327, #10329);
+/// one that starts further in still seeks. The zone is the screen's own edge in landscape too: measured from the safe
+/// area it reached 75 points in beside the Dynamic Island, and took seeks.
+public enum PictureEdgeBack {
+    public static let inset = 28.0
+    public static let threshold = 60.0
+    public static let commitVelocity = 500.0
+
+    public static func begins(fromX x: Double, velocityX: Double) -> Bool {
+        x.isFinite && velocityX.isFinite && velocityX > 0 && x >= 0 && x <= inset
+    }
+
+    public static func triggers(translationX: Double, velocityX: Double) -> Bool {
+        translationX.isFinite && velocityX.isFinite && (translationX >= threshold || (translationX > 20 && velocityX >= commitVelocity))
+    }
+}

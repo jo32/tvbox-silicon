@@ -84,6 +84,7 @@ import Foundation
         backup.history = history.entries
         backup.followedShows = followedShows.shows
         backup.followedTitles = followedTitles.titles
+        backup.favoriteShows = followedTitles.series.shows
         backup.pinnedSources = pinned.savedKeys
         backup.hiddenSources = hidden.savedKeys
         backup.hiddenHistorySources = hiddenHistory.savedKeys
@@ -113,6 +114,10 @@ import Foundation
         if parts.contains(.followed) {
             followedShows.restore(BackupMerge.apply(mode, local: followedShows.shows, backup: backup.followedShows, key: \.key))
             followedTitles.restore(BackupMerge.apply(mode, local: followedTitles.titles, backup: backup.followedTitles, key: \.key))
+            if let saved = backup.favoriteShows {
+                let series = followedTitles.series
+                series.restore(BackupMerge.apply(mode, local: series.shows, backup: saved, key: \.key))
+            }
         }
         if parts.contains(.history) {
             // Continue Watching keeps the newer place of a title watched on both devices.
@@ -327,11 +332,19 @@ public enum BackupSources {
         }
     }
 
-    static func restoreMusic(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, progress: RestoreProgress? = nil) async {
-        let lx = LXSourceLibrary.shared
+    static func restoreMusic(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, progress: RestoreProgress? = nil,
+                             lx: LXSourceLibrary = .shared, extensions: MusicExtensionLibrary = .shared) async {
         var kept = Set<String>()
         for (index, item) in document.musicSources.enumerated() {
             await progress?.reach(.musicSources, index)
+            // Already here from the same address: kept without fetching its script again, as a comic
+            // source is kept by key and a book list by address. Fetching first meant a backup whose
+            // copy of the script was left out (too large for the file) and whose address no longer
+            // answered reported the source failed, and Replace then removed the copy already here.
+            if let origin = item.origin, let existing = lx.sources.first(where: { $0.origin == origin }) {
+                kept.insert(existing.id)
+                continue
+            }
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = lx.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
@@ -348,10 +361,14 @@ public enum BackupSources {
         }
         if mode == .replace { for source in lx.sources where !kept.contains(source.id) { lx.remove(source.id) } }
 
-        let extensions = MusicExtensionLibrary.shared
         kept = []
         for (index, item) in document.musicExtensions.enumerated() {
             await progress?.reach(.musicSources, document.musicSources.count + index)
+            if let origin = item.origin, let existing = extensions.extensions.first(where: { $0.origin == origin }) {
+                kept.insert(existing.id)
+                await restoreAccess(item.access, to: existing.id, mode: mode, version: document.version)
+                continue
+            }
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = extensions.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)

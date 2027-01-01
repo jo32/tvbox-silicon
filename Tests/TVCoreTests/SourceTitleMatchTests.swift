@@ -48,3 +48,15 @@ private func video(_ name: String, year: String? = nil, id: String? = nil) -> Vi
     #expect(sameYearFilm.first?.decisive == false)
     #expect(ranked[2].decisive == true)
 }
+
+@Test func sourceTitleMatchUsesTitleAndRemarksYearWhenYearFieldIsEmpty() {
+    let wanted = SourceTitleMatch.Wanted(names: ["哈利波特", "Harry Potter"], year: 2026)
+    let oldInTitle = Video(id: "oldTitle", name: "哈利波特 (2001)")
+    let oldInRemarks = Video(id: "oldRemarks", name: "哈利波特", remarks: "2001 / 英国")
+    let newBareYear = Video(id: "newBare", name: "哈利波特 2026")
+    let undated = Video(id: "undated", name: "哈利波特 [2160P]")
+    let found = SourceTitleMatch.candidates([oldInTitle, oldInRemarks, undated, newBareYear], site: site("s"), wanted: wanted)
+    let ranked = SourceTitleMatch.ranked(found, sourceOrder: ["s": 0])
+    #expect(ranked.map(\.video.id) == ["newBare", "undated", "oldTitle", "oldRemarks"])
+    #expect(ranked.map(\.year) == [.same, .unknown, .other, .other])
+}

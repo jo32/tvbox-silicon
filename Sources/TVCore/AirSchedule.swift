@@ -243,6 +243,24 @@ public struct AirSchedule: Codable, Hashable, Sendable {
         }
         return byDate.keys.sorted().map { AgendaDay(date: $0, entries: byDate[$0]!) }
     }
+
+    /// The followed shows the agenda does not list, split by whether anything is still dated for them: `later` has a
+    /// next day past the agenda's window (soonest first, then the viewer's order), `quiet` has nothing coming. The
+    /// calendar page heads the two apart, so a series returning in two months is not labelled as having no upcoming
+    /// episodes.
+    public static func laterAndQuiet(_ shows: [FollowedShow], schedules: [Int: AirSchedule], today: String,
+                                     listed: Set<Int>) -> (later: [Upcoming], quiet: [Upcoming]) {
+        var later: [(Int, Upcoming)] = [], quiet: [Upcoming] = []
+        for (offset, show) in shows.enumerated() where !listed.contains(show.id) {
+            let schedule = schedules[show.id]
+            if let day = schedule?.next(today: today) {
+                later.append((offset, Upcoming(show: show, schedule: schedule, day: day)))
+            } else {
+                quiet.append(Upcoming(show: show, schedule: schedule, day: nil))
+            }
+        }
+        return (later.sorted { ($0.1.day!.date, $0.0) < ($1.1.day!.date, $1.0) }.map(\.1), quiet)
+    }
 }
 
 /// Followed shows' schedules from the TMDB Worker: at most one refresh per show every 12 hours, kept in Caches so

@@ -175,6 +175,18 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(details["108914"]?.artwork?.absoluteString == "https://p1.music.126.net/a.jpg?param=300y300")
 }
 
+/// #11140: an audiobook of 3,575 chapters stopped at 500, and an entry the app can't read must not repeat a song.
+@Test func qqAlbumIsReadToItsEnd() async throws {
+    let transport = FakeTransport { request in
+        let body = try JSONDecoder().decode(JSONValue.self, from: request.httpBody ?? Data())
+        let param = body[path: "req", "param"], begin = param?["begin"]?.int ?? 0, count = param?["num"]?.int ?? 0
+        let songs = (begin..<max(begin, min(begin + count, 3575))).map { $0 == 7 ? #"{"songInfo":{"mid":""}}"# : #"{"songInfo":{"mid":"m\#($0)","title":"第\#($0)章"}}"# }
+        return MusicHTTPResponse(status: 200, body: Data(#"{"req":{"code":0,"data":{"totalNum":3575,"songList":[\#(songs.joined(separator: ","))]}}}"#.utf8))
+    }
+    let tracks = try await QQMusicCatalog(transport: transport).tracks(of: MusicCollection(kind: .album, platform: .qq, collectionID: "a", title: "北派盗墓笔记"))
+    #expect(tracks.count == 3574 && Set(tracks.map(\.id)).count == 3574 && tracks.last?.title == "第3574章")
+}
+
 @Test func qqSearchRetriesOnceAfterCode2001() async throws {
     // QQ answers 2001 now and then even to the mobile method; one more ask gets through.
     let refused = Data(#"{"code":0,"req":{"code":2001}}"#.utf8)
@@ -491,6 +503,33 @@ private final class Counter: @unchecked Sendable {
 }
 
 // MARK: - Health and budgets
+
+@Test func repeatedAudioProbeTimeoutsMoveAChannelBehindItsFallback() async throws {
+    let primary = FakeProvider(id: .vkeys, platforms: [.qq]) { id in
+        stream(id == "recovered" ? "/audio" : "/stalled")
+    }
+    let fallback = FakeProvider(id: .hyw, platforms: [.qq]) { id in
+        if id == "recovered" { throw MusicProviderError.noResource }
+        return stream("/audio")
+    }
+    let transport = FakeTransport { request in
+        if request.url?.path == "/stalled" { throw MusicProviderError.timeout }
+        return MusicHTTPResponse(status: 200, body: flacHeader(seconds: 240))
+    }
+    let resolver = MusicResolver(routes: .test, providers: [primary, fallback],
+                                 prober: MusicProber(transport: transport, inspector: nil), health: MusicHealth(file: nil))
+    func channelsAsked(_ id: String) async throws -> [MusicProviderID] {
+        let track = qqTrack("Song", ["Artist"], duration: 240, id: id)
+        let selection = try await resolver.select(track, preference: .losslessPreferred)
+        return selection.attempts.map(\.candidate.provider)
+    }
+    #expect(try await channelsAsked("first") == [.vkeys, .hyw])
+    #expect(try await channelsAsked("second") == [.vkeys, .hyw])
+    #expect(try await channelsAsked("third") == [.hyw])
+    // The cooling channel can still rescue a song. A playable response restores its place.
+    #expect(try await channelsAsked("recovered") == [.hyw, .vkeys])
+    #expect(try await channelsAsked("next") == [.vkeys, .hyw])
+}
 
 @Test func cooldownsFollowTheKindOfFailure() async {
     let health = MusicHealth(file: nil), now = Date()

@@ -12,6 +12,8 @@ import Observation
     public var completed = 0
     public var total = 0
     public var keyword = ""
+    /// Release year carried from a Discover title so Global Search ranks matching-year works first (#10231).
+    public var preferredYear: Int?
     public var stopped = false
     /// A single bounded notice also covers answers omitted because even their error would exceed the budget.
     public private(set) var resultLimitMessage: String?
@@ -20,8 +22,9 @@ import Observation
     public private(set) var paused: [Site] = []
     /// Keys of the sources this search asks: searchable, not hidden by the viewer, not paused.
     public private(set) var asking: Set<String> = []
-    /// Asks only the first sources, each for a set time (#4925: Discover's title page); nil asks every source for as long
-    /// as it takes, as the Search tab does. Read when a search starts: change it before calling `search`.
+    /// Asks only the first sources, each for a set time (#4925: Discover's title page); nil asks every source, each
+    /// with `SearchLimits.global`'s time, as the Search tab does. Read when a search starts: change it before
+    /// calling `search`.
     @ObservationIgnored public var limits: SearchLimits?
     /// The sources `limits` left out of this search, in the order they would have been asked. A retry or a resumed
     /// search doesn't ask them; `askLeftOut` does, when the viewer asks.
@@ -114,8 +117,12 @@ import Observation
     /// False once an answer of this search couldn't be written: then it can't answer a repeated search.
     @ObservationIgnored private var persisted = true
     private var subscriptionID: String?
+    /// A background refresh replaces the subscription but leaves this search on screen (#4488).
+    @ObservationIgnored private var rankingSubscription: Subscription?
     /// Each source's position in `SourceStrategy` order, or the viewer's own; matches are listed in this order.
     private var rank: [String: Int] = [:] { didSet { revision &+= 1 } }
+    /// The saved order these matches follow. Moving a source changes the cards without changing their count.
+    public private(set) var orderRevision = 0
     /// Changes with `results`, `batches` and `rank`, so what is worked out from them is worked out once per change.
     /// Read by the search page to key its source-chip cache (`SearchSourceItemsCache`); not observed, as the page
     /// already redraws from `results`/`batches` themselves.
@@ -342,10 +349,11 @@ import Observation
 
     public func reset() {
         stop()
-        draft = ""; keyword = ""; results = []; completed = 0; total = 0; paused = []; asking = []; leftOut = []
+        draft = ""; keyword = ""; preferredYear = nil; results = []; completed = 0; total = 0; paused = []; asking = []; leftOut = []
         selectedSource = nil; scrollID = nil; stopped = false
         clearPages()
         store?.discard(owner: owner); storeRun = nil; subscriptionID = nil
+        rankingSubscription = nil
         excluded = { _ in false }
         scope = nil
         trace("reset")
@@ -377,7 +385,7 @@ import Observation
         results.filter { !hidden($0.site) }
     }
 
-    public func search(_ query: String, config: Subscription, excluding outside: @escaping @MainActor (Site) -> Bool = { _ in false }) {
+    public func search(_ query: String, config: Subscription, preferredYear: Int? = nil, excluding outside: @escaping @MainActor (Site) -> Bool = { _ in false }) {
         let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { trace("search-ignored", "empty"); return }
         trace("search", "same=\(keyword == value) len=\(value.count)")
@@ -392,11 +400,11 @@ import Observation
         let hidden: @MainActor (Site) -> Bool
         if let scope { hidden = { !scope.contains($0) || outside($0) } } else { hidden = outside }
         excluded = hidden
-        if busy && keyword == value { trace("search-ignored", "busy-same"); return }
+        if busy && keyword == value && self.preferredYear == preferredYear { trace("search-ignored", "busy-same"); return }
         stop()
         // The same words again (after changing where to search) are still the search the chip was picked in.
         let picked = value == keyword ? selectedSource : nil
-        keyword = value; draft = value; results = []; completed = 0
+        keyword = value; draft = value; self.preferredYear = preferredYear; results = []; completed = 0
         clearPages()
         let eligible = Self.eligible(config.sites, jarURL: config.spiderURL, excluding: hidden)
         // The failing sources, worked out once for the whole start: the paused list, the limited
@@ -427,7 +435,8 @@ import Observation
             arranged = arrange(sites, config: config, failing: failing)
         }
         asking = Set(sites.map(\.key))
-        rank = Dictionary(arrange(eligible, config: config, failing: failing).enumerated().map { ($1.id, $0) }) { first, _ in first }
+        rankingSubscription = config
+        rankSources(eligible, config: config, failing: failing)
         total = sites.count
         // The same words within ten minutes (#4226): the answers come from disk, through the same memory window.
         if let store, let hit = store.reusable(owner: owner, keyword: value, identity: identity),
@@ -452,6 +461,21 @@ import Observation
         trace("search-run", "sites=\(sites.count) paused=\(paused.count) leftOut=\(leftOut.count)")
         beginRun(value, identity: identity)
         run(sites, config: config, prepared: PreparedRun(arranged: arranged, failing: failing))
+    }
+
+    private func rankSources(_ sites: [Site], config: Subscription, failing: Set<String>) {
+        rank = Dictionary(arrange(sites, config: config, failing: failing).enumerated().map { ($1.id, $0) }) { first, _ in first }
+        orderRevision = order?.revision ?? 0
+    }
+
+    /// Keep the sources of this search, including those still to answer. Only their first pages move;
+    /// later pages stay in the order they came in (#4569).
+    @discardableResult public func refreshSourceOrder(config: Subscription) -> Bool {
+        guard let order, order.revision != orderRevision, !keyword.isEmpty,
+              let rankingSubscription, rankingSubscription.origin == config.origin else { return false }
+        let sites = rankingSubscription.sites.filter { rank[$0.id] != nil }
+        rankSources(sites, config: rankingSubscription, failing: Self.failingIDs(rankingSubscription))
+        return true
     }
 
     public func resume(config: Subscription, retryFailures: Bool = false) {
@@ -484,7 +508,7 @@ import Observation
         total = completed + sites.count
         asking.formUnion(sites.map(\.key))
         trace("resume", "sites=\(sites.count) retry=\(retryFailures)")
-        run(sites, config: config, prepared: prepare(sites, config: config))
+        run(sites, config: config, prepared: prepare(sites, config: config), deadline: retryFailures ? nil : .global)
     }
 
     /// The viewer asked for the sources a limited search left out (#4925): they are asked now, each with the same time
@@ -532,7 +556,10 @@ import Observation
         return PreparedRun(arranged: arrange(sites, config: config, failing: failing), failing: failing)
     }
 
-    private func run(_ sites: [Site], config: Subscription, prepared: PreparedRun) {
+    /// `deadline`: the per-source time for this run when `limits` is nil. A fresh search uses
+    /// `SearchLimits.global`; a retry of the failures uses none, so a source cut off for slowness gets its full
+    /// time when the viewer asks again. With `limits` set (Discover) its own time always applies.
+    private func run(_ sites: [Site], config: Subscription, prepared: PreparedRun, deadline: SearchLimits? = .global) {
         let token = generation
         let keyword = keyword
         stopped = false; busy = !sites.isEmpty
@@ -555,7 +582,7 @@ import Observation
             guard self.generation == token else { self.trace("run-abandoned", "before-asking"); return }
             self.waitingSources = ordered
             await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http,
-                                      limits: self.limits, prechecked: true, onStart: { site in
+                                      limits: self.limits ?? deadline, prechecked: true, onStart: { site in
                 await self.started(site, token: token)
             }) { result in
                 await self.receive(result, token: token)

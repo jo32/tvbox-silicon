@@ -10,7 +10,8 @@
   let handlers = [], commands = [], states = [], cursor = 0, main = null, counted = 0, run_ = 0;
   // The handlers of the last answers: a tap can come while the next one is on its way.
   const kept = new Map();
-  const LIMIT = 600;
+  // A page of covers has more than a player.
+  let limit = 600;
 
   const plain = value => value && typeof value === "object" && !Array.isArray(value) && !(value instanceof View) && !(value instanceof Live);
   const flat = list => list.flat(Infinity).filter(item => item !== null && item !== undefined && item !== false && item !== true && item !== "");
@@ -42,7 +43,7 @@
 
   class View {
     constructor(kind, options, children) {
-      if (++counted > LIMIT) throw new RangeError("A layout can have at most " + LIMIT + " views");
+      if (++counted > limit) throw new RangeError("A layout can have at most " + limit + " views");
       this.k = kind; this.o = options || {}; this.c = children || []; this.m = [];
     }
     with(name, value) { this.m.push([name, value === undefined ? {} : value]); return this; }
@@ -72,12 +73,12 @@
     offset(x, y = 0) { return this.with("offset", { x: x instanceof Live ? x : number(x, "offset()"), y: number(y, "offset()") }); }
     opacity(value) { return this.with("opacity", number(value, "opacity()")); }
     background(fill, radius) { return this.with("background", { view: fill instanceof View ? fill : Rectangle().fill(fill).cornerRadius(radius ?? 0) }); }
-    overlay(view) { return this.with("overlay", { view }); }
+    overlay(view) { if (!view) return this; return this.with("overlay", { view }); }
     /// The player's glass behind it: `glass()`, `glass(12)` for its corners, `glass({ radius, style: "clear", tint: "#ff5a5f55" })`,
     /// or `glass(false)` for none. A part that comes with glass of its own keeps that one, or has yours in its place.
     glass(value = true) {
       if (value === null) value = true;
-      const own = this.k === "part" && PLATED.has(this.o.name);
+      const own = !onPage && this.k === "part" && PLATED.has(this.o.name);
       if (value === false) { this.o.plain = true; return this; }
       if (value === true) { if (own) { this.o.plain = false; return this; } return this.with("glass"); }
       if (own) this.o.plain = true;
@@ -92,7 +93,7 @@
     cornerRadius(value) { this.o.radius = number(value, "cornerRadius()"); return this; }
     shadow(radius = 4, color = "#00000099") { this.o.shadow = { radius: number(radius, "shadow()"), color }; return this; }
     color(value) { this.o.color = value; return this; }
-    font(size, weight) { this.o.font = { size: number(size, "font()"), weight: weight || "regular" }; return this; }
+    font(size, weight, design) { this.o.font = { size: number(size, "font()"), weight: weight || "regular", ...(design ? { design: String(design) } : {}) }; return this; }
     /// One of the player's own parts without its glass, as `glass(false)`.
     plain() { this.o.plain = true; return this; }
     /// Keeps the part's room while the video doesn't offer it.
@@ -143,6 +144,21 @@
     "Unmute", "Danmaku", "Subtitles", "Speed", "Rotate", "FullScreen", "Lock", "SaveFrame", "SeekBar", "ReplayBar", "LiveBadge", "Logo", "Tags"]) {
     views[name] = options => new View("part", { ...(options || {}), name });
   }
+  // For the app's pages (ScriptAssets/layouts/guide.md): a row that scrolls sideways, a cover, and the detail page's own blocks.
+  Object.assign(views, {
+    Rail: stack("rail"),
+    /// A cover of an item of the data, or its wide picture with `{ wide: true }`. It fills the width it gets.
+    Cover: (item, options) => new View("cover", { address: String((options?.wide ? item?.backdrop || item?.poster : item?.poster) || ""),
+      ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()"), blur: number(options?.blur ?? 0, "Cover()") }),
+  });
+  /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
+  views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });
+  for (const name of ["Heading", "Actions", "Overview", "Ratings", "Audience", "Calendar", "Cast", "Crew", "Studios", "Genres", "Stills", "Trailer", "Notes", "Facts", "Related",
+    "SceneSpace", "Format", "Artwork", "Songs", "Albums", "About", "Book", "Contents", "Chapters", "Bookmarks", "Source",
+    "Scrubber", "Transport", "Options", "Lyrics", "LyricLine", "Queue", "Menu", "Previous", "Shuffle", "Repeat"])
+    views[name] = options => new View("part", { ...(options || {}), name });
+  /// A section of the app's own page, on a page whose base is standard: `Section("trending")`.
+  views.Section = section => new View("part", { name: "Section", section: String(section) });
   for (const [name, make] of Object.entries(views)) Object.defineProperty(globalThis, name, { value: make });
 
   // A value kept from one run to the next, by the order of the calls.
@@ -164,26 +180,61 @@
   const live = {};
   for (const name of ["progress", "buffered", "time", "duration", "remaining"]) live[name] = new Live(name);
 
-  let last = {};
+  // What a page asked the app for, by question. `undefined` until the answer is there, which runs the script again.
+  // The last 100 answers are kept, the least recently asked let go first, so a page that keeps asking new
+  // questions (a search for each word typed) doesn't run out of room and fall back to the app's own page.
+  const answers = new Map();
+  let asks = [];
+  const load = (name, options = {}) => {
+    const key = JSON.stringify([String(name), options]);
+    let found = answers.get(key);
+    // An answer that never came (no network, say) is asked again once the page has run a while without it,
+    // not on the very next run, which would ask and fail in a circle while the network is still away.
+    if (found && found.failed !== undefined && run_ - found.failed >= 20) { answers.delete(key); found = undefined; }
+    if (!found) {
+      if (answers.size >= 100) {
+        // Not one this run or the last one used: a page that needs them all would ask in a circle.
+        for (const [old, kept] of answers) if (kept.used < run_ - 1) { answers.delete(old); break; }
+        if (answers.size >= 100) throw new RangeError("A page can ask 100 questions at once");
+      }
+      answers.set(key, {}); asks.push({ key, name: String(name), options });
+      return undefined;
+    }
+    found.used = run_; answers.delete(key); answers.set(key, found);
+    if (found.error) throw new Error(found.error);
+    return found.value;
+  };
+  const open = item => { commands.push({ name: "open", text: String(typeof item === "string" ? item : item?.id ?? "") }); };
+
+  // What a page can do besides `open`: the music, and what the music player shows in the cover's place.
+  const does = { open, load, seek: seconds => run("seek", number(seconds, "seek()")),
+    show: panel => { commands.push({ name: "show", text: panel ? String(panel) : "" }); } };
+  for (const name of ["playPause", "next", "previous", "shuffle", "repeat", "close"]) does[name] = () => run(name);
+
+  let last = {}, onPage = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
-    const view = main({ player: Object.freeze({ ...last, ...live, ...actions }), state });
+    const view = onPage
+      ? main({ page: Object.freeze({ ...last, ...does }), state })
+      : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state });
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);
     kept.delete(run_ - 5);
     return view;
   };
-  const answer = view => { const out = { view, commands, run: run_, handlers: handlers.length }; commands = []; return out; };
+  const answer = view => { const out = { view, commands, asks, run: run_, handlers: handlers.length }; commands = []; asks = []; return out; };
 
   Object.defineProperty(globalThis, "__layout", { value: Object.freeze({
     use(module) {
-      if (typeof module.default !== "function") throw new TypeError("A layout file needs `export default ({ player, state }) => …`");
+      if (typeof module.default !== "function") throw new TypeError("A layout file needs `export default ({ player, state }) => …`, or ({ page, state }) for a page");
       main = module.default;
       const text = value => typeof value === "string" ? value.slice(0, 200) : "";
       globalThis.__layoutInfo = { name: text(module.name), author: text(module.author), version: text(module.version) };
     },
     // Only a touch asks the player for something: asked while drawing, each answer would ask again.
-    render(player) { last = player; const view = render(); commands = []; return answer(view); },
+    render(player) { last = player; onPage = false; const view = render(); commands = []; return answer(view); },
+    page(data) { last = data; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
+    answered(key, value, error) { answers.set(key, value === undefined && !error ? { failed: run_, used: run_ } : { value, error, used: run_ }); const view = render(); commands = []; return answer(view); },
     call(index, value, run) {
       const action = kept.get(run)?.[index];
       if (action) action(value);

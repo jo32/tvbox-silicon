@@ -836,6 +836,10 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
     /// Conversions that failed in a row, and whether this item gave up on converting (too slow or failing).
     private var convertFailures = 0
     private var convertRuledOut = false
+    /// Converted frames are what the layer shows: a conversion that fails for a frame or two holds the last
+    /// converted picture instead of flipping the layer off and on, which read as the picture flickering between
+    /// SDR and HDR (#11260). Only the run of failures that rules converting out lets the layer go.
+    private var convertingShown = false
     /// Seconds spent per step since the item started (QA).
     private var timing = (shrink: 0.0, interpolate: 0.0, compose: 0.0, scale: 0.0, convert: 0.0)
 
@@ -911,7 +915,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             rateGate = SmoothMotionGate()
             limitedFor = 0; smoothingRuledOut = false
             scaler = nil; interpolator = nil; aiScaler = nil; wantedAI = nil; refused = []
-            convertFailures = 0; convertRuledOut = false
+            convertFailures = 0; convertRuledOut = false; convertingShown = false
             counts = (0, 0, 0, 0, 0, 0, 0); timing = (0, 0, 0, 0, 0)
             flush(removingImage: true)
             update(VideoEnhancementStatus())
@@ -989,6 +993,7 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
             // Processing is 8-bit SDR; HDR keeps AVKit's own picture and the TV's HDR mode (and needs no converting).
             let entered = !hdr
             hdr = true
+            convertingShown = false
             previous = nil; interval = nil; lastFormat = nil
             update(VideoEnhancementStatus(), note: entered ? "hdr source, left to AVKit" : nil)
             return
@@ -1068,29 +1073,38 @@ private final class EnhancementPipeline: EnhancementEngine, @unchecked Sendable 
         }
         // Last, on the frames as drawn: the processors take 8-bit SDR, and converting is cheapest done once per frame shown.
         var converting = false
+        var held = false
         // Upscaled by Anime4K or Waifu2x, frames are BGRA, which the converter doesn't take.
         if options.hdr, !convertRuledOut, aiScaler == nil, let converter {
             let converted = CACurrentMediaTime()
             if let made = converter.convert(frames.map(\.buffer), strength: options.hdrStrength) {
                 frames = zip(frames, made).map { Frame(buffer: $1, time: $0.time, real: $0.real) }
                 converting = true
+                convertingShown = true
                 convertFailures = 0
             } else {
                 convertFailures += 1
                 if convertFailures >= 30 {
                     convertRuledOut = true
+                    convertingShown = false
                     note("sdr to hdr failed \(convertFailures) frames in a row (\(Self.fourCC(frame.buffer))), dropped")
+                } else if convertingShown, convertFailures <= 8 {
+                    // Hold the converted picture: this frame goes undrawn rather than the layer flipping to the
+                    // SDR picture under it and back (#11260).
+                    converting = true
+                    held = true
                 }
             }
             timing.convert += CACurrentMediaTime() - converted
         }
+        if !options.hdr { convertingShown = false }
         let spent = CACurrentMediaTime() - started
         counts.busy += spent
         if counts.frames % 15 == 0 { inspect() } else { inspection = nil }
         previous = current
         let next = VideoEnhancementStatus(upscaling: upscaling, upscaler: upscaler, smoothing: smoothing, sourceRate: interval.map { (100 / $0).rounded() / 100 } ?? 0,
                                           converting: converting)
-        if next.active, timebaseReady {
+        if next.active, !held, timebaseReady {
             enqueue(frames, now: output.itemTime(forHostTime: CACurrentMediaTime()).seconds, upscaling: upscaling)
         }
         // Report the format just queued, so HDR mode changes never use the previous SDR format.

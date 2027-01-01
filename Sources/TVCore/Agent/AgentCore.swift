@@ -92,6 +92,17 @@ public struct AgentToolCall: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     public var arguments: String
     public init(id: String, name: String, arguments: String) { self.id = id; self.name = name; self.arguments = arguments }
+
+    /// The call with the arguments named `secrets` covered, for the conversation, its file and the activity list.
+    /// Arguments that can't be read as an object are left out whole: the secret could be anywhere in them.
+    public func hiding(_ secrets: Set<String>) -> AgentToolCall {
+        guard !secrets.isEmpty else { return self }
+        var copy = self
+        guard case .object(var fields)? = JSONValue.parse(arguments) else { copy.arguments = "{}"; return copy }
+        for key in secrets { if let value = fields[key], value != .string("") { fields[key] = .string("••••••") } }
+        copy.arguments = JSONValue.object(fields).jsonText
+        return copy
+    }
 }
 
 /// What a tool may do, which decides whether the viewer is asked first.
@@ -114,8 +125,11 @@ public struct AgentToolSpec: Equatable, Sendable {
     /// A JSON Schema object for the arguments (`type: object`, `properties`, `required`).
     public var parameters: JSONValue
     public var effect: AgentToolEffect
-    public init(name: String, description: String, parameters: JSONValue, effect: AgentToolEffect) {
-        self.name = name; self.description = description; self.parameters = parameters; self.effect = effect
+    /// Arguments that carry a secret (a source's cookie or token): the tool gets them, and nothing else keeps or shows
+    /// them (`AgentToolCall.hiding`).
+    public var secrets: Set<String>
+    public init(name: String, description: String, parameters: JSONValue, effect: AgentToolEffect, secrets: Set<String> = []) {
+        self.name = name; self.description = description; self.parameters = parameters; self.effect = effect; self.secrets = secrets
     }
 }
 

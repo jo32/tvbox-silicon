@@ -1,7 +1,7 @@
 # Player layouts
 
 A player layout is a JavaScript file that says where the video player's controls go on iPhone and iPad. Write or paste it
-in **Sources › Player Layouts**, open it there as a file, or add its web address. The assistant, and agents connected
+in **Sources › Layouts**, open it there as a file, or add its web address. The assistant, and agents connected
 to Yingxia, can write and change one too. It needs New Player Controls (Settings › Playback, on
 unless turned off). The Mac's and Apple TV's players don't use layouts.
 
@@ -62,9 +62,10 @@ Text(player.time).font(13, "semibold")
 ## `player`
 
 `width`, `height`, `landscape`, `upright` (a phone held upright, or a narrow window), `pad`, `inline` (in a page, not
-filling the screen), `fullScreen`, `paused`, `live`, `muted`, `locked`, `scrubbing`, `speed`, `transport` (Play shows; not
-while a video loads), `channelSteps` (the channel before and after stand beside Play), `bottom` (`"timeline"`, `"live"`,
-`"replay"`, `"connecting"` or `"none"`), and the viewer's settings `classic`, `lockOnRight` and `timeBeside`.
+filling the screen), `isFullScreen` (whether the player is in full screen), `paused`, `live`, `muted`, `locked`,
+`scrubbing`, `speed`, `transport` (Play shows; not while a video loads), `channelSteps` (the channel before and after
+stand beside Play), `bottom` (`"timeline"`, `"live"`, `"replay"`, `"connecting"` or `"none"`), and the viewer's settings
+`classic`, `lockOnRight` and `timeBeside`.
 
 For your own buttons: `playPause()`, `skip(seconds)`, `next()`, `previous()`, `settings()`, `episodes()`, `channels()`,
 `guide()`, `subtitles()`, `audio()`, `source()`, `favorite()`, `pictureInPicture()`, `rotate()`, `fullScreen()`, `lock()`,
@@ -118,7 +119,7 @@ In order, as in SwiftUI: `.padding(8).glass()` has glass around the padding.
 - `.scale(1.2)`: any view or part larger or smaller as a whole, with the room it takes. For parts with a `size`, that one is sharper.
 - `.background("#0008", 12)` (a colour or gradient and its corners, or a view), `.overlay(view)`, `.glass()`, `.glass(12)`,
   `.glass({ radius: 12, style: "clear", tint: "#ff5a5f55" })`. With Classic controls there is no glass.
-- `.font(14, "semibold")`, `.color("#fff")`, `.shadow(4)`
+- `.font(14, "semibold")` (a third word sets the design: `serif`, `rounded`, `monospaced`), `.color("#fff")`, `.shadow(4)`
 - `.onTap(fn)`, `.onLongPress(fn)`, `.onDrag(player.scrub)` or `.onDrag(fraction => …)`, called when the finger lifts
 - `.hidesWhileScrubbing()`: makes way while the seek bar is held.
 - `.animation("spring")` or `.animation(0.3)`: moves to its next place instead of jumping.
@@ -127,7 +128,7 @@ In order, as in SwiftUI: `.padding(8).glass()` has glass around the padding.
 ## What a layout can't do
 
 It has no network, files, accounts, timers or other modules. Every answer has to hold `Back`; without it, or when the
-script fails or takes longer than half a second, the player shows the standard layout and Sources › Player Layouts says
+script fails or takes longer than half a second, the player shows the standard layout and Sources › Layouts says
 why. While the controls are locked with no `Lock` in the layout, the standard lock shows. A layout can hold 600 views and
 32 MB of memory, and its file can be 256 KB.
 

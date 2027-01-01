@@ -120,9 +120,22 @@ exports.start = async () => {
       if (req.url === '/spider/site/3/detail') return reply(200, {list: [{vod_id: 'v', vod_name: 'Show', vod_play_from: 'line$$$other',
         vod_play_url: '第1集$ep1#第2集$ep2$$$第1集$o1'}]});
       if (req.url === '/spider/site/3/play') {
+        const ask = async message => (await fetch(`http://127.0.0.1:${globalThis.catDartServerPort()}/msg`, {method: 'POST',
+          headers: {'content-type': 'application/json'}, body: JSON.stringify(message)})).json();
+        const {id} = JSON.parse(body);
+        if (id === 'o1') {
+          const url = `http://127.0.0.1:${globalThis.catDartServerPort()}/comments`;
+          return ask({action: 'danmuPush', opt: {url}}).then(() => reply(200, {}));
+        }
+        if (id === 'ep1') {
+          const comments = require('node:http').createServer();
+          return comments.listen(0, '127.0.0.1', async () => {
+            const port = comments.address().port;
+            await ask({action: 'danmuPush', opt: {url: `http://localhost:${port}/comments`}});
+            reply(200, {port});
+          });
+        }
         setTimeout(async () => {
-          const ask = async message => (await fetch(`http://127.0.0.1:${globalThis.catDartServerPort()}/msg`, {method: 'POST',
-            headers: {'content-type': 'application/json'}, body: JSON.stringify(message)})).json();
           globalThis.info = await ask({action: 'getPlayInfo', opt: {}});
           await ask({action: 'danmuPush', opt: {url: `http://127.0.0.1:${server.address().port}/danmu/auto?name=Show&episode=2`}});
         }, 300);
@@ -187,6 +200,10 @@ exports.start = async () => {
             other = danmaku('danmaku3', '第1集')
             assert other['pushed'] is False and other['pending'] is False and other['url'].endswith('/danmu/auto?name=Show&episode=%E7%AC%AC1%E9%9B%86'), other
             assert json.loads(answer('info', {'catPawOpen': '/spider/site/3', 't': '1'})['result'])['info'] == {'title': 'Show', 'episodeName': '第2集', 'flag': 'line'}
+            port = json.loads(answer('play1', {'catPawOpen': '/spider/site/3', 'play': 'ep1'})['result'])['port']
+            assert danmaku('danmaku4', '第1集') == {'pushed': True, 'pending': False, 'url': f'http://127.0.0.1:{port}/comments'}
+            answer('otherline', {'catPawOpen': '/spider/site/3', 'play': 'o1'})
+            assert danmaku('danmaku5', '第1集')['pushed'] is False
             home = answer('home', {'catPawOpen': '/spider/site/3'})
             assert 'home broke' in json.dumps(home, ensure_ascii=False), home
             process.stdin.close()

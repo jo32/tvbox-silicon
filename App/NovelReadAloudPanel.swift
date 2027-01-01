@@ -243,11 +243,18 @@ extension NovelReadAloudPanel {
         Menu {
             Picker(L10n.text("Sleep Timer"), selection: Binding(get: { reading.sleepTimer }, set: { reading.setSleepTimer($0) })) {
                 Text(L10n.text("Off")).tag(NovelSleepTimer?.none)
-                ForEach([15, 30, 45, 60, 90], id: \.self) { Text(NovelSleepTimer.minutes($0).title).tag(Optional(NovelSleepTimer.minutes($0))) }
-                Text(NovelSleepTimer.endOfChapter.title).tag(Optional(NovelSleepTimer.endOfChapter))
+                ForEach(NovelSleepTimer.choices, id: \.self) { Text($0.title).tag(Optional($0)) }
             }
         } label: {
-            Image(systemName: reading.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill").font(.footnote)
+            HStack(spacing: 4) {
+                Image(systemName: reading.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                if reading.sleepTimer != nil {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(reading.sleepCountdown(at: context.date) ?? "").monospacedDigit().lineLimit(1)
+                    }
+                }
+            }
+            .font(.footnote)
         }
         .menuStyle(.button)
         #if !os(tvOS)

@@ -33,6 +33,7 @@ test("asks TMDB five times, most awaited first, and answers in order of days", a
   const asked: URL[] = [];
   const tmdb = new TMDB("test", async (input) => {
     const url = new URL(String(input));
+    if (/\/(tv|movie)\/\d+$/.test(url.pathname)) return new Response(null, { status: 404 });
     asked.push(url);
     if (url.pathname.endsWith("/tv")) return Response.json({ results: url.searchParams.has("with_original_language") ? [series(3, "2026-12-31")] : [series(1, "2027-02-01")] });
     return Response.json({ results: url.searchParams.has("region") ? [film(1, "2027-01-01")] : [film(1, "2026-12-30"), film(9, "2027-05-01")] });

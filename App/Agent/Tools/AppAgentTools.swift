@@ -49,8 +49,8 @@ import TVCore
     var titles: [String: TMDBCatalog.Item] = [:]
     /// RSS articles the last rss_articles listed, by article id.
     var articles: [String: FeedArticle] = [:]
-    /// Player layouts written with a mistake, by the id they will have: kept to be mended.
-    var layoutDrafts: [String: String] = [:]
+    /// The files of layouts written with a mistake, by the id they will have: kept to be mended.
+    var layoutDrafts: [String: [String: String]] = [:]
     /// The assistant's own music search, so Music's search page keeps the viewer's.
     lazy var musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     init(store: Store) {
@@ -86,10 +86,10 @@ struct AppTool: AgentDescribedTool {
     private let body: @MainActor @Sendable (AgentArguments) async throws -> JSONValue
     private let describe: (@MainActor @Sendable (AgentArguments) -> (summary: String, detail: String?))?
 
-    init(_ name: String, _ effect: AgentToolEffect, _ description: String, _ parameters: JSONValue,
+    init(_ name: String, _ effect: AgentToolEffect, _ description: String, _ parameters: JSONValue, secrets: Set<String> = [],
          summary: (@MainActor @Sendable (AgentArguments) -> (summary: String, detail: String?))? = nil,
          run: @escaping @MainActor @Sendable (AgentArguments) async throws -> JSONValue) {
-        spec = AgentToolSpec(name: name, description: description, parameters: parameters, effect: effect)
+        spec = AgentToolSpec(name: name, description: description, parameters: parameters, effect: effect, secrets: secrets)
         body = run
         describe = summary
     }

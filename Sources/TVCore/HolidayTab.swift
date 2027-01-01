@@ -32,4 +32,52 @@ public enum HolidayTab {
         case nil: return others
         }
     }
+
+    /// The exact spot a website's tab was dragged to in the tab bar editor: its place in the bar, or in More.
+    public enum Spot: Equatable, Sendable {
+        case bar(Int), more(Int)
+
+        public init?(_ saved: String) {
+            let parts = saved.split(separator: ":")
+            guard parts.count == 2, let index = Int(parts[1]), index >= 0 else { return nil }
+            switch parts[0] {
+            case "bar": self = .bar(index)
+            case "more": self = .more(index)
+            default: return nil
+            }
+        }
+        public var saved: String {
+            switch self {
+            case .bar(let index): "bar:\(index)"
+            case .more(let index): "more:\(index)"
+            }
+        }
+        /// Where `tab` is in a bar and More.
+        public init?<Section: Equatable>(of tab: Section, bar: [Section], more: [Section]) {
+            if let index = bar.firstIndex(of: tab) { self = .bar(index) }
+            else if let index = more.firstIndex(of: tab) { self = .more(index) }
+            else { return nil }
+        }
+    }
+
+    /// A sidebar, without `tab` so far, with it at `spot`: one list, so a tab the phone keeps in More is at its end.
+    public static func insert<Section>(_ tab: Section, at spot: Spot, in sections: [Section]) -> [Section] {
+        var sections = sections
+        if case .bar(let index) = spot { sections.insert(tab, at: min(index, sections.count)) } else { sections.append(tab) }
+        return sections
+    }
+
+    /// A bar and More, without `tab` so far, with it at `spot`. A full bar's last tab leads More meanwhile. A spot past the
+    /// bar's places (dragged there in a sidebar, which is one list) is in More.
+    public static func insert<Section>(_ tab: Section, at spot: Spot, bar: [Section], more: [Section], slots: Int) -> (bar: [Section], more: [Section]) {
+        var bar = bar, more = more
+        switch spot {
+        case .bar(let index) where index < slots:
+            if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
+            bar.insert(tab, at: min(index, bar.count))
+        case .bar(let index): more.insert(tab, at: min(index - slots, more.count))
+        case .more(let index): more.insert(tab, at: min(index, more.count))
+        }
+        return (bar, more)
+    }
 }

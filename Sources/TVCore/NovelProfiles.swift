@@ -26,7 +26,7 @@ public struct NovelProfileStorage: Hashable, Sendable {
     }
 
     public func shelf() -> [NovelLibrary.ShelfBook] {
-        NovelLibrary.distinct(load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
+        NovelLibrary.distinct(DamagedFile.list([NovelLibrary.ShelfBook].self, from: root.appendingPathComponent("shelf.json"), kind: "novelShelf") ?? [])
     }
 
     public func save(shelf: [NovelLibrary.ShelfBook]) { save(shelf, as: "shelf.json") }

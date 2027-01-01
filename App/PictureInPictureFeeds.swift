@@ -393,9 +393,10 @@ import UIKit
         let defaults = UserDefaults.standard
         let filter = DanmakuFilter(colors: defaults.object(forKey: DanmakuFilter.colorsKey) as? Bool ?? true,
                                    words: DanmakuFilter.words(defaults.string(forKey: DanmakuFilter.wordsKey) ?? ""),
-                                   density: (defaults.object(forKey: DanmakuDensity.key) as? Int).flatMap(DanmakuDensity.init) ?? .standard)
+                                   density: (defaults.object(forKey: DanmakuDensity.key) as? Int).flatMap(DanmakuDensity.init) ?? .standard,
+                                   script: defaults.string(forKey: DanmakuStyle.scriptKey).flatMap(NovelScript.init) ?? DanmakuStyle.standardScript)
         // As the player's own comments load them (`DanmakuLayerView`): again only for a new track, more comments or a filter.
-        let revision = "\(session.danmakuRevision)|\(filter.colors)|\(filter.density.rawValue)|\(DanmakuFilter.stored(filter.words))"
+        let revision = "\(session.danmakuRevision)|\(filter.colors)|\(filter.density.rawValue)|\(filter.script.rawValue)|\(DanmakuFilter.stored(filter.words))"
         let load = "\(revision)|\(comments.count)"
         if load != danmakuLoad {
             danmakuLoad = load

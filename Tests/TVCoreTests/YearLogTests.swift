@@ -46,6 +46,32 @@ import Testing
         try? FileManager.default.removeItem(at: folder)
     }
 
+    @Test func aDamagedYearIsKeptBeforeSaving() async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "year-\(UUID().uuidString)")
+        let target = folder.appending(path: "2026.json")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = YearLogStore(folder: folder, calendar: calendar)
+        first.watched(entry("Show", "第1集", at: day(1, 5)))
+        first.save(); await first.written()
+        let bytes = try! Data(contentsOf: target)
+        let broken = Data(bytes.prefix(bytes.count / 2))
+        try! broken.write(to: target, options: .atomic)
+
+        let read = YearLogStore(folder: folder, calendar: calendar)
+        #expect(read.log(2026).items.isEmpty)
+        #expect(DamagedFile.exists(beside: target))
+        let kept = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).first { $0.hasPrefix("2026.json.corrupt-") }
+        #expect(kept != nil && (try? Data(contentsOf: folder.appending(path: kept!))) == broken)
+        #expect(read.years == [2026], "the recovery copy isn't listed as another year")
+
+        read.watched(entry("New", "第1集", at: day(2, 5)))
+        read.save(); await read.written()
+        let reread = YearLogStore(folder: folder, calendar: calendar)
+        #expect(reread.log(2026).items.values.map(\.title) == ["New"])
+        #expect(DamagedFile.exists(beside: target), "the damaged bytes stay recoverable")
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     @Test func onlyPublicBooksAreSent() {
         func novel(_ key: String, cover: String = "") -> ReadingCommunity.Book { .init(NovelBook(sourceKey: key, url: "/1", name: "三体", author: "刘慈欣 著", cover: cover)) }
         func comic(_ key: String, cover: String = "https://img.example/a.jpg") -> ReadingCommunity.Book { .init(MangaComic(id: "1", sourceKey: key, title: "Vagabond", cover: cover)) }

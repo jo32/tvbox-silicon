@@ -5,8 +5,8 @@ import ImageIO
 #endif
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    /// `rss` is no longer a section of its own: RSS lives on the Sources page (Sources › RSS). The case stays so saved tab
-    /// orders, launch pages, the assistant's "rss" page and QA's `-qaSection rss` still read; each leads to Sources › RSS.
+    /// The phone lists `rss` in More (#11196); elsewhere RSS lives on the Sources page (Sources › RSS), which the
+    /// assistant's "rss" page and QA's `-qaSection rss` still lead to.
     case home = "Watch Now", discover = "Discover", live = "Live TV", music = "Music", manga = "Manga", novels = "Novels", rss = "RSS", search = "Global Search", sites = "Sources", files = "Cloud Files", favorites = "Favorites", history = "Playback History", downloads = "Downloads", settings = "Settings", more = "More"
     /// Messages from the website (App/Announcements.swift); only the phone lists it, in More.
     case messages = "Messages"
@@ -164,6 +164,10 @@ struct RootView: View {
         detailPath.removeLast()
     }
     @State private var nowPlayingShown = false
+    @State private var musicWindow: ObjectIdentifier?
+    private var showsNowPlaying: Bool {
+        store.music.track != nil && store.music.windows.showsPlayer(in: musicWindow)
+    }
     @State private var hidesToolbar = false
     /// The stack is changing because the section did.
     @State private var changesSection = false
@@ -231,7 +235,11 @@ struct RootView: View {
             #if os(macOS)
             NavigationSplitView(columnVisibility: $columns) {
                 // Choosing the section already shown goes back to its first page, as the iPad's tab bar and sidebar do (#3694).
-                MacSidebar(reselect: { detailPath = NavigationPath() },
+                MacSidebar(reselect: {
+                               guard !detailPath.isEmpty else { return false }
+                               detailPath = NavigationPath()
+                               return true
+                           },
                            openSettingsCategory: { category in
                                // Another category is beside this one, not a page back from here.
                                changesSection = category != store.macSettingsCategory && !detailPath.isEmpty
@@ -248,6 +256,7 @@ struct RootView: View {
                 NavigationStack(path: $detailPath) { content(store.section).musicBar().macPage().routeDestinations() }
                     .macCrossfade("\(store.section.rawValue) \(store.section == .settings ? String(describing: store.macSettingsCategory) : "")", column: true)
                     .environment(\.openRoute, RouteOpener { detailPath.append($0) })
+                    .environment(\.swapRoute, RouteOpener { if !detailPath.isEmpty { detailPath.removeLast() }; detailPath.append($0) })
                     // A page the assistant opened, for the section on screen.
                     .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
                     .overlay {
@@ -258,7 +267,7 @@ struct RootView: View {
                     // a sideways swipe scrubs instead.
                     .background {
                         MacSwipeBack(isEnabled: { !detailPath.isEmpty && store.playing == nil
-                                                    && !(store.music.presentsPlayer && store.music.track != nil) },
+                                                    && !showsNowPlaying },
                                      goBack: swipeBack)
                     }
             }
@@ -282,18 +291,23 @@ struct RootView: View {
             }
             .onChange(of: store.hidesSidebar) { _, hide in
                 if hide { columnsBefore = columns }
-                withAnimation(.smooth(duration: 0.3)) { columns = hide ? .detailOnly : columnsBefore }
+                // At once, under the fade below. Animated, the split view laid the reader and the page it came from out again at
+                // every width on the way, on the main thread, just as the book opens.
+                var change = Transaction()
+                change.disablesAnimations = true
+                withTransaction(change) { columns = hide ? .detailOnly : columnsBefore }
             }
+            .macCrossfade(store.hidesSidebar)
             .overlay {
-                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: MusicMacBar.cover, fades: false) }
+                if nowPlayingShown { MusicMacNowPlaying().ignoresSafeArea().macPage(from: store.music.windows.cover, fades: false) }
             }
             // Now Playing fades in over the window while the bar's cover grows into its place.
             .macCrossfade(nowPlayingShown)
             .overlay { WatchLobbyOverlay() }
             .overlay { MacFlightLayer().ignoresSafeArea() }
             .background { NowPlayingWindowChrome(active: hidesToolbar || store.watchLobbyPresented, store: store) }
-            .background { MusicMiniPlayerTrigger() }
-            .onChange(of: store.music.presentsPlayer && store.music.track != nil, initial: true) { before, show in
+            .background { MusicMiniPlayerTrigger(windowID: $musicWindow) }
+            .onChange(of: showsNowPlaying, initial: true) { before, show in
                 // The song and panel outlive the window (#10792). On reopening there is no bar to
                 // animate from, and the first click must act on the panel the listener actually sees.
                 if before == show {
@@ -304,7 +318,7 @@ struct RootView: View {
                 // Hiding the toolbar moves the page under it. The player covers the window first and
                 // the toolbar goes then; closing brings the toolbar back before the player goes.
                 if show {
-                    MusicMacBar.cover?.prepare(UUID())
+                    store.music.windows.cover?.prepare(UUID())
                     nowPlayingShown = true
                     Task {
                         try? await Task.sleep(for: .seconds(MacMotion.flight))
@@ -375,7 +389,9 @@ struct RootView: View {
         // A video and a song never play over each other. The song stops rather than pausing, so its strip
         // doesn't stay over the video and every page after it (#289); where it was stays saved, and
         // Music's Continue Playing picks it up.
-        .onChange(of: store.playing) { _, channel in if channel != nil { store.music.stop() } }
+        .onChange(of: store.playing) { _, channel in
+            if let channel, !store.music.stoppedForMusicVideo(channel) { store.music.stop() }
+        }
         .task {
             WatchSharePlay.shared.listen(store)
             #if DEBUG
@@ -384,7 +400,12 @@ struct RootView: View {
         }
         #if !os(tvOS)
         .overlay(alignment: .bottomTrailing) {
-            WatchTogetherPill().padding(.trailing, 16).padding(.bottom, store.music.track == nil ? 66 : 126)
+            WatchTogetherPill().padding(.trailing, 16)
+                #if os(macOS)
+                .padding(.bottom, store.music.showsStrip(videoPlaying: store.playing != nil) ? 126 : 66)
+                #else
+                .padding(.bottom, store.music.track == nil ? 66 : 126)
+                #endif
         }
         #endif
         .modifier(NovelListeningHost(covers: covers))
@@ -752,6 +773,7 @@ struct RootView: View {
                     }
             }
             .environment(\.openRoute, moreStack.opener)
+            .environment(\.swapRoute, moreStack.swapper)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
             .onAppear {
                 moreShown = true
@@ -994,7 +1016,12 @@ struct SectionPage: View {
     @ViewBuilder private var page: some View {
         switch section {
         case .home: HomeView()
-        case .discover: DiscoverView()
+        case .discover:
+            #if os(iOS)
+            LayoutPage(page: .explore) { DiscoverView() }
+            #else
+            DiscoverView()
+            #endif
         case .search: GlobalSearchView()
         case .live: LiveView()
         case .music: MusicView()
@@ -1058,6 +1085,9 @@ private struct TVMoreView: View {
 
 /// A pushed page with no focusable content cannot receive Back. Supply a focus target only
 /// when the focus engine found nothing after the push, so normal pages keep their focus order.
+/// The same target returns when a page that had focus loses it to nothing — its focused row
+/// was removed by a refresh, say — since Back then leaves the app instead of returning one
+/// level, and Back Stays in the App only hears presses made on the sidebar (#11357, #10869).
 private struct TVEmptyPageBack: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var pageFocused: Bool
@@ -1070,13 +1100,27 @@ private struct TVEmptyPageBack: ViewModifier {
             if needed {
                 Color.clear.frame(height: 1).loadingFocus(takeFocus: true) { dismiss() }
             }
-        }.task {
+        }.task(id: pageFocused) {
+            guard !pageFocused else { return }
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            guard !pageFocused else { return }
             // UIKit can still report the button on the previous page as focused. Check the
-            // destination itself, and leave a viewer who already moved to the sidebar alone.
-            needed = !receivedFocus && !pageFocused
+            // destination itself, and leave a viewer who already moved to the sidebar alone:
+            // after focus was received, only a press with nothing focused anywhere is ours.
+            needed = !receivedFocus || Self.nothingFocused
         }
         .onChange(of: pageFocused) { if pageFocused { receivedFocus = true; needed = false } }
+    }
+
+    /// Whether the focus engine has no focused item at all, as opposed to focus resting on
+    /// the sidebar or a previous page, which keeps its own Back.
+    private static var nothingFocused: Bool {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows where window.isKeyWindow {
+                return UIFocusSystem.focusSystem(for: window)?.focusedItem == nil
+            }
+        }
+        return false
     }
 }
 
@@ -1162,7 +1206,12 @@ private struct PlayerPresentation: ViewModifier {
         // A catalog search sheet on screen presents the player itself: a cover from here is under that sheet,
         // and presenting over it tears the sheet down, so the viewer lands back on the page under it (#1618).
         content.fullScreenCover(item: Binding(get: { store.playsInWatchPage(playing) || !store.catalogSearchSheets.isEmpty ? nil : playing.map(PlayerSlot.init) },
-                                              set: { if $0 == nil, !store.playsInWatchPage(playing) { playing = nil } })) {
+                                              set: { if $0 == nil, !store.playsInWatchPage(playing) { playing = nil } }), onDismiss: {
+            #if os(iOS)
+            // Wait for the cover to close before presenting Now Playing. A floating video is still playing.
+            if playing == nil, !store.videoFloats { store.music.returnFromMusicVideo() }
+            #endif
+        }) {
             // Handed in: the iPad app on a Mac presents a full-screen cover without the presenter's environment
             // objects, and every video stopped the app there ("No Observable object of type Store found").
             PlaybackView(channel: $0.channel).environment(store)
@@ -1171,6 +1220,14 @@ private struct PlayerPresentation: ViewModifier {
                 .background { HoldTabBarHidden(usesPresentingTabBar: true) }
             #endif
         }
+        #if os(iOS)
+        // Closing the floating window itself dismisses no cover. Returning it to full screen sets playing first.
+        .onChange(of: FloatingPlayback.shared.parked?.channel) { previous, current in
+            if let previous, current == nil, playing == nil, store.music.stoppedForMusicVideo(previous) {
+                store.music.returnFromMusicVideo()
+            }
+        }
+        #endif
         #endif
     }
 }
@@ -1306,8 +1363,10 @@ private struct MacSidebarWidthObserver: NSViewRepresentable {
 private struct MacSidebar: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
+    @State private var settingsCollapsed = false
     /// The section on screen was chosen again: setting the same section changes nothing, so the pushed pages stayed.
-    let reselect: () -> Void
+    /// False when its first page was already there.
+    let reselect: () -> Bool
     /// Selecting a Settings category returns to the root form before changing its visible group.
     let openSettingsCategory: (MacSettingsCategory) -> Void
     private var groups: [(title: String, items: [AppSection])] {
@@ -1325,11 +1384,14 @@ private struct MacSidebar: View {
     }
 
     var body: some View {
-        let ordered = groups.flatMap(\.items)
+        let sections = groups
+        let ordered = sections.flatMap(\.items)
+        let showsCategories = store.section == .settings && !settingsCollapsed
         let decor = ColorThemes.shared.current.palette.regions?.decor
+        let highlight = ColorThemes.shared.tintsChrome ? Brand.accent.opacity(0.2) : Color.primary.opacity(0.11)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ForEach(groups, id: \.title) { group in
+                ForEach(sections, id: \.title) { group in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(group.title)
                             .font(.system(size: 11, weight: .semibold))
@@ -1339,55 +1401,85 @@ private struct MacSidebar: View {
                         ForEach(group.items) { item in
                             // Incognito is a switch in the list, never the page on screen (#3021).
                             let toggles = item == .incognito
-                            SidebarRow(section: item, selected: !toggles && store.section == item,
-                                       switchedOn: toggles ? Incognito.shared.isOn : nil,
-                                       decor: decor.map { $0[(ordered.firstIndex(of: item) ?? 0) % $0.count] },
-                                       badge: item.showsUpdateBadge && !updates.available.isEmpty,
-                                       shortcut: (ordered.firstIndex(of: item).map { $0 + 1 }).flatMap { $0 < 10 ? Character(String($0)) : nil }) {
+                            let selected = !toggles && store.section == item
+                            let index = ordered.firstIndex(of: item)
+                            let row = SidebarRow(section: item, selected: selected,
+                                                 switchedOn: toggles ? Incognito.shared.isOn : nil,
+                                                 expanded: item == .settings ? showsCategories : nil,
+                                                 decor: decor.map { $0[(index ?? 0) % $0.count] },
+                                                 badge: item.showsUpdateBadge && !updates.available.isEmpty,
+                                                 shortcut: index.flatMap { $0 < 9 ? Character(String($0 + 1)) : nil }) {
                                 if toggles { Incognito.shared.toggle() }
-                                else if store.section == item { reselect() }
+                                else if selected {
+                                    // On its first page already, Settings folds its categories away, or brings them back.
+                                    if !reselect(), item == .settings { settingsCollapsed.toggle() }
+                                }
                                 else { store.section = item }
                             }
-                            .macSelected(!toggles && store.section == item, id: item.rawValue, in: "section")
+                            // Open, Settings leaves the light to the category chosen under it: two said the same thing.
+                            .macSelected(selected && !(item == .settings && showsCategories), id: item.rawValue, in: "section")
                             .contextMenu { if toggles { IncognitoScopeToggles() } }
+                            if item == .settings {
+                                // Keep the fading categories inside Settings as Holidays and other rows move up.
+                                VStack(alignment: .leading, spacing: 2) {
+                                    row
+                                    if showsCategories {
+                                        settingsCategories
+                                            .macHighlights(["category"], color: highlight, radius: 8)
+                                            .padding(.leading, 16)
+                                            .transition(ContinuousMotion.panelTransition)
+                                    }
+                                }
+                                .clipped()
+                            } else { row }
                         }
                     }
-                }
-                // Under Settings, show its categories in the same sidebar, as System Settings does.
-                if store.section == .settings {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L10n.text("Categories"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(decor == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Brand.accent.opacity(0.85)))
-                            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(MacSettingsCategory.allCases) { category in
-                            MacSettingsCategoryRow(category: category, selected: store.macSettingsCategory == category) {
-                                openSettingsCategory(category)
-                            }
-                            .macSelected(store.macSettingsCategory == category, id: category.rawValue, in: "category")
-                        }
-                    }
-                    .transition(ContinuousMotion.panelTransition)
                 }
             }
-            .animation(ContinuousMotion.settle, value: store.section == .settings)
-            .macHighlights(["section", "category"], color: ColorThemes.shared.tintsChrome ? Brand.accent.opacity(0.2) : Color.primary.opacity(0.11), radius: 8)
+            .animation(ContinuousMotion.settle, value: showsCategories)
+            .macHighlights(["section"], color: highlight, radius: 8)
             .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 20)
         }
         .scrollIndicators(.never)
-        // In a short window the rows fade out over the version and never run behind it (#10022), so it needs no plate of
-        // its own, which stood out as a block over a page's artwork.
-        .mask {
-            VStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 20)
-            }
-            .ignoresSafeArea(edges: .top)
-        }
+        .onChange(of: store.section == .settings) { settingsCollapsed = false }
+        .modifier(MacSidebarEdges())
         .padding(.bottom, SidebarStatus.height)
         .overlay(alignment: .bottom) { SidebarStatus() }
         .background { ThemedSidebarFill() }
+    }
+
+    private var settingsCategories: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(MacSettingsCategory.allCases) { category in
+                MacSettingsCategoryRow(category: category, selected: store.macSettingsCategory == category) {
+                    openSettingsCategory(category)
+                }
+                .macSelected(store.macSettingsCategory == category, id: category.rawValue, in: "category")
+            }
+        }
+    }
+}
+
+private struct MacSidebarEdges: ViewModifier {
+    /// How much of the list is still below, up to the taller fade: the last row is clear once it is in.
+    @State private var below: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                min(44, max(0, (geometry.contentSize.height - geometry.visibleRect.maxY).rounded()))
+            } action: { _, left in below = left }
+            // Keep rows below the window controls and fade them out above the version (#10022).
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 6)
+                    Rectangle()
+                    // Span two rows even when the edge falls in a gap. At the end only the padding fades.
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 20 + below)
+                }
+            }
+            .contentShape(Rectangle())
     }
 }
 
@@ -1401,8 +1493,9 @@ private struct MacSettingsCategoryRow: View {
         let themed = ColorThemes.shared.tintsChrome
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: category.symbol)
-                    .font(.system(size: 12))
+                // The line icons of the rows around it.
+                Image("m-" + category.kubai)
+                    .font(.system(size: 13))
                     .frame(width: 20)
                     .foregroundStyle(themed ? AnyShapeStyle(Brand.accent.opacity(selected ? 1 : 0.8))
                                      : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
@@ -1410,7 +1503,7 @@ private struct MacSettingsCategoryRow: View {
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(themed && selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                     .lineLimit(1)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
@@ -1434,6 +1527,7 @@ private struct SidebarRow: View {
     let selected: Bool
     /// A row that is a switch (Incognito): whether it is on, shown as a small switch at its end.
     var switchedOn: Bool? = nil
+    var expanded: Bool? = nil
     /// A mixed theme's icon colour for this row.
     var decor: Color? = nil
     var badge = false
@@ -1457,6 +1551,12 @@ private struct SidebarRow: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if badge { NewBadge() }
+                if let expanded {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
                 if let switchedOn {
                     // The row is the button; the switch only shows the state. Its tint keeps the on/off difference
                     // readable on a dark sidebar, as in iOS Settings (#4109).
@@ -1475,11 +1575,14 @@ private struct SidebarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Move the whole row together. SidebarIcon suppresses animation between its hover frames.
+        .geometryGroup()
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         .keyboardShortcut(shortcut.map { KeyboardShortcut(KeyEquivalent($0), modifiers: .command) })
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .accessibilityValue(switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
+        .accessibilityValue(expanded.map { L10n.text($0 ? "Expanded" : "Collapsed") }
+                            ?? switchedOn.map { L10n.text($0 ? "On" : "Off") } ?? "")
     }
 }
 
@@ -1729,23 +1832,31 @@ struct Route: Hashable, @unchecked Sendable {
 struct RouteLink<Label: View>: View {
     private let route: Route
     private let label: Label
+    /// The page opened takes the place of the one the link sits on, instead of stacking on it: chains of pages
+    /// that replace each other (Bilibili's related videos, #11408) keep Back one press from where the chain began,
+    /// instead of once per video watched. With no swapper in reach, the link pushes as usual.
+    private let replaces: Bool
     #if os(macOS)
     @Environment(\.stripDrag) private var drag
     @Environment(\.openRoute) private var openRoute
     #endif
+    @Environment(\.swapRoute) private var swapRoute
     #if !os(tvOS)
     @State private var cover = CoverZoom()
     #endif
-    init<Destination: View>(@ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
+    init<Destination: View>(replaces: Bool = false, @ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
         route = Route(page: Destination.self) { AnyView(destination()) }
+        self.replaces = replaces
         self.label = label()
     }
     var body: some View {
         #if os(macOS)
-        // In a strip the link under the pointer gets the mouse-up that ends a drag, which must not open it.
         var route = route
         let _ = route.cover = cover
-        if let drag, let openRoute {
+        if replaces, let swapRoute {
+            Button { [route] in if drag?.active != true { swapRoute(route) } } label: { label.environment(\.coverZoom, cover) }
+        } else if let drag, let openRoute {
+            // In a strip the link under the pointer gets the mouse-up that ends a drag, which must not open it.
             Button { [route] in if !drag.active { openRoute(route) } } label: { label.environment(\.coverZoom, cover) }
         } else {
             NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
@@ -1753,9 +1864,17 @@ struct RouteLink<Label: View>: View {
         #elseif os(iOS)
         var route = route
         let _ = route.cover = cover
-        NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
+        if replaces, let swapRoute {
+            Button { [route] in swapRoute(route) } label: { label.environment(\.coverZoom, cover) }
+        } else {
+            NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
+        }
         #else
-        NavigationLink(value: route) { label }
+        if replaces, let swapRoute {
+            Button { swapRoute(route) } label: { label }
+        } else {
+            NavigationLink(value: route) { label }
+        }
         #endif
     }
 }
@@ -1764,6 +1883,11 @@ extension EnvironmentValues {
     /// Pushes a page onto the enclosing stack's path. A page opened with `navigationDestination(item:)` is not on the
     /// path, so a `RouteLink` on it pushed underneath it: the new page only showed after Back.
     @Entry var openRoute: RouteOpener? = nil
+    /// Swaps the enclosing stack's top page for the pushed one (`RoutePath.swapper`), for links whose page takes
+    /// another's place (`RouteLink(replaces:)`). A page opened with `navigationDestination(item:)` is not on the
+    /// path, so a swap offered there would take the wrong page's place: with no swapper in reach, such a link
+    /// pushes as usual.
+    @Entry var swapRoute: RouteOpener? = nil
     /// The pushed page's route (`Route.id`), for a page to find again what it had loaded when it is built anew.
     @Entry var routePage: UUID? = nil
 }
@@ -1784,6 +1908,7 @@ private struct RouteStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: $stack.path) { root.blendingTabBar().routeDestinations() }
             .environment(\.openRoute, stack.opener)
+            .environment(\.swapRoute, stack.swapper)
             .agentPages(accepts: { [section] in $0 == section }) { stack.path.append($0) }
             // A search for a video shows its results, not a page left pushed on Search's stack (`Store.videoSearches`).
             .onChange(of: store.videoSearches) { if section == .search { stack.path = NavigationPath() } }
@@ -1794,6 +1919,14 @@ private struct RouteStack<Root: View>: View {
 @MainActor @Observable final class RoutePath {
     var path = NavigationPath()
     @ObservationIgnored private(set) lazy var opener = RouteOpener { [weak self] in self?.path.append($0) }
+    /// Swaps the stack's top page for the one pushed: chains of pages that take each other's place (Bilibili's
+    /// related videos, #11408) keep Back one press from where the chain began, instead of once per video watched.
+    /// With nothing on the path to take the place of, it pushes as usual.
+    @ObservationIgnored private(set) lazy var swapper = RouteOpener { [weak self] in
+        guard let self else { return }
+        if self.path.isEmpty { self.path.append($0) }
+        else { self.path.removeLast(); self.path.append($0) }
+    }
 }
 
 /// Every section's navigation path, kept in RootView so switching tabs does not throw away the pages left on
@@ -1831,6 +1964,9 @@ private struct RouteStack<Root: View>: View {
     private let windows = NSHashTable<NSWindow>.weakObjects()
     private var saved: Paths?
 
+    /// Only library windows can host Now Playing or trigger the automatic mini player.
+    var libraryWindows: [NSWindow] { windows.allObjects.filter { $0.isVisible || $0.isMiniaturized } }
+
     fileprivate func opened(_ window: NSWindow) { windows.add(window) }
 
     fileprivate func closing(_ window: NSWindow, paths: () -> Paths) {
@@ -1838,7 +1974,7 @@ private struct RouteStack<Root: View>: View {
         windows.remove(window)
         // Switching profiles can rebuild the content of a window AppKit already closed.
         // It has an observer again, but only an open or minimized window keeps its place.
-        guard !windows.allObjects.contains(where: { $0.isVisible || $0.isMiniaturized }) else { return }
+        guard libraryWindows.isEmpty else { return }
         saved = paths()
     }
 
@@ -1908,13 +2044,14 @@ extension View {
 /// #7612).
 private struct PhoneRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.swapRoute) private var swapRoute
     @Environment(\.coverZoomSpace) private var covers
     @Environment(\.hidesMusicStrip) private var hidesMusicStrip
     func body(content: Content) -> some View {
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
             // `hidesMusicStrip` rides along for the same reason (#7915): Now Playing's stack sets it, and its
             // pushed pages are built here, where the stack's environment does not reach.
-            route.build().environment(\.openRoute, openRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
+            route.build().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
                 .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
                 .grows(from: route.cover).environment(\.coverZoomSpace, covers)
@@ -1928,16 +2065,17 @@ private struct PhoneRouteDestinations: ViewModifier {
 /// destinations build, so a page opened from code (Discover's search, a person from it) pushed nothing.
 private struct MacRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.swapRoute) private var swapRoute
     func body(content: Content) -> some View {
         #if os(macOS)
         content.navigationDestination(for: Route.self) { route in
             let _ = route.cover?.prepare(route.id)
-            route.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage()
+            route.build().musicBar().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id).assistantPushedPage()
                 .macPage(from: route.cover)
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id)
+            route.build().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id)
                 .modifier(TVEmptyPageBack()).onAppear { ScreenTrail.page(route.name) }
         }
         #endif

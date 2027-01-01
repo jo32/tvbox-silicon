@@ -417,16 +417,21 @@ enum HistoryMetrics {
 }
 
 enum HistoryFormat {
+    static var leaveContinueWatching: String { L10n.text("Remove from Continue Watching") }
+
     static func status(_ entry: PlaybackHistoryEntry) -> String {
         entry.isWatched ? L10n.text("Watched")
             : entry.completed ? L10n.text("Finished · Watch again") : L10n.text("Continue from %@", EpisodeSkipSettings.formatTime(entry.position))
     }
 
-    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00" (#4391); the
-    /// status when it is finished or its length isn't known.
+    /// The History page's line: how much of the episode was watched and how long it is, "16:18 / 46:00", and how
+    /// many episodes the line has when history kept it, "· 共 40 集" (#4391); the status when it is finished or
+    /// its length isn't known.
     static func watched(_ entry: PlaybackHistoryEntry) -> String {
         guard !entry.isWatched, !entry.completed, entry.duration > 0 else { return status(entry) }
-        return EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+        let times = EpisodeSkipSettings.formatTime(entry.position) + " / " + EpisodeSkipSettings.formatTime(entry.duration)
+        guard let total = entry.context.episodeTotal, total > 1 else { return times }
+        return times + " · " + L10n.text("%@ Episodes", String(total))
     }
 }
 
@@ -559,6 +564,9 @@ struct HistoryCard: View {
         return libraryPoster
     }
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
+    #if !os(tvOS)
+    @State private var changingSource = false
+    #endif
     /// Touch has no hover, so the empty heart stays available there. The remote cannot press a heart on a card (the
     /// card's menu has Like), so Apple TV shows only a saved one.
     private var heartRevealed: Bool {
@@ -622,6 +630,17 @@ struct HistoryCard: View {
             guard sourcePosterFailed else { return }
             await lookUpLibraryPoster()
         }
+        #if !os(tvOS)
+        .sheet(isPresented: $changingSource) {
+            DetailSourcesSheet(name: entry.context.videoName, year: entry.context.year, site: entry.context.sourceKey) { match in
+                changingSource = false
+                store.switchHistorySource(entry, to: match)
+            } searchAll: {
+                changingSource = false
+                store.searchVideos(entry.context.videoName)
+            }
+        }
+        #endif
     }
 
     /// A Cloud Files folder's history entry carries no poster and the raw folder name (#2894), so its card looks the
@@ -648,11 +667,13 @@ struct HistoryCard: View {
         libraryPoster = found.poster ?? found.heroPoster ?? found.backdrop
     }
 
-    /// Remove control, rose under the pointer. A pointer shows it; the context menu stays for touch and the remote.
+    /// Takes the card out of the list it is in: on the history page the record goes, on Watch Now the title only leaves
+    /// Continue Watching (#10676). A pointer shows it; the context menu stays for touch and the remote.
     private var historyRemove: some View {
-        ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
+        ArtworkBadgeButton(symbol: "xmark", label: details ? L10n.text("Remove from history") : HistoryFormat.leaveContinueWatching, destructive: details) {
             guard drag?.active != true else { return }
-            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) }
+            if details { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) } }
+            else { store.leaveContinueWatching(entry) }
         }
         .allowsHitTesting(drag?.active != true)
     }
@@ -820,9 +841,18 @@ struct HistoryCard: View {
         if let details = detailsRoute {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails?(details) }
         }
+        #if !os(tvOS)
+        if store.subscription != nil, !entry.context.videoName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button(L10n.text("Change Source"), menuIcon: "arrow.left.arrow.right") { changingSource = true }
+        }
+        #endif
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) } }
+        if details {
+            Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id], folded: removesFolded) } }
+        } else {
+            Button(HistoryFormat.leaveContinueWatching, menuIcon: "minus.circle") { store.leaveContinueWatching(entry) }
+        }
     }
 }
 
@@ -896,9 +926,9 @@ private struct HistoryDetailsDestination: ViewModifier {
             .environment(\.openHistoryDetails) { if let openRoute { openRoute($0) } else { route = $0 } }
             .navigationDestination(item: $route) { route in
                 #if os(macOS)
-                route.build().musicBar()
+                route.build().musicBar().environment(\.swapRoute, nil)
                 #else
-                route.build()
+                route.build().environment(\.swapRoute, nil)
                 #endif
             }
     }

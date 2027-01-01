@@ -342,6 +342,32 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
+    /// A stream that never sends a picture: Full Screen and Back both work while it waits (#5015).
+    @MainActor func testWatchPageFullScreenWhileWaiting() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaSubscription", server + "/stall-config.json", "-qaPage", "detail:qa-stream-stall:1",
+                          "-watchPage.autoPlay", "0"], playing: false)
+        let play = app.buttons["watch.play"], full = app.buttons["watch.fullScreen"]
+        XCTAssertTrue(play.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        play.tap()
+        XCTAssertTrue(full.waitForExistence(timeout: 10))
+        let back = app.buttons["player.close"], translate = app.buttons["Translate"].firstMatch
+        // Turning upright isn't a request to stay on the page the next time the phone turns.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            for _ in 0..<2 {
+                XCUIDevice.shared.orientation = .landscapeLeft
+                wait("turning opens full screen") { app.frame.width > app.frame.height && !translate.exists }
+                XCUIDevice.shared.orientation = .portrait
+                wait("upright on the page") { app.frame.height > app.frame.width && translate.exists && full.exists }
+            }
+        }
+        full.tap()
+        wait("full screen before the first picture") { back.exists && back.isHittable && !translate.exists }
+        back.tap()
+        wait("back on the page, still waiting") { translate.exists && full.exists && full.isHittable }
+    }
+
     /// AetherEngine forgot the speed it was given before its load: every next episode played at 1× under a menu that said
     /// 2× (#10147). The speed set in Settings starts the same way.
     @MainActor func testAetherEngineKeepsTheSpeed() {

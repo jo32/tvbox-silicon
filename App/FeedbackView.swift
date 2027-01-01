@@ -1095,12 +1095,9 @@ private struct FeedbackHistory: View {
                             row(item).onAppear { shown(item) }
                         }
                     }
-                    #if os(iOS)
-                    .background { SettingsStyle.glassPlate(radius: 14) }
-                    #else
+                    // Not glass: with a long conversation open the card is many screens tall, and glass that size flickers and goes blank (#11160).
                     .background { Self.card.fill(FeedbackPage.fill) }
                     .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
-                    #endif
                 }
             }
             if failed {

@@ -92,8 +92,8 @@ public enum FeedParser {
         parser.delegate = reader
         parser.shouldResolveExternalEntities = false
         let whole = parser.parse()
-        guard reader.isFeed else { throw parser.parserError ?? TVError.invalidConfiguration }
-        if !whole, reader.items.isEmpty { throw parser.parserError ?? TVError.invalidConfiguration }
+        guard reader.isFeed else { throw TVError.unreadableXML(parser.parserError) }
+        if !whole, reader.items.isEmpty { throw TVError.unreadableXML(parser.parserError) }
         return reader.document(baseURL: baseURL)
     }
 
@@ -101,11 +101,7 @@ public enum FeedParser {
     static func date(_ text: String) -> Date? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = iso.date(from: text) { return date }
-        iso.formatOptions = [.withInternetDateTime]
-        if let date = iso.date(from: text) { return date }
+        if let date = ServerDate.iso8601(text) { return date }
         var rfc = text
         for (name, offset) in [("GMT", "+0000"), ("UT", "+0000"), ("UTC", "+0000"), ("Z", "+0000"),
                                ("EST", "-0500"), ("EDT", "-0400"), ("CST", "-0600"), ("CDT", "-0500"),
@@ -125,16 +121,9 @@ public enum FeedParser {
                 rfc.replaceSubrange(match, with: "\(parts[0]) \(parts[1]) \(year) ")
             }
         }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm Z",
-                       "dd MMM yyyy HH:mm:ss Z",
-                       "EEE, dd MMM yyyy HH:mm:ss", "yyyy-MM-dd HH:mm:ss Z", "yyyy-MM-dd HH:mm:ss"] {
-            formatter.dateFormat = format
-            if let date = formatter.date(from: rfc) { return date }
-        }
-        return nil
+        return ServerDate.date(rfc, formats: ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm Z",
+                                              "dd MMM yyyy HH:mm:ss Z",
+                                              "EEE, dd MMM yyyy HH:mm:ss", "yyyy-MM-dd HH:mm:ss Z", "yyyy-MM-dd HH:mm:ss"])
     }
 
     /// An episode's length as `<itunes:duration>` writes it: seconds ("3723", "3723.5"), or "MM:SS" / "H:MM:SS".
@@ -319,5 +308,14 @@ private final class Reader: NSObject, XMLParserDelegate {
                 raw(enclosure.url).map { .init(url: $0, type: enclosure.type, length: enclosure.length) }
             },
             duration: builder.duration)
+    }
+}
+
+extension TVError {
+    /// What a feed or guide that isn't one says to the viewer; the parser's own words ("NSXMLParserErrorDomain error 111")
+    /// go to the log.
+    static func unreadableXML(_ error: Error?) -> TVError {
+        Diagnostics.shared.record(.info, "feeds", "xml unreadable: \(error.map { "\($0 as NSError)" } ?? "no parser error")")
+        return .unsupported(L10n.text("This address didn't return a feed or program guide that can be read."))
     }
 }

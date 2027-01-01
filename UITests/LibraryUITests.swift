@@ -18,6 +18,31 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "Back did not return to Watch Now")
     }
 
+    #if targetEnvironment(simulator)
+    @MainActor func testVerticalComicClosesOnlyOnARightSwipeFromTheLeftEdge() throws {
+        continueAfterFailure = false
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let page = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 160)).pngData { context in
+            context.fill(CGRect(x: 0, y: 0, width: 100, height: 160))
+        }
+        for index in 1...4 { try page.write(to: folder.appendingPathComponent("\(index).png")) }
+        let app = launch("manga", page: nil, extra: ["-qaMangaLocal", folder.path, "-qaMangaMode", "vertical", "-qaMangaChrome", "1"])
+        let reader = app.buttons["manga.panels"]
+        XCTAssertTrue(reader.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 5))
+
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 1, dy: 0))
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 100, dy: -app.frame.height * 0.35)))
+        edge.withOffset(CGVector(dx: 40, dy: 0)).press(forDuration: 0.05, thenDragTo: middle)
+        XCTAssertTrue(reader.exists)
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: 200, dy: -100)))
+        XCTAssertTrue(reader.waitForNonExistence(timeout: 5))
+    }
+    #endif
+
     @MainActor func testShowHistoryDetailsWaitsForPlayOnIPhone() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         continueAfterFailure = false

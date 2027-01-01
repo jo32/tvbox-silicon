@@ -36,8 +36,13 @@ import Observation
     private var generation = UUID()
     private struct Cached { var results: [MusicTrack]; var collections: [MusicCollection]; var created: Date }
     private var cache: [String: Cached] = [:]
+    /// Cache keys, least recently used first, for trimming to `cacheLimit`.
+    private var cacheOrder: [String] = []
     static let debounce: Duration = .milliseconds(350)
     static let cacheLifetime: TimeInterval = 10 * 60
+    /// Whole pages of results are kept per query, so only the latest queries stay: more than a listener
+    /// revisits inside `cacheLifetime`, and each page is a few catalogs' answers.
+    static let cacheLimit = 20
 
     public init(catalogs: [any MusicCatalogSource]? = nil, health: MusicHealth = .shared, kind: MusicSearchKind = .songs) {
         self.catalogs = catalogs ?? Self.defaultCatalogs(health: health)
@@ -96,6 +101,7 @@ import Observation
         // An artist's songs are a list to choose from, not one song the query means.
         let findsSongs = kind == .songs || kind == .top
         if let cached = cache[key], Date().timeIntervalSince(cached.created) < Self.cacheLifetime {
+            touchCache(key)
             allResults = cached.results; allCollections = cached.collections; busy = false
             directHit = findsSongs ? MusicMatching.directHit(results, query: trimmed) : nil
             return
@@ -126,11 +132,33 @@ import Observation
             self.busy = false
             // With a catalog missing, the clearest result may only look clear: the viewer chooses.
             self.directHit = findsSongs && self.failures.isEmpty ? MusicMatching.directHit(self.results, query: trimmed) : nil
-            if self.failures.isEmpty { self.cache[key] = Cached(results: self.allResults, collections: self.allCollections, created: Date()) }
+            if self.failures.isEmpty { self.storeCache(key, Cached(results: self.allResults, collections: self.allCollections, created: Date())) }
         }
     }
 
     public func clear() { search("") }
+
+    /// Keeps `cached` under `key`, dropping entries past `cacheLifetime` and then the least recently used
+    /// past `cacheLimit`. A hit only moves its key in `cacheOrder`; `created` never moves, so an entry
+    /// still stops answering `cacheLifetime` after it was stored.
+    private func storeCache(_ key: String, _ cached: Cached) {
+        let now = cached.created
+        for other in cache.filter({ $0.key != key && now.timeIntervalSince($0.value.created) >= Self.cacheLifetime }).keys {
+            cache[other] = nil
+            cacheOrder.removeAll { $0 == other }
+        }
+        cache[key] = cached
+        touchCache(key)
+        while cache.count > Self.cacheLimit, let oldest = cacheOrder.first {
+            cacheOrder.removeFirst()
+            cache[oldest] = nil
+        }
+    }
+
+    private func touchCache(_ key: String) {
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
+    }
 
     private func notePlatforms() {
         var found = Set(allCollections.map(\.platform))

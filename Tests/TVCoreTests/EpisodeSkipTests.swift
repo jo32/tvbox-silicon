@@ -43,6 +43,46 @@ import Testing
     #expect(disabled.target(time: 0, duration: 2700, playing: true, settings: EpisodeSkipSettings()) == nil)
 }
 
+@Test func episodeSkipUsesSourceTimesOnlyForCreditsTheViewerDidNotSet() {
+    let intro = PlaybackSkip(start: 10, end: 90, kind: .intro)
+    let outro = PlaybackSkip(start: 2580, end: 2680, kind: .outro)
+    var skipped = Set<PlaybackSkip>()
+    func target(_ time: Double, _ settings: EpisodeSkipSettings, duration: Double = 2700) -> Double? {
+        var pass = EpisodeSkipPass()
+        skipped = []
+        return pass.target(time: time, duration: duration, playing: true, settings: settings, episode: nil,
+                           source: [intro, outro], skippedSource: &skipped)?.seconds
+    }
+    let manualIntro = EpisodeSkipSettings(enabled: true, introEnd: 60)
+    let manualOutro = EpisodeSkipSettings(enabled: true, outroLength: 90)
+    #expect(target(10, manualIntro) == 60)
+    // Undo leaves the source's intro to skip by hand.
+    #expect(skipped.isEmpty)
+    // The length can arrive after the first samples.
+    #expect(target(10, manualOutro, duration: 0) == nil && skipped.isEmpty)
+    #expect(target(2580, manualIntro) == 2680)
+    #expect(target(10, manualOutro) == 90)
+    #expect(target(2580, manualOutro) == nil)
+    #expect(target(10, EpisodeSkipSettings()) == nil)
+}
+
+@Test func episodeSkipSeeksOnceAcrossOverlappingCreditsAndAllowsRewind() {
+    let intro = PlaybackSkip(start: 10, end: 90, kind: .intro)
+    let cases: [(Double, Double, Double)] = [(10, 60, 90), (10, 100, 100), (5, 100, 100), (20, 100, 100)]
+    for (start, end, expected) in cases {
+        let part = SkippedPart(episode: "one", start: start, end: end)
+        let settings = EpisodeSkipSettings(enabled: true, outroLength: 90, parts: [part])
+        var pass = EpisodeSkipPass()
+        var skipped = Set<PlaybackSkip>()
+        func target(_ time: Double) -> Double? {
+            pass.target(time: time, duration: 2700, playing: true, settings: settings, episode: "one",
+                        source: [intro], skippedSource: &skipped)?.seconds
+        }
+        #expect(target(min(start, intro.start)) == expected)
+        #expect(target(30) == nil)
+    }
+}
+
 @Test func globalLegacyTimesAreNotCopiedToOtherSeriesAndTheSwitchIsShared() throws {
     let suite = "global-skip-tests." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

@@ -7,6 +7,7 @@ struct CacheSettingsView: View {
     @State private var clearing = false
     @State private var pluginBytes: Int64 = 0
     @State private var pluginKeptBytes: Int64 = 0
+    @State private var pluginBreakdown: [PluginCache.BreakdownItem] = []
     @State private var songs = SongCacheSummary()
     @State private var confirmsPlugins = false
     @State private var clearingPlugins = false
@@ -22,6 +23,7 @@ struct CacheSettingsView: View {
     @State private var books = (chapters: 0, bytes: Int64(0))
     #endif
     @AppStorage(MusicEnhancer.key) private var enhances = false
+    @State private var models: Int64 = 0
     var body: some View {
         SettingsPage(title: L10n.text("Local Cache"), symbol: "internaldrive", glassCards: true) {
             SettingsGroup(title: L10n.text("Storage Cleanup"), footer: L10n.text("Choose what to remove. Only the items you check are cleared; everything else stays on this device.")) {
@@ -29,13 +31,13 @@ struct CacheSettingsView: View {
                     StorageCleanupView()
                 }
                 .accessibilityIdentifier("cache.storageCleanup")
-                SettingsLinkRow(symbol: "cpu", tint: .teal, title: L10n.text("AI Models")) {
-                    AIModelsView()
+                // Only what they take; they are kept and deleted in Settings › Advanced (#11006).
+                SettingsRow(symbol: "cpu", tint: .teal, title: L10n.text("Downloaded Models")) {
+                    Text(AIModelsView.bytes(models)).foregroundStyle(.secondary).monospacedDigit()
                 }
-                .accessibilityIdentifier("cache.aiModels")
-                #if !os(tvOS)
-                .settingsAnchor(.aiModels)
-                #endif
+                .task {
+                    models = await Task.detached(priority: .utility) { AIModelFeature.allCases.reduce(0) { $0 + $1.storedSize() } }.value
+                }
             }
             SettingsGroup(title: L10n.text("Cached Content"), footer: L10n.text("Artwork is kept for 30 days, danmaku for 7 days and episode lists for 6 hours, up to 256 MB. History titles are prioritized. Only the latest 20 successful work address mappings are retained.")) {
                 SettingsRow(symbol: "internaldrive", tint: Brand.cyan, title: ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))
@@ -61,7 +63,7 @@ struct CacheSettingsView: View {
             summary = await Task.detached { MediaCache.shared.summary() }.value
             pluginBytes = await Task.detached { await PluginCache.bytes() }.value
             preparedBytes = await Task.detached { PluginCache.preparedBytes() }.value
-            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            await measurePlugins()
             profileBytes = await Task.detached { PluginCache.profileBytes() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
@@ -157,9 +159,17 @@ struct CacheSettingsView: View {
         clearingPlugins = true
         Task {
             pluginBytes = await Task.detached { await PluginCache.clear() }.value
-            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            await measurePlugins()
             clearingPlugins = false
         }
+    }
+
+    /// What each kind of plugin takes, and from that what clearing leaves.
+    private func measurePlugins() async {
+        (pluginBreakdown, pluginKeptBytes) = await Task.detached {
+            let items = PluginCache.breakdown()
+            return (items, await PluginCache.keptBytes(of: items))
+        }.value
     }
 
     private func clearPrepared() {
@@ -167,7 +177,7 @@ struct CacheSettingsView: View {
         Task {
             preparedBytes = await Task.detached { PluginCache.clearPrepared(); return PluginCache.preparedBytes() }.value
             preparedPending = PluginCache.preparedPending
-            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            await measurePlugins()
             clearingPlugins = false
         }
     }
@@ -205,6 +215,29 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "lock", tint: .purple,
                             title: L10n.text("Plugin sign-ins & data — kept: %@",
                                              ByteCountFormatter.string(fromByteCount: pluginKeptBytes, countStyle: .file)))
+            }
+            if !pluginBreakdown.isEmpty {
+                #if os(tvOS)
+                ForEach(pluginBreakdown) { item in
+                    SettingsRow(symbol: item.component.symbol, tint: .purple,
+                                title: "\(item.component.title): \(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))")
+                }
+                #else
+                DisclosureGroup {
+                    ForEach(pluginBreakdown) { item in
+                        SettingsRow(symbol: item.component.symbol, tint: .purple, title: item.component.title) {
+                            Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
+                                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                } label: {
+                    SettingsRow(symbol: "list.bullet", tint: .purple, title: L10n.text("Storage by Plugin Type")) {
+                        Text(L10n.text("%lld items", Int64(pluginBreakdown.count)))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("cache.pluginBreakdown")
+                #endif
             }
             if profilesPending {
                 SettingsRow(symbol: "clock.fill", tint: .gray, title: L10n.text("Sign-ins clear when the app next opens"))
@@ -581,7 +614,8 @@ struct StorageCleanupView: View {
         result[.models, default: 0] += await Task.detached(priority: .utility) { AIUpscaleModels.size() }.value
         #if !os(tvOS)
         result[.comics, default: 0] += ComicDownloadLibrary.shared.size
-        result[.books, default: 0] += NovelBooks.savedText().bytes
+        // Off the main actor: a full folder is thousands of chapter files, and this ran on it.
+        result[.books, default: 0] += await Task.detached(priority: .utility) { NovelBooks.savedText().bytes }.value
         result[.voices, default: 0] += await Task.detached(priority: .utility) { KokoroModel.size() + NovelSpeechCache.size() }.value
         #endif
         return result
@@ -688,5 +722,33 @@ private struct StorageCleanupItemRow: View {
                 .foregroundStyle(bytes > 0 ? Color.primary : Color.secondary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+private extension PluginCache.Component {
+    var title: String {
+        switch self {
+        case .javaPlugins: L10n.text("Java Plugins")
+        case .nodeRuntime: L10n.text("Node.js Runtime")
+        case .pythonRuntime: L10n.text("Python Runtime")
+        case .lxMusic: L10n.text("LX Music Scripts")
+        case .musicExtensions: L10n.text("Music Extensions")
+        case .downloads: L10n.text("Downloaded Packages")
+        case .scripts: L10n.text("Script Module Cache")
+        case .jarHost: L10n.text("Plugin Host Sessions")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .javaPlugins: "shippingbox"
+        case .nodeRuntime: "network"
+        case .pythonRuntime: "character.textbox"
+        case .lxMusic: "music.note"
+        case .musicExtensions: "puzzlepiece.extension"
+        case .downloads: "arrow.down.circle"
+        case .scripts: "doc.text"
+        case .jarHost: "desktopcomputer"
+        }
     }
 }

@@ -14,7 +14,12 @@ struct NovelReading: Identifiable {
 /// A book's page: cover, author, intro, the latest chapter, Read / Continue, the table of contents and the source it is
 /// read from, which can be switched to another that has the same book.
 struct NovelDetailView: View {
+    #if !os(tvOS)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The cover on its way to the shelf button, and how many have landed there (`ShelfFlight`).
+    @State private var flight: Int?
+    @State private var landings = 0
+    #endif
     @State private var book: NovelBook
     @State private var alternatives: [NovelBook]
     @State private var store = NovelStore.shared
@@ -71,7 +76,7 @@ struct NovelDetailView: View {
     }
     /// The shelf's copy, found by the filled-in details too: a list entry without the author doesn't match the shelf's.
     private var entry: NovelLibrary.ShelfBook? { store.shelfBook(original) ?? store.shelfBook(book) }
-    private func toggleShelf() { store.toggleShelf(entry?.book ?? original, count: chapters.count) }
+    private func toggleShelf() { store.toggleShelf(entry?.book ?? original, chapters: chapters) }
     private var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
 
     var body: some View {
@@ -200,32 +205,34 @@ struct NovelDetailView: View {
 
     /// The table of contents and the source, as rows under the intro.
     @ViewBuilder private var rows: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if !current.lastChapter.isEmpty || !readable.isEmpty {
-                RouteLink {
-                    NovelTOCView(book: original, chapters: chapters)
-                } label: {
-                    // One line, as tall as the Source row: the latest chapter, the count at the right end. A "Contents"
-                    // title said nothing the icon doesn't.
-                    NovelRow(symbol: "list.bullet",
-                             title: readable.last.map { L10n.text("Latest: %@", ContentText.display($0.title)) } ?? ContentText.display(current.lastChapter),
-                             detail: readable.isEmpty ? "" : L10n.text("%lld chapters", readable.count))
-                }
-                .novelRowButton()
-                .accessibilityHint(L10n.text("Contents"))
-                .disabled(chapters.isEmpty)
-                .accessibilityIdentifier("novel.contents")
-            }
+        VStack(alignment: .leading, spacing: 12) { contentsRow; sourceRow }.tvFocusSection()
+    }
+    @ViewBuilder private var contentsRow: some View {
+        if !current.lastChapter.isEmpty || !readable.isEmpty {
             RouteLink {
-                NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) }
+                NovelTOCView(book: original, chapters: chapters)
             } label: {
-                NovelRow(symbol: "arrow.left.arrow.right", title: L10n.text("Source"), detail: ContentText.display(store.name(of: book.sourceKey)),
-                         note: alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : nil)
+                // One line, as tall as the Source row: the latest chapter, the count at the right end. A "Contents"
+                // title said nothing the icon doesn't.
+                NovelRow(symbol: "list.bullet",
+                         title: readable.last.map { L10n.text("Latest: %@", ContentText.display($0.title)) } ?? ContentText.display(current.lastChapter),
+                         detail: readable.isEmpty ? "" : L10n.text("%lld chapters", readable.count))
             }
             .novelRowButton()
-            .accessibilityIdentifier("novel.source")
+            .accessibilityHint(L10n.text("Contents"))
+            .disabled(chapters.isEmpty)
+            .accessibilityIdentifier("novel.contents")
         }
-        .tvFocusSection()
+    }
+    private var sourceRow: some View {
+        RouteLink {
+            NovelSourcePicker(book: original, alternatives: alternatives) { switchTo($0) }
+        } label: {
+            NovelRow(symbol: "arrow.left.arrow.right", title: L10n.text("Source"), detail: ContentText.display(store.name(of: book.sourceKey)),
+                     note: alternatives.count > 1 ? L10n.text("%lld sources have this book", alternatives.count) : nil)
+        }
+        .novelRowButton()
+        .accessibilityIdentifier("novel.source")
     }
 
     @ViewBuilder private var status: some View {
@@ -252,32 +259,19 @@ struct NovelDetailView: View {
     private var page: some View {
         GeometryReader { geometry in
             let width = geometry.size.width, wide = BookPage.isWide(width)
-            ScrollView {
-                VStack(alignment: .leading, spacing: wide ? 36 : 26) {
-                    if wide {
-                        BookPageHero(page: geometry.size, facts: factTable) { volume(width: $0) } words: {
-                            heading(wide: true, standing: !BookPage.hasFacts(geometry.size, factTable))
-                            actionRow.frame(maxWidth: 460).padding(.top, 22)
-                            about(wide: true).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
-                        }
-                        VStack(alignment: .leading, spacing: 18) {
-                            status
-                            if !chapters.isEmpty {
-                                NovelChapterGrid(chapters: chapters, current: entry.flatMap { $0.started ? $0.chapterIndex : nil }) { index in
-                                    read(at: index, position: entry?.chapterIndex == index ? entry?.position ?? 0 : 0)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, BookPage.margin(width))
-                    } else {
-                        tallHero(width: width)
-                        VStack(alignment: .leading, spacing: 18) { status; rows }
-                            .padding(.horizontal, DiscoverLayout.gutter)
-                            .frame(maxWidth: Layout.maxWidth, alignment: .leading)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .padding(.bottom, 56)
+            wholePage(wide: wide) { ScrollView {
+                #if os(iOS)
+                if failure != nil, PlayerLayoutLibrary.shared.redraws(.book) != nil { status.padding(.horizontal, DiscoverLayout.gutter) }
+                LayoutDetail(page: .book, title: layoutTitle, items: layoutChapters, wide: wide, open: { openChapter(readable[$0].index) }, read: { if !chapters.isEmpty { readOn() } },
+                             part: { layoutPart($0, size: $1, width: width) }) {
+                                 if LayoutSections<EmptyView>.arranges(.book) {
+                                     LayoutSections(page: .book, wide: wide, title: layoutTitle, part: { layoutSection($0, geometry.size) ?? layoutPart($0, size: $1, width: width) }) { EmptyView() }
+                                         .padding(.bottom, 56).modifier(ShelfFlight(cover: heroCover, flight: flight, landed: land))
+                                 } else { blocks(geometry.size) }
+                             }
+                #else
+                blocks(geometry.size)
+                #endif
             }
             .scrollIndicators(.hidden)
             #if os(macOS)
@@ -285,6 +279,7 @@ struct NovelDetailView: View {
             #else
             .refreshable { await load(refresh: true) }
             #endif
+            }
         }
         .background { MangaTitleBackdrop(glow: heroGlow, tint: heroTint) }
         #if os(macOS)
@@ -297,6 +292,116 @@ struct NovelDetailView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { moreMenu } }
         .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
+
+    private func openChapter(_ index: Int) { read(at: index, position: entry?.chapterIndex == index ? entry?.position ?? 0 : 0) }
+    private var chapterGrid: some View {
+        NovelChapterGrid(chapters: chapters, current: entry.flatMap { $0.started ? $0.chapterIndex : nil }) { openChapter($0) }
+    }
+
+    private func blocks(_ size: CGSize) -> some View {
+        let width = size.width, wide = BookPage.isWide(width)
+        return VStack(alignment: .leading, spacing: wide ? 36 : 26) {
+            if wide { wideHero(size) } else { tallHero(width: width) }
+            chapterBlock(width)
+        }
+        .padding(.bottom, 56)
+        .modifier(ShelfFlight(cover: heroCover, flight: flight, landed: land))
+    }
+
+    private func wideHero(_ size: CGSize) -> some View {
+        BookPageHero(page: size, facts: factTable) { volume(width: $0) } words: {
+            heading(wide: true, standing: !BookPage.hasFacts(size, factTable))
+            actionRow.frame(maxWidth: 460).padding(.top, 22)
+            about(wide: true).frame(maxWidth: BookPage.prose, alignment: .leading).padding(.top, 22)
+        }
+    }
+    @ViewBuilder private func chapterBlock(_ width: CGFloat) -> some View {
+        if BookPage.isWide(width) {
+            VStack(alignment: .leading, spacing: 18) {
+                status
+                if !chapters.isEmpty { chapterGrid }
+            }
+            .padding(.horizontal, BookPage.margin(width))
+        } else {
+            VStack(alignment: .leading, spacing: 18) { status; rows }
+                .padding(.horizontal, DiscoverLayout.gutter)
+                .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+    }
+    #if os(iOS)
+    /// The sections of the page as it is, for a script whose base is standard.
+    private func layoutSection(_ name: String, _ size: CGSize) -> AnyView? {
+        let width = size.width, gutter = DiscoverLayout.gutter
+        switch name {
+        case "top": return BookPage.isWide(width) ? AnyView(wideHero(size)) : AnyView(tallHero(width: width))
+        case "book": return AnyView(tallBook(width).padding(.horizontal, gutter))
+        case "heading": return AnyView(heading(wide: false, standing: true).padding(.horizontal, gutter))
+        case "actions": return AnyView(actionRow.padding(.top, 18).padding(.horizontal, gutter))
+        case "about": return AnyView(about(wide: false).padding(.top, 20).padding(.horizontal, gutter))
+        case "chapters": return AnyView(chapterBlock(width))
+        default: return nil
+        }
+    }
+    #endif
+
+    /// The book is on the shelf from the tap on; the button says so when its cover gets there.
+    private func shelve() {
+        let adds = entry == nil
+        if adds, !reduceMotion {
+            #if os(iOS)
+            // A layout project draws the page's parts itself, so there is no way from one to the other.
+            if PlayerLayoutLibrary.shared.redraws(.book) != nil { toggleShelf(); return land() }
+            #endif
+            toggleShelf()
+            flight = landings + 1
+        } else {
+            flight = nil
+            withAnimation(ContinuousMotion.settle) { toggleShelf() }
+        }
+    }
+    private func land() {
+        flight = nil
+        landings += 1
+    }
+
+    #if os(iOS)
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    /// The page as a layout project's scene.
+    private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: @escaping () -> Page) -> some View {
+        LayoutWhole(page: .book, book: heroZoom, away: reading != nil, title: layoutTitle, items: layoutChapters, wide: wide, more: { layoutRows(from: $0) }, open: { if readable.indices.contains($0) { openChapter(readable[$0].index) } },
+                    does: ["read": { if !chapters.isEmpty { readOn() } }, "retry": { Task { await load(refresh: true) } }, "favorite": shelve, "source": changeSource,
+                           "contents": { if !chapters.isEmpty { openRoute?(Route { AnyView(NovelTOCView(book: original, chapters: chapters)) }) } }], standard: page)
+    }
+    private var layoutTitle: PageData.Title {
+        .init(name: ContentText.display(current.name), overview: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), kind: current.isAudio ? "audiobook" : "book",
+              genres: kinds.joined(separator: " / "), source: ContentText.display(store.name(of: book.sourceKey)), poster: current.coverRequest?.url, headers: current.coverRequest?.headers ?? [:],
+              author: ContentText.display(current.author), count: chapters.isEmpty ? nil : readable.count, status: words ?? "", tags: kinds, place: progressText ?? "", saved: entry != nil,
+              busy: continuesReading && chapters.isEmpty && failure == nil, failed: chapters.isEmpty ? failure ?? "" : "")
+    }
+    private var layoutChapters: [PageData.Row] { layoutRows(from: 0) }
+    private func layoutRows(from: Int) -> [PageData.Row] {
+        let place = entry.flatMap { $0.started ? $0.chapterIndex : nil }
+        return readable.dropFirst(from).prefix(PageData.mostRows).map { .init(name: ContentText.display($0.title), read: place.map { [at = $0.index] in at < $0 } ?? false, current: $0.index == place) }
+    }
+    /// The page's blocks by the names a script has for them, without margins of their own.
+    private func layoutPart(_ name: String, size: CGFloat?, width: CGFloat) -> AnyView? {
+        switch name {
+        case "Book": AnyView(volume(width: size ?? min(max(width * 0.46, 150), 210)).padding(.bottom, 20))
+        case "Heading": AnyView(heading(wide: false, standing: true).frame(maxWidth: .infinity, alignment: .leading))
+        case "Actions": AnyView(actionRow)
+        case "Genres", "Tags": kinds.isEmpty ? nil : AnyView(genreRow.frame(maxWidth: .infinity, alignment: .leading))
+        case "Overview": current.intro.isEmpty ? nil : AnyView(introduction(.subheadline).frame(maxWidth: .infinity, alignment: .leading))
+        case "Contents": chapters.isEmpty ? (failure == nil ? AnyView(status) : nil) : AnyView(contentsRow)
+        case "Source": AnyView(sourceRow)
+        case "Chapters": chapters.isEmpty ? (failure == nil ? AnyView(status) : nil) : AnyView(chapterGrid)
+        default: nil
+        }
+    }
+    #else
+    private func wholePage<Page: View>(wide: Bool, @ViewBuilder _ page: () -> Page) -> some View { page() }
+    #endif
 
     private var moreMenu: some View {
         Menu {
@@ -320,6 +425,7 @@ struct NovelDetailView: View {
 
     private func volume(width: CGFloat) -> some View {
         MangaBook3D(cover: heroCover, title: current.name, width: width, chapters: readable.count, swingsIn: swingsIn)
+            .shelfPlace(.book)
             #if os(iOS)
             // The zoom keeps only what is inside its frame: room for the turned book's corners and its shadow.
             .padding(44)
@@ -331,9 +437,12 @@ struct NovelDetailView: View {
             .simultaneousGesture(TapGesture().onEnded { if !chapters.isEmpty { readOn() } })
     }
 
+    private func tallBook(_ width: CGFloat) -> some View {
+        volume(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+    }
     private func tallHero(width: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            volume(width: min(max(width * 0.46, 150), 210)).frame(maxWidth: .infinity).padding(.top, 14).padding(.bottom, 34)
+            tallBook(width)
             heading(wide: false, standing: true)
             actionRow.padding(.top, 18)
             about(wide: false).padding(.top, 20)
@@ -389,7 +498,7 @@ struct NovelDetailView: View {
     /// Read, or Continue where reading stopped, in the cover's colour; beside it one glass group: contents, the shelf, the
     /// source.
     private var actionRow: some View {
-        let shelved = entry != nil, tint = heroTint ?? .plain
+        let shelved = entry != nil && flight == nil, tint = heroTint ?? .plain
         return HStack(spacing: 12) {
             Button(action: readOn) {
                 HStack(spacing: 10) {
@@ -413,12 +522,13 @@ struct NovelDetailView: View {
                 RouteLink { NovelTOCView(book: original, chapters: chapters) } label: { groupIcon("list.bullet") }
                     .buttonStyle(.plain).disabled(chapters.isEmpty)
                     .help(L10n.text("Contents")).accessibilityLabel(L10n.text("Contents"))
-                Button { withAnimation(.smooth) { toggleShelf() } } label: {
+                Button(action: shelve) {
                     groupIcon(shelved ? "books.vertical.fill" : "plus")
                         .foregroundStyle(shelved ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
-                        .contentTransition(.symbolEffect(.replace))
-                        // The shelf mark springs when the book is shelved or unshelved (#4629).
-                        .symbolEffect(.bounce, value: shelved && !reduceMotion)
+                        // A landing swaps the symbol at once, under the cover: replacing it left the button empty for a moment.
+                        .contentTransition(shelved && !reduceMotion ? .identity : .symbolEffect(.replace))
+                        .modifier(ShelfLanding(landings: landings, colors: [tint.button(scheme), Brand.accent, .yellow]))
+                        .shelfPlace(.mark)
                 }
                 .buttonStyle(.plain)
                 .help(shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"))
@@ -440,21 +550,23 @@ struct NovelDetailView: View {
 
     @ViewBuilder private func about(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            if !kinds.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(kinds, id: \.self) { kind in
-                            Text(kind).font(.footnote.weight(.medium)).lineLimit(1)
-                                .padding(.horizontal, 11).padding(.vertical, 6).background(.primary.opacity(0.08), in: Capsule())
-                        }
-                    }
+            if !kinds.isEmpty { genreRow }
+            if !current.intro.isEmpty { introduction(wide ? BookPage.facts : .subheadline) }
+        }
+    }
+    private func introduction(_ font: Font) -> some View {
+        FoldingText(text: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), font: font)
+    }
+    private var genreRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(kinds, id: \.self) { kind in
+                    Text(kind).font(.footnote.weight(.medium)).lineLimit(1)
+                        .padding(.horizontal, 11).padding(.vertical, 6).background(.primary.opacity(0.08), in: Capsule())
                 }
-                .scrollIndicators(.hidden).scrollClipDisabled()
-            }
-            if !current.intro.isEmpty {
-                FoldingText(text: ContentText.display(current.intro.trimmingCharacters(in: .whitespacesAndNewlines)), font: wide ? BookPage.facts : .subheadline)
             }
         }
+        .scrollIndicators(.hidden).scrollClipDisabled()
     }
     #else
     /// Apple TV, as the Mac's page: the book beside its title, facts, intro and buttons, over a blur of the cover, then the

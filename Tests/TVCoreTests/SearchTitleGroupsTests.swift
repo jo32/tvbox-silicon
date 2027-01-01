@@ -36,3 +36,15 @@ private func groups(_ hits: [Hit]) -> [SearchTitleGroups.Group<Hit>] {
     #expect(prompt.contains("\"sources\":3"))
     #expect(!prompt.contains("http"))
 }
+
+@Test func prioritizeByYearRanksMatchingYearAheadOfOtherYears() {
+    let cards: [(id: String, year: Int?)] = [
+        ("2001", 2001),
+        ("undated", nil),
+        ("2026", 2026),
+        ("2011", 2011),
+        ("2025", 2025),
+    ]
+    let ordered = SearchTitleGroups.prioritizeByYear(cards, preferredYear: 2026, year: \.year)
+    #expect(ordered.map(\.id) == ["2026", "2025", "undated", "2001", "2011"])
+}

@@ -405,6 +405,14 @@ import UniformTypeIdentifiers
         }
     }
 
+    /// Update the empty search sheet without sending the viewer's title to a newly enabled source.
+    func sourcesChanged(_ any: Bool) {
+        hasSources = any
+        if onlineState == .idle || onlineState == .noSources {
+            onlineState = any ? .idle : .noSources
+        }
+    }
+
     /// Asks the enabled sources; results come in as each answers. `hint` is the viewer's edit of the video's.
     func search(_ edited: SubtitleHint? = nil) {
         searching?.cancel()

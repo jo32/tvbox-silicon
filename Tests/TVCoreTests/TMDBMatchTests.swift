@@ -38,6 +38,33 @@ struct TMDBMatchTests {
         #expect(TMDBMatch.episodeNumber("第三集 预告2") == nil)
     }
 
+    @Test func tileNumberLeadsTheOneLineTile() {
+        // Two lines: a short label under TMDB's title already reads as the number (#5087).
+        #expect(TMDBMatch.tileNumber(28, name: "第28集", titled: true) == nil)
+        // One line (the Apple TV player's Episodes tab): the label trails the title and is cut off (#11262).
+        #expect(TMDBMatch.tileNumber(28, name: "第28集", titled: true, oneLine: true) == 28)
+        // Without a TMDB title the label itself leads, on one line as on two.
+        #expect(TMDBMatch.tileNumber(28, name: "第28集", titled: false, oneLine: true) == nil)
+        // A name that says no number, and no number at all, as before.
+        #expect(TMDBMatch.tileNumber(28, name: "HD中字", titled: true, oneLine: true) == 28)
+        #expect(TMDBMatch.tileNumber(nil, name: "第28集", titled: true, oneLine: true) == nil)
+    }
+
+    @Test func referencesFromPastedLinks() {
+        // #10882: a link names the work exactly, where a title search could not.
+        #expect(TMDBMatch.reference("https://www.themoviedb.org/movie/550-fight-club") == .init(mediaType: .movie, id: 550))
+        #expect(TMDBMatch.reference("https://www.themoviedb.org/tv/1396-breaking-bad/season/2") == .init(mediaType: .tv, id: 1396, season: 2))
+        #expect(TMDBMatch.reference("https://www.themoviedb.org/en/tv/1396") == .init(mediaType: .tv, id: 1396))
+        #expect(TMDBMatch.reference("movie/550") == .init(mediaType: .movie, id: 550))
+        #expect(TMDBMatch.reference("tmdb:tv:1396") == .init(mediaType: .tv, id: 1396))
+        // A bare number could be a movie, a series or a Douban subject: no guess.
+        #expect(TMDBMatch.reference("550") == nil)
+        #expect(TMDBMatch.reference("https://movie.douban.com/subject/1292052/") == nil)
+        #expect(TMDBMatch.reference("https://www.themoviedb.org/person/287-brad-pitt") == nil)
+        #expect(TMDBMatch.reference("https://www.themoviedb.org/movie/0") == nil)
+        #expect(TMDBMatch.reference("") == nil)
+    }
+
     private func details(season: Int, episodes: Int, seasons: [(Int, Int)]) throws -> TMDBMatch.Details {
         let list = (1...episodes).map { #"{"number":\#($0),"name":"E\#($0)","overview":"","still":null,"airDate":null,"runtime":45,"rating":null}"# }
         let summaries = seasons.map { #"{"number":\#($0.0),"name":"S\#($0.0)","episodeCount":\#($0.1),"year":null,"poster":null}"# }

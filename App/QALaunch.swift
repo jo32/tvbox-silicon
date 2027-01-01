@@ -590,6 +590,9 @@ enum QALaunch {
         if section == self.section, page == "open-empty" {
             // No controls to take focus after the push, as on an empty source page.
             RouteLink { Text("Empty page") } label: { Text("Open empty page") }
+        } else if section == self.section, page == "open-vanishing" {
+            // The pushed page's only control removes itself, as a refresh removing the focused row does.
+            RouteLink { QAVanishingPage() } label: { Text("Open vanishing page") }
         } else if section == self.section, page == "bangumi" {
             // `-qaPage bangumi`: Settings › Bangumi, against `-qaBangumi http://127.0.0.1:<port>`; `-qaBangumiUser <name>` signs in.
             BangumiAccountView()
@@ -663,7 +666,7 @@ enum QALaunch {
             // `-qaPage cache`: Settings › Local Cache (cached comics among it), with or without a subscription.
             CacheSettingsView()
         } else if section == self.section, page == "ai-models" {
-            // `-qaPage ai-models`: Settings › Local Cache › AI Models.
+            // `-qaPage ai-models`: Settings › Advanced › Downloaded Models.
             AIModelsView()
         } else if section == self.section, page == "store" {
             // `-qaPage store`: Settings › Store as the Mac and Apple TV open it; `-qaWishes <url>` for a local server.
@@ -681,6 +684,16 @@ enum QALaunch {
         } else if section == self.section, page == "account" {
             // `-qaPage account`: Settings › Account; `-qaAccounts <url>` for a local server (yingxia-accounts test/serve.mjs).
             AccountView()
+        } else if section == self.section, page == "layouts" {
+            // `-qaPage layouts`: Sources › Layouts, with `-qaAccounts` and `-qaAccountToken` for a store of its own.
+            #if os(iOS)
+            PlayerLayoutsView()
+            #endif
+        } else if section == self.section, page == "layout-shots" {
+            // `-qaPage layout-shots -qaLayoutShots <folder>`: takes the pictures of every layout project in that folder, into its `shots`.
+            #if os(iOS) && DEBUG
+            QALayoutShots()
+            #endif
         } else if section == self.section, page == "account-feedback" {
             // `-qaPage account-feedback`: Settings › Account › Your Feedback (with `-qaAccounts` and `-qaAccountToken`).
             QAAccountFeedback()
@@ -922,7 +935,7 @@ enum QALaunch {
         guard section == self.section, let page else { return false }
         if page.hasPrefix("backup") || page.hasPrefix("subscriptions-") { return true }
         if page == "open-empty" || page.hasPrefix("downloads-show:") { return true }
-        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
+        return ["store", "site", "setting", "detail", "open-detail", "channels", "runtime", "subscription", "novel-list", "arrange-subscriptions", "logs", "feedback", "telegram", "tv-sidebar", "cache", "playback", "loading-animation", "music-sound", "radio", "privacy", "app-lock", "licenses", "app-icon", "ai-models", "color-theme", "appearance", "profiles", "account", "account-feedback", "pro-testflight", "points", "leaderboard", "layouts", "layout-shots", "trakt", "bangumi", "cloud-login", "cloud-accounts", "subtitle-style", "subtitle-languages", "tag-style", "danmaku-style", "danmaku-server", "book-sources", "drive-sign-in", "bilibili-account", "douyin-account", "douyin-login", "douyin-handoff", "bilibili-live", "live", "danmaku-list", "danmaku-settings", "danmaku-panel", "web-sign-in", "plugin-sign-in", "catpaw-sign-in", "config-center", "folder", "files-title", "alist-add", "plex-link", "up", "comments", "chapters", "live-plugins", "live-plugin", "live-plugin-sign-in", "live-plugin-qr", "lan-add", "add-source", "private-script", "source-variables", "source-variables-sub", "source-variable-new", "source-cookies-site", "source-cookies-new", "watchnow-edit", "audience-profile", "title", "music-sources", "music-lx-detail", "music-extension-detail"].contains(page.split(separator: ":").first.map(String.init) ?? "")
     }
 }
 
@@ -1319,6 +1332,21 @@ private struct QATitlePage: View {
             if let item { DiscoverDetailView(item: item) } else { ProgressView() }
         }
         .task { item = await WorkTitles.shared.load(work) }
+    }
+}
+#endif
+
+#if DEBUG
+/// `-qaPage open-vanishing`: a pushed page whose only control removes itself when chosen,
+/// leaving nothing focused, as a refresh removing the focused row does (#11357).
+private struct QAVanishingPage: View {
+    @State private var gone = false
+    var body: some View {
+        if gone {
+            Text("Vanishing page")
+        } else {
+            Button("Remove this button") { gone = true }
+        }
     }
 }
 #endif

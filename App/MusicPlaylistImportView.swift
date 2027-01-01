@@ -315,6 +315,10 @@ struct MusicPlaylistImportView: View {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<[MusicImportSong], Error>? in
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                // Refused by size before it is read whole, as a danmaku file is.
+                if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > MusicPlaylistFile.maximumBytes {
+                    return .failure(MusicPlaylistFile.Failure.tooLarge)
+                }
                 guard let data = try? Data(contentsOf: url) else { return nil }
                 return Result { try MusicPlaylistFile.songs(from: data, kind: url.pathExtension) }
             }.value
@@ -340,9 +344,14 @@ struct MusicPlaylistImportView: View {
 
     /// Why a file gave no songs, for this page and the browser that sent it.
     static func fileFailure(_ error: Error) -> String {
-        (error as? MusicPlaylistFile.Failure) == .noSongs
-            ? L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
-            : L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
+        switch error as? MusicPlaylistFile.Failure {
+        case .noSongs:
+            L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
+        case .tooLarge:
+            L10n.text("This file is too large to import.")
+        default:
+            L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
+        }
     }
 
     private var isReadingFile: Bool {
@@ -960,6 +969,7 @@ struct MusicPlaylistImportSheet: View {
                 .routeDestinations()
         }
         .environment(\.openRoute, stack.opener)
+        .environment(\.swapRoute, stack.swapper)
         #if os(iOS)
         .presentationDetents([.large])
         #elseif os(macOS)

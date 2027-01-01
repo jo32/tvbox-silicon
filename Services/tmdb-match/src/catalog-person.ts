@@ -1,4 +1,5 @@
 import { catalogItems } from "./catalog.ts";
+import { nameWorks } from "./chinese-names.ts";
 import { image, type TMDB } from "./tmdb.ts";
 
 const list = (value: unknown): any[] => Array.isArray(value) ? value : [];
@@ -29,8 +30,11 @@ export async function catalogPerson(tmdb: TMDB, id: number, language: string) {
   const translations = list(value.translations?.translations);
   const biography = text(value.biography, 12000) || text(translations.find(x => x.iso_639_1 === language.split("-")[0])?.data?.biography, 12000)
     || text(translations.find(x => x.iso_639_1 === "en")?.data?.biography, 12000);
+  const works = personWorks(value.combined_credits);
+  // A long career has hundreds of works: the best known are named.
+  await nameWorks(tmdb, works.map((work) => work.item).sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0)), language, 40);
   const instagram = text(value.external_ids?.instagram_id, 30);
   return { id, name: text(value.name, 200), profile: image(value.profile_path, "w500"), biography,
     birthday: date(value.birthday), birthplace: text(value.place_of_birth, 200), department: text(value.known_for_department, 80),
-    instagram: /^[\w.]{1,30}$/.test(instagram) ? instagram : null, works: personWorks(value.combined_credits) };
+    instagram: /^[\w.]{1,30}$/.test(instagram) ? instagram : null, works };
 }

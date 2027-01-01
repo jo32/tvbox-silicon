@@ -19,6 +19,10 @@ private actor DanmakuTestTransport {
         let host = request.url!.host()!, path = request.url!.path
         counts[host + path, default: 0] += 1
         if host == "mesh.if.iqiyi.com" {
+            // "dated": the search finds the work only without the year its source put after the title (#11355).
+            if mode == "dated", URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "key" })?.value != "测试剧" {
+                return Data(#"{"data":{"templates":[]}}"#.utf8)
+            }
             let root: [String: Any] = ["data": ["templates": [["albumInfo": ["title": "测试剧", "qipuId": "123", "year": ["value": "2025"], "videos": [
                 ["number":"探班日", "title":"花絮", "pageUrl":"https://www.iqiyi.com/v_trailer.html"],
                 ["number":"1", "title":"测试剧第1集", "pageUrl":"https://www.iqiyi.com/v_episode1.html"],
@@ -78,6 +82,21 @@ private actor DanmakuTestTransport {
     cache.remove(scope: automaticContext().id)
     #expect(cache.summary().danmaku == 0)
     #expect(cache.summary().lookups == 1)
+}
+
+@Test func aDirectPageKeepsItsCommentsWhenTheEpisodeNameLooksLikeAResolution() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let transport = DanmakuTestTransport("dmku")
+    let resolver = DanmakuResolver(cache: MediaCache(root: root), http: DanmakuHTTP { try await transport.send($0) },
+        dmkuServer: URL(string: "https://dmku.test")!)
+    var context = automaticContext(episode: "1080")
+    context.officialPage = URL(string: "https://v.youku.com/v_show/id_abc.html")
+    let result = try await resolver.resolve(context)
+    #expect(result.page == context.officialPage)
+    #expect(result.comments.count == 2)
+    #expect(await transport.count(host: "pbaccess.video.qq.com") == 0)
+    #expect(resolver.cachedResult(automaticContext(episode: "第1080集"))?.comments.count == 2)
 }
 
 @Test func dandanplayIsAskedOnlyWhenTheOtherProvidersFindNothing() async throws {
@@ -203,4 +222,21 @@ private actor DanmakuTestTransport {
     let recovered = try await resolver.resolve(automaticContext(episode: "第2集"))
     #expect(recovered.state == "loaded")
     #expect(await transport.count(host: "dmku.test") == 3)
+}
+
+@Test func officialDanmakuSearchAsksAgainWithoutTheYearAfterTheTitle() async throws {
+    // #11355: the source names the work "新聊斋2026", the catalogs list it without the year and their own search
+    // finds nothing for the title as written, so automatic matching failed while picking by hand — whose search
+    // field starts without the year — worked.
+    let transport = DanmakuTestTransport("dated")
+    let catalog = OfficialDanmakuCatalog(http: DanmakuHTTP { try await transport.send($0) })
+    var context = automaticContext()
+    context = PlaybackHistoryContext(origin: context.origin, sourceKey: context.sourceKey, sourceName: context.sourceName,
+        videoID: context.videoID, videoName: "测试剧2025", poster: context.poster, episodeID: context.episodeID,
+        episodeName: context.episodeName, episodeFlag: context.episodeFlag)
+    context.year = "2025"
+    let mapping = try await catalog.iqiyi(context)
+    #expect(mapping?.title == "测试剧")
+    #expect(mapping?.track(for: context)?.number == 1)
+    #expect(await transport.count("mesh.if.iqiyi.com/portal/lw/search/homePageV3") == 2)
 }

@@ -407,33 +407,12 @@ struct DiscoverDetailView: View {
                 DiscoverDetailBackground(model: model, width: width, height: coverHeight, leads: leads,
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown && !changingSources)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 30) {
-                        // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
-                        VStack(alignment: .leading, spacing: 30) {
-                            if leads {
-                                wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
-                            } else {
-                                identity(width: width)
-                            }
-                            if let failure = model.failure {
-                                DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
-                            }
-                            discoverEpisodes(showsCalendar: !leads)
-                        }
-                        if let details {
-                            if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
-                            if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
-                            if let studios = details.studios, !studios.isEmpty { studioRail(studios) }
-                            if !details.genres.isEmpty { genreRail(details) }
-                            if let images = details.stills, !images.isEmpty { stillRail(images) }
-                            if details.trailer != nil { trailerCard(wide: leads || Self.isWide(width)) }
-                            if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
-                            facts(details, columns: leads || Self.isWide(width) ? 4 : 2)
-                            if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
-                            Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
-                                .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
-                        }
-                    }.padding(.bottom, 40)
+                    #if os(iOS)
+                    LayoutDetail(page: .detail, title: layoutTitle, part: { name, _ in layoutPart(name, width: width) }) { blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size) }
+                    if let page = PlayerLayoutLibrary.shared.project?.pages[.detail], !page.standard, let details { tmdbLink(details) }
+                    #else
+                    blocks(width: width, coverHeight: coverHeight, leads: leads, room: geometry.size)
+                    #endif
                 }
                 .scrollIndicators(.hidden)
                 .modifier(DiscoverDetailScroll(model: model))
@@ -478,6 +457,107 @@ struct DiscoverDetailView: View {
         }
         #endif
     }
+
+    #if !os(tvOS)
+    @ViewBuilder private func blocks(width: CGFloat, coverHeight: CGFloat, leads: Bool, room: CGSize) -> some View {
+        #if os(iOS)
+        LayoutSections(page: .detail, wide: leads, title: layoutTitle, part: { name, _ in
+            layoutSection(name, width: width, height: min(room.height * 0.86, coverHeight + 60), leads: leads) ?? layoutPart(name, width: width)
+        }) { lines(width: width, coverHeight: coverHeight, leads: leads, room: room) }
+        #else
+        lines(width: width, coverHeight: coverHeight, leads: leads, room: room)
+        #endif
+    }
+    private func lines(width: CGFloat, coverHeight: CGFloat, leads: Bool, room: CGSize) -> some View {
+        LazyVStack(alignment: .leading, spacing: 30) {
+            // One block: Play at the top asks the episodes below it, which a lazy stack drops once they are off screen (#6941).
+            VStack(alignment: .leading, spacing: 30) {
+                if leads {
+                    wideIdentity(width: width, height: min(room.height * 0.86, coverHeight + 60))
+                } else {
+                    identity(width: width)
+                }
+                if let failure = model.failure {
+                    DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
+                }
+                discoverEpisodes(showsCalendar: !leads)
+            }
+            if let details {
+                if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
+                if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
+                if let studios = details.studios, !studios.isEmpty { studioRail(studios) }
+                if !details.genres.isEmpty { genreRail(details) }
+                if let images = details.stills, !images.isEmpty { stillRail(images) }
+                if details.trailer != nil { trailerCard(wide: leads || Self.isWide(width)) }
+                if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
+                facts(details, columns: leads || Self.isWide(width) ? 4 : 2)
+                if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
+                tmdbLink(details)
+            }
+        }.padding(.bottom, 40)
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: Layout projects (ScriptAssets/layouts/guide.md)
+
+    private var layoutTitle: PageData.Title {
+        .init(name: ContentText.display(details?.name ?? item.name), overview: overview, kind: item.mediaType.rawValue, genres: details?.genres.joined(separator: " / ") ?? item.genreNames,
+              year: details?.year ?? item.year, rating: details?.rating ?? item.rating, minutes: details?.runtime.map { Double($0) }, poster: existingCover, backdrop: details?.backdrop ?? item.backdrop)
+    }
+    /// The sections of the page as it is, for a script whose base is standard.
+    private func layoutSection(_ name: String, width: CGFloat, height: CGFloat, leads: Bool) -> AnyView? {
+        let pad = Self.isWide(width)
+        switch name {
+        case "top": return AnyView(wideIdentity(width: width, height: height))
+        case "art": return AnyView(Color.clear.frame(height: artRoom(width)))
+        case "title": return AnyView(titleLogo(width))
+        case "facts": return AnyView(factsLine(pad))
+        case "actions": return AnyView(titleActions(sourceWidth: pad ? 320 : nil))
+        case "overview": return AnyView(overviewButton(pad))
+        case "ratings": return AnyView(ratings(size: 15))
+        case "audience": return AnyView(AudienceRow(item: followItem))
+        case "loading": return model.loading && details == nil ? AnyView(ProgressView().padding(10)) : nil
+        case "failure": return model.failure.map { AnyView(DiscoverLoadFailure(error: $0) { detailsAttempt += 1 }.padding(.horizontal, 20)) }
+        case "episodes": return AnyView(discoverEpisodes(showsCalendar: !leads))
+        case "cast", "crew", "studios", "genres", "stills", "notes", "related": return layoutPart(name.prefix(1).uppercased() + name.dropFirst(), width: width)
+        case "trailer": return details?.trailer == nil ? nil : AnyView(trailerCard(wide: leads || pad))
+        case "about": return details.map { AnyView(facts($0, columns: leads || pad ? 4 : 2)) }
+        case "link": return details.map { AnyView(tmdbLink($0)) }
+        default: return nil
+        }
+    }
+    /// The page's blocks by the names a script has for them. Each keeps its own margins.
+    private func layoutPart(_ name: String, width: CGFloat) -> AnyView? {
+        switch name {
+        case "Heading":
+            AnyView(VStack(spacing: 10) {
+                if let logo = details?.logo { TMDBArtwork(url: logo, maxPixels: 1000, fill: false).frame(width: min(width * 0.82, 440), height: 116).accessibilityLabel(details?.name ?? item.name) }
+                else { Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold)).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6) }
+                Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
+                if model.loading, details == nil { ProgressView().padding(10) }
+                if let failure = model.failure { DiscoverLoadFailure(error: failure) { detailsAttempt += 1 } }
+            }.frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Actions": AnyView(titleActions().frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Overview": overview.isEmpty ? nil : AnyView(Button { overviewShown = true } label: {
+            Text(overview).font(.system(size: 14)).lineSpacing(2).lineLimit(4).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).padding(.horizontal, 20))
+        case "Ratings": AnyView(ratings(size: 15).frame(maxWidth: .infinity).padding(.horizontal, 20))
+        case "Audience": AnyView(AudienceRow(item: followItem).padding(.horizontal, 20))
+        case "Episodes": AnyView(VStack(alignment: .leading, spacing: 30) { discoverEpisodes(showsCalendar: true) })
+        case "Cast": details.flatMap { $0.cast.isEmpty ? nil : AnyView(people($0.cast, title: L10n.text("Cast"))) }
+        case "Crew": details.flatMap { one in one.crew.contains { $0.profile != nil } ? AnyView(people(one.crew, title: L10n.text("Crew"))) : nil }
+        case "Studios": details?.studios.flatMap { $0.isEmpty ? nil : AnyView(studioRail($0)) }
+        case "Genres": details.flatMap { $0.genres.isEmpty ? nil : AnyView(genreRail($0)) }
+        case "Stills": details?.stills.flatMap { $0.isEmpty ? nil : AnyView(stillRail($0)) }
+        case "Trailer": details?.trailer == nil ? nil : AnyView(trailerCard(wide: Self.isWide(width)))
+        case "Notes": model.notes.notes.isEmpty ? nil : AnyView(TitleNotesSection(item: followItem, model: model.notes))
+        case "Facts": details.map { AnyView(facts($0, columns: Self.isWide(width) ? 4 : 2)) }
+        case "Related": details?.recommendations.flatMap { $0.isEmpty ? nil : AnyView(related($0)) }
+        default: nil
+        }
+    }
+    #endif
 
     /// After Recommend closes, the notes row asks again, so a note just written, changed or removed shows there.
     private func reloadNotes() {
@@ -554,46 +634,66 @@ struct DiscoverDetailView: View {
     private func identity(width: CGFloat) -> some View {
         let pad = Self.isWide(width)
         return VStack(spacing: pad ? 18 : 16) {
-            Color.clear.frame(height: width < 600 ? width * 0.95 : width * (pad ? 0.42 : 0.25))
-            Group {
-                if let logo = details?.logo {
-                    TMDBArtwork(url: logo, maxPixels: 1000, fill: false)
-                        .frame(width: min(width * 0.82, 440), height: 116)
-                        .accessibilityLabel(details?.name ?? item.name)
-                } else {
-                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold))
-                        .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
-                        .frame(minHeight: 70)
-                }
-            }
-            #if !os(tvOS)
-            .contentShape(Rectangle())
-            .onTapGesture { toggleCopy() }
-            .overlay(alignment: .top) { copyTitleButton.offset(y: -14) }
-            .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
-            #endif
-            Text(metadata).font(.system(size: pad ? 15 : 13)).multilineTextAlignment(.center).opacity(0.88)
-            HStack(spacing: 12) {
-                sourceButton.frame(maxWidth: pad ? 320 : nil)
-                actionButtons
-            }
-            Button { overviewShown = true } label: {
-                Text(overview).font(.system(size: pad ? 15 : 12)).lineSpacing(pad ? 3 : 0).lineLimit(pad ? 4 : 3)
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
+            Color.clear.frame(height: artRoom(width))
+            titleLogo(width)
+            factsLine(pad)
+            titleActions(sourceWidth: pad ? 320 : nil)
+            overviewButton(pad)
             ratings(size: 15)
             // Who watched it: the latest faces, opening the Audience page.
             AudienceRow(item: followItem)
             if model.loading, details == nil { ProgressView().padding(10) }
         }
         .padding(.horizontal, 20).padding(.bottom, 0)
-        #if os(macOS)
-        .frame(maxWidth: 640)
-        #else
-        .frame(maxWidth: pad ? 640 : nil)
+    }
+
+    /// The room the picture has over the title.
+    private func artRoom(_ width: CGFloat) -> CGFloat { width < 600 ? width * 0.95 : width * (Self.isWide(width) ? 0.42 : 0.25) }
+    private func titleLogo(_ width: CGFloat) -> some View {
+        Group {
+            if let logo = details?.logo {
+                TMDBArtwork(url: logo, maxPixels: 1000, fill: false)
+                    .frame(width: min(width * 0.82, 440), height: 116)
+                    .accessibilityLabel(details?.name ?? item.name)
+            } else {
+                Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 38, weight: .semibold))
+                    .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
+                    .frame(minHeight: 70)
+            }
+        }
+        #if !os(tvOS)
+        .contentShape(Rectangle())
+        .onTapGesture { toggleCopy() }
+        .overlay(alignment: .top) { copyTitleButton.offset(y: -14) }
+        .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
         #endif
-        .frame(maxWidth: .infinity)
+    }
+    private func factsLine(_ pad: Bool) -> some View {
+        Text(metadata).font(.system(size: pad ? 15 : 13)).multilineTextAlignment(.center).opacity(0.88)
+    }
+    private func overviewButton(_ pad: Bool) -> some View {
+        Button { overviewShown = true } label: {
+            Text(overview).font(.system(size: pad ? 15 : 12)).lineSpacing(pad ? 3 : 0).lineLimit(pad ? 4 : 3)
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
+    }
+    #if !os(tvOS)
+    private func tmdbLink(_ details: TMDBMatch.Details) -> some View {
+        Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
+            .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
+    }
+    #endif
+
+    /// With both Follow and Favorite, give Search Sources its own line when the buttons would squeeze it out.
+    private func titleActions(sourceWidth: CGFloat? = nil) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { sourceButton.frame(maxWidth: sourceWidth); actionButtons }
+            VStack(spacing: 12) {
+                sourceButton.frame(maxWidth: sourceWidth)
+                HStack(spacing: 12) { actionButtons }
+            }
+        }
     }
 
     /// The round buttons beside Search Sources.
@@ -616,7 +716,7 @@ struct DiscoverDetailView: View {
                 .accessibilityIdentifier("discover.detail.recommendButton")
         }
         if item.mediaType == .tv { DiscoverFollowButton(item: followedCard) }
-        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followedCard) }
+        DiscoverFavoriteButton(item: followedCard)
     }
 
     private static var roomy: Bool {
@@ -800,7 +900,7 @@ struct DiscoverDetailView: View {
             episode = nil
             if store.subscription == nil { store.section = .settings }
             else if searchesHere { startSources(manual: true) }
-            else { store.searchVideos(searchName) }
+            else { store.searchVideos(searchName, preferredYear: followItem.year) }
         } label: {
             // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
             Label(L10n.text(findSourcesTitle), systemImage: "magnifyingglass")
@@ -889,19 +989,31 @@ struct DiscoverDetailView: View {
         }
     }
 
+    /// The page's main button already searches the sources in this state, unless Continue Playing or Play
+    /// took its place: then this section's own button is the only way to start the search (#8619).
+    private var topButtonSearchesSources: Bool {
+        #if os(iOS)
+        resumeEntry == nil && !embedPlay.canPlay
+        #else
+        !embedPlay.canPlay
+        #endif
+    }
+
     private var waitingForSearch: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
-                Button { startSources(manual: true) } label: {
-                    Label(L10n.text("Search Sources"), systemImage: "magnifyingglass")
+                if !topButtonSearchesSources {
+                    Button { startSources(manual: true) } label: {
+                        Label(L10n.text("Search Sources"), systemImage: "magnifyingglass")
+                    }
+                    #if os(tvOS)
+                    .glassPill()
+                    #else
+                    .controlButton()
+                    #endif
+                    .accessibilityIdentifier("discover.sources.start")
                 }
-                #if os(tvOS)
-                .glassPill()
-                #else
-                .controlButton()
-                #endif
-                .accessibilityIdentifier("discover.sources.start")
             }
             .padding(.horizontal, episodesInset)
             catalogEpisodes()
@@ -1812,7 +1924,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 HStack(spacing: 10) {
                                     Button {
-                                        if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
+                                        if sources.matches.isEmpty { store.searchVideos(searchName, preferredYear: item.year) } else { changing = true }
                                     } label: {
                                         Label(L10n.text(sources.matches.isEmpty ? "Global Search" : "Change Source"), systemImage: "magnifyingglass")
                                     }
@@ -2589,11 +2701,10 @@ extension DiscoverDetailView {
                             let following = store.followedShows.contains(item.id)
                             tvIconButton(following ? "calendar.badge.checkmark" : "calendar.badge.plus", following ? "Unfollow Show" : "Follow Show",
                                          "discover.detail.follow") { DiscoverFollowing.toggle(followedCard, in: store) }
-                        } else if item.mediaType == .movie {
-                            let favorited = store.followedTitles.contains(item.id)
-                            tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
-                                         "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followedCard, in: store) }
                         }
+                        let favorited = store.followedTitles.contains(item)
+                        tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
+                                     "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followedCard, in: store) }
                         if AccountStore.shared.signedIn {
                             tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }
                         }
@@ -2620,12 +2731,10 @@ extension DiscoverDetailView {
         .frame(maxWidth: .infinity, minHeight: 950, alignment: .bottomLeading)
     }
 
-    /// One of the round buttons under Search Sources. Up to six share the column's 368 pt (Trailer, Overview,
-    /// Follow Show or Favorite, Recommend, Air Calendar, Search Catalog), so they keep little padding: with the usual
-    /// 18 pt each one needs about 76 pt and five overflow the column, wider than Search Sources above them.
+    /// Up to seven buttons share the 368 pt under Search Sources on a series' page.
     private func tvIconButton(_ symbol: String, _ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(maxWidth: .infinity) }
-            .buttonStyle(DiscoverTVActionStyle(height: 75, font: 30, corner: 24, padding: 6))
+            .buttonStyle(DiscoverTVActionStyle(height: 75, font: 30, corner: 24, padding: item.mediaType == .tv ? 3 : 6))
             .accessibilityLabel(L10n.text(label))
             .accessibilityIdentifier(identifier)
     }
@@ -2654,7 +2763,7 @@ extension DiscoverDetailView {
         episode = nil
         if store.subscription == nil { store.section = .settings }
         else if searchesHere { startSources(manual: true) }
-        else { store.searchVideos(searchName) }
+        else { store.searchVideos(searchName, preferredYear: followItem.year) }
     }
 
     func tvEpisodeScreen(_ value: TMDBMatch.EpisodeInfo) -> some View {

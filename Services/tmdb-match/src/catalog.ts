@@ -1,4 +1,5 @@
 // Public, bounded catalog lists for the app's Discover tab. Credentials stay in the Worker.
+import { nameWorks } from "./chinese-names.ts";
 import { image, type MediaType, type TMDB, yearOf } from "./tmdb.ts";
 
 /** Seconds the data center keeps TMDB's answer for a catalog list (details and the rest: a day). */
@@ -74,8 +75,10 @@ export async function catalog(tmdb: TMDB, feed: CatalogFeed, language: string, p
   const source: { path: string; type?: MediaType; params?: Record<string, string | number> } = catalogFeeds[feed];
   // Lists move during the day: TMDB is asked again after 30 minutes (src/answers.ts keeps the answer as long).
   const body = await tmdb.get(source.path, { ...source.params, language, page, include_adult: "false" }, undefined, LIST_SECONDS);
+  const items = catalogItems(body, source.type);
+  await nameWorks(tmdb, items, language);
   return {
-    items: catalogItems(body, source.type),
+    items,
     page,
     totalPages: Math.min(500, Math.max(page, Number(body?.total_pages) || page)),
   };
@@ -94,7 +97,7 @@ const laterCompanies: [number, CatalogFeed][] = [[2, "waltDisney"]];
  * most awaited first (by date it starts with dozens of titles nobody has heard of), and the list is put in order of
  * days afterwards. Two questions each: what the viewer's own country waits for (cinema dates there; series in its
  * language), and what the world does, as TMDB knows few cinema dates outside the biggest markets. At most five TMDB
- * requests, kept 30 minutes like the other lists.
+ * requests, and one for each title without a Chinese name, kept 30 minutes like the other lists.
  */
 export const UPCOMING_DAYS = 180;
 
@@ -151,6 +154,7 @@ export async function upcoming(tmdb: TMDB, language: string, now = new Date()) {
     ...upcomingItems([half(own), shows, own], "tv", from, to, 24),
   ];
   items.sort((a, b) => a.date.localeCompare(b.date));
+  await nameWorks(tmdb, items, language);
   return { items, page: 1, totalPages: 1 };
 }
 
@@ -166,10 +170,12 @@ export async function catalogCollections(tmdb: TMDB, language: string, later = f
     brands("network", [[213, "netflix"], [2739, "disney"], [2552, "appleTV"], [49, "hbo"], ...(later ? laterNetworks : [])]),
     brands("company", [[174, "warner"], [33, "universal"], [4, "paramount"], [34, "sony"], ...(later ? laterCompanies : [])]),
   ]);
-  return {
-    people: (Array.isArray(people?.results) ? people.results : []).filter((person: any) => !person.adult && person.profile_path && Number.isSafeInteger(person.id))
+  const shown = (Array.isArray(people?.results) ? people.results : []).filter((person: any) => !person.adult && person.profile_path && Number.isSafeInteger(person.id))
       .slice(0, 16).map((person: any) => ({ id: person.id, name: String(person.name ?? ""), profile: image(person.profile_path, "w185"),
-        works: catalogItems({ results: person.known_for }) })).filter((person: any) => person.works.length > 0),
+        works: catalogItems({ results: person.known_for }) })).filter((person: any) => person.works.length > 0);
+  await nameWorks(tmdb, shown.flatMap((person: any) => person.works), language);
+  return {
+    people: shown,
     networks: networks.filter(Boolean), companies: companies.filter(Boolean),
   };
 }

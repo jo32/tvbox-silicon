@@ -63,7 +63,15 @@ struct MangaView: View {
     }
     #if !os(tvOS)
     /// The wood is its own light or dark, and the bars over it follow.
-    private var barScheme: ColorScheme? { !nothing && section == .library ? shelfStyle.wood?.scheme : nil }
+    private var barScheme: ColorScheme? { !nothing && section == .library && !scripted ? shelfStyle.wood?.scheme : nil }
+    /// A layout project draws the bookshelf.
+    private var scripted: Bool {
+        #if os(iOS)
+        LayoutBoard.draws(.comics)
+        #else
+        false
+        #endif
+    }
     #endif
 
     var body: some View {
@@ -77,7 +85,7 @@ struct MangaView: View {
                 parts
                     .sectionSwipe(items: sections,
                                   chosen: Binding(get: { section }, set: { chosen = $0 }),
-                                  enabled: !(section == .history && picks.editing))
+                                  enabled: !(section == .history && picks.editing) && !(section == .library && scripted))
                 #endif
             }
         }
@@ -177,6 +185,9 @@ struct MangaView: View {
         } else {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    #if os(iOS)
+                    if section == .library { StandardLayoutButton(page: .comics) }
+                    #endif
                     switch section {
                     case .library: libraryItems
                     case .browse: browseItems
@@ -1696,6 +1707,7 @@ private struct MangaSourceSwitch: View {
 private struct MangaSourcePicker: View {
     @State private var store = MangaStore.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @State private var query = ""
     /// The source in use has been on screen since the list opened.
     @State private var currentShown = false
@@ -1755,6 +1767,11 @@ private struct MangaSourcePicker: View {
         // before it became this list (#10511), and a full-screen sheet is more than picking a name
         // needs (#10808). Pull up for the whole list.
         .presentationDetents([.medium, .large])
+        // One background at both heights (#11420): without it, the half-height sheet is transparent
+        // glass over the comic page and the full-height one turns white, so pulling it up changes
+        // the picker's whole look. The grouped background is what its list already sits on, as the
+        // Discover detail sheets set theirs.
+        .presentationBackground(Color.groupedBackground(colorScheme))
         .presentationDragIndicator(.visible)
     }
 }

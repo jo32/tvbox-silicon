@@ -352,6 +352,24 @@ enum DiscoverPreload {
     }
 }
 
+#if os(iOS)
+/// Explore's lists for a layout project's script (PageData): the same ones, loaded and kept as the page's own are.
+struct LayoutPageFeed: ViewModifier {
+    let page: LayoutProject.Page
+    let data: PageData
+    private var model: DiscoverModel { .shared }
+    private static let lists: [(TMDBCatalog.Feed, DiscoverSection?)] = [(.featured, .hero), (.trending, .trending), (.nowPlaying, .nowPlaying), (.onTheAir, .onTheAir), (.animation, .animation), (.topMovies, nil), (.topTelevision, nil), (.netflix, nil), (.disney, nil), (.appleTV, nil), (.hbo, nil)]
+    @ViewBuilder func body(content: Content) -> some View {
+        if page == .explore {
+            content.task { await model.restore(); await model.load() }
+                .onChange(of: Self.lists.map { model.items($0.0).map(\.key) }, initial: true) {
+                    data.explore(Self.lists.map { feed, section in (feed.rawValue, section?.title ?? feed.title, feed == .featured ? model.featured : model.items(feed)) })
+                }
+        } else { content }
+    }
+}
+#endif
+
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
 /// 116 × 174 pt covers, and a wider landscape rail for the weekly trend list.
 struct DiscoverView: View {
@@ -462,55 +480,20 @@ struct DiscoverView: View {
                             if waiting {
                                 ProgressView().frame(maxWidth: .infinity).frame(height: heroShown ? min(proxy.size.width * 1.5, 660) : 160)
                             }
-                            // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
-                            // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
-                            if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
-                            DiscoverRows {
-                                // The sources the viewer added (#10953).
-                                if !waiting { DiscoverSourceRows() }
-                                ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
-                                    DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }
+                            #if os(iOS)
+                            let names = (heroFirst ? ["hero"] : []) + (waiting ? [] : ["sources"]) + sections.dropFirst(heroFirst ? 1 : 0).map(\.rawValue) + ["foot"]
+                            LayoutSections(page: .explore, sections: names, wide: leads, part: { name, _ in
+                                switch name {
+                                case "sources": waiting ? nil : AnyView(DiscoverSourceRows())
+                                case "foot": AnyView(VStack(alignment: .leading, spacing: 30) { foot(waiting: waiting) })
+                                default: DiscoverSection(rawValue: name).map { section in AnyView(DiscoverScope { sectionView(section, width: proxy.size.width, words: words, leads: leads) }) }
                                 }
-                                if !model.failures.isEmpty || model.collectionsFailed {
-                                    Button { Task { await model.load() } } label: {
-                                        Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
-                                            #if !os(tvOS)
-                                            .font(.subheadline).frame(maxWidth: .infinity).padding()
-                                            #endif
-                                    }
-                                    #if os(tvOS)
-                                    .controlButton().frame(maxWidth: .infinity)
-                                    #else
-                                    .buttonStyle(.plain)
-                                    #endif
-                                    .accessibilityIdentifier("discover.retry")
-                                }
-                                if !model.loading, model.loaded, model.empty {
-                                    EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
-                                                 // The failure row above already offers a retry.
-                                                 action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
-                                }
-                                if !waiting {
-                                    Button { editing = true } label: {
-                                        Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
-                                            #if !os(tvOS)
-                                            .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
-                                            #endif
-                                    }
-                                    // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
-                                    #if os(tvOS)
-                                    .controlButton()
-                                    #else
-                                    .buttonStyle(.plain)
-                                    #endif
-                                    .frame(maxWidth: .infinity).padding(.top, 10)
-                                    HStack(spacing: 8) {
-                                        TMDBBadge()
-                                        Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
-                                }
+                            }) {
+                                rows(sections, heroFirst: heroFirst, waiting: waiting, width: proxy.size.width, words: words, leads: leads)
                             }
+                            #else
+                            rows(sections, heroFirst: heroFirst, waiting: waiting, width: proxy.size.width, words: words, leads: leads)
+                            #endif
                         }
                     }
                     .padding(.bottom, 28)
@@ -539,6 +522,7 @@ struct DiscoverView: View {
                 .refreshable {
                     PosterRetry.shared.ask()
                     if visible(.upcoming) { Task { await model.loadUpcoming(force: true) } }
+                    if visible(.following) { Task { await model.loadFollowing(store.followedShows.shows.map(\.id)) } }
                     let feeds = activeDoubanFeeds
                     if !feeds.isEmpty {
                         async let douban: Void = model.loadDouban(feeds, refresh: true)
@@ -662,6 +646,7 @@ struct DiscoverView: View {
                 await model.load(freshFor: DiscoverModel.foregroundFreshFor)
                 await model.loadDouban(activeDoubanFeeds, freshFor: DiscoverModel.foregroundFreshFor)
                 if visible(.upcoming) { await model.loadUpcoming(freshFor: DiscoverModel.foregroundFreshFor) }
+                if visible(.following) { await model.loadFollowing(store.followedShows.shows.map(\.id)) }
             }
         }
         .task(id: visible(.upcoming)) { if visible(.upcoming) { await model.loadUpcoming() } }
@@ -689,6 +674,64 @@ struct DiscoverView: View {
                     .navigationTitle(L10n.text("Edit Layout"))
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { editing = false } } }
             }.preferredColorScheme(.dark).discoverSheetSize(width: 420, height: 620)
+        }
+    }
+
+    /// The hero and the shelves, one under the other.
+    @ViewBuilder private func rows(_ sections: [DiscoverSection], heroFirst: Bool, waiting: Bool, width: CGFloat, words: CGFloat, leads: Bool) -> some View {
+        // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
+        // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
+        if heroFirst { sectionView(.hero, width: width, words: words, leads: leads) }
+        DiscoverRows {
+            // The sources the viewer added (#10953).
+            if !waiting { DiscoverSourceRows() }
+            ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
+                DiscoverScope { sectionView(section, width: width, words: words, leads: leads) }
+            }
+            foot(waiting: waiting)
+        }
+    }
+
+    /// What didn't load, Edit Layout and TMDB's note, under the shelves.
+    @ViewBuilder private func foot(waiting: Bool) -> some View {
+        if !model.failures.isEmpty || model.collectionsFailed {
+            Button { Task { await model.load() } } label: {
+                Label(L10n.text("Some lists couldn't load. Try again."), systemImage: "arrow.clockwise")
+                    #if !os(tvOS)
+                    .font(.subheadline).frame(maxWidth: .infinity).padding()
+                    #endif
+            }
+            #if os(tvOS)
+            .controlButton().frame(maxWidth: .infinity)
+            #else
+            .buttonStyle(.plain)
+            #endif
+            .accessibilityIdentifier("discover.retry")
+        }
+        if !model.loading, model.loaded, model.empty {
+            EmptyResults(symbol: "film", title: L10n.text("No Titles Available"), message: L10n.text("Please try again later."),
+                         // The failure row above already offers a retry.
+                         action: model.failures.isEmpty && !model.collectionsFailed ? L10n.text("Try Again") : nil) { Task { await model.load() } }
+        }
+        if !waiting {
+            Button { editing = true } label: {
+                Label(L10n.text("Edit Layout"), systemImage: "slider.horizontal.3")
+                    #if !os(tvOS)
+                    .font(.subheadline).padding(18).glassSurface(.regular, in: Capsule())
+                    #endif
+            }
+            // On tvOS .plain lays its focus platter under the glass capsule; one glass control instead.
+            #if os(tvOS)
+            .controlButton()
+            #else
+            .buttonStyle(.plain)
+            #endif
+            .frame(maxWidth: .infinity).padding(.top, 10)
+            HStack(spacing: 8) {
+                TMDBBadge()
+                Text(L10n.text("This product uses the TMDB API but is not endorsed or certified by TMDB."))
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 20)
         }
     }
 
@@ -730,6 +773,7 @@ struct DiscoverView: View {
         refreshingCovers = true
         PosterRetry.shared.ask()
         if visible(.upcoming) { Task { await model.loadUpcoming(force: true) } }
+        if visible(.following) { Task { await model.loadFollowing(store.followedShows.shows.map(\.id)) } }
         Task {
             let feeds = activeDoubanFeeds
             if !feeds.isEmpty {
@@ -771,7 +815,7 @@ struct DiscoverView: View {
         case .douban: doubanShelves
         case .upcoming: upcomingShelf
         case .following: if !held.contains(.following) { following }
-        case .favorites: if !held.contains(.favorites) { favorites }
+        case .favorites: favorites
         case .popular: popularShelf
         case .commented: commentedShelf
         case .airingAnime: airing(.anime)
@@ -888,13 +932,16 @@ struct DiscoverView: View {
         }
     }
 
-    /// The movies favorited from Discover (#2782), newest first, as the shelf above opens their pages. Only once the
-    /// viewer favorites something.
+    /// One layout choice for both lists, each newest first (#2782, #8574).
     @ViewBuilder private var favorites: some View {
-        let titles = store.followedTitles.titles
+        if !held.contains(.favorites) { favoriteShelf(store.followedTitles.titles, L10n.text("Favorite Movies")) }
+        favoriteShelf(store.followedTitles.series.shows, L10n.text("Favorite TV Shows"))
+    }
+
+    @ViewBuilder private func favoriteShelf<Title: DiscoverFavorite>(_ titles: [Title], _ heading: String) -> some View {
         if !titles.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                sectionHeading(DiscoverSection.favorites.title)
+                sectionHeading(heading)
                 #if os(tvOS)
                 DiscoverTVRow {
                     ForEach(titles) { title in
@@ -1535,6 +1582,7 @@ private struct DiscoverHeroCarousel: View {
     @State private var cover = CoverZoom()
     #elseif os(macOS)
     @State private var hovering = false
+    @State private var drag = MacHeroDrag()
     @Environment(\.openRoute) private var openRoute
     #endif
     #if os(tvOS)
@@ -1553,20 +1601,25 @@ private struct DiscoverHeroCarousel: View {
                 .zoomCover(cornerRadius: 0).environment(\.coverZoom, cover)
             #elseif os(macOS)
             // One title at a time: in the split view's detail a horizontal scroll view takes the sidebar's width as
-            // a content inset, which shifted every page. The arrows and the dots move between titles.
+            // a content inset, which shifted every page. The arrows, the dots and a drag (a finger's on a touch display)
+            // move between titles.
             let index = items.firstIndex { $0.key == selectedID } ?? 0
             // A plain button pushes the title: a NavigationLink here also took the clicks on the arrows over it, so
             // an arrow moved to the next title and then opened it.
             ZStack {
-                Button {
-                    let item = items[index]
-                    openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
-                } label: {
-                    DiscoverHero(item: items[index], details: state.details[items[index].key], leads: leads)
-                        .frame(width: width, height: height)
+                MacHeroPager(ids: items.map(\.key), index: index, width: width, height: height, drag: drag,
+                             progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 }, select: { state.id = items[$0].key }) { at in
+                    let item = items[at]
+                    Button {
+                        guard !drag.moved else { return }
+                        openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
+                    } label: {
+                        DiscoverHero(item: item, details: state.details[item.key], leads: leads)
+                            .frame(width: width, height: height)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("discover.hero.\(item.key)")
                 }
-                .buttonStyle(.plain).id(items[index].key).transition(.opacity)
-                .accessibilityIdentifier("discover.hero.\(items[index].key)")
                 HStack {
                     heroArrow("chevron.left", label: L10n.text("Previous"), to: index - 1)
                     Spacer()
@@ -2661,7 +2714,7 @@ enum DiscoverSection: String, CaseIterable, Identifiable {
         switch self {
         case .hero: L10n.text("Featured Titles")
         case .following: L10n.text("Following Calendar")
-        case .favorites: L10n.text("Favorite Movies")
+        case .favorites: L10n.text("Favorite Movies and TV Shows")
         case .popular: L10n.text("Popular on Yingxia")
         case .commented: L10n.text("Most Commented on Yingxia")
         case .airingAnime: TMDBCalendar.Kind.anime.shelfTitle
@@ -3147,13 +3200,13 @@ private struct DiscoverLayoutEditor: View {
                 Text(TMDBCalendar.Kind.tv.shelfTitle)
             }
             Section {
-                Toggle(L10n.text("Show Favorite Movies in Favorites"), isOn: $moviesInFavorites)
+                Toggle(L10n.text("Show Starred Titles in Favorites"), isOn: $moviesInFavorites)
                     #if !os(tvOS)
                     .settingsSwitch()
                     #endif
                     .accessibilityIdentifier("discover.layout.moviesInFavorites")
             } footer: {
-                Text(L10n.text("Movies starred on Discover also appear on the Favorites page."))
+                Text(L10n.text("Movies and TV shows starred on Discover also appear on the Favorites page."))
             }
             #if !os(tvOS)
             DiscoverSourceRowsEditor(adding: $addsSource)
