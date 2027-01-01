@@ -373,28 +373,52 @@ struct LayoutDetailPage: View {
 
     private var head: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(pick.name).font(.system(size: 36, weight: .bold)).foregroundStyle(.white)
-            if let person = layout?.person, let id = person.id {
-                RouteLink { LayoutStorePage(title: person.shownName, by: id) } label: {
-                    HStack(spacing: 8) { AudienceAvatar(person: person, size: 26); Text(person.shownName).font(.subheadline.weight(.semibold)); Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.6) }.foregroundStyle(.white)
-                }.buttonStyle(.plain)
-            } else { Text(pick.author).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)) }
-            HStack(spacing: 10) {
-                Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUseWhole { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUseWhole ? "In Use" : "Use")) }.frame(minWidth: 70) }
-                    .buttonStyle(LayoutButtonStyle()).disabled(pick.inUseWhole && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
-                Button { desk.trying = .init(pick: pick, page: shown) } label: { Label(L10n.text("Visual Preview"), systemImage: "play.fill") }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.try")
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(pick.name).font(.system(size: 36, weight: .bold)).foregroundStyle(.white)
+                    if let person = layout?.person, let id = person.id {
+                        RouteLink { LayoutStorePage(title: person.shownName, by: id) } label: {
+                            HStack(spacing: 8) { AudienceAvatar(person: person, size: 26); Text(person.shownName).font(.subheadline.weight(.semibold)); Image(systemName: "chevron.right").font(.caption2.weight(.bold)).opacity(0.6) }.foregroundStyle(.white)
+                        }.buttonStyle(.plain)
+                    } else { Text(pick.author).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.75)) }
+                }
+                Spacer(minLength: 0)
                 if let layout, !isMine { heart(layout) }
-            }.padding(.top, 8)
-            HStack(spacing: 10) {
-                if let item = pick.item, item.isOwn {
-                    Button(L10n.text("Edit")) { desk.edit(item) }.buttonStyle(LayoutButtonStyle(prominent: false))
-                    Button(L10n.text("Duplicate Project")) { desk.duplicate(item) }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.copyOwn")
-                } else if pick.copies { Button(L10n.text("Copy & Edit")) { desk.copying = pick }.buttonStyle(LayoutButtonStyle(prominent: false)) }
-                if pick.item?.isOwn != true, !LayoutMergeView.targets(pick).isEmpty { Button(L10n.text("Add to My Project")) { desk.merging = pick }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.merge") }
             }
+            buttons.padding(.top, 8)
             if isMine, layout?.hidden == true { Label(L10n.text("Hidden: only you can see it in the store now."), systemImage: "eye.slash").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
             if let failure = desk.failure { Text(failure).font(.footnote).foregroundStyle(.white).padding(12).background(Brand.rose.opacity(0.75), in: .rect(cornerRadius: 14)).textSelection(.enabled) }
         }.frame(maxWidth: 620, alignment: .leading)
+    }
+    private struct Act { let title: String, symbol: String, id: String, run: () -> Void }
+    /// Beside Use, what else can be done with it, in the order it is shown.
+    private var acts: [Act] {
+        var all = [Act(title: L10n.text("Visual Preview"), symbol: "play.fill", id: "playerLayouts.try") { desk.trying = .init(pick: pick, page: shown) }]
+        if let item = pick.item, item.isOwn {
+            all.append(Act(title: L10n.text("Edit"), symbol: "pencil", id: "playerLayouts.edit") { desk.edit(item) })
+            all.append(Act(title: L10n.text("Duplicate Project"), symbol: "plus.square.on.square", id: "playerLayouts.copyOwn") { desk.duplicate(item) })
+        } else {
+            if pick.copies { all.append(Act(title: L10n.text("Copy & Edit"), symbol: "pencil", id: "playerLayouts.copy") { desk.copying = pick }) }
+            if !LayoutMergeView.targets(pick).isEmpty { all.append(Act(title: L10n.text("Add to My Project"), symbol: "plus", id: "playerLayouts.merge") { desk.merging = pick }) }
+        }
+        return all
+    }
+    /// Two equal columns from edge to edge. Use has a row of its own when the others fill theirs.
+    private var buttons: some View {
+        let acts = acts, beside = acts.count % 2
+        return VStack(spacing: 10) {
+            HStack(spacing: 10) { use; ForEach(acts.prefix(beside), id: \.id, content: button) }
+            ForEach(Array(stride(from: beside, to: acts.count, by: 2)), id: \.self) { first in HStack(spacing: 10) { ForEach(acts[first..<first + 2], id: \.id, content: button) } }
+        }
+    }
+    private var use: some View {
+        Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUseWhole { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUseWhole ? "In Use" : "Use")) } }
+            .buttonStyle(LayoutButtonStyle(fills: true)).disabled(pick.inUseWhole && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
+    }
+    private func button(_ act: Act) -> some View {
+        // A long name goes without its symbol.
+        Button(action: act.run) { ViewThatFits(in: .horizontal) { HStack(spacing: 7) { Image(systemName: act.symbol).font(.subheadline.weight(.semibold)); Text(act.title) }; Text(act.title) } }
+            .buttonStyle(LayoutButtonStyle(prominent: false, fills: true)).accessibilityLabel(act.title).accessibilityIdentifier(act.id)
     }
     private func heart(_ layout: LayoutStore.Layout) -> some View {
         let on = LayoutShop.shared.liked.contains(layout.id)
@@ -639,7 +663,9 @@ struct LayoutPublishView: View {
     @State private var project: LayoutProject?
     @State private var taking = true
     @State private var sending = false
+    @State private var step: LayoutStore.Step?
     @State private var failure: String?
+    @FocusState private var typing: Bool
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
@@ -664,7 +690,7 @@ struct LayoutPublishView: View {
                                 Button { cover = page } label: {
                                     VStack(spacing: 8) {
                                         LayoutPhone(url: shots[page], page: page, width: page == .player ? 92 : 124, failure: problems[page]).frame(height: LayoutPhone.height(124) * 1.04)
-                                        Label(cover == page ? L10n.text("Cover") : PlayerLayoutsView.name(page), systemImage: "checkmark.circle.fill").labelStyle(CoverLabel(on: cover == page)).font(.caption.weight(.medium))
+                                        Label(cover == page ? L10n.text("Cover Picture") : PlayerLayoutsView.name(page), systemImage: "checkmark.circle.fill").labelStyle(CoverLabel(on: cover == page)).font(.caption.weight(.medium))
                                     }
                                 }.buttonStyle(.plain).disabled(shots[page] == nil)
                             }
@@ -674,9 +700,9 @@ struct LayoutPublishView: View {
                     Text(problems.isEmpty ? L10n.text("The pictures show sample titles, never what you watch, read or listen to. Tap one to make it the cover.") : L10n.text("A page that doesn't work here has no picture. Fix it before you publish."))
                 }
                 Section {
-                    TextField(L10n.text("Name"), text: $title)
-                    TextField(L10n.text("What is it like?"), text: $summary, axis: .vertical).lineLimit(3...6)
-                    if known != nil { TextField(L10n.text("What's new in this version?"), text: $notes, axis: .vertical).lineLimit(2...5) }
+                    TextField(L10n.text("Name"), text: $title).focused($typing)
+                    TextField(L10n.text("What is it like?"), text: $summary, axis: .vertical).lineLimit(3...6).focused($typing)
+                    if known != nil { TextField(L10n.text("What's new in this version?"), text: $notes, axis: .vertical).lineLimit(2...5).focused($typing) }
                 }
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 8)], spacing: 8) {
@@ -688,13 +714,12 @@ struct LayoutPublishView: View {
                     }.padding(.vertical, 4)
                 } header: { Text(L10n.text("Tags")) }
                 Section { Toggle(L10n.text("Let others make their own from it"), isOn: $copies) } footer: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(L10n.text("Everyone can see it, with your name and picture. It is checked first, which takes up to a minute."))
-                        if let failure { Text(failure).foregroundStyle(Brand.rose).textSelection(.enabled).accessibilityIdentifier("playerLayouts.failure") }
-                    }
+                    Text(L10n.text("Everyone can see it, with your name and picture. It is checked first, which takes up to a minute."))
                 }
             }
             .formStyle(.grouped)
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) { status }
             .navigationTitle(L10n.text(known == nil ? "Publish Layout" : "Update in the Store")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(sending) }
@@ -711,26 +736,42 @@ struct LayoutPublishView: View {
             taking = false
         }
     }
+    /// Over the foot of the form, in sight wherever it is scrolled to: how far it is, or what went wrong.
+    @ViewBuilder private var status: some View {
+        if sending || failure != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                if let failure { Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.rose).textSelection(.enabled).accessibilityIdentifier("playerLayouts.failure") }
+                else if case .sending(let sent, let all) = step {
+                    HStack { Text(L10n.text("Sending Pictures")); Spacer(); Text("\(sent) / \(all)").monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText()) }
+                    ProgressView(value: Double(sent), total: Double(max(all, 1))).tint(Brand.accent)
+                } else { HStack(spacing: 10) { ProgressView(); Text(L10n.text(step == .checking ? "Checking the Layout…" : "Connecting…")) } }
+            }
+            .font(.subheadline.weight(.medium)).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.regularMaterial, in: .rect(cornerRadius: 22)).padding(.horizontal, 16).padding(.bottom, 8)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
     private struct CoverLabel: LabelStyle {
         let on: Bool
         func makeBody(configuration: Configuration) -> some View { HStack(spacing: 4) { if on { configuration.icon.foregroundStyle(Brand.accent) }; configuration.title.foregroundStyle(on ? .primary : .secondary) } }
     }
     private func send() {
         guard let project else { return }
-        sending = true; failure = nil
+        typing = false
+        withAnimation(.snappy(duration: 0.3)) { sending = true; step = nil; failure = nil }
         var listing = LayoutStore.Listing()
         listing.title = title.trimmingCharacters(in: .whitespaces); listing.summary = summary; listing.notes = notes; listing.tags = tags.sorted(); listing.copies = copies; listing.copyOf = item.copyOf
         let order = pages.filter { $0 == cover } + pages.filter { $0 != cover }
         listing.shots = order.compactMap { page in shots[page].flatMap { try? Data(contentsOf: $0) }.map { (page, $0) } }
         Task {
             do {
-                let layout = try await AccountStore.shared.publishLayout(project, local: item.id, listing)
+                let layout = try await AccountStore.shared.publishLayout(project, local: item.id, listing) { now in Task { @MainActor in withAnimation(.smooth(duration: 0.3)) { step = now } } }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss()
                 if layout.hidden != true { done(layout) }
                 await LayoutShop.shared.changed()
-            } catch { failure = error.localizedDescription }
-            sending = false
+            } catch { withAnimation(.snappy(duration: 0.3)) { failure = error.localizedDescription } }
+            withAnimation(.snappy(duration: 0.3)) { sending = false }
         }
     }
 }

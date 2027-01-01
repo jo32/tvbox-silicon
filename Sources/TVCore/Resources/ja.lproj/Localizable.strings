@@ -988,6 +988,7 @@
 "Instrumental" = "インスト";
 "Remix" = "リミックス";
 "Cover" = "カバー";
+"Cover Picture" = "カバー";
 "Re-recorded" = "再録音";
 "Acoustic" = "アコースティック";
 "Demo" = "デモ";
@@ -5937,7 +5938,7 @@
 "On. Change it in Settings › Playback." = "オンにしました。「設定 › 再生」で変更できます。";
 
 /* Layouts: merge, duplicate, preview, published */
-"Add to My Project" = "自分のプロジェクトに追加";
+"Add to My Project" = "プロジェクトに追加";
 "Add “%@” to" = "「%@」の追加先";
 "My Project" = "自分のプロジェクト";
 "How" = "方法";
@@ -5962,3 +5963,6 @@
 "It's in the store now" = "ストアに公開されました";
 "Published by Me" = "公開したもの";
 "Hidden: only you can see it in the store now." = "非表示：今ストアで見られるのはあなただけです。";
+"The connection dropped. What was sent is kept: tap Publish to go on." = "接続が切れました。送信済みの分は残っています。もう一度公開をタップすると続きから送ります。";
+"Sending Pictures" = "画像を送信中";
+"Checking the Layout…" = "レイアウトを確認中…";

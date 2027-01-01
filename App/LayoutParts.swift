@@ -218,10 +218,12 @@ struct LayoutBadge: View {
 /// A large button over a layout's own light: white, or see-through.
 struct LayoutButtonStyle: ButtonStyle {
     var prominent = true
+    /// As wide as it can be, beside others of the same width.
+    var fills = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-            .foregroundStyle(prominent ? .black : .white).padding(.horizontal, 22).frame(minHeight: 48)
+            .foregroundStyle(prominent ? .black : .white).padding(.horizontal, fills ? 12 : 22).frame(maxWidth: fills ? .infinity : nil, minHeight: 48)
             .background(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.2)), in: Capsule())
             .opacity(enabled ? configuration.isPressed ? 0.7 : 1 : 0.5).scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.2), value: configuration.isPressed)
     }

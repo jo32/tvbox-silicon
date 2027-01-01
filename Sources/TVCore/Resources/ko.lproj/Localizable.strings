@@ -989,6 +989,7 @@
 "Instrumental" = "인스트루멘탈";
 "Remix" = "리믹스";
 "Cover" = "커버";
+"Cover Picture" = "커버";
 "Re-recorded" = "재녹음";
 "Acoustic" = "어쿠스틱";
 "Demo" = "데모";
@@ -5962,3 +5963,6 @@
 "It's in the store now" = "스토어에 공개되었습니다";
 "Published by Me" = "내가 게시한 레이아웃";
 "Hidden: only you can see it in the store now." = "숨김: 지금은 스토어에서 나만 볼 수 있습니다.";
+"The connection dropped. What was sent is kept: tap Publish to go on." = "연결이 끊어졌습니다. 보낸 내용은 그대로 남아 있으니 게시를 다시 탭하면 이어서 보냅니다.";
+"Sending Pictures" = "사진 보내는 중";
+"Checking the Layout…" = "레이아웃 확인 중…";

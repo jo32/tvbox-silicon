@@ -58,6 +58,7 @@ public enum LayoutStore {
                 case "too_many_layouts": L10n.text("You have 50 layouts in the store. Take one down first.")
                 case "too_large": L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most.")
                 case "review_unavailable": L10n.text("Layouts are checked before others see them, and that can't be done right now. Try again later.")
+                case "connection": L10n.text("The connection dropped. What was sent is kept: tap Publish to go on.")
                 case "not_found": L10n.text("This layout isn't in the store any more.")
                 case "bad_source", "bad_pages", "bad_files", "bad_shots", "bad_layout": L10n.text("The store can't take this layout.")
                 default: L10n.text("This layout can't be in the store: %@", reason)
@@ -132,23 +133,44 @@ public enum LayoutStore {
                         files: files.map { File(name: $0.key, size: $0.value.count) }.sorted { $0.name < $1.name }, shots: shots, copies: listing.copies, copyOf: listing.copyOf)
         return (try encoder.encode(body), files)
     }
-    public static func publish(_ project: LayoutProject, local: String, _ listing: Listing, token: String) async throws -> Layout {
+    /// Where publishing is: pictures sent of how many, then the review.
+    public enum Step: Equatable, Sendable { case sending(Int, of: Int), checking }
+    public static func publish(_ project: LayoutProject, local: String, _ listing: Listing, token: String, pause: Duration = .seconds(1), step: @escaping @Sendable (Step) -> Void = { _ in }) async throws -> Layout {
         struct Said: Decodable { let id: String, missing: [String]?, layout: Layout? }
         let (body, files) = try parcel(project, local: local, listing)
-        for _ in 0..<2 {
+        for round in 0..<2 {
+            if round > 0 { step(.checking) }
             // The review reads the code and looks at the pictures, which takes a while.
-            let said: Said = try await answer("v1/me/layouts", method: "POST", json: body, token: token, seconds: 120)
+            let said: Said = try await again(pause) { try await answer("v1/me/layouts", method: "POST", json: body, token: token, seconds: 120) }
             if let layout = said.layout { return layout }
-            for name in said.missing ?? [] {
-                guard let data = files[name] else { throw AccountService.Failure.failed }
-                var request = URLRequest(url: AccountService.base.appending(path: "v1/me/layouts/\(said.id)/files/\(name)"), timeoutInterval: 60)
-                request.httpMethod = "PUT"; request.httpBody = data
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-                let (answer, status) = try await send(request)
-                try check(answer, status)
+            var waiting = (said.missing ?? [])[...], sent = files.count - waiting.count
+            step(.sending(sent, of: files.count))
+            // The server keeps each picture it got, so publishing again goes on from there.
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                func send() throws {
+                    guard let name = waiting.popFirst() else { return }
+                    guard let data = files[name] else { throw AccountService.Failure.failed }
+                    group.addTask { try await again(pause) { try await upload(data, name, to: said.id, token: token) } }
+                }
+                for _ in 0..<3 { try send() }
+                while try await group.next() != nil { sent += 1; step(.sending(sent, of: files.count)); try send() }
             }
         }
         throw AccountService.Failure.failed
+    }
+    private static func upload(_ data: Data, _ name: String, to id: String, token: String) async throws {
+        var request = URLRequest(url: AccountService.base.appending(path: "v1/me/layouts/\(id)/files/\(name)"), timeoutInterval: 30)
+        request.httpMethod = "PUT"; request.httpBody = data
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (answer, status) = try await send(request)
+        try check(answer, status)
+    }
+    /// Three tries when the connection or the server fails; what the server refuses is refused.
+    private static func again<T: Sendable>(_ pause: Duration, _ work: @Sendable () async throws -> T) async throws -> T {
+        for n in 1...2 {
+            do { return try await work() } catch AccountService.Failure.failed { try await Task.sleep(for: pause * n * n) }
+        }
+        do { return try await work() } catch AccountService.Failure.failed { throw Failure.refused("connection") }
     }
     public static func remove(_ id: String, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)", method: "DELETE", token: token) }
     public static func like(_ id: String, _ on: Bool, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)/like", method: "POST", json: JSONEncoder().encode(["on": on]), token: token) }

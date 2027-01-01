@@ -93,6 +93,8 @@ import TVCore
                 let more = titles.prefix(2).flatMap { [hero($0), details[$0.key]?.logo] } + cast.map(\.profile) + episodes.map(\.still) + [singer] + albums.map(\.cover) + hits.map(\.poster)
                 await withTaskGroup(of: Void.self) { group in
                     for url in (titles.flatMap { [$0.poster, $0.backdrop] } + more).compactMap({ $0 }) { group.addTask { await PosterImage.fetch(url) } }
+                    // Still coming in, they were half there in the pictures.
+                    for url in titles.prefix(2).compactMap({ details[$0.key]?.logo }) { group.addTask { _ = await TMDBArtwork.load(url, maxPixels: 900) } }
                 }
                 ready = true; real = found.count > 5 && novel.drawn + comic.drawn + song.drawn < 9
                 // Without a network they were drawn: the pictures are asked for again next time.
