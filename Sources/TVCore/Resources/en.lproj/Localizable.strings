@@ -990,6 +990,7 @@
 "Instrumental" = "Instrumental";
 "Remix" = "Remix";
 "Cover" = "Cover";
+"Cover Picture" = "Cover";
 "Re-recorded" = "Re-recorded";
 "Acoustic" = "Acoustic";
 "Demo" = "Demo";
@@ -5962,3 +5963,6 @@
 "It's in the store now" = "It's in the store now";
 "Published by Me" = "Published by Me";
 "Hidden: only you can see it in the store now." = "Hidden: only you can see it in the store now.";
+"The connection dropped. What was sent is kept: tap Publish to go on." = "The connection dropped. What was sent is kept: tap Publish to go on.";
+"Sending Pictures" = "Sending Pictures";
+"Checking the Layout…" = "Checking the Layout…";

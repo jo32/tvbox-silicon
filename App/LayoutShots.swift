@@ -14,7 +14,7 @@ import TVCore
     @ObservationIgnored private var asked: Set<String> = []
     private static let folder = URL.cachesDirectory.appending(path: "com.tvbox.yingxia/LayoutShots", directoryHint: .isDirectory)
     /// Another number after a change of what the samples look like.
-    private static let look = 3
+    private static let look = 4
 
     static func key(_ project: LayoutProject, dark: Bool) -> String {
         let text = project.files.sorted { $0.key < $1.key }.map { $0.key + "\0" + $0.value }.joined(separator: "\0") + project.assets.sorted { $0.key < $1.key }.map { $0.key + "\($0.value.count)" }.joined()

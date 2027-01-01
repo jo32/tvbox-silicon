@@ -989,6 +989,7 @@
 "Instrumental" = "伴奏";
 "Remix" = "混音";
 "Cover" = "翻唱";
+"Cover Picture" = "封面";
 "Re-recorded" = "重录";
 "Acoustic" = "原声";
 "Demo" = "小样";
@@ -5960,3 +5961,6 @@
 "It's in the store now" = "已在商店上架";
 "Published by Me" = "我发布的";
 "Hidden: only you can see it in the store now." = "已隐藏：目前商店里只有你能看到它。";
+"The connection dropped. What was sent is kept: tap Publish to go on." = "网络中断了。已上传的部分会保留，再点“发布”即可继续。";
+"Sending Pictures" = "正在上传图片";
+"Checking the Layout…" = "正在审核布局…";
