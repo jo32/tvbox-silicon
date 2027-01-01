@@ -2259,14 +2259,14 @@ struct SourceOrderEditor: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("sources.order.toggle")
                     #if os(iOS)
-                    .listRowBackground(Surface())
+                    .listRowBackground(Surface.color)
                     // The first row is always there to find the list from (#3033).
                     .background { ReorderAutoscroll() }
                     #endif
                     if store.sourceOrder.enabled {
                         Button(L10n.text("Sort by Response Time"), action: sortByResponseTime)
                             #if os(iOS)
-                            .listRowBackground(Surface())
+                            .listRowBackground(Surface.color)
                             #endif
                             .accessibilityIdentifier("sources.order.speed")
                     } else {
@@ -2279,7 +2279,7 @@ struct SourceOrderEditor: View {
                         .settingsSwitch()
                         .accessibilityIdentifier("sources.order.recent")
                         #if os(iOS)
-                        .listRowBackground(Surface())
+                        .listRowBackground(Surface.color)
                         #endif
                     }
                 }
@@ -2288,7 +2288,7 @@ struct SourceOrderEditor: View {
                         ForEach(Array(sites.enumerated()), id: \.element.id) { index, site in
                             SourceOrderRow(site: site, rank: index + 1)
                                 #if os(iOS)
-                                .listRowBackground(Surface())
+                                .listRowBackground(Surface.color)
                                 #endif
                                 .accessibilityIdentifier("sources.order.row." + site.key)
                                 // One-tap moves, as tvOS has in its dialog: dragging a long list one row at a

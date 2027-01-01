@@ -905,6 +905,13 @@ struct Backdrop: View {
 
 struct Surface: View {
     @Environment(\.colorScheme) private var scheme
+    /// The same surface as a colour, for a list row's background: as a view it leaves the cell's own
+    /// background white or black, which shows at the rounded corners of a section's first and last
+    /// rows while one is dragged into place (#11616).
+    static var color: Color {
+        let palette = ColorThemes.shared.current.palette
+        return Color(light: palette.surfaceLight, dark: palette.surfaceDark)
+    }
     var body: some View {
         let palette = ColorThemes.shared.current.palette
         scheme == .dark ? palette.surfaceDark : palette.surfaceLight
