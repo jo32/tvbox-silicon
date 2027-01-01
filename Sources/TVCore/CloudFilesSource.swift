@@ -510,8 +510,10 @@ actor ShareListings {
 }
 
 extension Site {
-    /// A drive in Cloud Files, searched and browsed as a source.
-    public var isCloudFiles: Bool { key.hasPrefix(CloudFilesSource.keyPrefix) }
+    /// A drive in Cloud Files, searched and browsed as a source. Only the app makes one — after the
+    /// merge, so it carries no provenance: a subscription entry reusing the key prefix is an ordinary
+    /// source, as `CloudFilesSource.mediaServerKind(of:)` already requires of the same claim.
+    public var isCloudFiles: Bool { provenance == nil && key.hasPrefix(CloudFilesSource.keyPrefix) }
 }
 
 extension CloudFilesDrive {

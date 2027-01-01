@@ -67,8 +67,12 @@ public enum CloudSources {
 extension Subscription {
     /// Adds only drives the viewer configured in Cloud Files.
     public func withCloudFiles() -> Subscription {
-        let extra = CloudFilesSource.sites().filter { site in !sites.contains { $0.key == site.key } }
-        return Subscription(origin: origin, importedAt: importedAt, sites: sites + extra, lives: lives, raw: raw)
+        // A subscription entry cannot reserve a drive's key: one claiming the app's prefix — it carries
+        // provenance, where the app's own drives never do — is dropped, so the drive itself, added
+        // below under that key, is never crowded out by the claim.
+        let kept = sites.filter { $0.provenance == nil || !$0.key.hasPrefix(CloudFilesSource.keyPrefix) }
+        let extra = CloudFilesSource.sites().filter { site in !kept.contains { $0.key == site.key } }
+        return Subscription(origin: origin, importedAt: importedAt, sites: kept + extra, lives: lives, raw: raw)
     }
 }
 
