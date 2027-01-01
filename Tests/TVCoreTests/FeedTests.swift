@@ -122,3 +122,40 @@ private let atom = """
     #expect(feed.title == "Cut")
     #expect(feed.items.map(\.title) == ["Kept"])
 }
+
+@Test func anImageEnclosureDoesNotReplaceTheEpisode() throws {
+    // A cover listed after (or before) the episode: the episode stays the enclosure,
+    // the cover stays the image. Atom's enclosure links rank the same way.
+    let feed = """
+    <rss version="2.0"><channel><title>Show</title>
+     <item><title>Cover after</title>
+      <enclosure url="https://example.com/one.mp3" type="audio/mpeg" length="10"/>
+      <enclosure url="https://example.com/one.jpg" type="image/jpeg" length="5"/>
+     </item>
+     <item><title>Cover first</title>
+      <enclosure url="https://example.com/two.jpg" type="image/jpeg"/>
+      <enclosure url="https://example.com/two.mp4" type="video/mp4"/>
+     </item>
+     <item><title>Untyped episode, then cover</title>
+      <enclosure url="https://example.com/three.mp3"/>
+      <enclosure url="https://example.com/three.jpg" type="image/jpeg"/>
+     </item>
+    </channel></rss>
+    """
+    let items = try FeedParser.parse(Data(feed.utf8)).items
+    #expect(items[0].enclosure?.url == URL(string: "https://example.com/one.mp3"))
+    #expect(items[0].image == URL(string: "https://example.com/one.jpg"))
+    #expect(items[1].enclosure?.url == URL(string: "https://example.com/two.mp4"))
+    #expect(items[1].image == URL(string: "https://example.com/two.jpg"))
+    #expect(items[2].enclosure?.url == URL(string: "https://example.com/three.mp3"))
+    let atomFeed = """
+    <feed xmlns="http://www.w3.org/2005/Atom"><title>Show</title>
+     <entry><title>One</title><id>1</id>
+      <link rel="enclosure" href="https://example.com/a.mp3" type="audio/mpeg"/>
+      <link rel="enclosure" href="https://example.com/a.jpg" type="image/jpeg"/>
+     </entry>
+    </feed>
+    """
+    let entry = try FeedParser.parse(Data(atomFeed.utf8)).items[0]
+    #expect(entry.enclosure?.url == URL(string: "https://example.com/a.mp3"))
+}

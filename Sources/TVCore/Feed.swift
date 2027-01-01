@@ -169,6 +169,20 @@ private final class Reader: NSObject, XMLParserDelegate {
         var duration: Double?
     }
 
+    /// Keeps the item's enclosure by kind: an episode (audio/video) outranks an untyped or other
+    /// attachment, which outranks a picture. Feeds that list a cover image enclosure after the
+    /// episode must not replace it — the picture is already kept as the item's image. Of one kind,
+    /// the first listed stays (RSS allows an item one enclosure; repeats are variants of it).
+    private func keepEnclosure(_ candidate: (url: String, type: String, length: Int?)) {
+        func rank(_ type: String) -> Int {
+            let type = type.lowercased()
+            if type.hasPrefix("audio/") || type.hasPrefix("video/") { return 2 }
+            return type.hasPrefix("image/") ? 0 : 1
+        }
+        if let kept = item?.enclosure, rank(kept.type) >= rank(candidate.type) { return }
+        item?.enclosure = candidate
+    }
+
     func document(baseURL: URL?) -> FeedDocument {
         let link = FeedParser.address(channelLink, base: baseURL)
         let base = baseURL ?? link
@@ -207,7 +221,7 @@ private final class Reader: NSObject, XMLParserDelegate {
                 if item?.link == nil { item?.link = attributes["href"] }
             case "enclosure":
                 if let href = attributes["href"] {
-                    item?.enclosure = (href, attributes["type"] ?? "", attributes["length"].flatMap(Int.init))
+                    keepEnclosure((href, attributes["type"] ?? "", attributes["length"].flatMap(Int.init)))
                 }
             default:
                 break
@@ -216,7 +230,7 @@ private final class Reader: NSObject, XMLParserDelegate {
             if channelLink == nil { channelLink = attributes["href"] }
         case "enclosure":
             if let url = attributes["url"] {
-                item?.enclosure = (url, attributes["type"] ?? "", attributes["length"].flatMap(Int.init))
+                keepEnclosure((url, attributes["type"] ?? "", attributes["length"].flatMap(Int.init)))
                 if item?.image == nil, attributes["type"]?.hasPrefix("image/") == true { item?.image = url }
             }
         case "media:thumbnail", "itunes:image":
