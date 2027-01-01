@@ -58,7 +58,9 @@ import TVCore
                 and subscription_id, kind of source, whether Global Search asks it (search), pinned, the viewer's group \
                 (source_groups) and note for it, and its health (healthy, unstable, failing or unknown). Hidden sources \
                 are left out unless include_hidden. Find a source by name, pinyin or initials. To look over many sources \
-                (to sort them into groups), use brief: source_id, name, group, and subscription when names repeat, 120 to a page.
+                (to sort them into groups), use brief: source_id, name, group, and subscription when names repeat. \
+                Use offset and limit for pages; responses include total and next_offset when another page exists. \
+                Without limit, brief has 120 items and full detail has 30.
                 """, Schema.object([
                     "brief": Schema.boolean("Only source_id, name, group (and subscription when names repeat), more to a page."),
                     "query": Schema.string("Only sources whose name matches this text (also by pinyin or initials)."),
@@ -67,6 +69,7 @@ import TVCore
                     "subscription_id": Schema.string("Only sources from this subscription (from subscriptions_list)."),
                     "include_hidden": Schema.boolean("Also list the sources the viewer hid (marked hidden)."),
                     "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
+                    "limit": Schema.integer("How many sources (1-100; default 120 with brief, otherwise 30).", minimum: 1, maximum: 100),
                 ])) { args in try sources(args, store) },
         ]
     }
@@ -190,7 +193,15 @@ import TVCore
         let query = try args.string("query")
         let wanted = try args.choice("health", ["healthy", "unstable", "failing", "unknown"])
         let offset = try args.int("offset") ?? 0
+        guard offset >= 0 else { throw AgentToolError("`offset` must be 0 or more.") }
         let brief = try args.bool("brief") ?? false
+        let limit: Int
+        if let requested = try args.int("limit") {
+            guard (1...100).contains(requested) else { throw AgentToolError("`limit` must be between 1 and 100.") }
+            limit = requested
+        } else {
+            limit = brief ? 120 : 30
+        }
         // By name, pinyin or initials, as the Sources page finds them (#4801).
         let typed = query.map(SourceNameMatch.Query.init)
         let includeHidden = try args.bool("include_hidden") ?? false
@@ -234,6 +245,12 @@ import TVCore
                 "group": .text(filed?.name), "note": .text(site.note),
             ])
         }
-        return .capped("sources", Array(items.dropFirst(offset)), limit: brief ? 120 : 30, extra: ["total": .num(items.count)])
+        let page = AgentToolKit.paginated(items, offset: offset, limit: limit)
+        return .obj([
+            "total": .num(page.total),
+            "more": page.more > 0 ? .num(page.more) : nil,
+            "next_offset": page.nextOffset.map { .num($0) },
+            "sources": .list(page.items),
+        ])
     }
 }
