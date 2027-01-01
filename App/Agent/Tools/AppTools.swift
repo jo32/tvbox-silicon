@@ -28,8 +28,7 @@ import TVCore
 
             AppTool("recent_log", .read, """
                 The app's most recent diagnostic log lines (already scrubbed of addresses and secrets), newest last, \
-                each line dated (yyyy-MM-dd HH:mm:ss): \
-                for finding out why a source, a subscription, a script or playback failed.
+                each starting with its date and time: for finding out why a source, a subscription, a script or playback failed.
                 """, Schema.object([
                     "limit": Schema.integer("How many lines, newest last (default 40).", minimum: 1, maximum: 100),
                     "level": Schema.string("Only lines at this level or worse.", enum: ["info", "warning", "error"]),
