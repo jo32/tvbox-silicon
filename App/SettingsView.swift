@@ -5231,7 +5231,7 @@ struct ArrangeSubscriptionsView: View {
                         Text(store.subscriptionValue(entry)).lineLimit(1).foregroundStyle(.secondary)
                     }
                     #if os(iOS)
-                    .listRowBackground(Surface())
+                    .listRowBackground(Surface.color)
                     #endif
                 }
                 .onMove { store.moveSubscriptions(fromOffsets: $0, toOffset: $1) }

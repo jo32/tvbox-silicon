@@ -235,7 +235,7 @@ struct NovelView: View {
                     Button(L10n.text("Book Sources"), menuIcon: "server.rack") { openRoute?(Route { AnyView(NovelSourcesView()) }) }
                     Button(L10n.text("Settings"), menuIcon: "gearshape") { showingSettings = true }.accessibilityIdentifier("novel.settings")
                 }
-            } label: { Image(systemName: "ellipsis") }
+            } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
             .menuIndicator(.hidden)
             .accessibilityLabel(L10n.text("More")).accessibilityIdentifier("novel.page.more")
         }

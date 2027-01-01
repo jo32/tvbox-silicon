@@ -189,7 +189,7 @@ struct PodcastsView: View {
                             Label(L10n.text("Delete Downloads After Playing"), menuIcon: "trash")
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Label(L10n.text("More"), systemImage: "ellipsis.circle")
                     }
                     .accessibilityLabel(L10n.text("More"))
                     .accessibilityIdentifier("podcasts.alerts")

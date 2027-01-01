@@ -45,6 +45,22 @@ struct EmbyVersionsTests {
         #expect(Emby.type(path: "/m/Disc.ISO", container: "bluray") == "iso")
     }
 
+    /// #10551: a library whose server keeps only a thumb or a backdrop for it still tiles with a picture, and
+    /// one with no picture at all is marked to borrow its first title's poster, a bounded few at a time.
+    @Test func aLibraryTilesWithWhateverPictureTheServerKeeps() {
+        func library(_ tags: [String: Any], backdrop: [String] = []) -> MediaLibrary? {
+            Emby.library(["Id": "lib", "Name": "Films", "CollectionType": "movies", "ImageTags": tags, "BackdropImageTags": backdrop], server: server)
+        }
+        #expect(library(["Primary": "p", "Thumb": "t"])?.artwork?.absoluteString == "http://emby.test/emby/Items/lib/Images/Primary?tag=p&maxWidth=640")
+        #expect(library(["Thumb": "t"])?.artwork?.absoluteString == "http://emby.test/emby/Items/lib/Images/Thumb?tag=t&maxWidth=640")
+        #expect(library([:], backdrop: ["b"])?.artwork?.absoluteString == "http://emby.test/emby/Items/lib/Images/Backdrop?tag=b&maxWidth=640")
+        #expect(library([:])?.artwork == nil)
+        let bare = (0..<15).map { MediaLibrary(id: "l\($0)", name: "L\($0)", kind: "movies") }
+        let mixed = [MediaLibrary(id: "a", name: "A", kind: "movies", artwork: URL(string: "https://example.com/a.jpg")),
+                     MediaLibrary(id: "b", name: "B", kind: "homevideos")] + bare
+        #expect(Emby.artworkFallbackPlaces(mixed) == Array(2..<14))
+    }
+
     @Test func subtitleFilesBesideAVideoAreOffered() throws {
         func track(_ index: Int, _ codec: String, external: Bool = true, language: String = "chi", title: String = "", isDefault: Bool = false) -> [String: Any] {
             ["Type": "Subtitle", "Index": index, "Codec": codec, "IsExternal": external, "Language": language, "Title": title, "DisplayTitle": "Track \(index)", "IsDefault": isDefault]

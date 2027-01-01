@@ -2,7 +2,9 @@ import SwiftUI
 import TVCore
 
 struct CacheSettingsView: View {
-    @State private var summary = MediaCache.shared.summary()
+    // Measured in the task below, off the main thread: `summary()` prunes the index and sweeps the
+    // cache folder, and running it here froze or killed the app as this page opened (#11663).
+    @State private var summary = MediaCache.Summary.empty
     @State private var confirmsClear = false
     @State private var clearing = false
     @State private var pluginBytes: Int64 = 0
@@ -308,7 +310,9 @@ struct CacheSettingsView: View {
             }.value
             await SubtitleResourceCache.shared.clear()
             MusicSongCache.shared.clear()
-            summary = MediaCache.shared.summary(); songs = SongCacheSummary(); clearing = false
+            // Off the main thread, like the first measure: `summary()` sweeps the folder (#11663).
+            summary = await Task.detached { MediaCache.shared.summary() }.value
+            songs = SongCacheSummary(); clearing = false
         }
     }
 }

@@ -250,22 +250,48 @@ public actor Emby {
     // MARK: Libraries as poster walls (#7237, #6322, #5154)
 
     /// The user's libraries with their pictures, for the server's home. Live TV, which doesn't list here, is left out.
+    /// A library the server keeps no picture for (#10551) borrows its first title's poster, as the servers' own
+    /// apps tile such a library from what is in it; only a few are asked after, so a long list of them can't
+    /// hold the home up, and one that won't answer keeps its placeholder instead of failing the page.
     public func mediaLibraries(_ server: AListServer) async throws -> [MediaLibrary] {
-        try await viewItems(server).compactMap { Self.library($0, server: server) }
+        var libraries = try await viewItems(server).compactMap { Self.library($0, server: server) }
+        // All at once: one after the other, a server with many such libraries kept its home waiting.
+        await withTaskGroup(of: (Int, URL?).self) { group in
+            for place in Self.artworkFallbackPlaces(libraries) {
+                let library = libraries[place]
+                group.addTask { (place, try? await self.titles(server, library: library, start: 0, limit: 1).titles.first?.file.artwork) }
+            }
+            for await (place, poster) in group {
+                guard let poster else { continue }
+                let library = libraries[place]
+                libraries[place] = MediaLibrary(id: library.id, name: library.name, kind: library.kind, artwork: poster)
+            }
+        }
+        return libraries
+    }
+
+    /// Where the libraries with no picture of their own are, at most `limit` of them: each is one more request.
+    static func artworkFallbackPlaces(_ libraries: [MediaLibrary], limit: Int = 12) -> [Int] {
+        Array(libraries.indices.filter { libraries[$0].artwork == nil && libraries[$0].listsTitles }.prefix(limit))
     }
 
     static func library(_ item: [String: Any], server: AListServer) -> MediaLibrary? {
         guard let id = item["Id"] as? String, let name = (item["Name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
         let kind = (item["CollectionType"] as? String ?? "").lowercased()
         guard kind != "livetv" else { return nil }
-        let tag = (item["ImageTags"] as? [String: Any])?["Primary"] as? String
-        return MediaLibrary(id: id, name: name, kind: kind, artwork: image(id, tag: tag, server: server, size: ("maxWidth", 640)))
+        // The tile is wide, as a library's thumb and backdrop are; a server that keeps only one of those for a
+        // library still has a picture for it (#10551).
+        let tags = item["ImageTags"] as? [String: Any]
+        let artwork = image(id, tag: tags?["Primary"] as? String, server: server, size: ("maxWidth", 640))
+            ?? image(id, tag: tags?["Thumb"] as? String, type: "Thumb", server: server, size: ("maxWidth", 640))
+            ?? image(id, tag: (item["BackdropImageTags"] as? [String])?.first, type: "Backdrop", server: server, size: ("maxWidth", 640))
+        return MediaLibrary(id: id, name: name, kind: kind, artwork: artwork)
     }
 
     /// An item's picture at the size it is drawn, not the original the server keeps: the server scales it. No token in the
     /// address: the poster loader sends the sign-in's (`MediaServerArtwork`), so history and backups never keep it.
-    static func image(_ id: String, tag: String?, server: AListServer, size: (name: String, pixels: Int)) -> URL? {
-        guard let tag, var image = URLComponents(string: server.address + "/Items/\(id)/Images/Primary") else { return nil }
+    static func image(_ id: String, tag: String?, type: String = "Primary", server: AListServer, size: (name: String, pixels: Int)) -> URL? {
+        guard let tag, !tag.isEmpty, var image = URLComponents(string: server.address + "/Items/\(id)/Images/\(type)") else { return nil }
         image.queryItems = [URLQueryItem(name: "tag", value: tag), URLQueryItem(name: size.name, value: String(size.pixels))]
         return image.url
     }
