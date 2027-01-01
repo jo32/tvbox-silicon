@@ -83,4 +83,17 @@ import Testing
         #expect(novel("https://a.example").key == novel("https://b.example").key && novel("https://a.example").key.hasPrefix("n:"))
     }
 
+    @Test func recapSearchDropsTheSeasonASourceListed() {
+        // A logged title keeps the source's season suffix; TMDB knows the work without it (#11646).
+        #expect(RecapTitles.searchName("JOJO的奇妙冒险 第五季") == "JOJO的奇妙冒险")
+        #expect(RecapTitles.searchName("蜘蛛侠：英雄无归") == "蜘蛛侠：英雄无归")
+        func result(_ id: Int, _ name: String, _ year: Int?) -> TMDBMatch.SearchResult {
+            TMDBMatch.SearchResult(mediaType: .tv, id: id, name: name, originalName: nil, year: year,
+                                   poster: nil, backdrop: nil, overview: nil, sources: 0)
+        }
+        let found = [result(1, "JOJO的奇妙冒险", 2012), result(2, "JOJO的奇妙冒险", 2024)]
+        #expect(RecapTitles.only(found, named: RecapTitles.searchName("JOJO的奇妙冒险 第五季"), year: 2012)?.id == 1)
+        #expect(RecapTitles.only(found, named: "JOJO的奇妙冒险", year: nil) == nil, "two of the name, no year: still not guessed")
+    }
+
 }
