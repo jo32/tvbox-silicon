@@ -2976,7 +2976,10 @@ private struct DoubanListView: View {
     }
     init(feed: DoubanCatalog.Feed, initial: [DoubanCatalog.Item]) {
         self.feed = feed
-        _items = State(initialValue: initial)
+        // The shelf's titles can come from a kept list, which never went through the parser's
+        // de-duplication: one title twice is one identity twice in the grid below (#11639).
+        var seen = Set<String>()
+        _items = State(initialValue: initial.filter { seen.insert($0.id).inserted })
     }
     var body: some View {
         ScrollView {
@@ -3041,6 +3044,10 @@ private struct DoubanListView: View {
         .background { DiscoverCanvas(poster: items.first?.cover) }
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .task { if items.isEmpty { await loadMore() } }
+        // Opening this list quits the app for one Mac viewer (#11639), with no log saying how far it
+        // got: this line, then a page line, then a title line, or none of them, separates the grid,
+        // the next page and a title's own page.
+        .onAppear { Diagnostics.shared.record(.info, "douban", "list=\(feed.rawValue) opened titles=\(items.count)") }
     }
     private var sortMenu: some View {
         Menu {
@@ -3110,7 +3117,13 @@ private struct DoubanListView: View {
             let fresh = page.filter { seen.insert($0.id).inserted }
             items += fresh
             ended = fresh.isEmpty
-        } catch { if !Task.isCancelled { failed = true } }
+            Diagnostics.shared.record(.info, "douban", "list=\(feed.rawValue) page titles=\(items.count) fresh=\(fresh.count)")
+        } catch {
+            if !Task.isCancelled {
+                failed = true
+                Diagnostics.shared.record(.warning, "douban", "list=\(feed.rawValue) page failed=\(String(reflecting: error))")
+            }
+        }
     }
 }
 
@@ -3133,12 +3146,14 @@ private struct DoubanTitleView: View {
             // The row already asked the TMDB Worker (DoubanMatchStore): its title opens at once.
             if let known = DoubanMatchStore.shared.entry(item.id).match {
                 match = known.catalogItem
+                Diagnostics.shared.record(.info, "douban", "title=\(item.id) matched=true kept=true")
                 looked = true
                 return
             }
             let results = (try? await TMDBMatch.search(DoubanCatalog.searchTitle(item))) ?? []
             guard !Task.isCancelled else { return }
             match = DoubanCatalog.match(item, in: results)?.catalogItem
+            Diagnostics.shared.record(.info, "douban", "title=\(item.id) matched=\(match != nil)")
             looked = true
         }
     }
