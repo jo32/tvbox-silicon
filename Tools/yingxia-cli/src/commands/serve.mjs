@@ -83,7 +83,7 @@ export default async function serve(argv) {
     const addresses = host === '0.0.0.0' ? lanAddresses() : [host];
     out(bold('Yingxia development server') + dim(` · cli ${version}`));
     out(`Serving ${cyan(folder)}`);
-    for (const address of addresses) out(`  ${green('→')} http://${address}:${port}/${encodeURIComponent(entry)}`);
+    for (const address of addresses) out(`  ${green('→')} http://${address.includes(':') ? `[${address}]` : address}:${port}/${encodeURIComponent(entry)}`);
     if (!addresses.length) out(yellow('  no network address found: is this computer on Wi-Fi or Ethernet?'));
     out(dim('Add that address in Yingxia › Settings › Subscriptions. Phone and computer must be on the same network.'));
     // `plain`, not the file on disk: a single spider's subscription exists only here, whatever tvbox.json sits beside it.

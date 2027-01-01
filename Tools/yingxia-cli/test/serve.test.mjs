@@ -72,3 +72,9 @@ test('serve replaces a stale yingxiaDev and prints an address that can be pasted
     assert.notEqual(config.yingxiaDev.token, 'stale');
     assert.equal(config.yingxiaDev.revision, 1);
 });
+
+test('serve brackets an IPv6 --host in the printed address', async t => {
+    const { until } = await serve(t, { 'tvbox.json': two }, 'tvbox.json', '--host', '::1');
+    const output = await until(/2 sources in tvbox\.json/);
+    assert.match(output, /http:\/\/\[::1\]:\d+\/tvbox\.json/);
+});
