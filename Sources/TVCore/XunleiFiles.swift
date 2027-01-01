@@ -25,7 +25,6 @@ actor XunleiFiles {
     static let listAction = "GET:/drive/v1/files"
     static let fileAction = "GET:/drive/v1/files/{fileID}"
     static let pageSize = 100
-    static let maxPages = 100
 
     private let session: URLSession
     private let load: @Sendable () -> XunleiAccount?
@@ -56,8 +55,12 @@ actor XunleiFiles {
     private var name: String { L10n.text("Xunlei") }
 
     func list(_ folder: String) async throws -> [CloudFile] {
+        // Following the page token until it runs out: a fixed page count silently dropped everything past it, as Quark's once did. A token that repeats would page for
+        // ever, so it stops the listing and says so in Diagnostics instead of passing a partial
+        // folder off as the whole of it.
         var files: [CloudFile] = [], page = ""
-        for _ in 0..<Self.maxPages {
+        var seen = Set<String>()
+        while true {
             let answer = try await call(Self.files, action: Self.listAction, query: [
                 "parent_id": folder == "0" ? "" : folder, "page_token": page, "limit": "\(Self.pageSize)",
                 "filters": #"{"phase":{"eq":"PHASE_TYPE_COMPLETE"},"trashed":{"eq":false}}"#, "with_audit": "true",
@@ -66,6 +69,10 @@ actor XunleiFiles {
             files += (answer["files"] as? [[String: Any]] ?? []).compactMap(Self.file)
             page = answer["next_page_token"] as? String ?? ""
             if page.isEmpty { break }
+            if !seen.insert(page).inserted {
+                Diagnostics.shared.record(.warning, "files", "xunlei listing stopped: page token repeated, folder may be incomplete")
+                break
+            }
         }
         return files
     }

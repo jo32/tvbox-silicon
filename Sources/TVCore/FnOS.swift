@@ -92,15 +92,25 @@ public actor FnOS {
         }
     }
 
-    /// A library's or folder's items, page by page, as fnOS's web app lists them.
+    /// A library's or folder's items, page by page, as fnOS's web app lists them, until a short
+    /// page or the answer's `total`: a fixed page count silently dropped everything past it, as Quark's once did. A server answering the same page again would page
+    /// for ever, so a repeat stops the listing and says so in Diagnostics instead of passing a
+    /// partial folder off as the whole of it.
     private func items(_ server: AListServer, _ scope: [String: Any]) async throws -> [CloudFile] {
         var files: [CloudFile] = [], page = 1
-        while page <= 50 {
+        var last: String?
+        while true {
             var body: [String: Any] = ["exclude_grouped_video": 1, "sort_type": "DESC", "sort_column": "create_time",
                                        "page_size": Self.pageSize, "page": page, "tags": ["type": Self.itemTypes]]
             body.merge(scope) { $1 }
             let answer = try await call(server, "/v/api/v1/item/list", body: body) as? [String: Any] ?? [:]
             let list = answer["list"] as? [[String: Any]] ?? []
+            let first = list.first?["guid"] as? String
+            if let first, first == last {
+                Diagnostics.shared.record(.warning, "files", "fnos listing stopped: page \(page) repeated, folder may be incomplete")
+                break
+            }
+            last = first
             files += list.compactMap { Self.file($0, server: server) }
             let total = (answer["total"] as? NSNumber)?.intValue ?? 0
             if list.count < Self.pageSize || page * Self.pageSize >= total { break }

@@ -29,9 +29,13 @@ actor Yun139Files {
 
     var name: String { L10n.text("China Mobile Cloud") }
 
+    /// Every file and folder of one folder, following the cursor until it runs out: a fixed page count silently dropped everything past it, as Quark's once did.
+    /// A cursor that repeats would page for ever, so it stops the listing and says so in
+    /// Diagnostics instead of passing a partial folder off as the whole of it.
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = [], cursor = ""
-        for _ in 0..<50 {
+        var seen = Set<String>()
+        while true {
             let answer = try await call("/file/list", body: [
                 "imageThumbnailStyleList": ["Small", "Large"], "orderBy": "updated_at", "orderDirection": "DESC",
                 "pageInfo": ["pageCursor": cursor, "pageSize": 100], "parentFileId": folder,
@@ -40,6 +44,10 @@ actor Yun139Files {
             files += (data["items"] as? [[String: Any]] ?? []).compactMap(Self.file)
             cursor = data["nextPageCursor"] as? String ?? ""
             if cursor.isEmpty { break }
+            if !seen.insert(cursor).inserted {
+                Diagnostics.shared.record(.warning, "files", "yun139 listing stopped: cursor repeated, folder may be incomplete")
+                break
+            }
         }
         return files
     }

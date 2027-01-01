@@ -40,17 +40,29 @@ actor GuangyaFiles {
 
     private var name: String { L10n.text("Guangya Cloud") }
 
+    /// Every file and folder of one folder, paging until a short page or the answer's `total`:
+    /// a fixed page count silently dropped everything past it, as Quark's once did. A server answering the same page again would page for ever, so a repeat stops the
+    /// listing and says so in Diagnostics instead of passing a partial folder off as the whole of it.
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = []
-        for page in 0..<100 {
+        var files: [CloudFile] = [], page = 0, received = 0
+        var last: String?
+        while true {
             let answer = try await call("/nd.bizuserres.s/v1/file/get_file_list", [
                 "parentId": Self.parent(folder), "page": page, "pageSize": Self.pageSize, "orderBy": 3, "sortType": 1,
             ])
             let data = answer["data"] as? [String: Any]
             let items = data?["list"] as? [[String: Any]] ?? []
+            let first = items.first.flatMap { Pan115Files.text($0["fileId"]) }
+            if let first, first == last {
+                Diagnostics.shared.record(.warning, "files", "guangya listing stopped: page \(page) repeated, folder may be incomplete")
+                break
+            }
+            last = first
+            received += items.count
             files += items.compactMap(Self.file)
             let total = Pan115Files.number(data?["total"]).map(Int.init) ?? 0
-            if items.count < Self.pageSize || (total > 0 && files.count >= total) { break }
+            if items.count < Self.pageSize || (total > 0 && received >= total) { break }
+            page += 1
         }
         return files
     }

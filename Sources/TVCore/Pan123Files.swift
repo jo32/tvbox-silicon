@@ -28,9 +28,15 @@ actor Pan123Files {
         try await listing(folder: "0", search: keywords, page: page, pages: 1, limit: size)
     }
 
-    private func listing(folder: String, search: String, page first: Int = 1, pages: Int = 50, limit: Int = Pan123Files.pageSize) async throws -> (files: [CloudFile], total: Int) {
-        var files: [CloudFile] = [], total = 0
-        for page in first..<(first + pages) {
+    /// A folder's (or a search's) files page by page until the answer's `Total` is in hand or it
+    /// says there is no next page: a fixed page count silently dropped everything past it, as Quark's once did. A search still asks for its one page (`pages`).
+    /// A server answering the same page again would never reach the total, so a repeat stops the
+    /// listing and says so in Diagnostics instead of passing a partial folder off as the whole of it.
+    private func listing(folder: String, search: String, page first: Int = 1, pages: Int? = nil, limit: Int = Pan123Files.pageSize) async throws -> (files: [CloudFile], total: Int) {
+        var files: [CloudFile] = [], total = 0, received = 0
+        var last: String?
+        for page in first... {
+            if let pages, page >= first + pages { break }
             let answer = try await call("/file/list/new", query: [
                 ("driveId", "0"), ("limit", "\(limit)"), ("next", "0"), ("orderBy", "file_id"), ("orderDirection", "desc"),
                 ("parentFileId", folder), ("trashed", "false"), ("SearchData", search), ("Page", "\(page)"),
@@ -38,9 +44,16 @@ actor Pan123Files {
             ])
             let data = answer["data"] as? [String: Any] ?? [:]
             let items = data["InfoList"] as? [[String: Any]] ?? []
+            let firstID = items.first.flatMap { Self.number($0["FileId"]) }.map(String.init)
+            if let firstID, firstID == last {
+                Diagnostics.shared.record(.warning, "files", "pan123 listing stopped: page \(page) repeated, folder may be incomplete")
+                break
+            }
+            last = firstID
+            received += items.count
             files += items.compactMap(Self.file)
-            total = Int(Self.number(data["Total"]) ?? Int64(files.count))
-            if items.isEmpty || (data["Next"] as? String) == "-1" || files.count >= total { break }
+            total = Int(Self.number(data["Total"]) ?? Int64(received))
+            if items.isEmpty || (data["Next"] as? String) == "-1" || received >= total { break }
         }
         return (files, total)
     }

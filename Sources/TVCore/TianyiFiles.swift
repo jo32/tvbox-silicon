@@ -35,16 +35,26 @@ actor TianyiFiles {
 
     private var name: String { L10n.text("Tianyi Cloud") }
 
+    /// Every file and folder of one folder, paging until a short page: a fixed page count silently dropped everything past it, as Quark's once did. A server answering
+    /// the same page again would page for ever, so a repeat stops the listing and says so in
+    /// Diagnostics instead of passing a partial folder off as the whole of it.
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = []
-        for page in 1...50 {
+        var files: [CloudFile] = [], page = 1
+        var last: String?
+        while true {
             let answer = try await call("/listFiles.action", [
                 ("folderId", folder), ("fileType", "0"), ("mediaAttr", "0"), ("iconOption", "5"), ("pageNum", "\(page)"),
                 ("pageSize", "\(Self.pageSize)"), ("recursive", "0"), ("orderBy", "filename"), ("descending", "false"),
             ])
             let listed = Self.files(answer)
+            if let first = listed.first?.id, first == last {
+                Diagnostics.shared.record(.warning, "files", "tianyi listing stopped: page \(page) repeated, folder may be incomplete")
+                break
+            }
+            last = listed.first?.id
             files += listed
             if listed.count < Self.pageSize { break }
+            page += 1
         }
         return files
     }

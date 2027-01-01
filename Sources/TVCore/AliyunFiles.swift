@@ -17,9 +17,8 @@ actor AliyunFiles {
     static let origin = "https://www.alipan.com"
     /// The app id the device signature is made for.
     static let signatureApp = "5dde4e1bdf9e4966b387ba58f4b3fdc3"
-    /// Files per listing request; a folder lists at most `maxPages` of them.
+    /// Files per listing request.
     static let pageSize = 100
-    static let maxPages = 100
 
     private let session: URLSession
     private let load: @Sendable () -> String
@@ -79,8 +78,12 @@ actor AliyunFiles {
         guard let place = try Self.place(folder, drives: drives) else {
             return drives.map { CloudFile(id: $0.id + ":root", name: $0.name, isFolder: true) }
         }
+        // Following the marker until it runs out: a fixed page count silently dropped everything past it, as Quark's once did. A marker that repeats would page for
+        // ever, so it stops the listing and says so in Diagnostics instead of passing a partial
+        // folder off as the whole of it.
         var files: [CloudFile] = [], marker = ""
-        for _ in 0..<Self.maxPages {
+        var seen = Set<String>()
+        while true {
             let answer = try await call("/adrive/v3/file/list", [
                 "drive_id": place.drive, "parent_file_id": place.file, "limit": Self.pageSize, "marker": marker, "all": false,
                 "fields": "*", "order_by": "name", "order_direction": "ASC", "url_expire_sec": 14400,
@@ -88,6 +91,10 @@ actor AliyunFiles {
             files += (answer["items"] as? [[String: Any]] ?? []).compactMap { Self.file($0, drive: place.drive) }
             marker = answer["next_marker"] as? String ?? ""
             if marker.isEmpty { break }
+            if !seen.insert(marker).inserted {
+                Diagnostics.shared.record(.warning, "files", "aliyun listing stopped: marker repeated, folder may be incomplete")
+                break
+            }
         }
         return files
     }

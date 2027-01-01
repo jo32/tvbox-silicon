@@ -34,14 +34,26 @@ actor Pan115Files {
 
     private var name: String { L10n.text("115 Cloud") }
 
+    /// Every file and folder of one folder, paging until the answer's `count` is in hand: a fixed page count silently dropped everything past it, as Quark's once did.
+    /// Without a count, a short page ends the folder. A server answering the same page again would
+    /// never reach the count, so a repeat stops the listing and says so in Diagnostics instead of
+    /// passing a partial folder off as the whole of it.
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = [], offset = 0
-        for _ in 0..<50 {
+        var last: String?
+        while true {
             let answer = try await call(URL(string: "https://webapi.115.com/files?aid=1&cid=\(folder)&o=user_ptime&asc=1&offset=\(offset)&show_dir=1&limit=\(Self.pageSize)&snap=0&natsort=0&record_open_time=1&format=json&fc_mix=0")!)
             let items = answer["data"] as? [[String: Any]] ?? []
+            let first = items.first.flatMap { Self.text($0["fid"]) ?? Self.text($0["cid"]) }
+            if let first, first == last {
+                Diagnostics.shared.record(.warning, "files", "pan115 listing stopped: page repeated at \(offset), folder may be incomplete")
+                break
+            }
+            last = first
             files += items.compactMap(Self.file)
             offset += items.count
-            if items.isEmpty || offset >= Self.number(answer["count"]).map(Int.init) ?? offset { break }
+            if items.count < Self.pageSize { break }
+            if let total = Self.number(answer["count"]).map(Int.init), offset >= total { break }
         }
         return files
     }

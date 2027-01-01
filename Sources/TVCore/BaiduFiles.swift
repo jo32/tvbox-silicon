@@ -70,12 +70,23 @@ actor BaiduFiles {
 
     private var name: String { L10n.text("Baidu Netdisk") }
 
+    /// Every file and folder of one folder, paging until a short page: a fixed page count silently dropped everything past it, as Quark's once did. A server answering
+    /// the same page again would page for ever, so a repeat stops the listing and says so in
+    /// Diagnostics instead of passing a partial folder off as the whole of it.
     func list(_ folder: String) async throws -> [CloudFile] {
-        var files: [CloudFile] = []
-        for page in 1...50 {
+        var files: [CloudFile] = [], page = 1
+        var last: String?
+        while true {
             let items = try await listing(folder, page: page)
+            let first = items.first?["path"] as? String
+            if let first, first == last {
+                Diagnostics.shared.record(.warning, "files", "baidu listing stopped: page \(page) repeated, folder may be incomplete")
+                break
+            }
+            last = first
             files += items.compactMap(Self.file)
             if items.count < Self.pageSize { break }
+            page += 1
         }
         return files
     }
