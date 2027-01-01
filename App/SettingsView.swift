@@ -5455,6 +5455,7 @@ struct DiagnosticsView: View {
     @State private var exportURL: URL?
     @State private var exporting = false
     @State private var selected: LogEntry?
+    @State private var confirmsClear = false
     private var filtered: [LogEntry] {
         entries.reversed().filter {
             (level == "all" || $0.level.rawValue == level) &&
@@ -5503,6 +5504,11 @@ struct DiagnosticsView: View {
         .screenBackdrop()
         .screenTitle(L10n.text("Diagnostic Logs"))
         .sheet(item: $selected) { entry in DiagnosticDetail(entry: entry) }
+        .confirmationDialog(L10n.text("Clear Logs"), isPresented: $confirmsClear) {
+            Button(L10n.text("Clear"), role: .destructive) { Task { await Diagnostics.shared.clear(); await refresh() } }
+        } message: {
+            Text(L10n.text("Clear every log, on disk included? This can't be undone."))
+        }
         .task {
             await refresh()
             while !Task.isCancelled {
@@ -5539,6 +5545,10 @@ struct DiagnosticsView: View {
                 #if !os(tvOS)
                 if let exportURL { ShareLink(item: exportURL) { Label(L10n.text("Share Logs"), menuIcon: "square.and.arrow.up") } }
                 #endif
+                Divider()
+                Button(role: .destructive) { confirmsClear = true } label: {
+                    Label(L10n.text("Clear Logs"), menuIcon: "trash")
+                }
             } label: {
                 Label(L10n.text(exporting ? "Exporting Logs…" : "Log Files"), systemImage: "doc.text")
             }.controlButton()

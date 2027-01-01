@@ -227,6 +227,8 @@
 "Refresh Logs" = "更新";
 
 "Export Logs" = "ログを書き出す";
+"Clear Logs" = "ログを消去";
+"Clear every log, on disk included? This can't be undone." = "ディスク上のログを含むすべてのログを消去しますか？この操作は取り消せません。";
 
 "Share Logs" = "ログを共有";
 

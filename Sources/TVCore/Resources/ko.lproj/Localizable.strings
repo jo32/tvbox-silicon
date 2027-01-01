@@ -228,6 +228,8 @@
 "Refresh Logs" = "로그 새로 고침";
 
 "Export Logs" = "로그 내보내기";
+"Clear Logs" = "로그 지우기";
+"Clear every log, on disk included? This can't be undone." = "디스크의 로그를 포함해 모든 로그를 지울까요? 이 작업은 되돌릴 수 없습니다.";
 
 "Share Logs" = "로그 공유";
 

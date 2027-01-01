@@ -118,6 +118,32 @@ public final class Diagnostics: @unchecked Sendable {
         }
     }
 
+    /// Empties the logs: what is waiting to be written, the viewer's lines, the files on disk and the last export.
+    /// Another process's lines in the files go too: they are removed, not trimmed, and the next event starts a fresh
+    /// runtime-0. A viewer or an export already made keeps what it holds.
+    public func clear() async {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                self.lock.lock()
+                self.pending.removeAll(keepingCapacity: true)
+                self.dropped = 0
+                self.lock.unlock()
+                self.reportedDropped = 0
+                self.recent.removeAll(keepingCapacity: true)
+                self.fileError = nil
+                self.retryAfter = .distantPast
+                try? self.handle?.close()
+                self.handle = nil
+                self.size = 0
+                let manager = FileManager.default
+                for index in 0..<self.fileCount { try? manager.removeItem(at: self.file(index)) }
+                try? manager.removeItem(at: self.directory.appendingPathComponent("diagnostics-export.jsonl"))
+                self.record(.info, "logging", "Logs cleared")
+                continuation.resume()
+            }
+        }
+    }
+
     private func file(_ index: Int) -> URL { directory.appendingPathComponent("runtime-\(index).jsonl") }
 
     private func drain() {

@@ -227,6 +227,8 @@
 "Refresh Logs" = "重新整理";
 
 "Export Logs" = "匯出日誌";
+"Clear Logs" = "清空日誌";
+"Clear every log, on disk included? This can't be undone." = "清空全部日誌，包括磁碟上的日誌檔案？此操作無法復原。";
 
 "Share Logs" = "分享日誌";
 

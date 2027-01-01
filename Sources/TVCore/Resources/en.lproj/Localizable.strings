@@ -228,6 +228,8 @@
 "Refresh Logs" = "Refresh Logs";
 
 "Export Logs" = "Export Logs";
+"Clear Logs" = "Clear Logs";
+"Clear every log, on disk included? This can't be undone." = "Clear every log, on disk included? This can't be undone.";
 
 "Share Logs" = "Share Logs";
 
