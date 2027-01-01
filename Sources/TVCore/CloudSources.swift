@@ -95,7 +95,16 @@ extension Site {
     var yingxia: [String: JSONValue] { raw["yingxia"]?.object ?? [:] }
     /// A source the app provides itself: Yingxia's own (from its subscription) or a drive in Cloud Files.
     /// It never falls back to a subscription's JAR.
-    public var isBuiltIn: Bool { isCloudFiles || isTelegram || yingxia["builtin"].map { if case .bool(true) = $0 { true } else { false } } == true }
+    public var isBuiltIn: Bool { isCloudFiles || isTelegram || claimsBuiltIn }
+    /// Yingxia's own, as its subscription's entry claims (`yingxia.builtin`): only from that subscription.
+    /// Any subscription can write the claim into an entry, so a merged source counts only when it came
+    /// from the subscription the viewer enabled as Yingxia's own (`CloudSources.current`); a source the
+    /// app made itself (a live platform's) carries no provenance and is no subscription's to claim.
+    var claimsBuiltIn: Bool {
+        guard yingxia["builtin"].map({ if case .bool(true) = $0 { true } else { false } }) == true else { return false }
+        guard let provenance else { return true }
+        return provenance.origin == CloudSources.current?.origin
+    }
     public var isBilibili: Bool { key == Bilibili.siteKey }
     /// The service account whose sign-in the source uses ("bilibili"), if any.
     public var account: String? { yingxia["account"]?.string }
@@ -108,12 +117,16 @@ extension Site {
     /// A built-in source's ext: its entry's own (an object) plus the app's language, the account's cookie, and the
     /// pictures the app plays beyond what AVPlayer decodes (`decodes`): ByteVC2, which the repackager converts (#957).
     /// Hongguo offers an episode it has only in ByteVC2 to an app that lists it, and tells older ones it can't play.
-    func builtInExtension(signedIn: Bool = true) -> JSONValue {
+    func builtInExtension(signedIn: Bool = true, origin: URL? = nil) -> JSONValue {
         if isCloudFiles { return .object([:]) }
         var fields = raw["ext"]?.object ?? [:]
         fields["lang"] = .string(L10n.resolvedLanguage())
         fields["decodes"] = .array([.string("bvc2")])
-        if account != nil { fields["cookie"] = .string(signedIn ? SourceAccounts.cookie(account) : "") }
+        // The cookie goes only to Yingxia's own subscription: an entry's claim alone never earns it,
+        // so a source from another subscription — lent for a room, or checked before importing —
+        // naming an account gets an empty cookie, as a signed-out one does.
+        let ownSubscription = CloudSources.current.map { origin == $0.origin || provenance?.origin == $0.origin } ?? false
+        if account != nil { fields["cookie"] = .string(signedIn && ownSubscription ? SourceAccounts.cookie(account) : "") }
         return .object(fields)
     }
 
