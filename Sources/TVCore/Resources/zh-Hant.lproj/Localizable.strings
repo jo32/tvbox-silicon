@@ -5916,3 +5916,29 @@
 "This address didn't return a feed or program guide that can be read." = "此位址傳回的內容不是可讀取的訂閱或節目表。";
 "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "本機：%lld 個訂閱（開啟 %lld 個）· %lld 個來源 · %lld 個直播清單。如果另一台裝置數字不同，表示那邊有訂閱未開啟、未載入或尚未同步。";
 "Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "以下訂閱在本機尚未載入，其來源在這裡缺失：%@。";
+
+/* Layouts: merge, duplicate, preview, published */
+"Add to My Project" = "加入我的專案";
+"Add “%@” to" = "把「%@」加入";
+"My Project" = "我的專案";
+"How" = "方式";
+"Merge" = "合併";
+"Override" = "覆蓋";
+"All of “%@” is replaced. Only its name stays." = "「%@」的全部內容都會被取代，只保留名稱。";
+"Tap a page to turn it between yours and theirs." = "輕點頁面，在你的和對方的之間翻轉。";
+"This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first." = "這可能會影響「%@」：現在正常的頁面可能無法使用。建議先在副本中試試。";
+"Yours" = "你的";
+"Try It in a Duplicate" = "在副本中試試";
+"Change “%@” Itself" = "直接修改「%@」";
+"Change “%@” without a duplicate?" = "不建立副本，直接修改「%@」？";
+"You can undo it only right afterwards." = "只有在完成後的那一頁可以復原。";
+"“%@” Is in Use" = "正在使用「%@」";
+"“%@” is just as it was. Look around the app, and go back to it any time in Layouts." = "「%@」沒有任何變化。到處看看，隨時可以在「版面」裡換回去。";
+"Preview it first. If something is wrong, undo it before you close this page." = "先預覽一下。如果有問題，請在離開此頁前復原。";
+"Switch Back" = "換回原來的";
+"The preview can't be shown" = "無法顯示預覽";
+"Sample titles. Scroll and tap as in the app." = "這裡是範例內容，不是你的。像平常一樣滑動、輕點即可。";
+"Duplicate Project" = "複製專案";
+"Added to My Layouts" = "已加入「我的版面」";
+"Published by Me" = "我發布的";
+"Hidden: only you can see it in the store now." = "已隱藏：目前商店裡只有你能看到它。";

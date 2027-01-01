@@ -12,7 +12,8 @@ enum LayoutPick: Hashable, Identifiable {
         switch self {
         case .standard, .example: nil
         case .mine(let item): PlayerLayoutLibrary.shared.items.first { $0.id == item.id }
-        case .store(let layout): PlayerLayoutLibrary.shared.item(store: layout.id)
+        // What the viewer published is the one they made it from.
+        case .store(let layout): PlayerLayoutLibrary.shared.item(store: layout.id) ?? LayoutShop.shared.mine(layout.id)?.local.flatMap { id in PlayerLayoutLibrary.shared.items.first { $0.id == id } }
         }
     }
     @MainActor var name: String { switch self { case .standard: L10n.text("Standard"); case .example: LayoutProject.example?.info.name ?? ""; case .mine(let item): (self.item ?? item).displayName; case .store(let layout): layout.name } }
@@ -42,7 +43,7 @@ enum LayoutPick: Hashable, Identifiable {
         return LayoutShots.order.filter(drawn.contains)
     }
     /// Whether one's own may be made from it: what others publish says so itself.
-    @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || LayoutShop.shared.known(item.store!)?.copies == true; case .store(let layout): layout.copies || layout.local != nil } }
+    @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || LayoutShop.shared.known(item.store!)?.copies == true; case .store(let layout): layout.copies || LayoutShop.shared.mine(layout.id) != nil } }
     /// Pictures from the store; those of any other are taken here.
     var sent: [LayoutStore.Shot]? { switch self { case .standard, .example: nil; case .mine(let item): item.shots; case .store(let layout): layout.shots } }
     @MainActor func project() async throws -> LayoutProject {
@@ -228,6 +229,8 @@ struct LayoutButtonStyle: ButtonStyle {
         published = mine.layouts; liked = Set(mine.liked)
     }
     func known(_ id: String) -> LayoutStore.Layout? { (themes + popular + fresh + published).first { $0.id == id } }
+    /// The viewer's own, in the store.
+    func mine(_ id: String) -> LayoutStore.Layout? { published.first { $0.id == id } }
     func published(_ item: PlayerLayoutLibrary.Item) -> LayoutStore.Layout? { published.first { $0.local == item.id } }
     func like(_ id: String, _ on: Bool) async throws {
         if on { liked.insert(id) } else { liked.remove(id) }
@@ -240,9 +243,17 @@ struct LayoutButtonStyle: ButtonStyle {
         let library = PlayerLayoutLibrary.shared
         guard case .store(let layout) = pick else { return library.choose(pick.item?.id) }
         var item = pick.item
-        if item?.storeVersion != layout.version { item = try await library.install(layout) }
+        if item?.isOwn != true, item?.storeVersion != layout.version { item = try await library.install(layout) }
         library.choose(item?.id)
         if AccountStore.shared.signedIn { Task { try? await AccountStore.shared.usedLayout(layout.id) } }
+    }
+    /// Takes `pick` into one of the viewer's own, or into a duplicate of it, and puts that in use.
+    static func take(_ pick: LayoutPick, into id: String, _ way: PlayerLayoutLibrary.Taking, duplicate: Bool) async throws -> PlayerLayoutLibrary.Item {
+        let library = PlayerLayoutLibrary.shared, project = try await pick.project()
+        let origin: String? = if case .store(let layout) = pick, shared.mine(layout.id) == nil { layout.id } else { pick.item?.copyOf ?? pick.item?.store }
+        let item = try await library.take(project, named: pick.name, from: origin, into: id, way, duplicate: duplicate)
+        library.choose(item.id)
+        return item
     }
     /// A layout of one's own that starts as `pick` is.
     static func copy(_ pick: LayoutPick, named name: String) async throws -> PlayerLayoutLibrary.Item {

@@ -442,7 +442,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         return items.first { $0.id == id }!
     }
     public func item(store id: String) -> Item? { items.first { $0.store == id } }
-    private func put(_ item: Item) {
+    func put(_ item: Item) {
         if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
         save()
     }

@@ -5918,3 +5918,29 @@
 "This address didn't return a feed or program guide that can be read." = "This address didn't return a feed or program guide that can be read.";
 "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet.";
 "Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "Subscriptions that haven't loaded on this device, so their sources are missing here: %@.";
+
+/* Layouts: merge, duplicate, preview, published */
+"Add to My Project" = "Add to My Project";
+"Add “%@” to" = "Add “%@” to";
+"My Project" = "My Project";
+"How" = "How";
+"Merge" = "Merge";
+"Override" = "Override";
+"All of “%@” is replaced. Only its name stays." = "All of “%@” is replaced. Only its name stays.";
+"Tap a page to turn it between yours and theirs." = "Tap a page to turn it between yours and theirs.";
+"This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first." = "This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first.";
+"Yours" = "Yours";
+"Try It in a Duplicate" = "Try It in a Duplicate";
+"Change “%@” Itself" = "Change “%@” Itself";
+"Change “%@” without a duplicate?" = "Change “%@” without a duplicate?";
+"You can undo it only right afterwards." = "You can undo it only right afterwards.";
+"“%@” Is in Use" = "“%@” Is in Use";
+"“%@” is just as it was. Look around the app, and go back to it any time in Layouts." = "“%@” is just as it was. Look around the app, and go back to it any time in Layouts.";
+"Preview it first. If something is wrong, undo it before you close this page." = "Preview it first. If something is wrong, undo it before you close this page.";
+"Switch Back" = "Switch Back";
+"The preview can't be shown" = "The preview can't be shown";
+"Sample titles. Scroll and tap as in the app." = "Sample titles. Scroll and tap as in the app.";
+"Duplicate Project" = "Duplicate Project";
+"Added to My Layouts" = "Added to My Layouts";
+"Published by Me" = "Published by Me";
+"Hidden: only you can see it in the store now." = "Hidden: only you can see it in the store now.";
