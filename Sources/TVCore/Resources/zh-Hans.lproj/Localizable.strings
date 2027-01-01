@@ -990,6 +990,7 @@
 "Demo" = "小样";
 "Other Version" = "其他版本";
 "Unknown format" = "未知格式";
+"Hi-Res first" = "Hi-Res 优先";
 "Lossless first" = "无损优先";
 "Lossless only" = "仅无损";
 "High (320 kbps)" = "高（320 kbps）";
@@ -2249,7 +2250,7 @@
 "%@ before the end" = "结束前 %@";
 "Clear Intro and Outro" = "清除片头片尾时间";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "无损优先会在所有渠道都没有无损音频时，播放最佳的有损音频并标明音质。仅限无损则会停止播放。";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "“Hi-Res 优先”会先让提供 24-bit 或 48 kHz 以上无损的渠道提供 Hi-Res，没有时再用无损。“无损优先”在没有渠道提供无损音频时，会播放最好的有损版本并加以标注；“仅无损”则停止播放。";
 
 "The video servers could not be reached. Try again later." = "无法连接视频服务器，请稍后重试。";
 

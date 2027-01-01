@@ -991,6 +991,7 @@
 "Demo" = "Demo";
 "Other Version" = "Other Version";
 "Unknown format" = "Unknown format";
+"Hi-Res first" = "Hi-Res first";
 "Lossless first" = "Lossless first";
 "Lossless only" = "Lossless only";
 "High (320 kbps)" = "High (320 kbps)";
@@ -2249,7 +2250,7 @@
 "%@ before the end" = "%@ before the end";
 "Clear Intro and Outro" = "Clear Intro and Outro";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.";
 
 "The video servers could not be reached. Try again later." = "The video servers could not be reached. Try again later.";
 

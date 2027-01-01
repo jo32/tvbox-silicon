@@ -139,6 +139,8 @@ public struct MusicAudioFormat: Hashable, Codable, Sendable {
         self.codec = codec; self.sampleRate = sampleRate; self.bitDepth = bitDepth; self.bitrate = bitrate
     }
     public var isLossless: Bool { codec.isLossless }
+    /// Hi-Res lossless: beyond CD, 24-bit or above 48 kHz (#10530).
+    public var isHiRes: Bool { isLossless && ((bitDepth ?? 0) >= 24 || (sampleRate ?? 0) > 48_000) }
 
     /// "FLAC · 16-bit / 44.1 kHz", "MP3 · 320 kbps"; only what was read.
     public var label: String {
@@ -261,12 +263,15 @@ public struct ResolvedMusicStream: Hashable, Sendable {
 /// What a channel is asked for: its lossless audio, or lossy audio at 320 or 128 kbps, which
 /// costs far less data to stream.
 public enum MusicAudioQuality: String, Codable, Sendable, Equatable {
+    case hiRes
     case lossless
     case high
     case standard
 }
 
 public enum MusicQualityPreference: String, Codable, Sendable, CaseIterable {
+    /// Hi-Res lossless when any channel has it within the budget, otherwise lossless, then the best lossy stream, marked (#10530).
+    case hiResPreferred
     /// Lossless when any channel has it within the budget, otherwise the best lossy stream, marked.
     case losslessPreferred
     case losslessOnly
@@ -276,6 +281,7 @@ public enum MusicQualityPreference: String, Codable, Sendable, CaseIterable {
     case standard
     public var name: String {
         switch self {
+        case .hiResPreferred: L10n.text("Hi-Res first")
         case .losslessPreferred: L10n.text("Lossless first")
         case .losslessOnly: L10n.text("Lossless only")
         case .high: L10n.text("High (320 kbps)")
@@ -285,13 +291,14 @@ public enum MusicQualityPreference: String, Codable, Sendable, CaseIterable {
     /// The tier every channel is asked for.
     public var requested: MusicAudioQuality {
         switch self {
+        case .hiResPreferred: .hiRes
         case .losslessPreferred, .losslessOnly: .lossless
         case .high: .high
         case .standard: .standard
         }
     }
     /// Whether the viewer asked for lossless; the lossy choices play it only as a last resort.
-    public var wantsLossless: Bool { requested == .lossless }
+    public var wantsLossless: Bool { requested == .lossless || requested == .hiRes }
 }
 
 /// One channel tried for a track, and how it went; the player's channel list shows these.

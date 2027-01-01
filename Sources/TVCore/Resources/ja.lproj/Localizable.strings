@@ -989,6 +989,7 @@
 "Demo" = "デモ";
 "Other Version" = "別バージョン";
 "Unknown format" = "不明な形式";
+"Hi-Res first" = "ハイレゾ優先";
 "Lossless first" = "ロスレス優先";
 "Lossless only" = "ロスレスのみ";
 "High (320 kbps)" = "高（320 kbps）";
@@ -2245,7 +2246,7 @@
 "%@ before the end" = "終了の %@ 前";
 "Clear Intro and Outro" = "オープニングとエンディングを消去";
 
-"Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "「ロスレス優先」は、どのチャンネルにもロスレス音源がない場合、最良の非可逆音源をその音質と明示して再生します。「ロスレスのみ」では再生を停止します。";
+"Hi-Res first asks for 24-bit or above-48 kHz lossless where a channel has it, then lossless. Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead." = "「ハイレゾ優先」は、24-bit または 48 kHz を超えるロスレスがあるチャンネルではそれを要求し、なければロスレスを使います。「ロスレス優先」は、ロスレス音声のあるチャンネルがないとき、最良の非可逆圧縮音声をその旨を表示して再生します。「ロスレスのみ」は再生しません。";
 
 "The video servers could not be reached. Try again later." = "動画サーバーに接続できませんでした。時間をおいてもう一度お試しください。";
 
