@@ -121,7 +121,7 @@ import TVCore
             (rank[entry.level.rawValue] ?? 1) >= wanted && (category.map { entry.category.lowercased().contains($0) } ?? true)
         }
         let time = DateFormatter()
-        time.locale = Locale(identifier: "en_US_POSIX"); time.dateFormat = "HH:mm:ss"
+        time.locale = Locale(identifier: "en_US_POSIX"); time.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let lines = entries.suffix(limit).map { entry in
             JSONValue.str("\(time.string(from: entry.date)) \(entry.level.rawValue) \(entry.category): \(AgentToolKit.clip(entry.message, 300))")
         }
