@@ -3396,6 +3396,7 @@
 "Lyrics Text Size" = "歌词文字大小";
 
 // Sources library (Sources tab)
+"%@ file" = "%@ 文件";
 "%lld connected" = "已连接 %lld 个";
 "%lld drives connected" = "已连接 %lld 个网盘";
 "%lld live" = "%lld 个直播";

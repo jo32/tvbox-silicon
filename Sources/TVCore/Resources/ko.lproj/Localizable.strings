@@ -3390,6 +3390,7 @@
 "Lyrics Text Size" = "가사 텍스트 크기";
 
 // Sources library (Sources tab)
+"%@ file" = "%@ 파일";
 "%lld connected" = "%lld개 연결됨";
 "%lld drives connected" = "드라이브 %lld개 연결됨";
 "%lld live" = "라이브 %lld개";
