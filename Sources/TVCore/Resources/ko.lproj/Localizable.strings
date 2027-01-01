@@ -5710,7 +5710,7 @@
 "Music Player" = "음악 플레이어";
 "Title Page" = "작품 페이지";
 "The page “%@” shows the standard layout. %@" = "‘%@’ 페이지는 표준 레이아웃으로 표시됩니다. %@";
-"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "레이아웃은 네트워크, 파일, 계정을 사용할 수 없습니다. 플레이어 레이아웃은 무엇을 시청하는지 알 수 없습니다. 페이지 레이아웃은 기록, 즐겨찾기, 다운로드, 책장을 볼 수 있지만 어디로도 보낼 수 없습니다.";
+"A layout can't use the network, your files or your accounts. A player layout can see the name and cover of what is playing. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "레이아웃은 네트워크, 파일, 계정을 사용할 수 없습니다. 플레이어 레이아웃은 재생 중인 작품의 이름과 표지를 볼 수 있습니다. 페이지 레이아웃은 기록, 즐겨찾기, 다운로드, 책장을 볼 수 있지만 어디로도 보낼 수 없습니다.";
 "The layout's script failed: %@" = "레이아웃 스크립트 오류: %@";
 "The layout's script took too long." = "레이아웃 스크립트 실행이 너무 오래 걸렸습니다.";
 "The layout has no Back button." = "이 레이아웃에는 뒤로 버튼이 없습니다.";

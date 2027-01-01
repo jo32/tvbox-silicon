@@ -8,11 +8,13 @@ extension PageData {
     /// Questions about what is on this device are answered at once, and again whenever the answer changes; the others ask TMDB or a music catalog.
     static let here = ["watch.history", "watch.continue", "watch.favorites", "watch.following", "live.favorites", "live.recent", "downloads.list",
                        "music.now", "music.recent", "music.liked", "music.playlists", "music.playlist", "books.shelf", "comics.shelf", "item.saved", "app.sections"]
-    static let away = ["explore.list", "explore.search", "explore.filter", "explore.title", "explore.season", "explore.people", "explore.person", "music.search", "page.items"]
+    static let away = ["explore.list", "explore.search", "explore.filter", "explore.title", "explore.season", "explore.people", "explore.person",
+                       "explore.ratings", "explore.calendar", "explore.upcoming", "explore.douban", "explore.brands", "yingxia.popular", "yingxia.commented", "yingxia.audience", "yingxia.notes", "music.search", "page.items"]
 
     /// The answer of a question about this device; nil for the others. `changed` is told once, when another one would come now.
     func follow(_ name: String, _ options: [String: JSONValue], changed: @escaping @MainActor @Sendable () -> Void) throws -> JSONValue? {
         guard samples == nil, Self.here.contains(name), let store else { return nil }
+        if name == "watch.following" { Self.readSchedules(store) }
         return try withObservationTracking { Result { try local(name, options, store) } } onChange: { Task { @MainActor in changed() } }.get()
     }
 
@@ -31,7 +33,9 @@ extension PageData {
         case "watch.history": return list(store.visibleHistory.prefix(min(200, most)).map(item))
         case "watch.continue": return list(store.continueWatching.prefix(most).map(item))
         case "watch.favorites": return list(store.homeFavorites.prefix(most).compactMap(item))
-        case "watch.following": return list(store.followedShows.shows.prefix(most).map { item($0.catalogItem) })
+        case "watch.following": return list(store.followedShows.shows.prefix(most).map { show in
+            .object((item(show.catalogItem).object ?? [:]).merging(["next": next(show.id)]) { $1 })
+        })
         case "live.favorites":
             guard !hidden.contains(.live) else { return list([]) }
             return list(store.visibleFavorites(.live).prefix(most).compactMap { if case .live(let channel) = $0 { self.channel(channel, "favorite") { [weak store] in store?.watchFavorite(channel) } } else { nil } })
@@ -133,7 +137,7 @@ extension PageData {
     private func person(_ id: Int?, _ name: String, _ role: String?, _ picture: URL?) -> JSONValue {
         let key = id.map { "person/\($0)" }
         if let id, let key { opens[key] = { [weak self] in self?.push(Route { AnyView(DiscoverPersonView(id: id, name: name, profile: picture)) }) } }
-        return .object(["id": text(key), "name": .string(name), "role": text(role), "poster": named.name(picture)])
+        return .object(["id": text(key), "kind": .string("person"), "name": .string(name), "role": text(role), "poster": named.name(picture)])
     }
     private func item(_ one: TMDBMatch.Candidate) -> JSONValue {
         item(TMDBCatalog.Item(id: one.id, mediaType: one.mediaType, name: one.name, originalName: one.originalName ?? one.name, year: one.year, overview: one.overview ?? "", poster: one.poster, backdrop: nil, rating: nil, genreIDs: []))
@@ -152,11 +156,12 @@ extension PageData {
         case "explore.list":
             let asked = options["list"]?.string ?? ""
             guard let feed = TMDBCatalog.Feed(rawValue: asked) else { throw Refusal("There is no list “\(asked)”. The lists are: \(TMDBCatalog.Feed.allCases.map(\.rawValue).joined(separator: ", ")).") }
-            let found = try await TMDBCatalog.page(feed, page: page)
+            let found = try await list(feed, page)
             return list(found.items.map(item), ["page": .number(Double(found.page)), "pages": .number(Double(found.totalPages))])
         case "explore.search":
             guard !words.isEmpty else { throw Refusal("explore.search needs a query.") }
-            return pages(try await TMDBCatalog.search(query: words, kind: options["kind"]?.string == "tv" ? .tv : .movie, page: page))
+            let kind: TMDBCatalog.SearchKind = options["kind"]?.string == "tv" ? .tv : .movie
+            return pages(try await fetched("search|\(kind)|\(page)|\(words.lowercased())", 600) { try await TMDBCatalog.search(query: words, kind: kind, page: page) })
         case "explore.filter":
             let kind: TMDBCatalog.SearchKind = options["kind"]?.string == "tv" ? .tv : .movie
             let genres = (options["genres"]?.array?.compactMap(\.string) ?? [options["genres"]?.string].compactMap { $0 }).map { $0.lowercased().replacingOccurrences(of: " ", with: "_") }
@@ -165,18 +170,20 @@ extension PageData {
             var filter = TMDBCatalog.Filter()
             filter.kind = kind; filter.matchAllGenres = true; filter.genres = Set(genres.compactMap { kind == .movie ? known[$0]?.movie : known[$0]?.tv })
             filter.originalLanguage = String((options["language"]?.string ?? "").prefix(5)).lowercased()
-            filter.from = options["from"]?.int.map(String.init) ?? ""; filter.to = options["to"]?.int.map(String.init) ?? ""
-            filter.minRuntime = options["minMinutes"]?.int.map(String.init) ?? ""; filter.maxRuntime = options["maxMinutes"]?.int.map(String.init) ?? ""
+            func within(_ key: String, _ range: ClosedRange<Int>) -> String { options[key]?.int.map { String(min(range.upperBound, max(range.lowerBound, $0))) } ?? "" }
+            filter.from = within("from", 1870...2100); filter.to = within("to", 1870...2100)
+            filter.minRuntime = within("minMinutes", 0...1000); filter.maxRuntime = within("maxMinutes", 0...1000)
             switch options["sort"]?.string {
             case "rating": filter.sort = "vote_average.desc"; filter.votes = 200
             case "newest": filter.sort = "date.desc"; filter.votes = 10
             case nil, "popular": break
             case let other?: throw Refusal("There is no sort “\(other)”: popular, rating or newest.")
             }
-            return pages(try await TMDBCatalog.search(kind: kind, page: page, filter: filter))
+            let asked = filter, key = ["filter", "\(kind)", "\(page)", genres.sorted().joined(separator: ","), filter.originalLanguage, filter.from, filter.to, filter.minRuntime, filter.maxRuntime, filter.sort].joined(separator: "|")
+            return pages(try await fetched(key, 600) { try await TMDBCatalog.search(kind: kind, page: page, filter: asked) })
         case "explore.title":
-            let (kind, id) = try title(asked(options)), one = try await TMDBMatch.details(kind, id: id, season: nil)
-            let about = item(TMDBCatalog.Item(id: one.id, mediaType: one.mediaType, name: one.name, originalName: one.originalName, year: one.year, overview: one.overview, poster: one.poster, backdrop: one.backdrop, rating: one.rating, genreIDs: [], date: one.date))
+            let (kind, id) = try title(asked(options)), one = try await fetched("title|\(kind.rawValue):\(id)", 3600) { try await TMDBMatch.details(kind, id: id, season: nil) }
+            let about = item(TMDBCatalog.Item(id: one.id, mediaType: one.mediaType, name: one.name, originalName: one.originalName, year: one.year, overview: one.overview, poster: one.poster, backdrop: one.backdrop, rating: one.rating, genreIDs: [], date: one.date, ratings: one.ratings))
             var all = about.object ?? [:]
             all["genres"] = .string(one.genres.joined(separator: " / ")); all["genreList"] = .array(one.genres.map(JSONValue.string))
             all["originalName"] = .string(one.originalName); all["tagline"] = text(one.tagline); all["date"] = text(one.date); all["status"] = text(one.status)
@@ -192,19 +199,19 @@ extension PageData {
             return .object(all)
         case "explore.season":
             let (kind, id) = try title(asked(options))
-            guard kind == .tv, let number = options["season"]?.int else { throw Refusal("explore.season needs a series' id and a season's number.") }
-            let found = try await TMDBMatch.details(kind, id: id, season: number).season
+            guard kind == .tv, let number = options["season"]?.int, 0...500 ~= number else { throw Refusal("explore.season needs a series' id and a season's number.") }
+            let found = try await fetched("season|\(id)|\(number)", 3600) { try await TMDBMatch.details(kind, id: id, season: number).season }
             return list((found?.episodes ?? []).map { one in
                 .object(["number": .number(Double(one.number)), "name": .string(one.name), "overview": .string(one.overview), "date": text(one.airDate), "minutes": one.runtime.map(JSONValue.number) ?? .null,
                          "rating": one.rating.flatMap { $0 > 0 ? .number($0) : nil } ?? .null, "poster": named.name(one.still), "backdrop": named.name(one.still)])
             }, ["name": .string(found?.name ?? ""), "overview": .string(found?.overview ?? ""), "poster": named.name(found?.poster)])
         case "explore.people":
-            guard words.isEmpty else { return list(try await TMDBCatalog.search(query: words, kind: .person, page: page).people.map { person($0.id, $0.name, $0.department, $0.profile) }) }
-            return list(try await TMDBCatalog.collections().people.map { person($0.id, $0.name, nil, $0.profile) })
+            guard words.isEmpty else { return list(try await fetched("people|\(page)|\(words.lowercased())", 600) { try await TMDBCatalog.search(query: words, kind: .person, page: page) }.people.map { person($0.id, $0.name, $0.department, $0.profile) }) }
+            return list(try await collections().people.map { person($0.id, $0.name, nil, $0.profile) })
         case "explore.person":
             let key = asked(options)
             guard key.hasPrefix("person/"), let id = Int(key.dropFirst(7)) else { throw Refusal("“\(key)” isn't a person: their id is that of someone in cast, crew or explore.people.") }
-            let one = try await TMDBCatalog.person(id)
+            let one = try await fetched("person|\(id)", 3600) { try await TMDBCatalog.person(id) }
             return .object((person(one.id, one.name, one.department, one.profile).object ?? [:]).merging(["overview": .string(one.biography), "birthday": text(one.birthday), "birthplace": text(one.birthplace),
                 "items": .array(one.works.prefix(100).map { work in .object((item(work.item).object ?? [:]).merging(["role": text(work.roles.joined(separator: " / "))]) { $1 }) })]) { $1 })
         case "music.search":
@@ -213,10 +220,14 @@ extension PageData {
             let asked = options["kind"]?.string ?? "songs"
             guard let kind = MusicSearchKind.filters.first(where: { $0.rawValue == asked }) else { throw Refusal("There is no kind “\(asked)”: songs, artists, albums or playlists.") }
             // One for each question: two asked together don't end each other.
-            let model = MusicSearchModel(kind: kind)
-            model.search(words, kind: kind, immediately: true)
-            try await Task.sleep(for: .milliseconds(300))
-            for _ in 0..<60 where model.busy { try await Task.sleep(for: .milliseconds(250)) }
+            let model = try await fetched("music|\(asked)|\(words.lowercased())", 600) {
+                let model = MusicSearchModel(kind: kind)
+                model.search(words, kind: kind, immediately: true)
+                try await Task.sleep(for: .milliseconds(300))
+                for _ in 0..<60 where model.busy { try await Task.sleep(for: .milliseconds(250)) }
+                guard !model.failed else { throw URLError(.cannotLoadFromNetwork) }
+                return model
+            }
             guard kind.collectionKind != nil else {
                 let tracks = Array(model.results.prefix(100))
                 return list(songs(tracks, "found/\(asked)/\(words)") { [weak store] in store?.music.play(MusicQueue(tracks: tracks, start: $0)) })
@@ -226,6 +237,9 @@ extension PageData {
                 opens[id] = { [weak self] in self?.push(Route { AnyView(MusicCollectionView(collection: one)) }) }
                 return .object(["id": .string(id), "name": .string(ContentText.display(one.title)), "artist": text(one.subtitle), "kind": .string(one.kind.rawValue), "count": number(one.trackCount), "year": text(one.year), "poster": named.name(one.artwork)])
             })
+        case "explore.ratings", "explore.calendar", "explore.upcoming", "explore.douban", "explore.brands", "yingxia.popular", "yingxia.commented", "yingxia.audience", "yingxia.notes":
+            guard let store, !store.hiddenSections.contains(.discover) else { return list([]) }
+            return try await discovered(name, options)
         case "page.items":
             let from = max(0, options["from"]?.int ?? 0)
             guard let more else { throw Refusal("page.items is for a book's or a comic's page.") }
@@ -234,6 +248,120 @@ extension PageData {
         default: throw unknown(name)
         }
     }
+
+    // MARK: Servers, asked sparingly
+
+    /// An answer of a server, shared by all pages and layouts and kept `seconds` (`LayoutRequests`).
+    private func fetched<Value: Sendable>(_ key: String, _ seconds: TimeInterval, _ work: @escaping @MainActor @Sendable () async throws -> Value) async throws -> Value {
+        try await LayoutRequests.shared.ask(TMDBMatch.language + "|" + key, for: seconds, work)
+    }
+    /// What Explore itself has is not asked for again.
+    private func list(_ feed: TMDBCatalog.Feed, _ page: Int) async throws -> TMDBCatalog.Page {
+        if page == 1, DiscoverModel.shared.loaded, let here = DiscoverModel.shared.page(feed) { return here }
+        return try await fetched("list|\(feed.rawValue)|\(page)", 600) { try await TMDBCatalog.page(feed, page: page) }
+    }
+    private func collections() async throws -> TMDBCatalog.Collections {
+        if DiscoverModel.shared.loaded, let here = DiscoverModel.shared.collections { return here }
+        return try await fetched("collections", 3600) { try await TMDBCatalog.collections() }
+    }
+    /// The next episodes of a series followed, when its days are known.
+    private func next(_ show: Int) -> JSONValue {
+        guard let schedule = DiscoverModel.shared.following[show], let day = schedule.next(today: DiscoverFollowing.today) else { return .null }
+        return .object(["season": .number(Double(schedule.season)), "episode": .number(Double(day.episodes.first ?? 0)), "episodes": .string(day.range), "date": .string(day.date)])
+    }
+    private static var schedulesRead = (at: Date.distantPast, shows: [Int]())
+    /// As Explore's own calendar of them reads them, which keeps each for half a day.
+    private static func readSchedules(_ store: Store) {
+        let shows = store.followedShows.shows.map(\.id)
+        guard !shows.isEmpty, shows != schedulesRead.shows || Date().timeIntervalSince(schedulesRead.at) > 600 else { return }
+        schedulesRead = (Date(), shows)
+        Task { await DiscoverModel.shared.loadFollowing(shows) }
+    }
+
+    private func person(_ one: Audience.Person) -> JSONValue { .object(["kind": .string("person"), "name": .string(one.shownName), "tier": text(one.tier), "poster": named.name(one.avatar)]) }
+    private func notes(_ notes: [Audience.Commented.Note]) -> JSONValue {
+        let gone = AccountStore.shared.goneNotes
+        return .array(notes.filter { !gone.contains($0.id) }.map { .object(["text": .string(ContentText.display($0.note)), "date": .string(Date(timeIntervalSince1970: $0.updated ?? $0.created).formatted(.iso8601)), "person": person($0.person)]) })
+    }
+    /// Scores of titles that came without, as those of the viewer's own shelves: not kept with theirs.
+    private static let ratings = LibraryRatings(file: nil)
+
+    private func discovered(_ name: String, _ options: [String: JSONValue]) async throws -> JSONValue {
+        let model = DiscoverModel.shared
+        switch name {
+        case "explore.ratings":
+            let titles = (options["items"]?.array ?? []).prefix(60).compactMap { one -> LibraryRatings.Title? in
+                guard let known = self.titles[one.string ?? one.object?["id"]?.string ?? ""] else { return nil }
+                return .init(type: known.mediaType, id: known.id, name: known.name, originalName: known.originalName, year: known.year)
+            }
+            guard !titles.isEmpty else { throw Refusal("explore.ratings needs items: titles of an answer, 60 at most.") }
+            let found = try await fetched("ratings|" + titles.map(\.key).sorted().joined(separator: ","), 3600) {
+                await Self.ratings.load(titles)
+                return Self.ratings.ratings
+            }
+            return list(titles.map { .object(["id": .string("title/" + $0.key), "ratings": Self.scores(found[$0.key])]) })
+        case "explore.calendar":
+            let kind = options["kind"]?.string ?? "tv", region = TMDBCalendar.Region(rawValue: options["region"]?.string ?? "all")
+            guard let region, kind == "tv" || kind == "anime" else { throw Refusal("explore.calendar has the kinds tv and anime, and for tv the regions \(TMDBCalendar.Region.allCases.map(\.rawValue).joined(separator: ", ")).") }
+            let week: TMDBCalendar.Week
+            if kind == "anime" {
+                if model.loaded, let here = model.calendar[.anime], here.current() { week = here } else { week = try await fetched("calendar|anime", 1800) { try await TMDBCalendar.week(.anime) } }
+            } else {
+                week = try await fetched("calendar|\(region.rawValue)", 1800) {
+                    guard let week = await DiscoverSeriesCalendars.shared.load(region) else { throw URLError(.cannotLoadFromNetwork) }
+                    return week
+                }
+            }
+            let today = week.today()?.date
+            return .object(["days": .array(week.days.map { day in
+                .object(["date": .string(day.date), "weekday": .number(Double(day.weekday)), "today": .bool(day.date == today), "items": .array(day.items.prefix(60).map { one in
+                    var about: [String: JSONValue] = ["id": .null, "name": .string(ContentText.display(one.title))]
+                    if let work = one.tmdb { about = item(TMDBCatalog.Item(id: work.id, mediaType: work.type, name: one.title, originalName: one.originalTitle, year: nil, overview: one.overview ?? "", poster: one.cover, backdrop: nil, rating: one.rating, genreIDs: [], ratings: one.ratings)).object ?? about }
+                    return .object(about.merging(["poster": named.name(one.cover), "season": number(one.season), "episode": number(one.episode), "time": text(one.airsAt), "network": text(one.network)]) { $1 })
+                })])
+            }), "credits": .array(week.attribution.map { .string($0.name) })])
+        case "explore.upcoming":
+            return list(try await fetched("upcoming", 1800) { await model.loadUpcoming(); return try Self.some(model.upcoming) }.prefix(Self.mostRows).map { one in .object((item(one).object ?? [:]).merging(["date": text(one.date)]) { $1 }) })
+        case "explore.douban":
+            let lists: [String: DoubanCatalog.Feed] = ["movies": .movies, "tv": .television, "variety": .variety], asked = options["list"]?.string ?? "movies"
+            guard let feed = lists[asked] else { throw Refusal("There is no list “\(asked)” of Douban's: movies, tv or variety.") }
+            return list(try await fetched("douban|" + asked, 1800) { await model.loadDouban([feed]); return try Self.some(model.douban[feed] ?? []) }.map { one in
+                let id = "douban/" + one.id
+                opens[id] = { [weak self] in self?.push(Route { AnyView(DoubanTitleView(item: one)) }) }
+                return .object(["id": .string(id), "name": .string(ContentText.display(one.title)), "overview": .string(ContentText.display(one.subtitle)), "kind": .string(one.mediaType.rawValue), "year": number(one.year), "rating": one.rating.map(JSONValue.number) ?? .null,
+                                "genres": .string(""), "poster": named.name(one.cover, ["Referer": DoubanCatalog.referer]), "backdrop": .null, "ratings": one.rating.map { .object(["douban": .number($0)]) } ?? .null])
+            })
+        case "explore.brands":
+            let all = try await collections()
+            func brands(_ brands: [TMDBCatalog.Brand]) -> JSONValue { .array(brands.map { .object(["name": .string($0.name), "list": .string($0.feed.rawValue), "poster": named.name($0.logo)]) }) }
+            return .object(["networks": brands(all.networks), "studios": brands(all.companies)])
+        case "yingxia.popular":
+            return list(try await fetched("popular", 300) { await model.loadPopular(); return try Self.some(model.popular) }.map(item))
+        case "yingxia.commented":
+            _ = try await fetched("commented", 300) { await model.loadCommented(); return try Self.some(model.commented).count }
+            return list(model.commented.map { one in .object((item(one.item).object ?? [:]).merging(["count": .number(Double(one.entry.count)), "notes": notes(one.entry.notes)]) { $1 }) })
+        case "yingxia.audience":
+            if let many = options["items"]?.array {
+                guard audienceLineupsVisible else { return list([]) }
+                let works = many.prefix(Audience.worksPerRequest).compactMap { try? title($0.string ?? $0.object?["id"]?.string ?? "") }.map { Audience.work($0.0, id: $0.1) }
+                guard !works.isEmpty else { throw Refusal("yingxia.audience needs an id, or items: 40 titles at most.") }
+                let found = try await fetched("audience|" + works.sorted().joined(separator: ","), 300) { try await Audience.summaries(works) }
+                return list(works.map { work in .object(["id": .string("title/" + work), "count": .number(Double(found[work]?.count ?? 0)), "people": .array((found[work]?.people ?? []).map(person))]) })
+            }
+            let (kind, id) = try title(asked(options)), work = Audience.work(kind, id: id)
+            guard audienceTitlePageVisible else { return list([], ["count": .number(0)]) }
+            let found = try await fetched("audience|one|" + work, 300) { try await Audience.page(work) }
+            return list(found.people.prefix(100).map(person), ["count": .number(Double(found.count))])
+        case "yingxia.notes":
+            let (kind, id) = try title(asked(options)), work = Audience.work(kind, id: id), page = min(20, max(1, options["page"]?.int ?? 1))
+            let found = try await fetched("notes|\(work)|\(page)", 300) { try await Audience.notes(work, offset: (page - 1) * 30) }
+            return .object(["items": notes(found.notes), "count": .number(Double(found.count)), "more": .bool(found.next != nil)])
+        default: throw unknown(name)
+        }
+    }
+    /// Explore's lists stay empty when a server doesn't answer.
+    private static func some<Value>(_ items: [Value]) throws -> [Value] { guard !items.isEmpty else { throw URLError(.cannotLoadFromNetwork) }; return items }
+
     private func unknown(_ name: String) -> Refusal { Refusal("There is no question “\(name)”. The questions are: \((Self.away + Self.here).joined(separator: ", ")).") }
 
     // MARK: Samples
@@ -242,6 +370,8 @@ extension PageData {
     private func sampled(_ name: String, _ options: [String: JSONValue], _ samples: LayoutSamples) -> JSONValue {
         let titles = samples.titles.map(item), songs = rows(samples.rows(), "list/songs") { _ in }.array ?? [], people = samples.books.map { person(nil, $0.author, L10n.text("Actor"), nil) }
         func turned(_ by: Int) -> [JSONValue] { titles.isEmpty ? [] : Array(titles[(by % titles.count)...] + titles[..<(by % titles.count)]) }
+        let scored = JSONValue.object(["douban": .number(8.1), "imdb": .number(7.6), "rottenTomatoes": .number(91)])
+        let said = people.prefix(2).map { JSONValue.object(["text": .string(LayoutSamples.overview), "date": .string("2026-01-01T12:00:00Z"), "person": $0]) }
         switch name {
         case "music.now": return .object(["song": songs.first ?? .null, "playing": .bool(true), "duration": .number(200), "saved": .bool(true), "items": .array(Array(songs.dropFirst()))])
         case "music.search" where options["kind"] == nil || options["kind"] == .string("songs"), "music.recent", "music.liked", "music.playlist": return list(songs, ["name": .string(L10n.text("Liked Songs")), "count": .number(Double(songs.count))])
@@ -251,6 +381,16 @@ extension PageData {
         case "watch.history", "watch.continue", "downloads.list":
             return list(turned(1).enumerated().map { index, one in .object((one.object ?? [:]).merging(["episode": .string(L10n.text("Episode %lld", index + 1)), "source": .string(""), "status": .string("completed"), "size": .number(7e8), "progress": .number(0.2 + Double(index % 5) * 0.15), "position": .number(600), "duration": .number(1500)]) { $1 }) })
         case "item.saved": return .object(["saved": .bool(true)])
+        case "watch.following": return list(titles.map { .object(($0.object ?? [:]).merging(["next": .object(["season": .number(1), "episode": .number(5), "episodes": .string("5"), "date": .string(DiscoverFollowing.today)])]) { $1 }) })
+        case "explore.ratings": return list((options["items"]?.array ?? titles).map { .object(["id": $0.object?["id"] ?? $0, "ratings": scored]) })
+        case "explore.calendar":
+            return .object(["days": .array((1...7).map { day in .object(["date": .string("2026-01-0\(day + 4)"), "weekday": .number(Double(day)), "today": .bool(day == 3), "items": .array(turned(day).prefix(4).map { .object(($0.object ?? [:]).merging(["season": .number(1), "episode": .number(Double(day)), "time": .null, "network": .null]) { $1 }) })]) }), "credits": .array([])])
+        case "explore.brands": return .object(["networks": .array([]), "studios": .array([])])
+        case "yingxia.commented": return list(titles.map { .object(($0.object ?? [:]).merging(["count": .number(2), "notes": .array(said)]) { $1 }) })
+        case "yingxia.notes": return .object(["items": .array(said), "count": .number(Double(said.count)), "more": .bool(false)])
+        case "yingxia.audience":
+            guard let many = options["items"]?.array else { return list(people, ["count": .number(Double(people.count))]) }
+            return list(many.map { .object(["id": $0.object?["id"] ?? $0, "count": .number(Double(people.count)), "people": .array(Array(people.prefix(3)))]) })
         case "app.sections": return list([AppSection.home, .discover, .live, .music, .manga, .novels, .settings].map { .object(["id": .string("section/" + AgentNavigator.name($0)), "name": .string($0.title), "icon": .string($0.icon)]) })
         case "explore.people": return list(people)
         case "explore.person": return .object((people.first?.object ?? [:]).merging(["overview": .string(LayoutSamples.overview), "birthday": .null, "birthplace": .null, "items": .array(titles)]) { $1 })

@@ -25,6 +25,8 @@ struct PlayerControlsState: Equatable {
     var scrubbing = false
     var video = Channel.ID?.none
     var title = PlayerTitleText()
+    /// For a layout that shows it.
+    var poster: PlaybackArtwork?
     var showsStatus = false
     /// Devices to play on were found: their menu stands where AirPlay's button does.
     var devices = false, airPlay = true
@@ -869,7 +871,7 @@ final class PlayerControlsController: UIViewController {
         guard stage?.revision != library.revision, failedLayout != library.revision else { return }
         dropLayout()
         guard usesLayouts, let source = trying ?? library.playing else { return }
-        stage = PlayerLayoutStage(source: source, revision: library.revision, chrome: chrome, shades: (topScrim, bottomScrim), clock: clock, hooks: .init(
+        stage = PlayerLayoutStage(source: source, revision: library.revision, named: covers, chrome: chrome, shades: (topScrim, bottomScrim), clock: clock, hooks: .init(
             part: { [weak self] in self?.part($0) },
             measure: { [weak self] in self?.measure($0, $1, $2, $3, $4) ?? .zero },
             style: { [weak self] in self?.style($0, $1) },
@@ -879,7 +881,7 @@ final class PlayerControlsController: UIViewController {
             changed: { [weak self] in self?.layoutAnswered() },
             failed: { [weak self] in self?.layoutFailed($0) }))
         // Out of sight (a trial) nothing is drawn in 3D.
-        if trying == nil { layoutScene = LayoutPlayerScene(source, chrome: chrome, clock: clock) { [weak self] in self?.run($0) } }
+        if trying == nil { layoutScene = LayoutPlayerScene(source, chrome: chrome, clock: clock, named: covers) { [weak self] in self?.run($0) } }
     }
 
     private func layoutAnswered() {
@@ -915,6 +917,7 @@ final class PlayerControlsController: UIViewController {
         view.setNeedsLayout()
     }
 
+    private let covers = PageData.Covers()
     private var layoutContext: PlayerLayoutContext {
         let s = state
         var context = PlayerLayoutContext()
@@ -926,6 +929,8 @@ final class PlayerControlsController: UIViewController {
         context.scrubbing = s.scrubbing; context.fullScreen = s.fullScreen == true
         context.transport = s.transport; context.channelSteps = s.channelSteps
         context.speed = Double(s.speed?.playing ?? 1)
+        context.title = s.title.name; context.episode = s.title.detail; context.nextEpisode = s.next?.title
+        context.poster = s.poster.flatMap { covers.name($0.poster, $0.headers).string }
         context.bottom = switch s.bottom { case .none: .none; case .live: .live; case .timeline: .timeline; case .replay: .replay; case .connecting: .connecting }
         return context
     }

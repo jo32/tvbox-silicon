@@ -6,7 +6,7 @@ import TVCore
 /// Every list here is kept on disk once it has loaded (`AnswerCache`, keyed by the app's language and the server): the
 /// page opens on the kept lists at once and asks for new ones in the background, which replace them as they arrive. A
 /// list that fails to load keeps the copy on screen. Pulling the page down or ↻ always asks again.
-@MainActor @Observable private final class DiscoverModel {
+@MainActor @Observable final class DiscoverModel {
     /// One for the app's life, read from disk as the app opens (`DiscoverPreload`): the page is built again whenever it
     /// comes back (the Mac's sidebar, another profile) and the first time its tab is picked, and a model of its own had
     /// nothing to show on that first frame. The page's static shelves (Browse by Genre) drew alone at the top, then the
@@ -3129,7 +3129,7 @@ private struct DoubanListView: View {
 
 /// A Douban title opens as the TMDB title of the same kind, name and year, with its seasons, cast and Search
 /// Sources. Without one it keeps Douban's card, and Search Sources looks for it by its Douban name.
-private struct DoubanTitleView: View {
+struct DoubanTitleView: View {
     @Environment(Store.self) private var store
     let item: DoubanCatalog.Item
     @State private var match: TMDBCatalog.Item?

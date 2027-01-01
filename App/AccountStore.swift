@@ -405,11 +405,15 @@ import TVCore
 
     func deleteRecommendation(_ id: String) async throws {
         try await withSession(busy: false) { try await AccountService.deleteRecommendation(id, token: $0) }
+        goneNotes.insert(id)
     }
 
     func reportRecommendation(_ id: String) async throws {
         try await withSession(busy: false) { try await AccountService.reportRecommendation(id, token: $0) }
+        goneNotes.insert(id)
     }
+    /// Notes reported or deleted here since the app opened: a layout's page doesn't show them either, whatever it was answered before.
+    private(set) var goneNotes: Set<String> = []
 
     // MARK: Yingxia Pro on TestFlight (Settings › Account › Join Yingxia Pro on TestFlight)
 

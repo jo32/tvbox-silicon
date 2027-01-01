@@ -69,7 +69,7 @@ public struct PlayerLayoutLive: Sendable, Equatable {
 /// Something to draw, and where. Later ones lie over earlier ones.
 public struct PlayerLayoutItem: Sendable, Equatable, Identifiable {
     public enum Content: Sendable, Equatable {
-        case part(String), shape, glass, text, icon, shade
+        case part(String), shape, glass, text, icon, shade, cover
         /// Takes touches: a handler for a tap, a long press or a drag, or a drag through the video.
         case touch(tap: Int?, press: Int?, drag: Int?, scrub: Bool, button: Bool, label: String)
     }
@@ -161,7 +161,13 @@ public struct PlayerLayoutEngine {
         case .part, .text, .icon: return host.size(of: node, width: width, height: height)
         case .shape: return CGSize(width: width ?? 10, height: height ?? 10)
         // Only the app's pages have them (App/LayoutViewsPage.swift).
-        case .rail, .cover, .grid, .pages, .progress, .field, .toggle, .slider, .choices: return nil
+        case .rail, .grid, .pages, .progress, .field, .toggle, .slider, .choices: return nil
+        // As large as it can be in its shape.
+        case .cover:
+            let ratio = CGFloat(min(10, max(0.1, node.options["ratio"]?.number ?? 1)))
+            let wide = min(width ?? .infinity, height.map { $0 * ratio } ?? .infinity)
+            let found = wide.isFinite ? wide : 60
+            return CGSize(width: found, height: found / ratio)
         case .spacer, .shade: return .zero
         case .button: return node.children.first.flatMap { size($0, $0.modifiers.count, width, height) }
         case .fits: return fitting(node, width).flatMap { size($0, $0.modifiers.count, width, height) }
@@ -334,10 +340,11 @@ public struct PlayerLayoutEngine {
             PlayerLayoutItem(id: node.id, content: content, frame: rect, options: node.options, opacity: context.opacity, scrubs: context.scrubs, motion: context.motion)
         }
         switch node.kind {
-        case .spacer, .rail, .cover, .grid, .pages, .progress, .field, .toggle, .slider, .choices: break
+        case .spacer, .rail, .grid, .pages, .progress, .field, .toggle, .slider, .choices: break
         case .part: result.items.append(item(.part(node.part ?? "")))
         case .text: result.items.append(item(.text))
         case .icon: result.items.append(item(.icon))
+        case .cover: result.items.append(item(.cover))
         case .shape: result.items.append(item(.shape))
         case .shade: result.items.append(item(.shade))
         case .button:

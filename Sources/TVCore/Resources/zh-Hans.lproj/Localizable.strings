@@ -5713,7 +5713,7 @@
 "Music Player" = "音乐播放器";
 "Title Page" = "影片详情页";
 "The page “%@” shows the standard layout. %@" = "页面“%@”已改用标准布局。%@";
-"A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "布局无法使用网络、你的文件或账号。播放器布局不知道你在看什么。页面布局能看到你的历史、收藏、下载和书架，但无法把它们发送到任何地方。";
+"A layout can't use the network, your files or your accounts. A player layout can see the name and cover of what is playing. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere." = "布局无法使用网络、你的文件或账号。播放器布局能看到正在播放的内容的名称和封面。页面布局能看到你的历史、收藏、下载和书架，但无法把它们发送到任何地方。";
 "The layout's script failed: %@" = "布局脚本出错：%@";
 "The layout's script took too long." = "布局脚本运行时间过长。";
 "The layout has no Back button." = "这个布局没有返回按钮。";

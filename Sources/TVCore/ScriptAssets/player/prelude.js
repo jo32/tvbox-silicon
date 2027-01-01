@@ -175,7 +175,7 @@
       [label instanceof View ? label : new View("icon", { name: String(label), size: 17 }).frame({ width: 44, height: 44 })]),
     /// A cover of an item of the data, or its wide picture with `{ wide: true }`. It fills the width it gets.
     Cover: (item, options) => new View("cover", { address: String((typeof item === "string" ? item : options?.wide ? item?.backdrop || item?.poster : item?.poster) || ""),
-      ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()"), blur: number(options?.blur ?? 0, "Cover()") }),
+      ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()"), blur: number(options?.blur ?? 0, "Cover()"), ...(item?.kind === "person" ? { person: true } : {}) }),
   });
   /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
   views.Picture = (path, options) => new View("cover", { address: String(path).replace(/^\.\//, ""), ratio: number(options?.ratio ?? 1, "Picture()"), radius: number(options?.radius ?? 0, "Picture()") });

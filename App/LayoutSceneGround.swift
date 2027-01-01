@@ -153,11 +153,12 @@ struct LayoutSceneSpace: UIViewRepresentable {
 /// The 3D scene of a player layout, over the video and under the controls, with which it comes and goes. Only while the
 /// player fills the screen: in a page, the page's own scene has ThreeRT.
 @MainActor final class LayoutPlayerScene {
-    private let project: LayoutProject, file: String, chrome: UIView, clock: PlayerClock, data = PageData(.player)
+    private let project: LayoutProject, file: String, chrome: UIView, clock: PlayerClock, data: PageData
     private var scene: PageScene.SceneView?, timer: Timer?, failed = false
-    init?(_ project: LayoutProject, chrome: UIView, clock: PlayerClock, run: @escaping (PlayerLayoutScript.Command) -> Void) {
+    init?(_ project: LayoutProject, chrome: UIView, clock: PlayerClock, named: PageData.Covers, run: @escaping (PlayerLayoutScript.Command) -> Void) {
         guard RecapFilmView.isAvailable, let file = project.pages[.player]?.scene else { return nil }
         self.project = project; self.file = file; self.chrome = chrome; self.clock = clock
+        data = PageData(.player, named: named)
         data.playerRun = run
     }
     /// `plays`: false before a video plays and when it can't, whose message nothing covers. `room` is the controls' own, inside the safe area; `whole` the screen.
