@@ -7935,8 +7935,6 @@ private struct PadPlayerHold: UIViewControllerRepresentable {
         private var playing = false, fullScreen = false
         private weak var held: UINavigationController?
         private weak var tabs: UITabBarController?
-        /// The tab controller whose bar was hidden again here.
-        private weak var bared: UITabBarController?
 
         func hold(playing: Bool, fullScreen: Bool) {
             guard playing != self.playing || fullScreen != self.fullScreen else { return }
@@ -7963,22 +7961,17 @@ private struct PadPlayerHold: UIViewControllerRepresentable {
             super.viewWillTransition(to: size, with: coordinator)
             coordinator.animate(alongsideTransition: nil) { [weak self] _ in
                 guard let self, fullScreen, viewIfLoaded?.window != nil else { return }
-                holdBar(hidden: true)
+                holdBar()
             }
         }
         /// iPadOS 18 lets the page's own hide go when the iPad turns, and the tab bar stayed over the picture until another
-        /// episode was opened (#11791). iOS 17 has `HoldTabBarHidden` for it, and iOS 26 keeps the hide.
-        private func holdBar(hidden: Bool) {
+        /// episode was opened (#11791). iOS 17 has `HoldTabBarHidden` for it, and iOS 26 keeps the hide. Only hidden here: to
+        /// SwiftUI the bar never came back, so it shows it again itself. Shown from here, the next page's hide did nothing (#9970).
+        private func holdBar() {
             guard #available(iOS 18.0, *) else { return }
             if #available(iOS 26.0, *) { return }
-            if hidden {
-                guard let bar = bared ?? tabBarController, !bar.isTabBarHidden else { return }
-                bared = bar
-                bar.setTabBarHidden(true, animated: false)
-            } else if let bar = bared {
-                bared = nil
-                bar.setTabBarHidden(false, animated: false)
-            }
+            guard let bar = tabBarController, !bar.isTabBarHidden else { return }
+            bar.setTabBarHidden(true, animated: false)
         }
         /// The next page gets the system's own swipes and the sidebar back.
         override func viewWillDisappear(_ animated: Bool) {
@@ -7992,7 +7985,7 @@ private struct PadPlayerHold: UIViewControllerRepresentable {
                 stack.interactivePopGestureRecognizer?.isEnabled = !fullScreen
                 if #available(iOS 26.0, *) { stack.interactiveContentPopGestureRecognizer?.isEnabled = !playing }
             }
-            holdBar(hidden: fullScreen)
+            if fullScreen { holdBar() }
             guard #available(iOS 18.0, *) else { return }
             if fullScreen {
                 guard let bar = tabs ?? tabBarController, bar.mode != .tabBar else { return }

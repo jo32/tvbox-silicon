@@ -26,6 +26,23 @@ import Testing
     do { _ = try await task.value; Issue.record("cancelled body completed") }
     catch { #expect(error is CancellationError || (error as? URLError)?.code == .cancelled) }
 }
+/// A script that asks for a whole video is told no, before the video fills the memory.
+@Test func aScriptsAnswerStopsAtItsLimit() async throws {
+    let server = try await BoundedBodyServer.start()
+    defer { server.stop() }
+    let session = URLSession(configuration: .ephemeral)
+    defer { session.invalidateAndCancel() }
+    func ask(limit: Int) async -> (bytes: Int?, error: URLError.Code?) {
+        await withCheckedContinuation { answer in
+            ScriptHTTP.task(session, URLRequest(url: server.url), limit: limit) { answer.resume(returning: ($0.0?.count, ($0.2 as? URLError)?.code)) }.resume()
+        }
+    }
+    let whole = await ask(limit: 128)
+    #expect(whole.bytes == 128 && whole.error == nil)
+    let sent = server.chunks
+    let stopped = await ask(limit: 16)
+    #expect(stopped.bytes == nil && stopped.error == .dataLengthExceedsMaximum && server.chunks - sent < 16)
+}
 private func boundedLoad(_ url: URL) async throws -> Data {
     let session = URLSession(configuration: .ephemeral)
     defer { session.invalidateAndCancel() }
