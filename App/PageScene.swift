@@ -1,4 +1,5 @@
 #if os(iOS)
+import CoreMotion
 import SwiftUI
 import TVCore
 
@@ -29,6 +30,10 @@ struct PageScene: UIViewRepresentable {
         private var data: JSONValue?, look: Look?, opened = false, over = false
         private var asking: [Int: Task<Void, Never>] = [:]
         private var place: CGRect?, moment: [Double]?
+        /// The script read `page.tilt`: only then do the sensors run, and only while the scene is seen.
+        private var tiltWanted = false, resting = false
+        private var sensors: CMMotionManager?, tilt = CGPoint.zero, sentTilt: CGPoint?
+        private var orientation = UIInterfaceOrientation.portrait, samples = 0
         private struct Look: Equatable { var dark: Bool, still: Bool, safe: EdgeInsets }
 
         /// `clear`: what is under it is seen where nothing is drawn.
@@ -72,8 +77,54 @@ struct PageScene: UIViewRepresentable {
 
         private func fail(_ reason: String) { guard !over else { return }; over = true; close(); failed(reason) }
         /// No frames for now, whatever the script asks for.
-        func rest(_ on: Bool) { film.rest(on) }
-        func close() { film.close(); asking.values.forEach { $0.cancel() }; asking = [:] }
+        func rest(_ on: Bool) { resting = on; film.rest(on); updateTilt() }
+        func close() { tiltWanted = false; stopTilt(tell: false); film.close(); asking.values.forEach { $0.cancel() }; asking = [:] }
+
+        // MARK: Tilt
+
+        /// Gravity across the screen, -1...1 each way, y down, as the Holidays card reads it
+        /// (`FestivalMotion`), but at half its rate and only for a script that asked: 30 samples a
+        /// second, smoothed, and nothing sent until it has moved 0.01, so a resting page stays
+        /// resting. Reduce Motion, resting, leaving the window and closing all stop the sensors
+        /// and tell the script the tilt is zero.
+        private func updateTilt() {
+            guard tiltWanted, window != nil, !over, !resting, asked?.look.still != true else { stopTilt(tell: true); return }
+            if sensors == nil { sensors = CMMotionManager() }
+            guard let sensors, sensors.isDeviceMotionAvailable, !sensors.isDeviceMotionActive else { return }
+            sensors.deviceMotionUpdateInterval = 1.0 / 30
+            readOrientation()
+            sensors.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+                guard let self, let motion else { return }
+                samples += 1
+                if samples % 30 == 0 { readOrientation() }
+                let down = onScreen(motion.gravity.x, motion.gravity.y)
+                tilt.x += (down.x - tilt.x) * 0.35
+                tilt.y += (down.y - tilt.y) * 0.35
+                let now = CGPoint(x: min(1, max(-1, tilt.x)), y: min(1, max(-1, tilt.y)))
+                if let sentTilt, hypot(now.x - sentTilt.x, now.y - sentTilt.y) < 0.01 { return }
+                sentTilt = now
+                send(["tilt": .array([now.x, now.y].map { .number((Double($0) * 1000).rounded() / 1000) })])
+            }
+        }
+        private func stopTilt(tell: Bool) {
+            sensors?.stopDeviceMotionUpdates()
+            tilt = .zero
+            guard tell, opened, sentTilt != nil, sentTilt != .zero else { sentTilt = nil; return }
+            sentTilt = .zero
+            send(["tilt": .array([.number(0), .number(0)])])
+        }
+        private func readOrientation() {
+            if let scene = window?.windowScene { orientation = scene.effectiveGeometry.interfaceOrientation }
+        }
+        /// A device-axes vector (x right, y up the portrait screen) on the screen as it's turned, y down.
+        private func onScreen(_ x: Double, _ y: Double) -> CGPoint {
+            switch orientation {
+            case .landscapeLeft: CGPoint(x: y, y: x)
+            case .landscapeRight: CGPoint(x: -y, y: -x)
+            case .portraitUpsideDown: CGPoint(x: -x, y: y)
+            default: CGPoint(x: x, y: -y)
+            }
+        }
 
         // MARK: To the script
 
@@ -84,8 +135,8 @@ struct PageScene: UIViewRepresentable {
         }
 
         private var asked: (data: JSONValue, look: Look)?
-        func show(data: JSONValue, dark: Bool, still: Bool, safe: EdgeInsets) { asked = (data, Look(dark: dark, still: still, safe: safe)); update() }
-        override func didMoveToWindow() { super.didMoveToWindow(); update() }
+        func show(data: JSONValue, dark: Bool, still: Bool, safe: EdgeInsets) { asked = (data, Look(dark: dark, still: still, safe: safe)); update(); updateTilt() }
+        override func didMoveToWindow() { super.didMoveToWindow(); update(); updateTilt() }
         private func update() {
             guard let asked, window != nil, !over else { return }
             let now = asked.look
@@ -130,6 +181,7 @@ struct PageScene: UIViewRepresentable {
             if let id = said["open"]?.string { source.open(id) }
             if let name = said["run"]?.string { source.run(.init(name: name, value: said["value"]?.number, text: said["text"]?.string)) }
             if said["haptic"] != nil { UISelectionFeedbackGenerator().selectionChanged() }
+            if said["tilt"] != nil { tiltWanted = true; updateTilt() }
             if let list = said["targets"]?.array { describe(list) }
             if let kept = said["kept"] { source.kept = kept }
             if let dark = said["night"] { night(dark == .bool(true) ? true : dark == .bool(false) ? false : nil) }

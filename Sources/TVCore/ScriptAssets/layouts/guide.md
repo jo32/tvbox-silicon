@@ -257,6 +257,7 @@ the safe area changed, `resize(width, height)`. One unit is one point at z = 0, 
 | `scene`, `camera` | three.js's own; the renderer is the app's |
 | `width`, `height`, `safe` | points; `safe.top`, `safe.bottom`… is what the bars cover |
 | `dark`, `still` | the appearance; Reduce Motion is on (leave out what swings and flies) |
+| `tilt` | `{ x, y }`, gravity across the screen, -1 to 1 each way, y down: how the device is held, for a parallax of a few points (`card.position.x = base + page.tilt.x * 12` in `update`). Reading it starts the sensors, 30 samples a second and only while the page is seen, and a change wakes the page; a page that never reads it pays nothing. Zero with Reduce Motion or where there are no sensors. Scenes only: a page of views and the player don't get it, since their scripts never run for a frame |
 | `data` | as above |
 | `saved` | an object for your own notes (JSON, 20 KB). The page starts anew when it comes back from another; `saved`, `scroll` and `slide` are as they were |
 | `fetch(question, options)` | a promise of the answer |
