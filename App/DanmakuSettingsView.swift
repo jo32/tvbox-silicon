@@ -30,6 +30,8 @@ struct DanmakuSettings: DynamicProperty {
     @AppStorage(DanmakuStyle.spacingKey) var spacing = DanmakuStyle.standardSpacing
     @AppStorage(DanmakuDensity.key) var density = DanmakuDensity.standard
     @AppStorage(DanmakuStyle.scriptKey) var script = DanmakuStyle.standardScript
+    @AppStorage(DanmakuFancy.key) var fancy = false
+    @AppStorage(DanmakuFancy.ratioKey) var fancyRatio = DanmakuFancy.standardRatio
 
     var words: [String] { DanmakuFilter.words(storedWords) }
 
@@ -71,6 +73,9 @@ struct DanmakuSettings: DynamicProperty {
         L10n.text("A preset sets the area, size, opacity, speed, spacing, density and comment types together. Changing any of them makes it Custom.")
     }
     static var colorsNote: String { L10n.text("Turn off Colored Comments to draw every comment in white, which stays readable over bright pictures.") }
+    static var fancyNote: String {
+        L10n.text("Fancy Comments decorate a share of the comments — a badge, a meteor, a glitch, a comic burst or an ice plate. The words keep their own colour.")
+    }
     static var wordsNote: String {
         L10n.text("Comments containing any of these words are hidden in every video. Put a pattern between slashes, like /^哈+$/, to match it as a regular expression.")
     }
@@ -250,10 +255,24 @@ private struct FormDanmakuSettingsPage: View {
                         FormLabel(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Colored Comments"))
                     }
                     .settingsSwitch()
+                    Toggle(isOn: settings.$fancy) {
+                        FormLabel(symbol: "sparkles", tint: .pink, title: L10n.text("Fancy Comments"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("danmaku.fancy")
+                    if settings.fancy {
+                        Picker(selection: Binding(get: { DanmakuFancy.clampedRatio(settings.fancyRatio) },
+                                                  set: { settings.fancyRatio = $0 })) {
+                            ForEach(DanmakuFancy.ratios, id: \.self) { Text(DanmakuStyle.percent($0)).tag($0) }
+                        } label: {
+                            FormLabel(symbol: "percent", tint: .pink, title: L10n.text("Fancy Share"))
+                        }
+                        .accessibilityIdentifier("danmaku.fancyRatio")
+                    }
                 } header: {
                     Text(L10n.text("Comment Types"))
                 } footer: {
-                    Text(DanmakuSettings.colorsNote)
+                    Text(DanmakuSettings.colorsNote + " " + DanmakuSettings.fancyNote)
                 }
                 SettingsCardSection {
                     HStack {
@@ -403,11 +422,18 @@ private struct TVDanmakuSettingsPage: View {
                             settings.script = Self.nextScript(after: settings.script)
                         }
                     }
-                    TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote) {
+                    TVSettingsSection(title: L10n.text("Comment Types"), footer: DanmakuSettings.colorsNote + " " + DanmakuSettings.fancyNote) {
                         TVSettingsToggle(title: L10n.text("Scrolling Comments"), isOn: settings.$scrolling)
                         TVSettingsToggle(title: L10n.text("Top Comments"), isOn: settings.$top)
                         TVSettingsToggle(title: L10n.text("Bottom Comments"), isOn: settings.$bottom)
                         TVSettingsToggle(title: L10n.text("Colored Comments"), isOn: settings.$colors)
+                        TVSettingsToggle(title: L10n.text("Fancy Comments"), isOn: settings.$fancy)
+                        if settings.fancy {
+                            TVSettingsAction(title: L10n.text("Fancy Share"),
+                                             value: DanmakuStyle.percent(DanmakuFancy.clampedRatio(settings.fancyRatio))) {
+                                settings.fancyRatio = DanmakuFancy.nextRatio(after: settings.fancyRatio)
+                            }
+                        }
                     }
                     TVSettingsSection {
                         TVSettingsLink(title: L10n.text("Blocked Words"), value: settings.words.count.formatted()) { TVDanmakuWordsPage() }
