@@ -91,7 +91,7 @@
     fill(value) { this.o.fill = value; return this; }
     stroke(color, width = 1) { this.o.stroke = { color, width: number(width, "stroke()") }; return this; }
     cornerRadius(value) { this.o.radius = number(value, "cornerRadius()"); return this; }
-    shadow(radius = 4, color = "#00000099") { this.o.shadow = { radius: number(radius, "shadow()"), color }; return this; }
+    shadow(radius = 4, color = "#00000099") { if (onPage) return this.with("shadow", { radius: number(radius, "shadow()"), color: String(color) }); this.o.shadow = { radius: number(radius, "shadow()"), color }; return this; }
     color(value) { this.o.color = value; return this; }
     font(size, weight, design) { this.o.font = { size: number(size, "font()"), weight: weight || "regular", ...(design ? { design: String(design) } : {}) }; return this; }
     /// One of the player's own parts without its glass, as `glass(false)`.
@@ -104,6 +104,14 @@
     topBar() { return this.with("topBar"); }
     /// Moves to its next place instead of jumping there: "spring", or seconds.
     animation(value = "spring") { return this.with("animation", typeof value === "number" ? { duration: value } : { spring: true }); }
+    // On the app's pages only.
+    /// Turned by degrees; out of focus; cut to rounded corners; as wide as `value` times its height.
+    rotation(degrees) { return this.with("rotation", number(degrees, "rotation()")); }
+    blur(radius) { return this.with("blur", number(radius, "blur()")); }
+    clip(radius = 0) { return this.with("clip", number(radius, "clip()")); }
+    ratio(value) { return this.with("ratio", number(value, "ratio()")); }
+    /// Called when it comes on screen, to ask for more of a list. It can change `state`, and nothing else.
+    onAppear(action) { return this.with("appear", handler(action, "onAppear()")); }
     onTap(action) { return this.with("tap", handler(action, "onTap()")); }
     onLongPress(action) { return this.with("press", handler(action, "onLongPress()")); }
     /// `player.scrub`: dragging across it moves through the video. Otherwise your function, called when the finger lifts.
@@ -131,7 +139,11 @@
     Circle: () => new View("shape", { circle: true }),
     /// Darkens the picture along an edge of the screen, past the safe area.
     Shade: (edge, height = 150) => new View("shade", { edge: edge === "bottom" ? "bottom" : "top", height: number(height, "Shade()") }),
-    Gradient: (...colors) => ({ gradient: flat(colors).map(String) }),
+    /// From the top down, or `{ to: "trailing" }`, `"bottomTrailing"`…, or `{ radial: true }` from the middle out.
+    Gradient: (...colors) => {
+      const options = plain(colors.at(-1)) ? colors.pop() : {};
+      return { gradient: flat(colors).map(String), ...(options.to ? { to: String(options.to) } : {}), ...(options.radial ? { radial: true } : {}) };
+    },
     /// A button of your own: a symbol's name or a view, and what it does.
     Button: (label, action, options) => {
       const face = label instanceof View ? label : new View("icon", { name: String(label), size: 17 }).frame({ width: 44, height: 44 });
@@ -147,8 +159,22 @@
   // For the app's pages (ScriptAssets/layouts/guide.md): a row that scrolls sideways, a cover, and the detail page's own blocks.
   Object.assign(views, {
     Rail: stack("rail"),
+    /// Rows and columns: `{ columns: 3 }`, or as many as fit with `{ min: 110 }`.
+    Grid: stack("grid"),
+    /// One view at a time, as wide as the page, a swipe apart.
+    Pages: stack("pages"),
+    /// How much of it is done, 0 to 1: a bar, or a ring with `{ ring: true }`.
+    Progress: (value, options) => new View("progress", { value: Math.min(1, Math.max(0, number(value ?? 0, "Progress()"))), ring: !!options?.ring, width: number(options?.width ?? 4, "Progress()"),
+      ...(options?.color ? { color: String(options.color) } : {}), ...(options?.track ? { track: String(options.track) } : {}) }),
+    /// What is typed goes to `action(text)` after a moment.
+    TextField: (text, action, options) => new View("field", { text: String(text ?? ""), prompt: String(options?.prompt ?? ""), action: handler(action, "TextField()") }),
+    Toggle: (label, on, action) => new View("toggle", { label: String(label ?? ""), on: !!on, action: handler(action, "Toggle()") }),
+    Slider: (value, action, options) => new View("slider", { value: number(value, "Slider()"), from: number(options?.from ?? 0, "Slider()"), to: number(options?.to ?? 1, "Slider()"), label: String(options?.label ?? ""), action: handler(action, "Slider()") }),
+    /// A menu that opens at a tap: `Choices("ellipsis", [{ name: "Newest", icon: "clock", on: true, action }])`.
+    Choices: (label, items, options) => new View("choices", { label: String(options?.label ?? ""), items: flat([items]).map(one => ({ name: String(one.name), icon: one.icon ? String(one.icon) : "", on: !!one.on, action: handler(one.action, "Choices()") })) },
+      [label instanceof View ? label : new View("icon", { name: String(label), size: 17 }).frame({ width: 44, height: 44 })]),
     /// A cover of an item of the data, or its wide picture with `{ wide: true }`. It fills the width it gets.
-    Cover: (item, options) => new View("cover", { address: String((options?.wide ? item?.backdrop || item?.poster : item?.poster) || ""),
+    Cover: (item, options) => new View("cover", { address: String((typeof item === "string" ? item : options?.wide ? item?.backdrop || item?.poster : item?.poster) || ""),
       ratio: number(options?.ratio ?? (options?.wide ? 16 / 9 : 2 / 3), "Cover()"), radius: number(options?.radius ?? 12, "Cover()"), blur: number(options?.blur ?? 0, "Cover()") }),
   });
   /// A picture of the project: `Picture("pictures/shelf.webp", { ratio: 2 })`.
@@ -206,17 +232,30 @@
   };
   const open = item => { commands.push({ name: "open", text: String(typeof item === "string" ? item : item?.id ?? "") }); };
 
+  // Asks again, and keeps the answer there is until the new one comes. Not while drawing: each answer draws, and would ask again.
+  const reload = (name, options = {}) => { if (drawing) return; const key = JSON.stringify([String(name), options]); if (answers.has(key)) asks.push({ key, name: String(name), options }); };
+  const about = item => String(typeof item === "string" ? item : item?.id ?? "");
+
   // What a page can do besides `open`: the music, and what the music player shows in the cover's place.
-  const does = { open, load, seek: seconds => run("seek", number(seconds, "seek()")),
+  const does = { open, load, reload, version: 2,
+    play: item => { commands.push({ name: "play", text: about(item) }); },
+    favorite: item => { commands.push({ name: "favorite", text: about(item) }); },
+    haptic: () => run("haptic"),
+    /// Kept for all pages of the layout, and after a restart; `page.saved` has it.
+    save: (key, value) => { commands.push({ name: "save", text: JSON.stringify({ [String(key)]: value ?? null }) }); last = { ...last, saved: { ...last.saved, [String(key)]: value } }; },
+    /// By name, as a scene's: `page.run("refresh")`.
+    run: (name, value) => { commands.push(typeof value === "number" ? { name: String(name), value } : value === undefined || value === null ? { name: String(name) } : { name: String(name), text: about(value) }); }, seek: seconds => run("seek", number(seconds, "seek()")),
     show: panel => { commands.push({ name: "show", text: panel ? String(panel) : "" }); } };
   for (const name of ["playPause", "next", "previous", "shuffle", "repeat", "close"]) does[name] = () => run(name);
 
-  let last = {}, onPage = false;
+  let last = {}, onPage = false, drawing = false;
   const render = () => {
     handlers = []; cursor = 0; counted = 0;
-    const view = onPage
+    let view;
+    drawing = true;
+    try { view = onPage
       ? main({ page: Object.freeze({ ...last, ...does }), state })
-      : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state });
+      : main({ player: Object.freeze({ ...last, isFullScreen: last.fullScreen, ...live, ...actions }), state }); } finally { drawing = false; }
     if (!(view instanceof View)) throw new TypeError("The layout has to return a view, such as ZStack(…)");
     kept.set(++run_, handlers);
     kept.delete(run_ - 5);
@@ -233,7 +272,7 @@
     },
     // Only a touch asks the player for something: asked while drawing, each answer would ask again.
     render(player) { last = player; onPage = false; const view = render(); commands = []; return answer(view); },
-    page(data) { last = data; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
+    page(data) { last = { ...data, saved: data.saved || {} }; onPage = true; limit = 4000; const view = render(); commands = []; return answer(view); },
     answered(key, value, error) { answers.set(key, value === undefined && !error ? { failed: run_, used: run_ } : { value, error, used: run_ }); const view = render(); commands = []; return answer(view); },
     call(index, value, run) {
       const action = kept.get(run)?.[index];

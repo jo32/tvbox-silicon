@@ -15,6 +15,8 @@ import TVCore
     var trying: LayoutTry?
     /// Just made: said at the foot of the page for a while.
     var duplicated: PlayerLayoutLibrary.Item?
+    /// Just published: its link is offered at the foot of the page for a while.
+    var published: LayoutStore.Layout?
     var failure: String?
     /// What is being fetched, by `LayoutPick.id`.
     private(set) var busy: String?
@@ -68,21 +70,21 @@ private struct LayoutDeskSheets: ViewModifier {
         content
             .sheet(item: $desk.script) { PlayerLayoutEditor(draft: $0) }
             .sheet(item: $desk.project) { LayoutProjectEditor(draft: $0) }
-            .sheet(item: $desk.publishing) { LayoutPublishView(item: $0) }
+            .sheet(item: $desk.publishing) { LayoutPublishView(item: $0) { layout in withAnimation(.snappy(duration: 0.35)) { desk.duplicated = nil; desk.published = layout } } }
             .sheet(item: $desk.merging) { LayoutMergeView(pick: $0) }
             .fullScreenCover(item: $desk.trying) { LayoutTryView(pick: $0.pick, page: $0.page) }
             .overlay(alignment: .bottom) {
-                if let copy = desk.duplicated {
-                    HStack(spacing: 14) {
-                        Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Brand.accent)
-                        VStack(alignment: .leading, spacing: 1) { Text(copy.displayName).font(.subheadline.weight(.semibold)).lineLimit(1); Text(L10n.text("Added to My Layouts")).font(.footnote).foregroundStyle(.secondary) }
-                        Spacer(minLength: 8)
-                        Button(L10n.text("Use")) { PlayerLayoutLibrary.shared.choose(copy.id); UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy(duration: 0.3)) { desk.duplicated = nil } }
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(Brand.onAccent).padding(.horizontal, 18).frame(height: 36).background(Brand.accent, in: Capsule()).buttonStyle(.plain)
+                if let layout = desk.published {
+                    LayoutNote(name: layout.name, words: L10n.text("It's in the store now")) {
+                        ShareLink(item: layout.link, subject: Text(layout.name), preview: SharePreview(layout.name)) { LayoutNote<EmptyView>.face(L10n.text("Share Link")) }.buttonStyle(.plain).accessibilityIdentifier("playerLayouts.shareNew")
                     }
-                    .padding(.leading, 18).padding(.trailing, 12).frame(height: 62).frame(maxWidth: 460).glassSurface(.regular, in: Capsule())
-                    .padding(.horizontal, 16).padding(.bottom, 12)
-                    .transition(.move(edge: .bottom).combined(with: .opacity)).accessibilityElement(children: .contain).accessibilityIdentifier("playerLayouts.duplicated")
+                    .accessibilityIdentifier("playerLayouts.published.note")
+                    .task(id: layout.id) { try? await Task.sleep(for: .seconds(12)); if !Task.isCancelled { withAnimation(.smooth(duration: 0.3)) { desk.published = nil } } }
+                } else if let copy = desk.duplicated {
+                    LayoutNote(name: copy.displayName, words: L10n.text("Added to My Layouts")) {
+                        Button { PlayerLayoutLibrary.shared.choose(copy.id); UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy(duration: 0.3)) { desk.duplicated = nil } } label: { LayoutNote<EmptyView>.face(L10n.text("Use")) }.buttonStyle(.plain)
+                    }
+                    .accessibilityIdentifier("playerLayouts.duplicated")
                     .task(id: copy.id) { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { withAnimation(.smooth(duration: 0.3)) { desk.duplicated = nil } } }
                 }
             }
@@ -105,6 +107,24 @@ private struct LayoutDeskSheets: ViewModifier {
     }
 }
 
+/// What just happened to a layout, at the foot of the page, with what comes next.
+private struct LayoutNote<Next: View>: View {
+    let name: String, words: String
+    @ViewBuilder let next: () -> Next
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Brand.accent)
+            VStack(alignment: .leading, spacing: 1) { Text(name).font(.subheadline.weight(.semibold)).lineLimit(1); Text(words).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
+            Spacer(minLength: 8)
+            next()
+        }
+        .padding(.leading, 18).padding(.trailing, 12).frame(height: 62).frame(maxWidth: 460).glassSurface(.regular, in: Capsule())
+        .padding(.horizontal, 16).padding(.bottom, 12)
+        .transition(.move(edge: .bottom).combined(with: .opacity)).accessibilityElement(children: .contain)
+    }
+    static func face(_ words: String) -> some View { Text(words).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.onAccent).padding(.horizontal, 18).frame(height: 36).background(Brand.accent, in: Capsule()).fixedSize() }
+}
+
 /// A layout to run with samples in it, from a page of it on.
 struct LayoutTry: Identifiable { let pick: LayoutPick; var page: LayoutProject.Page?; var id: String { pick.id } }
 
@@ -112,6 +132,8 @@ struct LayoutTry: Identifiable { let pick: LayoutPick; var page: LayoutProject.P
 struct LayoutMenu: View {
     let pick: LayoutPick
     let desk: LayoutDesk
+    /// Not on a page with a button of its own for it.
+    var shares = true
     var body: some View {
         let item = pick.item
         if let item, item.isOwn {
@@ -122,6 +144,7 @@ struct LayoutMenu: View {
         if let item, item.isOwn { Button { desk.duplicate(item) } label: { Label(L10n.text("Duplicate Project"), menuIcon: "doc.on.doc") }.accessibilityIdentifier("playerLayouts.duplicate") }
         else if pick.copies { Button { desk.copying = pick } label: { Label(L10n.text("Copy & Edit"), menuIcon: "doc.on.doc") } }
         if !LayoutMergeView.targets(pick).isEmpty { Button { desk.merging = pick } label: { Label(L10n.text("Add to My Project"), menuIcon: "plus") } }
+        if shares, let id = pick.shared { ShareLink(item: LayoutStore.link(id), subject: Text(pick.name), preview: SharePreview(pick.name)) { Label(L10n.text("Share Link"), menuIcon: "link") }.accessibilityIdentifier("playerLayouts.share") }
         if let item {
             Button { desk.naming = item } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
             if item.isOwn {
@@ -320,10 +343,15 @@ struct LayoutDetailPage: View {
         .modifier(LayoutBar(past: past))
         .navigationTitle(past == .past ? pick.name : "").navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if let id = pick.shared {
+                ToolbarItem(placement: .primaryAction) {
+                    ShareLink(item: LayoutStore.link(id), subject: Text(pick.name), preview: SharePreview(pick.name)) { Label(L10n.text("Share Link"), systemImage: "square.and.arrow.up") }.accessibilityIdentifier("playerLayouts.shareLink")
+                }
+            }
             if pick.item != nil || layout?.person != nil {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        LayoutMenu(pick: pick, desk: desk)
+                        LayoutMenu(pick: pick, desk: desk, shares: false)
                         if layout?.person != nil, !isMine { Button { desk.signedIn { reporting = true } } label: { Label(L10n.text("Report"), menuIcon: "flag") } }
                     } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 }
@@ -408,6 +436,42 @@ struct LayoutDetailPage: View {
     }
 }
 
+extension LayoutPick {
+    /// The layout of the store others get with a link: this one, the one it was added from, or what the viewer published of it.
+    @MainActor var shared: String? {
+        switch self {
+        case .store(let layout): layout.hidden == true ? nil : layout.id
+        default: item.flatMap { item in item.store ?? LayoutShop.shared.published(item).flatMap { $0.hidden == true ? nil : $0.id } }
+        }
+    }
+}
+
+/// A layout someone shared, opened by its link.
+struct LayoutLinkPage: View {
+    let id: String
+    @State private var layout: LayoutStore.Layout?
+    @State private var failure: String?
+    @State private var gone = false
+    @State private var tries = 0
+    var body: some View {
+        if let layout { LayoutDetailPage(.store(layout)) } else {
+            Group {
+                if let failure {
+                    EmptyResults(symbol: gone ? "square.stack" : "wifi.exclamationmark", title: gone ? failure : L10n.text("The store can't be reached"), message: gone ? nil : failure) {
+                        if gone { RouteLink { LayoutStorePage() } label: { Text(L10n.text("Layout Store")) }.controlButton() } else { Button(L10n.text("Try Again")) { self.failure = nil; tries += 1 }.controlButton() }
+                    }
+                } else { ProgressView() }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background { Backdrop() }
+            .navigationTitle(L10n.text("Layout Store")).navigationBarTitleDisplayMode(.inline)
+            .task(id: tries) {
+                do { let found = try await LayoutStore.layout(id); withAnimation(.smooth(duration: 0.3)) { layout = found } }
+                catch is CancellationError {} catch { gone = (error as? LayoutStore.Failure) == .refused("not_found"); failure = error.localizedDescription }
+            }
+        }
+    }
+}
+
 /// The store, or what one person published there.
 struct LayoutStorePage: View {
     var title: String?
@@ -457,6 +521,13 @@ struct LayoutStorePage: View {
             guard !Task.isCancelled else { return }
             loading = true; failure = nil
             do {
+                // A pasted link is that layout.
+                if let id = AppLink.layout(in: query) {
+                    let found = try await LayoutStore.layout(id)
+                    withAnimation(.smooth(duration: 0.3)) { layouts = [found]; next = nil }
+                    loading = false
+                    return
+                }
                 let found = try await LayoutStore.list(kind, sort: sort, page: page, by: by, query: query.trimmingCharacters(in: .whitespaces))
                 withAnimation(.smooth(duration: 0.3)) { layouts = found.layouts; next = found.next }
             } catch is CancellationError { return } catch { layouts = []; failure = error.localizedDescription }
@@ -558,6 +629,7 @@ struct LayoutPicker: View {
 /// What others see of a layout someone publishes, or publishes again.
 struct LayoutPublishView: View {
     let item: PlayerLayoutLibrary.Item
+    let done: (LayoutStore.Layout) -> Void
     @State private var title = ""
     @State private var summary = ""
     @State private var notes = ""
@@ -652,9 +724,10 @@ struct LayoutPublishView: View {
         listing.shots = order.compactMap { page in shots[page].flatMap { try? Data(contentsOf: $0) }.map { (page, $0) } }
         Task {
             do {
-                _ = try await AccountStore.shared.publishLayout(project, local: item.id, listing)
+                let layout = try await AccountStore.shared.publishLayout(project, local: item.id, listing)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss()
+                if layout.hidden != true { done(layout) }
                 await LayoutShop.shared.changed()
             } catch { failure = error.localizedDescription }
             sending = false

@@ -228,6 +228,11 @@ import WidgetData
         case let .watch(code):
             WatchTogether.shared.join(code, store: store)
             return .done
+        case let .layout(id):
+            #if os(iOS)
+            await push(Route { AnyView(LayoutLinkPage(id: id)) }, in: .sites, store)
+            #endif
+            return .done
         case .continueWatching:
             _ = await subscription(store)
             guard let entry = store.continueWatching.first else {

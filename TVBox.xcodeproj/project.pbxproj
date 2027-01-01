@@ -221,6 +221,7 @@
 		2B424C131A96501F07A6B8C8 /* AssistantDictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A376551EBD61EA05236FA12 /* AssistantDictation.swift */; };
 		2B6724563AE33600CA5A6BE6 /* AIUpscaling.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4485F92C6B41867CE0DE257 /* AIUpscaling.swift */; };
 		2C6D239842DA86D6B4908569 /* MangaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF91FA9A33437C335253F10 /* MangaView.swift */; };
+		2CB41C9FFFC39AA7B5284971 /* PageQuestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA2F4F7F9D54FC70B0D74F4 /* PageQuestions.swift */; };
 		2CC96B796EBFFEBA51A30DC1 /* RecapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 053308F241F2E1DC69F88C46 /* RecapTV.swift */; };
 		2CFA4096E64049637BA12414 /* AssistantExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D860F129A2DF3A6107D2C3CD /* AssistantExportView.swift */; };
 		2D5B8A96BCE9BA50EC670157 /* GatherMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90F5A2CC425C9574421FAE57 /* GatherMark.swift */; };
@@ -824,6 +825,7 @@
 		A774C979F3F874695EECE21B /* ViewerDanmakuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED50BB6F58B03EE07A3F21F6 /* ViewerDanmakuView.swift */; };
 		A7B0C823271512CAEEAC4433 /* SourceVariablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 181339ADD649EDEED644E9F7 /* SourceVariablesView.swift */; };
 		A819B213A126BCABFD6210FF /* PlayerListening.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D93A4AA233B92C3A10FC55 /* PlayerListening.swift */; };
+		A8B1B86E01F0CB311744E9A0 /* PageQuestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA2F4F7F9D54FC70B0D74F4 /* PageQuestions.swift */; };
 		A9198AFD0F283D907F485E7F /* LivePluginsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901EDEF85B9BA1B92932FEC1 /* LivePluginsView.swift */; };
 		A9D9BC4D67B9E21E4D896119 /* Festivals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8322DB0A396FBF9608626864 /* Festivals.swift */; };
 		A9DB188E72CE64E9477E841D /* MusicWordLyrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46A6D84CAB907E18DD6DE5E0 /* MusicWordLyrics.swift */; };
@@ -1174,6 +1176,7 @@
 		F2B94D8E8A07F399F14CF5EC /* MusicTVScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DF697EACE4307031398E5A /* MusicTVScreen.swift */; };
 		F2F68C26F3FB2279B102CF52 /* BilibiliAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B684AAD2C1CD8AC3699FB446 /* BilibiliAccountView.swift */; };
 		F3117DC1539F4C8683AE53C5 /* FeedTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CFECEE4EA485682AD219408 /* FeedTools.swift */; };
+		F3277EC5652449E3422CD024 /* PageQuestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA2F4F7F9D54FC70B0D74F4 /* PageQuestions.swift */; };
 		F34FD7DAA31AE6DB778553C5 /* MusicFloatingLyrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37752DF1BEA58F9BACB79E19 /* MusicFloatingLyrics.swift */; };
 		F380F61DFB1EE9CC86C03A30 /* PlayerIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53783ABCBAE974EEE54B859F /* PlayerIcons.swift */; };
 		F3B63B43988E72A87677A7AC /* GlassKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739A64FB51780D4314D2DDF8 /* GlassKit.swift */; };
@@ -1530,6 +1533,7 @@
 		688641B892E4732AFEB875A3 /* CatPawSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatPawSignInView.swift; sourceTree = "<group>"; };
 		69A47AF22039E463B396CDEF /* WidgetLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLinks.swift; sourceTree = "<group>"; };
 		69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = AppShortcuts.strings; path = "zh-Hant.lproj/AppShortcuts.strings"; sourceTree = "<group>"; };
+		6BA2F4F7F9D54FC70B0D74F4 /* PageQuestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PageQuestions.swift; sourceTree = "<group>"; };
 		6C1457C8A6FF3DD1B5F47AF7 /* GeneratedSubtitleViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedSubtitleViews.swift; sourceTree = "<group>"; };
 		6DF44D8C9834F382473436E6 /* ContentProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentProvider.swift; sourceTree = "<group>"; };
 		6E122DB92DE03B76008B9503 /* SearchWidthControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchWidthControls.swift; sourceTree = "<group>"; };
@@ -2118,6 +2122,7 @@
 				11C204B56A5D9FB9E63F4671 /* NovelTypesetter.swift */,
 				A74141D324E35BE13394BC0C /* NovelView.swift */,
 				21CDEE8AB228715C4E350CD8 /* PageData.swift */,
+				6BA2F4F7F9D54FC70B0D74F4 /* PageQuestions.swift */,
 				1ABFE0F4A2D8BF7A37B23045 /* PageScene.swift */,
 				FF3C217F359440F4177B20FD /* PhotosVideo.swift */,
 				54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */,
@@ -3293,6 +3298,7 @@
 				46F68199900EF21A30F76EAB /* NovelTypesetter.swift in Sources */,
 				CA31C0421630E2AD63674573 /* NovelView.swift in Sources */,
 				85114D1E429F5BE0358A83D3 /* PageData.swift in Sources */,
+				2CB41C9FFFC39AA7B5284971 /* PageQuestions.swift in Sources */,
 				CEB55CC052D7AE82F3D7916D /* PageScene.swift in Sources */,
 				01FB6E3643D00914EFE1DCDB /* PhotosVideo.swift in Sources */,
 				1F73B338751944BA25F54D8D /* PictureInPictureFeeds.swift in Sources */,
@@ -3694,6 +3700,7 @@
 				DA8C1C5A565A05C1E3370C26 /* NovelTypesetter.swift in Sources */,
 				58651FDAD9A850727FE2F3EF /* NovelView.swift in Sources */,
 				A9FF43C1D44319298E3EF221 /* PageData.swift in Sources */,
+				A8B1B86E01F0CB311744E9A0 /* PageQuestions.swift in Sources */,
 				A04151DA292070B92DC5C0D9 /* PageScene.swift in Sources */,
 				42E0DA8C6CC1E0DAE01AF607 /* PhotosVideo.swift in Sources */,
 				DBF5BB0606730C67324701E7 /* PictureInPictureFeeds.swift in Sources */,
@@ -4058,6 +4065,7 @@
 				4B34C185D1E4BCC04927A562 /* NovelTypesetter.swift in Sources */,
 				1BF343BD1E1696F46D9983DC /* NovelView.swift in Sources */,
 				1EB4892696A7584957B39E25 /* PageData.swift in Sources */,
+				F3277EC5652449E3422CD024 /* PageQuestions.swift in Sources */,
 				2DFECDEEF3BFA354E961B05D /* PageScene.swift in Sources */,
 				1C589A22A672DBAF74EF2927 /* PhotosVideo.swift in Sources */,
 				1CED5A50471CBA366824F66D /* PictureInPictureFeeds.swift in Sources */,

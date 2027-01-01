@@ -16,6 +16,7 @@ struct PlayerLayoutsView: View {
     @State private var past = LayoutTop.rest
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
 
+    @Environment(\.openRoute) private var openRoute
     private var library: PlayerLayoutLibrary { .shared }
     private var shop: LayoutShop { .shared }
     private var current: LayoutPick { library.items.first { $0.id == library.chosen }.map(LayoutPick.mine) ?? .standard }
@@ -48,7 +49,7 @@ struct PlayerLayoutsView: View {
             TextField("https://…", text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("playerLayouts.address")
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Add")) { add() }.accessibilityIdentifier("playerLayouts.add")
-        } message: { Text(L10n.text("A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch; a page's layout sees what that page shows.")) }
+        } message: { Text(L10n.text("A layout can't use the network, your files or your accounts. A player layout doesn't know what you watch. A page's layout can see your history, favorites, downloads and shelves, but can't send them anywhere.")) }
         .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.zip] + PlayerLayoutDraft.types) { result in
             desk.run("file") {
                 do {
@@ -208,6 +209,8 @@ struct PlayerLayoutsView: View {
     private func add() {
         let text = address
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        // The link of a layout in the store shows it first.
+        if let id = AppLink.layout(in: text) { openRoute?(Route { AnyView(LayoutLinkPage(id: id)) }); return }
         desk.run("address") { do { try await library.add(text) } catch { throw TVError.unsupported(L10n.text("The layout wasn't added. %@", error.localizedDescription)) } }
     }
 

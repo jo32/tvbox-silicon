@@ -416,13 +416,13 @@ struct LayoutBlocks: View {
     static func background(_ runner: LayoutRunner, _ data: PageData, _ project: LayoutProject) -> some View {
         let views = runner.answer?.view.modifiers.filter { $0.name == "background" }.compactMap(\.view) ?? []
         // The last one given lies furthest back.
-        return ForEach(views.reversed(), id: \.id) { LayoutNodeView(node: $0, level: $0.modifiers.count, draw: .init(part: { _, _ in nil }, call: runner.call, named: data.named, project: project)) }
+        return ForEach(views.reversed(), id: \.id) { LayoutNodeView(node: $0, level: $0.modifiers.count, draw: .init(part: { _, _ in nil }, call: { runner.call($0, $1, seen: $2) }, named: data.named, project: project)) }
     }
 
     var body: some View {
         Group {
             if let view = runner.answer?.view {
-                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills && !eager, ownsPage: ownsPage || page.isAboutOne || page.isAboutTitle, draw: .init(part: part, call: runner.call, named: data.named, project: project, stage: stage))
+                LayoutNodeView(node: view, level: view.modifiers.count, root: !fills && !eager, ownsPage: ownsPage || page.isAboutOne || page.isAboutTitle, draw: .init(part: part, call: { runner.call($0, $1, seen: $2) }, named: data.named, project: project, stage: stage))
             } else { Color.clear.frame(height: 1) }
         }
         .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil)
@@ -432,6 +432,7 @@ struct LayoutBlocks: View {
         .onChange(of: stage != nil) { _, there in runner.scene = there; runner.update() }
         .onChange(of: scheme) { runner.dark = scheme == .dark; runner.update() }
         .onChange(of: data.value) { runner.update() }
+        .onChange(of: data.notes) { runner.update() }
         .onDisappear { runner.pause() }
     }
 }
@@ -442,6 +443,10 @@ struct LayoutBlocks: View {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var waiting: [(PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer] = []
     @ObservationIgnored private var asking: [String: Task<Void, Never>] = [:]
+    /// Questions without an answer yet, and those about this device, whose answer changes. The page asks them anew when it is back.
+    @ObservationIgnored private var open: [String: PlayerLayoutScript.Ask] = [:]
+    @ObservationIgnored private var told: [String: JSONValue] = [:]
+    @ObservationIgnored private var paused = false
     @ObservationIgnored private var data: PageData?
     @ObservationIgnored private var page = LayoutProject.Page.explore
     @ObservationIgnored private var stale = true
@@ -458,6 +463,7 @@ struct LayoutBlocks: View {
     func start(_ project: LayoutProject, _ page: LayoutProject.Page, _ data: PageData) {
         self.data = data; self.page = page
         if remembers, answer == nil, let last = Self.kept[page], last.revision == PlayerLayoutLibrary.shared.revision { answer = last.answer }
+        if paused { paused = false; for ask in open.values { find(ask, data) } }
         guard script == nil, work == nil else { return advance() }
         work = Task { [weak self] in
             do {
@@ -466,12 +472,16 @@ struct LayoutBlocks: View {
             } catch { self?.fail(error) }
         }
     }
-    func pause() { asking.values.forEach { $0.cancel() }; asking = [:] }
+    func pause() { paused = true; asking.values.forEach { $0.cancel() }; asking = [:] }
     func update() { stale = true; advance() }
-    func call(_ handler: Int) {
+    /// `seen`: it came on screen, which nobody did: it can't open, play or change anything.
+    func call(_ handler: Int, _ input: JSONValue? = nil, seen: Bool = false) {
         let run = answer?.run ?? 0
-        guard waiting.count < 10 else { return }
-        waiting.append { try await $0.call(handler, of: run) }
+        guard waiting.count < (seen ? 60 : 10) else { return }
+        waiting.append {
+            guard let input else { let answer = try await $0.call(handler, of: run); return seen ? answer.quiet : answer }
+            return try await $0.call(handler, input: input, of: run)
+        }
         advance()
     }
 
@@ -479,7 +489,7 @@ struct LayoutBlocks: View {
     private func advance() {
         guard work == nil, let script, let data, stale || !waiting.isEmpty else { return }
         var known = data.value.object ?? [:]
-        known["dark"] = .bool(dark); known["scene"] = .bool(scene)
+        known["dark"] = .bool(dark); known["scene"] = .bool(scene); known["saved"] = .object(data.notes)
         let value = JSONValue.object(known), next: (PlayerLayoutScript) async throws -> PlayerLayoutScript.Answer
         if stale { stale = false; next = { try await $0.render(page: value) } } else { next = waiting.removeFirst() }
         work = Task { [weak self] in
@@ -498,14 +508,25 @@ struct LayoutBlocks: View {
         }
     }
     private func find(_ ask: PlayerLayoutScript.Ask, _ data: PageData) {
+        // A page that asks something new for every word typed: the oldest it no longer shows are let go of.
+        if open.count >= 150, let old = open.keys.first(where: { $0 != ask.key }) { open[old] = nil; told[old] = nil }
+        open[ask.key] = ask
+        guard !paused else { return }
+        asking[ask.key]?.cancel()
         asking[ask.key] = Task { [weak self] in
             // No network is no mistake of the script: it goes on without that answer. The question is still
             // answered, with nothing, so the script asks it again later (prelude.js) instead of waiting on an
             // answer that will never come, and the asking task is let go below.
-            var value: JSONValue?, mistake: String?
-            do { value = try await data.answer(ask.name, ask.options) } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { }
+            var value: JSONValue?, mistake: String?, follows = false
+            do {
+                if let here = try data.follow(ask.name, ask.options, changed: { [weak self] in
+                    // A burst of changes is one.
+                    Task { try? await Task.sleep(for: .milliseconds(250)); if let self, !self.paused, self.open[ask.key] != nil { self.find(ask, data) } }
+                }) { value = here; follows = true } else { value = try await data.answer(ask.name, ask.options) }
+            } catch let error as PageData.Refusal { mistake = error.localizedDescription } catch { }
             guard let self, !Task.isCancelled else { return }
             self.asking[ask.key] = nil
+            if follows { if self.told[ask.key] == value { return }; self.told[ask.key] = value } else { self.open[ask.key] = nil }
             self.waiting.append { try await $0.answered(ask, value: value, error: mistake) }
             self.advance()
         }
@@ -516,7 +537,7 @@ struct LayoutBlocks: View {
 /// A view of a script's answer, with the first `level` of its modifiers around it.
 private struct LayoutNodeView: View {
     struct Draw {
-        let part: (String, CGFloat?) -> AnyView?, call: (Int) -> Void, named: PageData.Covers, project: LayoutProject
+        let part: (String, CGFloat?) -> AnyView?, call: (Int, JSONValue?, Bool) -> Void, named: PageData.Covers, project: LayoutProject
         var stage: LayoutStage?
     }
     let node: PlayerLayoutNode
@@ -544,12 +565,18 @@ private struct LayoutNodeView: View {
                 if let view = modifier.view, !ownsPage { inner.background { child(view) } } else { inner }
             case "overlay": if let view = modifier.view { inner.overlay { child(view) } } else { inner }
             case "tap": inner.contentShape(Rectangle()).onTapGesture { tapped(modifier.value) }.accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+            case "shadow": inner.shadow(color: Self.color(value["color"]?.string) ?? .black.opacity(0.3), radius: min(80, length(value["radius"]) ?? 0), y: min(40, (length(value["radius"]) ?? 0) / 2))
+            case "rotation": inner.rotationEffect(.degrees(modifier.value.number ?? 0))
+            case "blur": inner.blur(radius: min(80, length(modifier.value) ?? 0))
+            case "clip": inner.clipShape(RoundedRectangle(cornerRadius: length(modifier.value) ?? 0, style: .continuous))
+            case "ratio": inner.aspectRatio(min(20, max(0.05, modifier.value.number ?? 1)), contentMode: .fit)
+            case "appear": inner.onAppear { if let handler = modifier.value.int { draw.call(handler, nil, true) } }
             case "press": inner.contentShape(Rectangle()).onLongPressGesture { tapped(modifier.value) }
             default: inner
             }
         } else { bare }
     }
-    private func tapped(_ value: JSONValue) { if let handler = value.int { draw.call(handler) } }
+    private func tapped(_ value: JSONValue) { if let handler = value.int { draw.call(handler, nil, false) } }
 
     @ViewBuilder private func framed(_ value: [String: JSONValue]) -> some View {
         let align = Self.alignment(value["align"]?.string)
@@ -574,6 +601,35 @@ private struct LayoutNodeView: View {
         case .rail:
             ScrollView(.horizontal) { LazyHStack(alignment: align.vertical, spacing: gap) { children }.padding(.horizontal, length(options["inset"]) ?? 20) }
                 .scrollIndicators(.hidden).scrollClipDisabled()
+        case .grid:
+            let item = options["min"] != nil ? [GridItem(.adaptive(minimum: max(40, length(options["min"]) ?? 110)), spacing: gap, alignment: align)]
+                : Array(repeating: GridItem(.flexible(), spacing: gap, alignment: align), count: min(12, max(1, options["columns"]?.int ?? 3)))
+            LazyVGrid(columns: item, alignment: align.horizontal, spacing: length(options["rows"]) ?? gap) { children }
+        case .pages:
+            let inset = length(options["inset"]) ?? 20
+            ScrollView(.horizontal) { LazyHStack(alignment: align.vertical, spacing: gap) { ForEach(node.children, id: \.id) { child($0).containerRelativeFrame(.horizontal) } }.scrollTargetLayout() }
+                .contentMargins(.horizontal, inset, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
+        case .progress:
+            let color = Self.color(options["color"]?.string) ?? .accentColor, track = Self.color(options["track"]?.string) ?? .primary.opacity(0.15), width = min(60, max(1, length(options["width"]) ?? 4)), part = options["value"]?.number ?? 0
+            Group {
+                if options["ring"] == .bool(true) {
+                    Circle().inset(by: width / 2).stroke(track, lineWidth: width).overlay { Circle().inset(by: width / 2).trim(from: 0, to: part).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round)).rotationEffect(.degrees(-90)) }.aspectRatio(1, contentMode: .fit)
+                } else {
+                    Capsule().fill(track).overlay(alignment: .leading) { GeometryReader { room in Capsule().fill(color).frame(width: part > 0 ? max(width, room.size.width * part) : 0) } }.frame(height: width)
+                }
+            }.accessibilityElement().accessibilityValue(Text(part, format: .percent.precision(.fractionLength(0))))
+        case .field: LayoutField(text: options["text"]?.string ?? "", prompt: options["prompt"]?.string ?? "") { say(options, .string($0)) }
+        case .toggle: Toggle(options["label"]?.string ?? "", isOn: Binding(get: { options["on"] == .bool(true) }, set: { say(options, .bool($0)) })).tint(.accentColor)
+        case .slider:
+            let from = options["from"]?.number ?? 0, to = max(from + 0.000_001, options["to"]?.number ?? 1)
+            LayoutSlider(value: min(to, max(from, options["value"]?.number ?? from)), range: from...to, label: options["label"]?.string ?? "") { say(options, .number($0)) }
+        case .choices:
+            Menu {
+                ForEach(Array((options["items"]?.array ?? []).prefix(60).enumerated()), id: \.offset) { _, one in
+                    let one = one.object ?? [:], icon = one["on"] == .bool(true) ? "checkmark" : one["icon"]?.string ?? ""
+                    Button { tapped(one["action"] ?? .null) } label: { if icon.isEmpty { Text(one["name"]?.string ?? "") } else { Label(one["name"]?.string ?? "", systemImage: icon) } }
+                }
+            } label: { children.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(options["label"]?.string ?? "")
         case .spacer: Spacer(minLength: 0)
         case .text:
             let font = options["font"]?.object
@@ -592,12 +648,15 @@ private struct LayoutNodeView: View {
         }
     }
     private var children: some View { ForEach(node.children, id: \.id) { child($0) } }
+    private func say(_ options: [String: JSONValue], _ input: JSONValue) { if let handler = options["action"]?.int { draw.call(handler, input, false) } }
 
     private func shape(_ options: [String: JSONValue]) -> some View {
         let radius = options["circle"] != nil || options["capsule"] != nil ? 1000 : length(options["radius"]) ?? 0
         let outline = RoundedRectangle(cornerRadius: radius, style: .continuous), stroke = options["stroke"]?.object
         let colors = options["fill"]?.object?["gradient"]?.array?.compactMap { Self.color($0.string) } ?? [Self.color(options["fill"]?.string) ?? (stroke == nil ? .primary : .clear)]
-        let drawn = outline.fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+        let fill = options["fill"]?.object, to = Self.point(fill?["to"]?.string)
+        let paint = fill?["radial"] == .bool(true) ? AnyShapeStyle(EllipticalGradient(colors: colors)) : AnyShapeStyle(LinearGradient(colors: colors, startPoint: UnitPoint(x: 1 - to.x, y: 1 - to.y), endPoint: to))
+        let drawn = outline.fill(paint)
             .overlay { if let stroke { outline.strokeBorder(Self.color(stroke["color"]?.string) ?? .primary, lineWidth: length(stroke["width"]) ?? 1) } }
         // A ratio of nil would be the shape's ideal size, a square.
         return Group { if options["circle"] == nil { drawn } else { drawn.aspectRatio(1, contentMode: .fit) } }
@@ -621,10 +680,37 @@ private struct LayoutNodeView: View {
     private static func color(_ name: String?) -> Color? {
         switch name { case nil: nil; case "primary": .primary; case "secondary": .secondary; case "accent": .accentColor; default: UIColor(layout: name).map(Color.init(uiColor:)) }
     }
+    /// Where a gradient goes to: the bottom, unless it says so.
+    private static func point(_ name: String?) -> UnitPoint {
+        switch name { case "top": .top; case "leading": .leading; case "trailing": .trailing; case "topLeading": .topLeading; case "topTrailing": .topTrailing; case "bottomLeading": .bottomLeading; case "bottomTrailing": .bottomTrailing; default: .bottom }
+    }
     /// "topLeading", "bottom", "center"…
     private static func alignment(_ name: String?) -> Alignment {
         let name = name?.lowercased() ?? ""
         return Alignment(horizontal: name.hasSuffix("leading") ? .leading : name.hasSuffix("trailing") ? .trailing : .center, vertical: name.hasPrefix("top") ? .top : name.hasPrefix("bottom") ? .bottom : .center)
+    }
+}
+
+/// What is typed is the field's own until the script says another text, so a slow script never takes a letter back.
+private struct LayoutField: View {
+    let text: String, prompt: String, said: (String) -> Void
+    @State private var typed = ""
+    @State private var told: String?
+    var body: some View {
+        TextField(prompt, text: $typed).textFieldStyle(.plain).submitLabel(.search).autocorrectionDisabled()
+            .onSubmit { tell() }
+            .onChange(of: text, initial: true) { _, now in if now != told { typed = now; told = now } }
+            .task(id: typed) { do { try await Task.sleep(for: .milliseconds(400)) } catch { return }; tell() }
+    }
+    private func tell() { let now = String(typed.prefix(500)); guard now != (told ?? text) else { return }; told = now; said(now) }
+}
+/// Tells the script where it was let go.
+private struct LayoutSlider: View {
+    let value: Double, range: ClosedRange<Double>, label: String, said: (Double) -> Void
+    @State private var now = 0.0
+    var body: some View {
+        Slider(value: $now, in: range) { Text(label) } onEditingChanged: { if !$0 { said(now) } }
+            .onChange(of: value, initial: true) { now = value }
     }
 }
 
