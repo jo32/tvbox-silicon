@@ -5,7 +5,7 @@ import Observation
 @MainActor @Observable public final class CatalogBrowser {
     public enum Request: Equatable, Sendable {
         case home
-        /// `filters`: the category's filter choices, key to value (see `CategoryFilter`).
+        /// `filters`: the category's or the search's filter choices, key to value (see `CategoryFilter`).
         case list(category: String?, query: String, page: Int, filters: [String: String] = [:])
     }
     public private(set) var categories: [Category] = []
@@ -13,7 +13,11 @@ import Observation
     /// Whether the source's home returned recommendations of its own, rather than falling straight into its first category.
     public private(set) var hasRecommendations = false
     public private(set) var category = ""
-    /// The shown category's filter choices; kept when paging.
+    /// The filters this source's search takes, from its home answer; empty for most sources.
+    public private(set) var searchFilters: [CategoryFilter] = []
+    /// The home has answered, so `searchFilters` is known. Categories another page handed over (`seed`) don't tell it.
+    private var homeAnswered = false
+    /// The shown category's or search's filter choices; kept when paging.
     public private(set) var filters: [String: String] = [:]
     public private(set) var query = ""
     public private(set) var page = 1
@@ -110,15 +114,33 @@ import Observation
     }
 
     public func loadCategories(fetch: @escaping @Sendable () async throws -> CatalogPage) async {
-        guard !Task.isCancelled, categories.isEmpty, pendingCategories == nil else { return }
+        guard categories.isEmpty, let home = await homeAside(fetch), categories.isEmpty else { return }
+        categories = home.categories
+        hasRecommendations = !home.videos.isEmpty
+    }
+
+    /// The search's filters for a page that never asked for the home: a folder, or categories handed over by another page.
+    public func loadSearchFilters(client: CatalogClient) async {
+        guard client.takesSearchFilters else { return }
+        await loadSearchFilters { try await client.home() }
+    }
+
+    public func loadSearchFilters(fetch: @escaping @Sendable () async throws -> CatalogPage) async {
+        guard !homeAnswered else { return }
+        _ = await homeAside(fetch)
+    }
+
+    /// A home answer asked for beside the list on screen, which stays; nil when it fails or another load took over.
+    private func homeAside(_ fetch: @escaping @Sendable () async throws -> CatalogPage) async -> CatalogPage? {
+        guard !Task.isCancelled, pendingCategories == nil else { return nil }
         let current = generation
         let task = Task { try await fetch() }
         pendingCategories = task
         defer { if generation == current { pendingCategories = nil } }
         let home = try? await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
-        guard generation == current, !Task.isCancelled, !task.isCancelled, categories.isEmpty, let home else { return }
-        categories = home.categories
-        hasRecommendations = !home.videos.isEmpty
+        guard generation == current, !Task.isCancelled, !task.isCancelled, let home else { return nil }
+        homeAnswered = true; searchFilters = home.searchFilters
+        return home
     }
 
     public func load(_ request: Request, context: String = "-", paginatesHome: Bool = false,
@@ -157,6 +179,7 @@ import Observation
             guard generation == current, !Task.isCancelled else { return }
             if request == .home {
                 if !refreshing || !result.categories.isEmpty { categories = result.categories }
+                homeAnswered = true; searchFilters = result.searchFilters
                 hasRecommendations = !result.videos.isEmpty
                 if result.videos.isEmpty, let first = categories.first {
                     category = first.id

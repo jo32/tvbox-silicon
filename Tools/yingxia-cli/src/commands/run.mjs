@@ -12,7 +12,7 @@ Methods:
   home                         home page: categories, filters and recommended videos
   category <type_id> [page]    one category page (--filters '{"year":"2024"}')
   detail <vod_id>              a video's details and episode list
-  search <keyword> [page]      search
+  search <keyword> [page]      search (--filters for a source whose home lists `searchFilters`)
   play <episode id> [flag]     resolve an episode to a playable address
 
 A Venera comic source (class X extends ComicSource) answers init, explore [index] [page], category <name> [param],
@@ -110,7 +110,7 @@ export function paramsFor(method, args, options = {}) {
         case 'search':
             if (!args[0]) throw new Error('search needs a keyword');
             noExtra(method, args, 2);
-            return { wd: args[0], pg: args[1] ?? '1', quick: 'false' };
+            return { wd: args[0], pg: args[1] ?? '1', quick: 'false', ...(options.filters ? { filters: options.filters } : {}) };
         case 'play':
             if (!args[0]) throw new Error('play needs an episode id (from detail)');
             noExtra(method, args, 2);

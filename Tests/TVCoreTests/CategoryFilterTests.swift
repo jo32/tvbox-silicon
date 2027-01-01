@@ -45,7 +45,8 @@ import Testing
 
 private let filterSpider = #"""
 export default {
-    async category(tid, pg, filter, extend) { return JSON.stringify({ list: [{ vod_id: tid, vod_name: JSON.stringify(extend) }] }); }
+    async category(tid, pg, filter, extend) { return JSON.stringify({ list: [{ vod_id: tid, vod_name: JSON.stringify(extend) }] }); },
+    async search(wd, quick, pg, extend = {}) { return JSON.stringify({ list: [{ vod_id: wd, vod_name: JSON.stringify(extend) }] }); }
 };
 """#
 
@@ -64,6 +65,8 @@ export default {
     }
     #expect(try await extend(["t": "1", "pg": "1", "filters": #"{"area":"美国"}"#]) == ["area": "美国"])
     #expect(try await extend(["t": "1", "pg": "1"]).isEmpty)
+    #expect(try await extend(["wd": "x", "pg": "1", "filters": #"{"days":"7"}"#]) == ["days": "7"])
+    #expect(try await extend(["wd": "x", "pg": "1"]).isEmpty)
 }
 
 @Test func requestURLPlusIsEscapedInEveryValueItAdds() throws {
