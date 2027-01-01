@@ -200,19 +200,20 @@ public enum CloudFilesSource {
 
     /// Folders and the files that play here, whose names hold `query`.
     static func search(_ query: String, in drive: CloudFilesDrive, page: Int) async throws -> (files: [CloudFile], pages: Int) {
-        let found: (files: [CloudFile], total: Int)
+        // One raw page of the drive's own search, before the playable filter below.
+        let fetch: (Int) async throws -> (files: [CloudFile], total: Int)
         switch drive {
-        case .quark: found = try await QuarkFiles.quark.search(query, page: page, size: pageSize)
-        case .uc: found = try await QuarkFiles.uc.search(query, page: page, size: pageSize)
-        case .pan115: found = try await Pan115Files.shared.search(query, page: page, size: pageSize)
-        case .baidu: found = try await BaiduFiles.shared.search(query, page: page, size: pageSize)
-        case .tianyi: found = try await TianyiFiles.shared.search(query, page: page, size: pageSize)
-        case .pan123: found = try await Pan123Files.shared.search(query, page: page, size: pageSize)
+        case .quark: fetch = { try await QuarkFiles.quark.search(query, page: $0, size: pageSize) }
+        case .uc: fetch = { try await QuarkFiles.uc.search(query, page: $0, size: pageSize) }
+        case .pan115: fetch = { try await Pan115Files.shared.search(query, page: $0, size: pageSize) }
+        case .baidu: fetch = { try await BaiduFiles.shared.search(query, page: $0, size: pageSize) }
+        case .tianyi: fetch = { try await TianyiFiles.shared.search(query, page: $0, size: pageSize) }
+        case .pan123: fetch = { try await Pan123Files.shared.search(query, page: $0, size: pageSize) }
         // Guangya's web page has no search to ask.
         case .guangya: return ([], 1)
         // China Mobile Cloud's search wants more of the web page's state than its sign-in; browse instead.
         case .yun139: return ([], 1)
-        case .aliyun: found = try await AliyunFiles.shared.search(query, page: page, size: pageSize)
+        case .aliyun: fetch = { try await AliyunFiles.shared.search(query, page: $0, size: pageSize) }
         // Xunlei's app API has no name search to ask; browse instead.
         case .xunlei: return ([], 1)
         case .alist(let server) where server.isWebDAV || server.isSMB:
@@ -221,13 +222,42 @@ public enum CloudFilesSource {
                                         plays: { drive.plays($0) },
                                         kept: { await ShareListings.shared.kept(drive, folder: $0) },
                                         list: { try await ShareListings.shared.list(drive, folder: $0) })
-        case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
-        case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
-        case .alist(let server) where server.isPlex: found = try await Plex.shared.search(server, query, page: page, size: pageSize)
-        case .alist(let server): found = try await AList.shared.search(server, query, page: page, size: pageSize)
+        case .alist(let server) where server.isEmby: fetch = { try await Emby.shared.search(server, query, page: $0, size: pageSize) }
+        case .alist(let server) where server.isFnOS: fetch = { try await FnOS.shared.search(server, query, page: $0, size: pageSize) }
+        case .alist(let server) where server.isPlex: fetch = { try await Plex.shared.search(server, query, page: $0, size: pageSize) }
+        case .alist(let server): fetch = { try await AList.shared.search(server, query, page: $0, size: pageSize) }
         case .local: return ([], 1)
         }
-        return (found.files.filter { $0.isFolder || drive.plays($0) }, max(1, (found.total + pageSize - 1) / pageSize))
+        return try await playableSearchPage(page, plays: { drive.plays($0) }, fetch: fetch)
+    }
+
+    /// One page of a drive search's playable results. The drive pages its raw hits — folders and files
+    /// that don't play here among them — so filtering one raw page could answer empty while playable
+    /// hits sat on later pages, which nothing then reached. Raw pages are read from the first until
+    /// this page is full or the hits run out; `pages` counts the playable ones when the end was seen,
+    /// and otherwise says only that one more page follows, since the rest hasn't been read.
+    static func playableSearchPage(_ page: Int, plays: (CloudFile) -> Bool,
+                                   fetch: (Int) async throws -> (files: [CloudFile], total: Int)) async throws -> (files: [CloudFile], pages: Int) {
+        let page = max(1, page)
+        var playable: [CloudFile] = []
+        var rawPage = 1, rawSeen = 0, exhausted = false
+        var lastFirst: String?
+        while playable.count < page * pageSize {
+            try Task.checkCancellation()
+            let found = try await fetch(rawPage)
+            if let first = found.files.first?.id, first == lastFirst { exhausted = true; break }
+            lastFirst = found.files.first?.id
+            rawSeen += found.files.count
+            playable += found.files.filter { $0.isFolder || plays($0) }
+            // An empty raw page, or the drive's own total in hand, ends the hits. A drive that
+            // answers the same page again would never reach its total, so a repeat ends them too.
+            if found.files.isEmpty || rawSeen >= found.total { exhausted = true; break }
+            rawPage += 1
+        }
+        let start = (page - 1) * pageSize
+        let files = start < playable.count ? Array(playable[start..<min(playable.count, start + pageSize)]) : []
+        let pages = exhausted ? max(1, (playable.count + pageSize - 1) / pageSize) : page + 1
+        return (files, max(pages, files.isEmpty ? 1 : page))
     }
 
     /// A WebDAV or SMB share searched by walking it (#9124): folders and playable files whose names
