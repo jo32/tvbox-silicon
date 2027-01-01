@@ -149,7 +149,7 @@ public struct LiveRoom: Identifiable, Hashable, Sendable {
     init?(platform: LivePlatform, json: [String: JSONValue]) {
         guard let id = json["id"]?.string, !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
         self.init(platform: platform, roomID: id, title: json["title"]?.string ?? "", host: json["host"]?.string ?? "",
-                  cover: json["cover"]?.string, online: json["online"]?.double.map { Int($0) } ?? 0, area: json["area"]?.string ?? "")
+                  cover: json["cover"]?.string, online: LiveText.whole(json["online"]) ?? 0, area: json["area"]?.string ?? "")
     }
 }
 
@@ -246,14 +246,14 @@ public enum LiveCatalog {
         let headers = reply["header"]?.object?.compactMapValues(\.string) ?? [:]
         if reply["repair"]?.string == "discontinuity" { url = LiveRepair.address(url, headers: headers) }
         let qualities = (reply["qualities"]?.array ?? []).compactMap(\.object).compactMap { quality -> StreamQuality? in
-            guard let number = quality["id"]?.double.map({ Int($0) }), let label = quality["label"]?.string,
+            guard let number = LiveText.whole(quality["id"]), let label = quality["label"]?.string,
                   let address = URL(string: "\(platform.scheme)://room/\(id)?q=\(number)") else { return nil }
             return StreamQuality(id: number, label: label, url: address)
         }
         let title = reply["title"]?.string.flatMap { $0.isEmpty ? nil : LiveText.plain($0) }
         let name = channel.name.isEmpty ? (title ?? platform.name) : channel.name
         return (Channel(name: name, group: channel.group.isEmpty ? platform.name : channel.group, url: url, logo: channel.logo, headers: headers),
-                qualities, reply["current"]?.double.map { Int($0) })
+                qualities, LiveText.whole(reply["current"]))
     }
 
     /// Whether a room channel's platform has a stream for it now, asked as `resolve` asks (the platform's script or
@@ -367,11 +367,19 @@ enum LiveText {
         let address = text.hasPrefix("//") ? "https:" + text : text.replacingOccurrences(of: "http://", with: "https://")
         return URL(string: address)
     }
+    /// A script's number as a whole number, or nil when it holds none an `Int` can: a reply is
+    /// untrusted, and `Int(1e30)` — or `Int` of an infinity a string can name — stops the app.
+    static func whole(_ value: JSONValue?) -> Int? { value?.double.flatMap(whole) }
+    static func whole(_ number: Double) -> Int? {
+        // `Double(Int.max)` rounds up to 2^63, so the upper bound is exclusive.
+        guard number.isFinite, number >= Double(Int.min), number < -Double(Int.min) else { return nil }
+        return Int(number)
+    }
     /// "1.2万" and similar popularity figures.
     static func count(_ text: String?) -> Int {
         guard var text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return 0 }
         var scale = 1.0
         if text.hasSuffix("万") { scale = 10_000; text.removeLast() } else if text.hasSuffix("亿") { scale = 100_000_000; text.removeLast() }
-        return Int((Double(text) ?? 0) * scale)
+        return whole((Double(text) ?? 0) * scale) ?? 0
     }
 }
