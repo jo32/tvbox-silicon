@@ -84,7 +84,9 @@ public enum AdSkip {
             let length = segments[run].reduce(0) { $0 + $1.duration }
             var share: [String: Double] = [:]
             for segment in segments[run] { share[family(segment.url), default: 0] += segment.duration }
-            guard let own = share.max(by: { $0.value < $1.value })?.key, own != film, length <= longestRun else { continue }
+            // A run holding any of the film's own family is kept whole: majority alone would cut the
+            // film segments spliced into an otherwise ad-majority run along with the ad.
+            guard share[film] == nil, let own = share.max(by: { $0.value < $1.value })?.key, own != film, length <= longestRun else { continue }
             removed.append(run)
             ads.insert(own)
         }

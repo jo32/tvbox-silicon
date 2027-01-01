@@ -142,3 +142,23 @@ private func cut(_ text: String) throws -> (result: AdSkip.Result, segments: Int
     let single = playlist([run(filmPath, prefix: "seg", count: 120, seconds: 3)])
     #expect(AdSkip.clean(single, origin: origin) == nil)
 }
+
+@Test func aMixedRunHoldingFilmSegmentsIsKeptWhole() throws {
+    // The middle run is mostly another family, but one of its segments is the film's: cutting the
+    // run would remove that film segment with the ad, so the whole run stays. A later pure ad run
+    // still goes.
+    let mixed = run(ad, prefix: "mixad", count: 3, discontinuity: true) + run(film, prefix: "keep", count: 1)
+    let text = playlist([run(film, prefix: "seg", count: 30), mixed,
+                         run(film, prefix: "seg", count: 30, discontinuity: true),
+                         run(ad, prefix: "puread", count: 2, discontinuity: true),
+                         run(film, prefix: "seg", count: 30, discontinuity: true)])
+    let result = try #require(AdSkip.clean(text, origin: origin))
+    #expect(result.runs == 1 && result.seconds == 20)
+    #expect(result.text.contains("keep0000.ts"))
+    #expect(result.text.contains("mixad0000.ts"))
+    #expect(!result.text.contains("puread"))
+    // With no pure ad run beside it, nothing is cut at all.
+    let onlyMixed = playlist([run(film, prefix: "seg", count: 30), mixed,
+                              run(film, prefix: "seg", count: 30, discontinuity: true)])
+    #expect(AdSkip.clean(onlyMixed, origin: origin) == nil)
+}
