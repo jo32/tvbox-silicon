@@ -22,6 +22,26 @@ import Testing
     #expect(String(decoding: exported, as: UTF8.self).contains("7-29"))
 }
 
+@Test func diagnosticClearDeletesKeptLogsAndKeepsNewOnes() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let logger = Diagnostics(directory: root, fileLimit: 16_384, fileCount: 3)
+    for index in 0..<40 { logger.record(.info, "test", "before-\(index) " + String(repeating: "x", count: 900)) }
+    _ = await logger.snapshot()
+    _ = try await logger.export()
+    try await logger.clear()
+    let cleared = await logger.snapshot()
+    #expect(cleared.entries.isEmpty)
+    #expect(cleared.dropped == 0)
+    #expect(try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).isEmpty)
+    logger.record(.error, "test", "after-clear")
+    let snapshot = await logger.snapshot()
+    #expect(snapshot.entries.map(\.message) == ["after-clear"])
+    let exported = String(decoding: try Data(contentsOf: await logger.export()), as: UTF8.self)
+    #expect(exported.contains("after-clear"))
+    #expect(!exported.contains("before-"))
+}
+
 @Test func diagnosticWritersSharingAFileKeepEveryLine() async throws {
     // The app, a second instance and TVBoxProbe all log to the same directory.
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
