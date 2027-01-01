@@ -108,8 +108,8 @@ private struct FeedbackComposer: View {
     /// Names only what is on (#8632); nil with both off.
     static func attachedNote(details: Bool, log: Bool) -> String? {
         switch (details, log) {
-        case (true, true): L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
-        case (true, false): L10n.text("Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.")
+        case (true, true): L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (the public issue has what you played, but only the number of subscriptions). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
+        case (true, false): L10n.text("Also sent with your feedback: the subscription list and recently played shown under Included Details (the public issue has what you played, but only the number of subscriptions). To leave them out, turn off Included Details before you send.")
         case (false, true): L10n.text("Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send.")
         case (false, false): nil
         }

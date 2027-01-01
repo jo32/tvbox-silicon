@@ -4264,7 +4264,7 @@
 "Show Popular Songs and Albums" = "顯示映匣熱播單曲和專輯";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在探索頁的封面上顯示看過該作品的人的頭像。關閉後封面上不再顯示，作品詳情頁仍可查看觀看者。";
 /* What the feedback page sends (#6010) */
-"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
+"Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (the public issue has what you played, but only the number of subscriptions). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（公開的 Issue 中會顯示播放紀錄，訂閱只顯示數量）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
 "Copy Title" = "拷貝標題";
 /* Novel reader: Read Aloud (Kokoro voice) */
 "Read Aloud" = "朗讀";
@@ -4960,7 +4960,7 @@
 "Select a color to change it. Press and hold one to remove it." = "選擇一個顏色可更換它，按住可刪除。";
 "Light Theme" = "淺色主題";
 "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "你的意見會作為公開問題發佈在映匣的 GitHub 頁面上，並附帶 App 與系統版本、裝置型號和語言。請勿填寫帳號或密碼。";
-"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (the public issue has what you played, but only the number of subscriptions). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（公開的 Issue 中會顯示播放紀錄，訂閱只顯示數量）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
 "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送診斷日誌（僅開發者可見）。如果不想傳送，請在傳送前關閉「附帶診斷日誌」。";
 "Recent Subscriptions" = "最近使用的訂閱";
 "Too many title details were requested from your network today. They load again after %@." = "你的網路今天請求影片詳情的次數太多了，%@ 之後恢復載入。";

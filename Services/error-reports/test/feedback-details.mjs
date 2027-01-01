@@ -20,13 +20,14 @@ const check = (ok, what, extra = "") => { console.log(`${ok ? "ok  " : "FAIL"} $
 
 // The stand-in: issues (number -> labels, state) and their comments.
 const issues = new Map([[700, { labels: ["feedback"], state: "open" }]]);
+let posted = null;
 const comments = new Map();
 let commentID = 1;
 const gh = createServer((req, res) => {
   let data = ""; req.on("data", (c) => (data += c)); req.on("end", () => {
     const path = req.url.split("?")[0];
     if (req.method === "POST" && path.endsWith("/issues")) {
-      const body = JSON.parse(data);
+      const body = posted = JSON.parse(data);
       const number = 9000 + issues.size;
       issues.set(number, { labels: body.labels, state: "open" });
       res.statusCode = 201; return res.end(JSON.stringify({ number, html_url: `https://example/${number}` }));
@@ -82,7 +83,10 @@ try {
   check(r.status === 201, "feedback still posts", r.status);
   const mine = await r.json();
   check(/^[0-9a-f]{64}$/.test(mine.key ?? "") && mine.number === 9001, "the sender gets the issue's key", JSON.stringify(mine));
-  r = await send(OTHER, "Someone else's idea");
+  r = await send(OTHER, "Someone else's idea\n\nSubscriptions:\n- Mine: https://sub.example\n  - failed: HTTP 401\n\nat line 2\n- https://two.example (off)\n- and 3 more\n\nRecently played:\n- A film");
+  check(posted.body.startsWith("Someone else's idea\n\nSubscriptions: 5 links\n\nRecently played:\n- A film\n") && !/example|401|line 2/.test(posted.body), "the public issue only counts the subscriptions", posted.body);
+  const list = d1(["--json", "--command", "SELECT issue, list FROM feedback_subscriptions"]).toString();
+  check(list.includes("9002") && list.includes("https://sub.example") && list.includes("HTTP 401") && !list.includes("A film"), "the developer's copy has the list", list);
   const theirs = await r.json();
   check(theirs.key && theirs.key !== mine.key, "each issue has its own key");
   const stored = d1(["--json", "--command", "SELECT hash FROM feedback_keys WHERE issue = 9001"]).toString();
