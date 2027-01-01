@@ -96,9 +96,11 @@ import TVCore
         }
         if try args.bool("show") == true { store.searchVideos(query) }
         let deadline = Date().addingTimeInterval(Double(wait))
-        // Waits for every source, or for enough of them with results, or the deadline.
+        // Waits for every source, or for enough of them with results, or the deadline. Asked again with the same words, it
+        // waits for the rest: two thirds had answered already, so each further call returned at once with the same
+        // count, and the slower sources looked as if they never answered (#11744).
         while model.busy, Date() < deadline {
-            if model.matches.count >= 12, model.completed * 3 >= model.total * 2 { break }
+            if !same, model.matches.count >= 12, model.completed * 3 >= model.total * 2 { break }
             try await Task.sleep(for: .milliseconds(250))
         }
         // Group copies of the same title from different sources.

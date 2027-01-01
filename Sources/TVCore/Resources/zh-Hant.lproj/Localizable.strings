@@ -3089,6 +3089,8 @@
 "Continue with ChatGPT" = "透過 ChatGPT 繼續";
 "Remove API Key" = "移除 API 金鑰";
 "Test the connection to list the server's models." = "測試連線後會列出伺服器的模型。";
+"Test the connection to list the server's models. If it has no list, type the model's name in the search field." = "測試連線後會列出伺服器的模型。如果伺服器沒有模型列表，請在搜尋欄裡輸入模型名稱。";
+"Use “%@”" = "使用「%@」";
 /* Assistant tools (App/Agent/Tools) */
 "%@ s" = "%@ 秒";
 "%@ and %@ more" = "%@ 及另外 %@ 項";

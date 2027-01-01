@@ -3089,6 +3089,8 @@
 "Continue with ChatGPT" = "ChatGPT で続ける";
 "Remove API Key" = "API キーを削除";
 "Test the connection to list the server's models." = "接続をテストすると、サーバのモデルが一覧になります。";
+"Test the connection to list the server's models. If it has no list, type the model's name in the search field." = "接続をテストすると、サーバのモデルが一覧になります。一覧がないサーバでは、検索欄にモデル名を入力してください。";
+"Use “%@”" = "「%@」を使う";
 /* Assistant tools (App/Agent/Tools) */
 "%@ s" = "%@ 秒";
 "%@ and %@ more" = "%@ ほか %@ 件";

@@ -3089,6 +3089,8 @@
 "Continue with ChatGPT" = "ChatGPT로 계속하기";
 "Remove API Key" = "API 키 제거";
 "Test the connection to list the server's models." = "연결을 테스트하면 서버의 모델 목록이 표시됩니다.";
+"Test the connection to list the server's models. If it has no list, type the model's name in the search field." = "연결을 테스트하면 서버의 모델 목록이 표시됩니다. 목록이 없는 서버라면 검색란에 모델 이름을 입력하세요.";
+"Use “%@”" = "“%@” 사용";
 /* Assistant tools (App/Agent/Tools) */
 "%@ s" = "%@초";
 "%@ and %@ more" = "%@ 외 %@개";

@@ -3095,6 +3095,8 @@
 "Continue with ChatGPT" = "Continue with ChatGPT";
 "Remove API Key" = "Remove API Key";
 "Test the connection to list the server's models." = "Test the connection to list the server's models.";
+"Test the connection to list the server's models. If it has no list, type the model's name in the search field." = "Test the connection to list the server's models. If it has no list, type the model's name in the search field.";
+"Use “%@”" = "Use “%@”";
 /* Assistant tools (App/Agent/Tools) */
 "%@ s" = "%@ s";
 "%@ and %@ more" = "%@ and %@ more";

@@ -169,9 +169,15 @@ enum AgentHTTP {
             return models
         } catch {
             let failure = AgentFailures.failure(error)
-            Diagnostics.shared.record(.warning, "assistant", "models failed kind=\(failure.kind.rawValue) status=\(failure.status.map(String.init) ?? "-") code=\(failure.code ?? "-")")
+            Diagnostics.shared.record(.warning, "assistant", "models failed service=\(service(base)) kind=\(failure.kind.rawValue) status=\(failure.status.map(String.init) ?? "-") code=\(failure.code ?? "-")")
             throw failure
         }
+    }
+
+    /// Which service a log line is about (#11745): the preset's name, or `custom` for an address typed in, which stays out.
+    static func service(_ base: URL) -> String {
+        APIKeyProvider.allCases.first { $0.connection?.baseURL.absoluteString == base.absoluteString }?.rawValue
+            ?? (base.host?.hasSuffix("chatgpt.com") == true ? "chatgpt" : "custom")
     }
 
     static func parseModels(_ body: JSONValue) -> [AgentModelInfo] {

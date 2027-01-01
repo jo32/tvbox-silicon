@@ -494,10 +494,19 @@ public struct CatalogClient: Sendable {
     public func with(parses: [ParseService]) -> CatalogClient {
         var client = self; client.parses = parses; return client
     }
-    public func applying(_ subscription: Subscription) -> CatalogClient {
-        var client = with(parses: subscription.parseServices)
-        client.sniffAds = subscription.sniffAds
-        client.sniffRules = subscription.sniffRules
+    /// What a subscription says of playing web pages, read out of its document once: a page of watched titles asks for
+    /// one client per card, and reading the whole document for each held the main thread (217fc83bf089).
+    public struct PageRules: Sendable {
+        let parses: [ParseService], ads: [String], rules: [SniffRule]
+        public init(_ subscription: Subscription) {
+            parses = subscription.parseServices; ads = subscription.sniffAds; rules = subscription.sniffRules
+        }
+    }
+    public func applying(_ subscription: Subscription) -> CatalogClient { applying(PageRules(subscription)) }
+    public func applying(_ page: PageRules) -> CatalogClient {
+        var client = with(parses: page.parses)
+        client.sniffAds = page.ads
+        client.sniffRules = page.rules
         return client
     }
     public func with(sniffer: any WebSniffing) -> CatalogClient {
