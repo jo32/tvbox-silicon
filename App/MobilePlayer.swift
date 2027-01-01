@@ -2081,6 +2081,7 @@ struct MobilePlayerView: View {
         // On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
         // A live video keeps Next and the lists in the small player too (#6022).
         if !inline || session.isLive {
+            if !channelSteps, let previous = store.step(back: true, from: channel, session: session) { state.previous = .init(title: previous.title(back: true), busy: previous.busy) }
             if !channelSteps, let next = store.step(back: false, from: channel, session: session) { state.next = .init(title: next.title(back: false), busy: next.busy) }
             state.episodes = PlayerEpisodesSheet.offered(for: channel, in: store)
             state.channels = PlayerChannelsSheet.offered(for: channel, session: session, in: store)
@@ -2388,16 +2389,18 @@ struct MobilePlayerView: View {
             .accessibilityIdentifier(back ? "player.previousChannel" : "player.nextChannel")
     }
 
-    /// The buttons by the seek bar (12-18): what is touched while watching, in two capsules. Next and the lists lead
-    /// (Episodes, or a live channel's Channel List, Program Guide and Back to Live); Danmaku, Subtitles, Speed and Rotate
-    /// follow. Previous is in the panel's tiles and the episode list: beside Next, a tap meant for one changed the
-    /// episode the other way (#1113). Full Screen is a circle of its own, apart, as in YouTube's and Bilibili's players
+    /// The buttons by the seek bar (12-18): what is touched while watching, in two capsules. Previous and Next stand
+    /// at the lists capsule's two ends, as on the Mac, with the lists between them (Episodes, or a live channel's
+    /// Channel List, Program Guide and Back to Live); Danmaku, Subtitles, Speed and Rotate follow. Beside each other,
+    /// a tap meant for one changed the episode the other way (#11216, #1113). Full Screen is a circle of its own,
+    /// apart, as in YouTube's and Bilibili's players
     /// (#1217, #1222). On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
     /// Beside the time while there is room; on an iPhone held upright, a row of their own under the seek bar.
     @ViewBuilder private var stepButtons: some View {
         // A live video keeps Next and the lists in the small player too (#6022): switching channels took going to full
         // screen first. Any other video's episodes are on the page under it.
         let listsHere = !inline || session.isLive
+        let previous = listsHere && !channelSteps ? store.step(back: true, from: channel, session: session) : nil
         let next = listsHere && !channelSteps ? store.step(back: false, from: channel, session: session) : nil
         let episodes = listsHere && showsEpisodesButton && PlayerEpisodesSheet.offered(for: channel, in: store)
         let channels = listsHere && PlayerChannelsSheet.offered(for: channel, session: session, in: store)
@@ -2408,7 +2411,7 @@ struct MobilePlayerView: View {
         let speeds = showsSpeedButton && !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let danmaku = !inline && showsDanmakuButton
         let subtitles = !inline && showsSubtitlesButton
-        let lists = next != nil || episodes || channels || guide || backToLive
+        let lists = previous != nil || next != nil || episodes || channels || guide || backToLive
         let settings = danmaku || subtitles || speeds || rotates
         // Upright, a live channel's or a replay's list buttons keep only their symbols, or the row ran past the screen
         // (#4170).
@@ -2418,11 +2421,12 @@ struct MobilePlayerView: View {
                 if lists {
                     // One glass capsule, as the top row's buttons (`chromeGroup`).
                     HStack(spacing: 0) {
-                        if let next {
-                            Button { next.go() } label: { PlayerIcon.image("forward.end.fill") }
+                        if let previous {
+                            Button { previous.go() } label: { PlayerIcon.image("backward.end.fill") }
                                 .buttonStyle(PlayerCircleStyle(size: 36))
-                                .disabled(next.busy)
-                                .accessibilityLabel(next.title(back: false))
+                                .disabled(previous.busy)
+                                .accessibilityLabel(previous.title(back: true))
+                                .accessibilityIdentifier("player.previous")
                         }
                         if episodes {
                             PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes.animation(.snappy(duration: 0.3))) {
@@ -2471,6 +2475,12 @@ struct MobilePlayerView: View {
                                 .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
+                        }
+                        if let next {
+                            Button { next.go() } label: { PlayerIcon.image("forward.end.fill") }
+                                .buttonStyle(PlayerCircleStyle(size: 36))
+                                .disabled(next.busy)
+                                .accessibilityLabel(next.title(back: false))
                         }
                     }
                     .chromeGroup()
