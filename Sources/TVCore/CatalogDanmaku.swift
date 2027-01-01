@@ -126,6 +126,11 @@ private final class DanmakuXMLReader: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, foundCharacters string: String) {
         if attributes != nil, text.count < 512 { text += string }
     }
+    // CDATA arrives here, not through `foundCharacters`: without it a comment written that way
+    // (the form that needs no escaping for `<`, `>` or `&`) was dropped as empty.
+    func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+        if attributes != nil, text.count < 512 { text += String(decoding: CDATABlock, as: UTF8.self) }
+    }
     func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
         guard name == "d", let p = attributes else { return }
         attributes = nil

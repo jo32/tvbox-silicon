@@ -104,3 +104,9 @@ import Testing
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<!DOCTYPE i [<!ENTITY x 'text'>]><i/>".utf8)) }
     #expect(throws: (any Error).self) { try CatalogDanmakuParser.parse(Data("<i><d>broken".utf8)) }
 }
+
+@Test func catalogBilibiliXMLReadsCDATACommentText() throws {
+    let data = Data(#"<i><d p="1,1,25,16777215"><![CDATA[A < B & C]]></d><d p="2,1,25,16777215">x<![CDATA[y]]>z</d><d p="3,1,25,16777215"><![CDATA[纯 CDATA]]></d></i>"#.utf8)
+    let comments = try CatalogDanmakuParser.parse(data)
+    #expect(comments.map(\.text) == ["A < B & C", "xyz", "纯 CDATA"])
+}
