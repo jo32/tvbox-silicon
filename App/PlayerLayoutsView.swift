@@ -440,11 +440,11 @@ private struct CodeField: UIViewRepresentable {
         let film = PlayerLayoutTrial.film
         var out: [(String, PlayerControlsState)] = [("film", film)]
         func add(_ name: String, from base: PlayerControlsState? = nil, _ change: (inout PlayerControlsState) -> Void) { var next = base ?? film; change(&next); out.append((name, next)) }
-        add("series") { $0.next = .init(title: "Next", busy: false); $0.episodes = true; $0.fullScreen = false }
+        add("series") { $0.previous = .init(title: "Previous", busy: false); $0.next = .init(title: "Next", busy: false); $0.episodes = true; $0.fullScreen = false }
         add("short title") { $0.title = PlayerTitleText(name: "Up") }
         add("status") { $0.showsStatus = true }
         add("every button") {
-            $0.next = .init(title: "Next", busy: false); $0.episodes = true; $0.fullScreen = true; $0.muted = true; $0.showsStatus = true
+            $0.previous = .init(title: "Previous", busy: false); $0.next = .init(title: "Next", busy: false); $0.episodes = true; $0.fullScreen = true; $0.muted = true; $0.showsStatus = true
             $0.fill = VideoFill.allCases.first; $0.aspect = PictureAspect.allCases.first; $0.source = true; $0.skipSettings = true; $0.audio = true
             $0.favorite = .init(on: true, channel: "One"); $0.saveFrame = .init(enabled: true, dodges: false)
         }
@@ -481,7 +481,7 @@ private struct CodeField: UIViewRepresentable {
                     if inline {
                         state.fill = nil; state.aspect = nil; state.source = false; state.skipSettings = false; state.audio = false; state.showsStatus = false
                         state.danmaku = nil; state.subtitles = nil; state.saveFrame = nil; state.timeBeside = false; state.seek.timeBeside = false
-                        if !state.live { state.next = nil; state.episodes = false }
+                        if !state.live { state.previous = nil; state.next = nil; state.episodes = false }
                     }
                     state.upright = upright; state.inline = inline; state.classic = classic; state.landscapePhone = !upright
                     var found: [[String: CGRect]] = []
@@ -500,6 +500,12 @@ private struct CodeField: UIViewRepresentable {
                         found.append(controller.places)
                         controller.stop()
                         controller.view.removeFromSuperview()
+                    }
+                    // The buttons by the seek bar, the row that runs out of room first.
+                    for part in ["Previous", "Next", "Episodes", "Danmaku", "Subtitles", "Speed", "Rotate", "FullScreen"] {
+                        guard let a = found[0][part], a.minX < -0.5 || a.maxX > size.width + 0.5 else { continue }
+                        off += 1
+                        lines.append("OFF THE EDGE \(place), \(name)\(classic ? ", classic" : ""): \(part) \(a)")
                     }
                     for part in Set(found[0].keys).union(found[1].keys).sorted() {
                         compared += 1

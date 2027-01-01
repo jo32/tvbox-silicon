@@ -256,17 +256,6 @@ struct PlayerQualityItems: View {
     }
 }
 
-extension PlaybackSkip {
-    /// The button that skips it: a jump from the comments says where it lands, since only they vouch for it.
-    var title: String {
-        switch kind {
-        case .intro: L10n.text("Skip Intro")
-        case .outro: L10n.text("Skip Outro")
-        case .jump: L10n.text("Skip to %@", EpisodeSkipSettings.formatTime(end))
-        }
-    }
-}
-
 /// The source's opening or ending credits playing now (#256): one tap skips them, as Bilibili's own player offers.
 struct SourceSkipButton: View {
     let session: PlaybackSession
