@@ -5907,3 +5907,5 @@
 "Yingxia's own pages. Start here to change just a little." = "映匣標準のページです。少しだけ変えたいときはここから。";
 "You have 50 layouts in the store. Take one down first." = "ストアに50個のレイアウトがあります。先に1つ取り下げてください。";
 "This address didn't return a feed or program guide that can be read." = "このアドレスからは、読み取れるフィードまたは番組表が返されませんでした。";
+"This device: %lld subscriptions (%lld on) · %lld sources · %lld live playlists. If another device shows different numbers, a subscription there is off, hasn't loaded, or hasn't synced yet." = "このデバイス：購読 %lld 件（有効 %lld 件）・ソース %lld 件・ライブリスト %lld 件。別のデバイスで数が違う場合は、そちらで購読が無効、未読み込み、または未同期です。";
+"Subscriptions that haven't loaded on this device, so their sources are missing here: %@." = "このデバイスでまだ読み込まれていない購読（そのソースはここにありません）：%@。";
