@@ -70,7 +70,7 @@ struct LivePlatformView: View {
         }
         .onChange(of: store.profile.id) { _, _ in showingFavorites = false }
         #if !os(tvOS)
-        .toolbar { Button { reload() } label: { Image(systemName: "arrow.clockwise") }.disabled(loader != nil).accessibilityLabel(L10n.text("Refresh")) }
+        .toolbar { Button { reload() } label: { Label(L10n.text("Refresh"), systemImage: "arrow.clockwise") }.disabled(loader != nil).accessibilityLabel(L10n.text("Refresh")) }
         #endif
         .task {
             if query.isEmpty, !initialQuery.isEmpty { query = initialQuery }

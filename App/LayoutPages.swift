@@ -36,7 +36,7 @@ private struct LayoutPageScreen: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button(action: search) { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }.accessibilityLabel(L10n.text("Search"))
+                Button(action: search) { Label(L10n.text("Search"), toolbarIcon: "magnifyingglass").foregroundStyle(.primary) }.accessibilityLabel(L10n.text("Search"))
             }
             // Whatever the script draws, there is a way back to the app's own page.
             ToolbarItem(placement: .primaryAction) {

@@ -332,7 +332,7 @@ struct MusicView: View {
                 #else
                 // Search in the capsule's middle (#8701); Import Playlist keeps its entry on the My Playlists page.
                 if !isSearchPage {
-                    RouteLink { MusicView(isSearchPage: true) } label: { Image(systemName: "magnifyingglass") }
+                    RouteLink { MusicView(isSearchPage: true) } label: { Label(L10n.text("Search"), systemImage: "magnifyingglass") }
                         .accessibilityLabel(L10n.text("Search"))
                         .accessibilityIdentifier("music.search")
                 }
@@ -343,7 +343,7 @@ struct MusicView: View {
                         Menu {
                             StandardLayoutButton(page: .music)
                             Button(L10n.text("Music Settings"), menuIcon: "slider.horizontal.3") { showsSettings = true }
-                        } label: { Image(systemName: "ellipsis") }
+                        } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                             .accessibilityLabel(L10n.text("More"))
                     } else { settingsButton }
                     #else

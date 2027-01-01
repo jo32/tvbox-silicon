@@ -201,7 +201,7 @@ struct MangaView: View {
                         Button(L10n.text("Search History"), menuIcon: "magnifyingglass") { openLibrarySearch(.reading) }
                         Button(L10n.text("Clear Reading History"), menuIcon: "trash", role: .destructive) { confirmsClear = true }.disabled(store.history.isEmpty)
                     }
-                } label: { Image(systemName: "ellipsis") }
+                } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 .menuIndicator(.hidden)
                 .accessibilityLabel(L10n.text("More")).accessibilityIdentifier("manga.page.more")
             }

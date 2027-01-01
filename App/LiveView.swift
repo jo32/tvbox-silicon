@@ -129,7 +129,7 @@ struct LiveView: View {
             if !store.allLiveSources.isEmpty {
                 ToolbarItemGroup(placement: .primaryAction) {
                     if !store.checkablePlaylists.isEmpty {
-                        RouteLink { LiveSourceCheckView() } label: { Image(systemName: "checklist") }
+                        RouteLink { LiveSourceCheckView() } label: { Label(L10n.text("Check Live Sources"), systemImage: "checklist") }
                             .accessibilityLabel(L10n.text("Check Live Sources"))
                             .accessibilityIdentifier("live.checkSources")
                     }
@@ -629,9 +629,10 @@ struct ChannelListView: View {
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Search channels")).screenTitle(source.name)
         .toolbar {
+            // With titles: a portrait iPad moves these into the bar's "…" menu, which lists only what has one (#11677).
             ChannelResponseTimesButton()
-            Button { editingGuide = true } label: { Image(systemName: "calendar") }.accessibilityLabel(L10n.text("Program Guide"))
-            Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading).accessibilityLabel(L10n.text("Refresh"))
+            Button { editingGuide = true } label: { Label(L10n.text("Program Guide"), systemImage: "calendar") }.accessibilityLabel(L10n.text("Program Guide"))
+            Button { Task { await load() } } label: { Label(L10n.text("Refresh"), systemImage: "arrow.clockwise") }.disabled(loading).accessibilityLabel(L10n.text("Refresh"))
         }
         .environment(guide)
         .modifier(GuideAddressAlert(isPresented: $editingGuide, source: source, automatic: source.guide ?? playlistGuide, saved: applyGuide))

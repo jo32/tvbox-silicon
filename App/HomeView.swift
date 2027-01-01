@@ -7,7 +7,7 @@ import TVCore
 struct WatchNowFollowingLink: View {
     var body: some View {
         RouteLink { DiscoverFollowingView() } label: {
-            MenuIcon.toolbarImage("calendar").foregroundStyle(.primary)
+            Label(L10n.text("Following Calendar"), toolbarIcon: "calendar").foregroundStyle(.primary)
         }
         .help(L10n.text("Following Calendar"))
         .accessibilityLabel(L10n.text("Following Calendar"))
@@ -144,7 +144,7 @@ struct HomeView: View {
             // Quick search from Watch Now (#2830), as on the phone page: Global Search streams results
             // in source by source with progress while the rest keep searching.
             ToolbarItem(placement: .primaryAction) {
-                Button { store.openSearch(from: .home) } label: { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }
+                Button { store.openSearch(from: .home) } label: { Label(L10n.text("Search"), toolbarIcon: "magnifyingglass").foregroundStyle(.primary) }
                     .help(L10n.text("Search"))
                     .accessibilityLabel(L10n.text("Search"))
                     .accessibilityIdentifier("home.search")

@@ -4133,6 +4133,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 return
             }
             guard !Task.isCancelled else { return }
+            // Something else plays by now: this failure is no news, and its alert closed that player (#11674).
+            guard playing == previousPlayback else {
+                Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) failed after something else started")
+                return
+            }
             Diagnostics.shared.failure("catalog", "resume source=\(entry.context.sourceKey)" + (missing.map { " missing=\($0)" } ?? ""), error)
             self.error = L10n.text("Unable to resume playback: %@", error.localizedDescription)
         }

@@ -116,7 +116,7 @@ struct WatchNowPhonePage: View {
             // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
             // results already stream in source by source with progress while the rest keep searching.
             ToolbarItem(placement: .primaryAction) {
-                Button { store.openSearch(from: .home) } label: { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }
+                Button { store.openSearch(from: .home) } label: { Label(L10n.text("Search"), toolbarIcon: "magnifyingglass").foregroundStyle(.primary) }
                     .help(L10n.text("Search"))
                     .accessibilityLabel(L10n.text("Search"))
                     .accessibilityIdentifier("home.search")

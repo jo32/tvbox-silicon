@@ -1294,7 +1294,7 @@ struct DiscoverFollowingView: View {
                         Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Label(L10n.text("New Episode Alerts"), systemImage: "ellipsis.circle")
                 }
                 .accessibilityLabel(L10n.text("New Episode Alerts"))
             }

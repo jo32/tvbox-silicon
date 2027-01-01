@@ -189,7 +189,7 @@ struct FeedView: View {
             ToolbarItemGroup {
                 Button { Task { await reload() } } label: {
                     if !isRefreshing {
-                        Image(systemName: "arrow.clockwise")
+                        Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
                     } else {
                         ProgressView().appControlSize(.small)
                     }

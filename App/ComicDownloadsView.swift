@@ -463,7 +463,7 @@ struct ComicDownloadedComicView: View {
             content(entry)
                 .screenTitle(entry.comic.title)
                 .toolbar {
-                    Button { confirmsRemove = true } label: { Image(systemName: "trash") }
+                    Button { confirmsRemove = true } label: { Label(L10n.text("Remove from Cache"), systemImage: "trash") }
                         .help(L10n.text("Remove from Cache")).accessibilityLabel(L10n.text("Remove from Cache"))
                 }
                 .confirmationDialog(entry.comic.title, isPresented: $confirmsRemove, titleVisibility: .visible) {
