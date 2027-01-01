@@ -11,7 +11,8 @@ import TVCore
                 Searches the viewer's video sources for a title, as Global Search does, and waits for the sources to \
                 answer (up to wait_seconds). Results are grouped by title; each source's copy has its own video_id \
                 for video_details, play, open_page and favorites_add. If sources are still searching, call again \
-                with the same query to collect more.
+                with the same query to collect more; sources_unanswered says how many have yet to answer, \
+                split into sources_active (asked, no answer yet) and sources_waiting (not asked yet).
                 """, Schema.object([
                     "query": Schema.string("The title or words to search for."),
                     "source_id": Schema.string("Search only this source (an id from sources_list)."),
@@ -132,6 +133,9 @@ import TVCore
             "query": .str(query),
             "sources_answered": .num(model.completed), "sources_total": .num(model.total),
             "still_searching": model.busy ? .bool(true) : nil,
+            "sources_unanswered": model.total > model.completed ? .num(model.total - model.completed) : nil,
+            "sources_active": model.busy && !model.activeSources.isEmpty ? .num(model.activeSources.count) : nil,
+            "sources_waiting": model.busy && !model.waitingSources.isEmpty ? .num(model.waitingSources.count) : nil,
             "failed_sources": model.failures.isEmpty ? nil : .num(model.failures.count),
         ]))
     }
