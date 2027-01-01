@@ -26,6 +26,7 @@ struct PlayerLayoutsView: View {
                 if width > 0 { LayoutHero(pick: current, desk: desk, width: width, top: top).modifier(LayoutPast(past: $past)) }
                 notices
                 mine
+                if !shop.published.isEmpty { published }
                 if !shop.themes.isEmpty { themes }
                 store
                 make
@@ -108,6 +109,34 @@ struct PlayerLayoutsView: View {
             }
             .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
         }
+    }
+    /// What others see of the viewer's: how many use and like each.
+    private var published: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                title(L10n.text("Published by Me"))
+                Text(shop.published.count.formatted()).font(.title3.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit().padding(.leading, -12)
+            }
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(shop.published) { layout in
+                        let pick = LayoutPick.store(layout)
+                        RouteLink { LayoutDetailPage(pick) } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                LayoutCard(pick: pick)
+                                HStack(spacing: 12) {
+                                    Label(layout.uses.formatted(.number.notation(.compactName)), systemImage: "arrow.down.circle").accessibilityLabel(L10n.text("People Use It") + " \(layout.uses)")
+                                    Label(layout.likes.formatted(.number.notation(.compactName)), systemImage: "heart").accessibilityLabel(L10n.text("Likes") + " \(layout.likes)")
+                                    if layout.hidden == true { Label(L10n.text("Hidden"), systemImage: "eye.slash").foregroundStyle(.orange) }
+                                }.font(.footnote.weight(.medium)).foregroundStyle(.secondary).labelStyle(.titleAndIcon).padding(.horizontal, 4)
+                            }.frame(width: 172)
+                        }.buttonStyle(.plain)
+                            .contextMenu { LayoutMenu(pick: pick, desk: desk) }
+                    }
+                }.scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("playerLayouts.published")
     }
     private var themes: some View {
         VStack(alignment: .leading, spacing: 14) {

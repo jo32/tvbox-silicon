@@ -5924,3 +5924,29 @@
 "Show Video" = "화면 표시";
 "Always start in full screen?" = "항상 전체 화면으로 시작할까요?";
 "On. Change it in Settings › Playback." = "켜졌습니다. 설정 › 재생에서 변경할 수 있습니다.";
+
+/* Layouts: merge, duplicate, preview, published */
+"Add to My Project" = "내 프로젝트에 추가";
+"Add “%@” to" = "“%@”을(를) 추가할 곳";
+"My Project" = "내 프로젝트";
+"How" = "방식";
+"Merge" = "병합";
+"Override" = "덮어쓰기";
+"All of “%@” is replaced. Only its name stays." = "“%@”의 모든 내용이 교체되고 이름만 남습니다.";
+"Tap a page to turn it between yours and theirs." = "페이지를 탭하면 내 것과 상대방 것이 서로 바뀝니다.";
+"This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first." = "“%@”에 문제가 생겨 지금 잘 되는 페이지가 작동하지 않을 수 있습니다. 먼저 복제본에서 시험해 보세요.";
+"Yours" = "내 것";
+"Try It in a Duplicate" = "복제본에서 시험하기";
+"Change “%@” Itself" = "“%@” 직접 변경";
+"Change “%@” without a duplicate?" = "복제하지 않고 “%@”을(를) 변경할까요?";
+"You can undo it only right afterwards." = "바로 다음 화면에서만 실행 취소할 수 있습니다.";
+"“%@” Is in Use" = "“%@” 사용 중";
+"“%@” is just as it was. Look around the app, and go back to it any time in Layouts." = "“%@”은(는) 그대로입니다. 앱을 둘러보고 언제든 레이아웃에서 되돌릴 수 있습니다.";
+"Preview it first. If something is wrong, undo it before you close this page." = "먼저 미리보기로 확인하세요. 문제가 있으면 이 화면을 닫기 전에 실행 취소하세요.";
+"Switch Back" = "원래대로 전환";
+"The preview can't be shown" = "미리보기를 표시할 수 없습니다";
+"Sample titles. Scroll and tap as in the app." = "내 콘텐츠가 아닌 예시입니다. 앱에서처럼 스크롤하고 탭해 보세요.";
+"Duplicate Project" = "프로젝트 복제";
+"Added to My Layouts" = "내 레이아웃에 추가됨";
+"Published by Me" = "내가 게시한 레이아웃";
+"Hidden: only you can see it in the store now." = "숨김: 지금은 스토어에서 나만 볼 수 있습니다.";

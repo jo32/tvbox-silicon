@@ -5924,3 +5924,29 @@
 "Show Video" = "映像を表示";
 "Always start in full screen?" = "常に全画面で再生を始めますか？";
 "On. Change it in Settings › Playback." = "オンにしました。「設定 › 再生」で変更できます。";
+
+/* Layouts: merge, duplicate, preview, published */
+"Add to My Project" = "自分のプロジェクトに追加";
+"Add “%@” to" = "「%@」の追加先";
+"My Project" = "自分のプロジェクト";
+"How" = "方法";
+"Merge" = "統合";
+"Override" = "上書き";
+"All of “%@” is replaced. Only its name stays." = "「%@」の内容はすべて置き換わり、名前だけが残ります。";
+"Tap a page to turn it between yours and theirs." = "ページをタップすると、自分のものと相手のものが切り替わります。";
+"This can disrupt “%@”: pages that work now may stop working. Try it in a duplicate first." = "「%@」に影響し、今動いているページが動かなくなることがあります。まず複製で試してください。";
+"Yours" = "自分の";
+"Try It in a Duplicate" = "複製で試す";
+"Change “%@” Itself" = "「%@」を直接変更";
+"Change “%@” without a duplicate?" = "複製せずに「%@」を変更しますか？";
+"You can undo it only right afterwards." = "取り消せるのは、直後の画面だけです。";
+"“%@” Is in Use" = "「%@」を使用中";
+"“%@” is just as it was. Look around the app, and go back to it any time in Layouts." = "「%@」は元のままです。アプリを見て回り、いつでも「レイアウト」で戻せます。";
+"Preview it first. If something is wrong, undo it before you close this page." = "まずプレビューで確認してください。問題があれば、この画面を閉じる前に取り消してください。";
+"Switch Back" = "元に戻す";
+"The preview can't be shown" = "プレビューを表示できません";
+"Sample titles. Scroll and tap as in the app." = "サンプルの作品で表示しています。アプリと同じようにスクロールやタップができます。";
+"Duplicate Project" = "プロジェクトを複製";
+"Added to My Layouts" = "「マイレイアウト」に追加しました";
+"Published by Me" = "公開したもの";
+"Hidden: only you can see it in the store now." = "非表示：今ストアで見られるのはあなただけです。";

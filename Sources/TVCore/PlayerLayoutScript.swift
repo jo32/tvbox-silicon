@@ -482,7 +482,7 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
         return items.first { $0.id == id }!
     }
     public func item(store id: String) -> Item? { items.first { $0.store == id } }
-    private func put(_ item: Item) {
+    func put(_ item: Item) {
         if let index = items.firstIndex(where: { $0.id == item.id }) { items[index] = item } else { items.append(item) }
         save()
     }
@@ -580,7 +580,14 @@ public struct SavedPlayerLayout: Codable, Hashable, Sendable, Identifiable {
     /// A copy of the template is still called Standard: told apart by a number.
     private func free(_ name: String, for id: String) -> String {
         let taken = Set(items.filter { $0.id != id }.map(\.name)).union(["Standard", L10n.text("Standard")])
-        return taken.contains(name) ? (2...).lazy.map { "\(name) \($0)" }.first { !taken.contains($0) } ?? name : name
+        return taken.contains(name) ? Self.next(name, taken) : name
+    }
+    /// "Mine" and "Mine 2" are both followed by "Mine 3", not by "Mine 2 2".
+    nonisolated static func next(_ name: String, _ taken: Set<String>) -> String {
+        let words = name.split(separator: " ", omittingEmptySubsequences: false)
+        let last = words.count > 1 ? words.last.flatMap { Int($0) }.flatMap { (2..<10_000).contains($0) ? $0 : nil } : nil
+        let base = last == nil ? name : words.dropLast().joined(separator: " ")
+        return (((last ?? 1) + 1)...).lazy.map { "\(base) \($0)" }.first { !taken.contains($0) } ?? name
     }
 
     private func download(_ address: URL, id: String) async throws -> Item {

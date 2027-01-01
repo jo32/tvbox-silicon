@@ -11,6 +11,10 @@ import TVCore
     var picking = false
     var signingIn = false
     var copying: LayoutPick?
+    var merging: LayoutPick?
+    var trying: LayoutTry?
+    /// Just made: said at the foot of the page for a while.
+    var duplicated: PlayerLayoutLibrary.Item?
     var failure: String?
     /// What is being fetched, by `LayoutPick.id`.
     private(set) var busy: String?
@@ -38,6 +42,13 @@ import TVCore
     }
     /// Makes the viewer's own from it, puts it in use and opens it.
     func copy(_ pick: LayoutPick, named name: String) { run(pick.id) { self.edit(try await LayoutShop.copy(pick, named: name)) } }
+    func duplicate(_ item: PlayerLayoutLibrary.Item) {
+        run(item.id) {
+            let copy = try await PlayerLayoutLibrary.shared.duplicate(item.id)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            withAnimation(.snappy(duration: 0.35)) { self.duplicated = copy }
+        }
+    }
     func publish(_ item: PlayerLayoutLibrary.Item) { signedIn { self.publishing = item } }
     /// Does it now, or shows where to sign in. Right after a launch the account may not be known yet.
     func signedIn(_ then: @escaping @MainActor () -> Void) {
@@ -58,6 +69,23 @@ private struct LayoutDeskSheets: ViewModifier {
             .sheet(item: $desk.script) { PlayerLayoutEditor(draft: $0) }
             .sheet(item: $desk.project) { LayoutProjectEditor(draft: $0) }
             .sheet(item: $desk.publishing) { LayoutPublishView(item: $0) }
+            .sheet(item: $desk.merging) { LayoutMergeView(pick: $0) }
+            .fullScreenCover(item: $desk.trying) { LayoutTryView(pick: $0.pick, page: $0.page) }
+            .overlay(alignment: .bottom) {
+                if let copy = desk.duplicated {
+                    HStack(spacing: 14) {
+                        Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Brand.accent)
+                        VStack(alignment: .leading, spacing: 1) { Text(copy.displayName).font(.subheadline.weight(.semibold)).lineLimit(1); Text(L10n.text("Added to My Layouts")).font(.footnote).foregroundStyle(.secondary) }
+                        Spacer(minLength: 8)
+                        Button(L10n.text("Use")) { PlayerLayoutLibrary.shared.choose(copy.id); UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy(duration: 0.3)) { desk.duplicated = nil } }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Brand.onAccent).padding(.horizontal, 18).frame(height: 36).background(Brand.accent, in: Capsule()).buttonStyle(.plain)
+                    }
+                    .padding(.leading, 18).padding(.trailing, 12).frame(height: 62).frame(maxWidth: 460).glassSurface(.regular, in: Capsule())
+                    .padding(.horizontal, 16).padding(.bottom, 12)
+                    .transition(.move(edge: .bottom).combined(with: .opacity)).accessibilityElement(children: .contain).accessibilityIdentifier("playerLayouts.duplicated")
+                    .task(id: copy.id) { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { withAnimation(.smooth(duration: 0.3)) { desk.duplicated = nil } } }
+                }
+            }
             .sheet(isPresented: $desk.picking) { LayoutPicker { pick, name in desk.copy(pick, named: name) } }
             .sheet(isPresented: $desk.signingIn) {
                 NavigationStack { AccountView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Done")) { desk.signingIn = false } } } }
@@ -77,6 +105,9 @@ private struct LayoutDeskSheets: ViewModifier {
     }
 }
 
+/// A layout to run with samples in it, from a page of it on.
+struct LayoutTry: Identifiable { let pick: LayoutPick; var page: LayoutProject.Page?; var id: String { pick.id } }
+
 /// The menu of a layout: everything that isn't a button of its own.
 struct LayoutMenu: View {
     let pick: LayoutPick
@@ -86,7 +117,11 @@ struct LayoutMenu: View {
         if let item, item.isOwn {
             Button { desk.edit(item) } label: { Label(L10n.text("Edit"), menuIcon: "square.and.pencil") }
         }
-        if pick.copies { Button { desk.copying = pick } label: { Label(L10n.text("Copy & Edit"), menuIcon: "doc.on.doc") } }
+        Button { desk.trying = .init(pick: pick) } label: { Label(L10n.text("Preview"), menuIcon: "eye") }
+        // One's own is duplicated; from any other one's own is made.
+        if let item, item.isOwn { Button { desk.duplicate(item) } label: { Label(L10n.text("Duplicate Project"), menuIcon: "doc.on.doc") }.accessibilityIdentifier("playerLayouts.duplicate") }
+        else if pick.copies { Button { desk.copying = pick } label: { Label(L10n.text("Copy & Edit"), menuIcon: "doc.on.doc") } }
+        if !LayoutMergeView.targets(pick).isEmpty { Button { desk.merging = pick } label: { Label(L10n.text("Add to My Project"), menuIcon: "plus") } }
         if let item {
             Button { desk.naming = item } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
             if item.isOwn {
@@ -97,6 +132,9 @@ struct LayoutMenu: View {
             }
             if let address = item.address { Button { UIPasteboard.general.string = address.absoluteString } label: { Label(L10n.text("Copy Address"), menuIcon: "link") } }
             Button(role: .destructive) { PlayerLayoutLibrary.shared.remove(item.id) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
+        } else if case .store(let layout) = pick, LayoutShop.shared.mine(layout.id) != nil {
+            // Published from another device, or removed here since.
+            Button(role: .destructive) { desk.takeDown(layout) } label: { Label(L10n.text("Take Down from the Store"), menuIcon: "xmark") }
         }
     }
 }
@@ -106,6 +144,7 @@ struct LayoutStage3: View {
     let pick: LayoutPick
     let phone: CGFloat
     @Binding var shown: LayoutProject.Page?
+    var tapped: ((LayoutProject.Page) -> Void)?
     var glow: (URL?) -> Void
     var body: some View {
         LayoutPictures(pick: pick) { pictures in
@@ -119,6 +158,7 @@ struct LayoutStage3: View {
                             Text(PlayerLayoutsView.name(one.page)).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.85))
                         }
                         .scrollTransition(.interactive, axis: .horizontal) { view, phase in view.scaleEffect(1 - abs(phase.value) * 0.08).opacity(1 - abs(phase.value) * 0.3) }
+                        .onTapGesture { tapped?(one.page) }.accessibilityAddTraits(tapped == nil ? [] : .isButton)
                         .id(one.page)
                     }
                 }.scrollTargetLayout()
@@ -257,13 +297,14 @@ struct LayoutDetailPage: View {
     init(_ pick: LayoutPick) { first = pick }
     private var pick: LayoutPick { fresh.map(LayoutPick.store) ?? first }
     private var layout: LayoutStore.Layout? { if case .store(let layout) = pick { layout } else { nil } }
+    private var isMine: Bool { layout.map { LayoutShop.shared.mine($0.id) != nil } ?? false }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 26) {
                     head.padding(.horizontal, 24)
-                    LayoutStage3(pick: pick, phone: min(max(width * 0.58, 180), 270), shown: $shown) { url = $0 }
+                    LayoutStage3(pick: pick, phone: min(max(width * 0.58, 180), 270), shown: $shown, tapped: { desk.trying = .init(pick: pick, page: $0) }) { url = $0 }
                 }
                 .padding(.top, 12).padding(.bottom, 40)
                 .environment(\.colorScheme, .dark)
@@ -283,7 +324,7 @@ struct LayoutDetailPage: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         LayoutMenu(pick: pick, desk: desk)
-                        if layout?.person != nil, layout?.local == nil { Button { desk.signedIn { reporting = true } } label: { Label(L10n.text("Report"), menuIcon: "flag") } }
+                        if layout?.person != nil, !isMine { Button { desk.signedIn { reporting = true } } label: { Label(L10n.text("Report"), menuIcon: "flag") } }
                     } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 }
             }
@@ -298,6 +339,8 @@ struct LayoutDetailPage: View {
         .task(id: pick.inUse) { if let layout, let now = try? await LayoutStore.layout(layout.id) { fresh = now } }
         // A layout only kept here is gone once it is removed.
         .onChange(of: PlayerLayoutLibrary.shared.items) { if case .mine = first, pick.item == nil { dismiss() } }
+        // Taken down, it is no more.
+        .onChange(of: isMine) { was, now in if was, !now, AccountStore.shared.signedIn { dismiss() } }
     }
 
     private var head: some View {
@@ -311,10 +354,17 @@ struct LayoutDetailPage: View {
             HStack(spacing: 10) {
                 Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUseWhole { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUseWhole ? "In Use" : "Use")) }.frame(minWidth: 70) }
                     .buttonStyle(LayoutButtonStyle()).disabled(pick.inUseWhole && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
-                if let item = pick.item, item.isOwn { Button(L10n.text("Edit")) { desk.edit(item) }.buttonStyle(LayoutButtonStyle(prominent: false)) }
-                else if pick.copies { Button(L10n.text("Copy & Edit")) { desk.copying = pick }.buttonStyle(LayoutButtonStyle(prominent: false)) }
-                if let layout, layout.local == nil { heart(layout) }
+                Button { desk.trying = .init(pick: pick, page: shown) } label: { Label(L10n.text("Preview"), systemImage: "play.fill") }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.try")
+                if let layout, !isMine { heart(layout) }
             }.padding(.top, 8)
+            HStack(spacing: 10) {
+                if let item = pick.item, item.isOwn {
+                    Button(L10n.text("Edit")) { desk.edit(item) }.buttonStyle(LayoutButtonStyle(prominent: false))
+                    Button(L10n.text("Duplicate Project")) { desk.duplicate(item) }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.copyOwn")
+                } else if pick.copies { Button(L10n.text("Copy & Edit")) { desk.copying = pick }.buttonStyle(LayoutButtonStyle(prominent: false)) }
+                if pick.item?.isOwn != true, !LayoutMergeView.targets(pick).isEmpty { Button(L10n.text("Add to My Project")) { desk.merging = pick }.buttonStyle(LayoutButtonStyle(prominent: false)).accessibilityIdentifier("playerLayouts.merge") }
+            }
+            if isMine, layout?.hidden == true { Label(L10n.text("Hidden: only you can see it in the store now."), systemImage: "eye.slash").font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
             if let failure = desk.failure { Text(failure).font(.footnote).foregroundStyle(.white).padding(12).background(Brand.rose.opacity(0.75), in: .rect(cornerRadius: 14)).textSelection(.enabled) }
         }.frame(maxWidth: 620, alignment: .leading)
     }

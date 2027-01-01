@@ -141,6 +141,7 @@
 		1C99DB1723154DB302030CB5 /* MusicLyricsPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E80533BC86D73D3ECBE6741 /* MusicLyricsPicker.swift */; };
 		1CAC69ACFB8224802F9BFF18 /* StateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB900D01D10F44A858FB96D1 /* StateViews.swift */; };
 		1CED5A50471CBA366824F66D /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
+		1D1B2BA4BCD8CB4FE4814D4D /* LayoutMergeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D0077F011EEBD4CA9C3090 /* LayoutMergeView.swift */; };
 		1D206EDCE9B6412346BCC150 /* DouyinAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7347843C885A97DFE397DD /* DouyinAccountView.swift */; };
 		1D69D6265C48D4ADE1C9C247 /* RatingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C191889B97250E7A589D1218 /* RatingLinks.swift */; };
 		1D7F897B4D1C1B496DE3D4A7 /* RefreshFailures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE66AD6EA902D54340F0398 /* RefreshFailures.swift */; };
@@ -1105,6 +1106,7 @@
 		E1CF944F141F4AE970FFB4D7 /* AgentNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C0A4337B3C41F3EC6A8718 /* AgentNavigation.swift */; };
 		E2089C69BE39781ABBF00B7C /* MusicArtworkBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D48ED2CD957459A8F346B1 /* MusicArtworkBackdrop.swift */; };
 		E2366970D426AD239180CC77 /* PlayerIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53783ABCBAE974EEE54B859F /* PlayerIcons.swift */; };
+		E2A5FD4948C030CF416B3815 /* LayoutMergeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D0077F011EEBD4CA9C3090 /* LayoutMergeView.swift */; };
 		E2B117EF55D0E23340774F0A /* MusicSoundController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0993E87C795EC623556B42 /* MusicSoundController.swift */; };
 		E2C436AF88C4F386EF05CC0F /* StoredSetting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BF4D6B5E244E6021E71A54E /* StoredSetting.swift */; };
 		E2D76AF901278A21AE472B90 /* MusicAudioLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ED191398E2CD8C453477460 /* MusicAudioLevels.swift */; };
@@ -1193,6 +1195,7 @@
 		F69E4472458759A354ED0C37 /* PinnedSourcesCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A15C0940669C50A2D61EA60 /* PinnedSourcesCards.swift */; };
 		F74139021653CFA0E17CE123 /* DanmakuServiceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26F144846346C7C8F52CE20C /* DanmakuServiceSettingsView.swift */; };
 		F792BA02C02390291EEE4838 /* EpisodeSkipSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B451E5612B33CF005EEAAE08 /* EpisodeSkipSettingsView.swift */; };
+		F7CCA15A332F89863F0A937A /* LayoutMergeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04D0077F011EEBD4CA9C3090 /* LayoutMergeView.swift */; };
 		F7E92EE20908289310205498 /* AgentNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C0A4337B3C41F3EC6A8718 /* AgentNavigation.swift */; };
 		F845C8AC22D7E526F91FB1AB /* ExternalDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B2D3312926C619F1DD413B8 /* ExternalDisplay.swift */; };
 		F85D48D1355DD41DAB232450 /* TopShelfPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB3DDFA5F3E2D194811941A /* TopShelfPublisher.swift */; };
@@ -1362,6 +1365,7 @@
 		023DFFA810889423C7A8485F /* AudienceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudienceView.swift; sourceTree = "<group>"; };
 		02FB3365EEB159A66C171F29 /* SteadyTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SteadyTextEditor.swift; sourceTree = "<group>"; };
 		0485D196E648CF2910297AB1 /* TabBarScrollUp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarScrollUp.swift; sourceTree = "<group>"; };
+		04D0077F011EEBD4CA9C3090 /* LayoutMergeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutMergeView.swift; sourceTree = "<group>"; };
 		04E8471F5AF8D64B17693833 /* TVBox-tvOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "TVBox-tvOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		05175603723415426F66E595 /* TurntableStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TurntableStage.swift; sourceTree = "<group>"; };
 		053308F241F2E1DC69F88C46 /* RecapTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapTV.swift; sourceTree = "<group>"; };
@@ -2001,6 +2005,7 @@
 				E9873D412C90B6B664B22FD4 /* LanguageWatch.swift */,
 				57DA6C890B4A75A737E52C3F /* LayerMotion.swift */,
 				CB88767A419FE4559D5C3C69 /* LayoutGallery.swift */,
+				04D0077F011EEBD4CA9C3090 /* LayoutMergeView.swift */,
 				1CEB3D6F160BDAFC25F7DC0C /* LayoutPages.swift */,
 				DF6E1681CCA9C367C208B707 /* LayoutParts.swift */,
 				FB86738CA7B11FA65C3A0A2B /* LayoutSamples.swift */,
@@ -3170,6 +3175,7 @@
 				E49B22C11400277EC77EB8D8 /* LanguageWatch.swift in Sources */,
 				DCBE8382F728C3612D0998D9 /* LayerMotion.swift in Sources */,
 				D16C747FE448629BB7B72AFF /* LayoutGallery.swift in Sources */,
+				E2A5FD4948C030CF416B3815 /* LayoutMergeView.swift in Sources */,
 				A68F16A45E76212714D104CD /* LayoutPages.swift in Sources */,
 				B767C620328860D3DC88EE61 /* LayoutParts.swift in Sources */,
 				AB72AEEA900598057B89984E /* LayoutSamples.swift in Sources */,
@@ -3570,6 +3576,7 @@
 				18D5A8D93E1BBF28DB246439 /* LanguageWatch.swift in Sources */,
 				96000CD70B87A9356F5831D9 /* LayerMotion.swift in Sources */,
 				BD5A26522529F1AB90522139 /* LayoutGallery.swift in Sources */,
+				F7CCA15A332F89863F0A937A /* LayoutMergeView.swift in Sources */,
 				352233D72AC92DD915AD0BF2 /* LayoutPages.swift in Sources */,
 				FF6E0F86268EE79DEBD66A81 /* LayoutParts.swift in Sources */,
 				A336B92023CA5CE90E5727C5 /* LayoutSamples.swift in Sources */,
@@ -3933,6 +3940,7 @@
 				8F4531FA4C3CD587B6F27503 /* LanguageWatch.swift in Sources */,
 				636E25D183A6BF68C19A2996 /* LayerMotion.swift in Sources */,
 				31ADBDF320010D85A1C6D8EC /* LayoutGallery.swift in Sources */,
+				1D1B2BA4BCD8CB4FE4814D4D /* LayoutMergeView.swift in Sources */,
 				421891E7BBDAE09D0C02EED8 /* LayoutPages.swift in Sources */,
 				DAF27E73E9EB382737D0A0D3 /* LayoutParts.swift in Sources */,
 				D350FD878ECC86F4322C8117 /* LayoutSamples.swift in Sources */,
