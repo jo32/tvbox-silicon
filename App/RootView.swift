@@ -2055,6 +2055,9 @@ private struct PhoneRouteDestinations: ViewModifier {
                 .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
                 .grows(from: route.cover).environment(\.coverZoomSpace, covers)
+                // A swapped-in page is a new page, not the old one with new inputs: without its own identity
+                // SwiftUI kept the old page's state, so a related video (or another source) never loaded (#11651).
+                .id(route.id)
         }
     }
 }
@@ -2072,11 +2075,15 @@ private struct MacRouteDestinations: ViewModifier {
             let _ = route.cover?.prepare(route.id)
             route.build().musicBar().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id).assistantPushedPage()
                 .macPage(from: route.cover)
+                // As on the phone: a swapped-in page gets its own identity, or it keeps the old page's state (#11651).
+                .id(route.id)
         }
         #else
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
             route.build().environment(\.openRoute, openRoute).environment(\.swapRoute, swapRoute).environment(\.routePage, route.id)
                 .modifier(TVEmptyPageBack()).onAppear { ScreenTrail.page(route.name) }
+                // As on the phone: a swapped-in page gets its own identity, or it keeps the old page's state (#11651).
+                .id(route.id)
         }
         #endif
     }
