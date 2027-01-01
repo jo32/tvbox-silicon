@@ -305,6 +305,8 @@ struct SourcesLibraryView: View {
     @State private var sourceQuery = ""
     #endif
     @State private var adding = false
+    /// The page this is to `ImportConflictDialog` for a file dropped on the library (#10691).
+    @State private var dropConflictPresenter = UUID()
     @State private var hidingSources = false
     @State private var arrangingOrder = false
     /// Edit, by the overview's Library heading: which of its tiles show, and in what order (#9428).
@@ -511,6 +513,18 @@ struct SourcesLibraryView: View {
             }
         }
         .sheet(isPresented: $adding, onDismiss: { reload(); openAdded() }) { AddSourceSheet { openAfterAdding = $0 } }
+        // A source file dropped on the library is added as Add from File adds it (#10691): the same import,
+        // with its question about a clashing name, instead of opening the sheet and picking the file again.
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter(SubscriptionFile.handles)
+            guard !files.isEmpty, !store.importing else { return false }
+            store.importConflicts.start(dropConflictPresenter) {
+                _ = await store.importSubscriptionFiles(files, presenter: dropConflictPresenter)
+                reload()
+            }
+            return true
+        }
+        .importConflictDialog(presenter: dropConflictPresenter)
         #endif
         .sheet(isPresented: $hidingSources) { HiddenSourcesEditor() }
         .sheet(isPresented: $arrangingOrder) {
