@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR 実行環境";
 "The test JAR could not be found." = "テスト JAR が見つかりません。";
 "Imported sources: %lld · Live playlists: %lld" = "読み込んだソース：%lld · ライブ再生リスト：%lld";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "「%@」は追加済みです。重複して追加せず、更新しました。";
+"Added as a new subscription; “%@” on the same host was kept." = "新しい購読として追加しました。同じホストの「%@」は置き換えずに残しています。";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "新しい購読として追加しました。同じホストの購読 %lld 件は置き換えずに残しています。";
 "Import failed: %@" = "読み込み失敗：%@";
 "No file was handed over." = "ファイルが渡されませんでした。";
 "No Sources Yet" = "ソースはまだありません";

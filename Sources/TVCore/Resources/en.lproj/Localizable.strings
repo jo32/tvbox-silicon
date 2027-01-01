@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR Runtime";
 "The test JAR could not be found." = "The test JAR could not be found.";
 "Imported sources: %lld · Live playlists: %lld" = "Imported sources: %lld · Live playlists: %lld";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "“%@” was already added; it was refreshed instead of adding a second copy.";
+"Added as a new subscription; “%@” on the same host was kept." = "Added as a new subscription; “%@” on the same host was kept.";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "Added as a new subscription; %lld subscriptions on the same host were kept.";
 "Import failed: %@" = "Import failed: %@";
 "No file was handed over." = "No file was handed over.";
 "No Sources Yet" = "No Sources Yet";

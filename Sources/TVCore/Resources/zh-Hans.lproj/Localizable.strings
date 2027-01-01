@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR 运行环境";
 "The test JAR could not be found." = "未找到测试 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已导入点播源：%lld 个 · 直播列表：%lld 个";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "“%@”已添加，已刷新该订阅，未重复添加。";
+"Added as a new subscription; “%@” on the same host was kept." = "已作为新订阅添加；同域名的“%@”已保留，未被替换。";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "已作为新订阅添加；同域名的 %lld 个订阅已保留，未被替换。";
 "Import failed: %@" = "导入失败：%@";
 "No file was handed over." = "没有收到文件。";
 "No Sources Yet" = "尚未导入点播源";

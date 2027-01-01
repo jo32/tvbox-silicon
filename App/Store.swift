@@ -1877,6 +1877,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// and says how many sources and live playlists came in.
     private func keepImported(_ value: Subscription, title: String, url: URL, group: String?) {
         let entry = SubscriptionEntry.newlyAdded(address: url.absoluteString, name: title)
+        // What was already there, read before anything changes (#11819): re-adding the same address
+        // refreshes that entry, and another address on the same host joins beside the ones already
+        // there. Neither was said out loud, so both read as a silent replacement.
+        let refreshed = subscriptions.first(where: { $0.address == entry.address })?.title
+        let sameHost = entry.sameHostEntries(in: subscriptions)
         if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
             subscriptions[index].enabled = true
             if !title.isEmpty { subscriptions[index].name = title }
@@ -1884,7 +1889,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         keep(value, for: entry)
         if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
         if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
-        notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+        var result = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+        if let refreshed {
+            result += " " + L10n.text("“%@” was already added; it was refreshed instead of adding a second copy.", refreshed)
+        } else if sameHost.count == 1 {
+            result += " " + L10n.text("Added as a new subscription; “%@” on the same host was kept.", sameHost[0].title)
+        } else if sameHost.count > 1 {
+            result += " " + L10n.text("Added as a new subscription; %lld subscriptions on the same host were kept.", sameHost.count)
+        }
+        notice = result
     }
 
     /// The held subscription `presenter`'s review shows now, if any (#3216).
