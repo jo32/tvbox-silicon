@@ -229,6 +229,9 @@ struct LayoutButtonStyle: ButtonStyle {
     }
 }
 
+/// What putting a layout in use is at.
+enum LayoutStep { case getting, drawing, done }
+
 /// The layouts of the store as the page has them: kept while the app runs, asked for again when the page opens.
 @MainActor @Observable final class LayoutShop {
     static let shared = LayoutShop()
@@ -268,13 +271,22 @@ struct LayoutButtonStyle: ButtonStyle {
     func changed() async { asked = nil; await load(again: true) }
 
     /// Puts a layout in use, taking it in first when it isn't on this device or has a newer version.
-    static func use(_ pick: LayoutPick) async throws {
+    /// `step` says what it is at. The pages open behind this one are all drawn again at once, which holds the app for a moment:
+    /// that is on the screen before it begins, and until it is over.
+    static func use(_ pick: LayoutPick, step: (LayoutStep) -> Void) async throws {
         let library = PlayerLayoutLibrary.shared
-        guard case .store(let layout) = pick else { return library.choose(pick.item?.id) }
+        guard case .store(let layout) = pick else { return await choose(pick.item?.id, step) }
         var item = pick.item
-        if item?.isOwn != true, item?.storeVersion != layout.version { item = try await library.install(layout) }
-        library.choose(item?.id)
+        if item?.isOwn != true, item?.storeVersion != layout.version { step(.getting); item = try await library.install(layout) }
+        await choose(item?.id, step)
         if AccountStore.shared.signedIn { Task { try? await AccountStore.shared.usedLayout(layout.id) } }
+    }
+    private static func choose(_ id: String?, _ step: (LayoutStep) -> Void) async {
+        step(.drawing)
+        try? await Task.sleep(for: .milliseconds(350))
+        PlayerLayoutLibrary.shared.choose(id)
+        // Goes on when the pages are drawn.
+        for _ in 0..<2 { try? await Task.sleep(for: .milliseconds(60)) }
     }
     /// Takes `pick` into one of the viewer's own, or into a duplicate of it, and puts that in use.
     static func take(_ pick: LayoutPick, into id: String, _ way: PlayerLayoutLibrary.Taking, duplicate: Bool) async throws -> PlayerLayoutLibrary.Item {
@@ -285,7 +297,8 @@ struct LayoutButtonStyle: ButtonStyle {
         return item
     }
     /// A layout of one's own that starts as `pick` is.
-    static func copy(_ pick: LayoutPick, named name: String) async throws -> PlayerLayoutLibrary.Item {
+    static func copy(_ pick: LayoutPick, named name: String, step: (LayoutStep) -> Void) async throws -> PlayerLayoutLibrary.Item {
+        step(.getting)
         var project = try await pick.project()
         if project.isFolder, var manifest = (project.files[LayoutProject.manifest]?.data(using: .utf8)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
             manifest["name"] = name; manifest["author"] = AccountStore.shared.account?.displayName ?? ""; manifest["version"] = "1"
@@ -295,7 +308,7 @@ struct LayoutButtonStyle: ButtonStyle {
         var origin: String?
         if case .store(let layout) = pick { origin = layout.id }
         let item = try await PlayerLayoutLibrary.shared.keep(project, named: name, from: origin)
-        PlayerLayoutLibrary.shared.choose(item.id)
+        await choose(item.id, step)
         return item
     }
 }
