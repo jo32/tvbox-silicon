@@ -2229,6 +2229,16 @@ struct SourceOrderEditor: View {
         withAnimation(.smooth) { sites = SourceHealth.quickestFirst(sites, seconds: seconds) }
     }
 
+    /// Searched sources first, the dimmed rest after; each keeps its relative place (#11941). The move is the user's:
+    /// it saves into the order Watch Now follows too.
+    private func moveSearchedToTop() {
+        guard let origin = store.subscription?.origin, store.searchSources.isLimited else { return }
+        let grouped = sites.filter { store.searchSources.includes($0, origin: origin) }
+            + sites.filter { !store.searchSources.includes($0, origin: origin) }
+        withAnimation(.smooth) { sites = grouped }
+        save()
+    }
+
     private func save() {
         if let config = store.subscription { store.sourceOrder.save(sites, origin: config.origin) }
     }
@@ -2258,6 +2268,10 @@ struct SourceOrderEditor: View {
                     TVSettingsAction(title: L10n.text("Sort by Response Time")) { sortByResponseTime(); save() }
                         .accessibilityIdentifier("sources.order.speed")
                         .padding(.top, 16)
+                    if store.searchSources.isLimited {
+                        TVSettingsAction(title: L10n.text("Move Searched to Top")) { moveSearchedToTop() }
+                            .accessibilityIdentifier("sources.order.searchedFirst")
+                    }
                     TVSettingsAction(title: L10n.text("Reset"), destructive: true) {
                         withAnimation(.smooth) { sites = automatic }
                         save()
@@ -2310,6 +2324,13 @@ struct SourceOrderEditor: View {
                             .listRowBackground(Surface.color)
                             #endif
                             .accessibilityIdentifier("sources.order.speed")
+                        if store.searchSources.isLimited {
+                            Button(L10n.text("Move Searched to Top"), action: moveSearchedToTop)
+                                #if os(iOS)
+                                .listRowBackground(Surface.color)
+                                #endif
+                                .accessibilityIdentifier("sources.order.searchedFirst")
+                        }
                     } else {
                         Toggle(isOn: Binding { store.sourceOrder.recentFirst } set: { store.sourceOrder.recentFirst = $0 }) {
                             VStack(alignment: .leading, spacing: 3) {
