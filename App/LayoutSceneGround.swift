@@ -43,6 +43,18 @@ struct LayoutSceneGround: View {
         }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false; ready = false }
+        // A scene that neither draws nor fails (its shaders never finish compiling, say) would leave the room
+        // the script left for it blank for good, since the script only puts something else there once the
+        // scene is known to have failed (#11846). Give it as long as a trial gives it, then fail it the same
+        // way, so the script's own fallback stands there instead.
+        .task(id: "\(starts)-\(onScreen)") {
+            guard onScreen else { return }
+            try? await Task.sleep(for: .seconds(10))
+            guard onScreen, !ready, !stage.failed else { return }
+            NSLog("LayoutProject: scene %@: didn't start within 10 seconds", file)
+            Diagnostics.shared.record(.warning, "layout", "scene didn't start within 10 seconds: \(file)")
+            withAnimation { stage.failed = true }
+        }
     }
 
     private struct Ground: UIViewRepresentable {
