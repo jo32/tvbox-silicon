@@ -380,7 +380,9 @@ extension PageData {
         case "books.shelf", "comics.shelf": let all = samples.volumes(comics: name == "comics.shelf"); return list(all.map(volume), ["count": .number(Double(all.count))])
         case "live.favorites", "live.recent": return list((1...6).map { .object(["id": .string("sample/channel/\($0)"), "name": .string(L10n.text("Live TV") + " \($0)"), "group": .string(""), "kind": .string("live"), "poster": .null]) })
         case "watch.history", "watch.continue", "downloads.list":
-            return list(turned(1).enumerated().map { index, one in .object((one.object ?? [:]).merging(sampleProgress(index, one)) { $1 }.merging(["status": .string("completed"), "size": .number(7e8)]) { $1 }) })
+            return list(turned(1).enumerated().map { index, one in .object((one.object ?? [:]).merging(sampleProgress(index, one)) { $1 }.merging(["status": .string("completed"), "size": .number(7e8),
+                                                                                                                                                  "watchedAt": .string(Date(timeIntervalSinceNow: -Double(index) * 86_400).formatted(.iso8601)),
+                                                                                                                                                  "completed": .bool(index % 2 == 0)]) { $1 }) })
         case "item.saved": return .object(["saved": .bool(true)])
         case "watch.following": return list(titles.map { .object(($0.object ?? [:]).merging(["next": .object(["season": .number(1), "episode": .number(5), "episodes": .string("5"), "date": .string(DiscoverFollowing.today)])]) { $1 }) })
         case "explore.ratings": return list((options["items"]?.array ?? titles).map { .object(["id": $0.object?["id"] ?? $0, "ratings": scored]) })
