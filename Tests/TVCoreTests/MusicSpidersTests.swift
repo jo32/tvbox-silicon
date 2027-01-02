@@ -39,6 +39,25 @@ private func scratchDefaults() -> UserDefaults {
     #expect(!MusicMatching.sameSong(catalog, live))
 }
 
+// #11947: a source listing the artist as the title and the song as the artist (影子音乐) is turned
+// round on a catalog entry's evidence, so its rows stop reading as the artist over a song name; a
+// song another entry confirms as written is left alone.
+@Test func aBackwardsSpiderSongIsTurnedRoundOnCatalogEvidence() {
+    let catalog = MusicTrack(platform: .qq, songID: "q1", title: "世界第一等", artists: ["刘德华"], duration: 258)
+    let backwards = MusicTrack(platform: .spider, songID: "s1", title: "刘德华", artists: ["世界第一等"])
+    let unknown = MusicTrack(platform: .spider, songID: "s2", title: "刘德华", artists: ["影子音乐"])
+    let merged = MusicMatching.merge([[catalog], [backwards, unknown]])
+    let turned = merged.first { $0.ids[.spider] == "s1" }
+    #expect(turned?.title == "世界第一等")
+    #expect(turned?.artists == ["刘德华"])
+    #expect(merged.first { $0.ids[.spider] == "s2" }?.title == "刘德华")
+    // A song really titled with the artist's name, confirmed by another entry, stays as written.
+    let eponymous = MusicTrack(platform: .spider, songID: "s3", title: "刘德华", artists: ["世界第一等"])
+    let confirming = MusicTrack(platform: .netease, songID: "n1", title: "刘德华", artists: ["世界第一等"], duration: 200)
+    let kept = MusicMatching.merge([[catalog, confirming], [eponymous]])
+    #expect(kept.first { $0.ids[.spider] == "s3" }?.title == "刘德华")
+}
+
 // #10998: a source naming the song in Traditional characters still auto-matches the Simplified catalog entry.
 @Test func aTraditionalTitleMatchesItsSimplifiedCatalogEntry() {
     let traditional = MusicTrack(platform: .spider, songID: "t", title: "愛情轉移", artists: ["陳奕迅"])
