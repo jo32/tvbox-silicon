@@ -1537,9 +1537,10 @@ import CoreAudio
     /// A link its server refused (HTTP 401, 403, 404 or 410), before it played or while it played. For a catalog episode
     /// that is usually a signed link that expired: an "interrupted" 403 is one that played first. The source is asked for
     /// a fresh link, which plays from where this one was, at most once a minute, so a source whose links are refused at
-    /// once still ends in its error. The same link again is opened once more when it is a playlist that played: its pieces
-    /// are signed each time it is read, and Retry by hand played on from it (#10518). When the source gives no link, any
-    /// other link again, or one that can't be prepared, `otherwise` goes on as the failure would have.
+    /// once still ends in its error. The same link again is opened once more when it had played: a playlist's pieces
+    /// are signed each time it is read (#10518), and a file's address can be the same throughout its validity while
+    /// Retry by hand, reopening it from where it stopped, plays on (#11848). When the source gives no link, the same
+    /// link at the start, or one that can't be prepared, `otherwise` goes on as the failure would have.
     private func renewRefusedLink(after failure: Error?, refused: Bool, channel: Channel, generation active: UUID,
                                   otherwise: @escaping @MainActor () -> Void) -> Bool {
         guard refused || [401, 403, 404, 410].contains(transfer.httpStatus ?? 0),
@@ -1555,8 +1556,8 @@ import CoreAudio
             guard let self else { return }
             let renewed = await self.renewLink?(channel)
             guard self.generation == active, !Task.isCancelled else { return }
-            if let renewed, renewed.url != channel.url || (position > 1 && channel.url.pathExtension.lowercased() == "m3u8") {
-                if renewed.url == channel.url { Diagnostics.shared.record(.info, "player", "the source gave the same playlist: read again") }
+            if let renewed, LinkRenewal.reopens(renewed: renewed.url, playing: channel.url, position: position) {
+                if renewed.url == channel.url { Diagnostics.shared.record(.info, "player", "the source gave the same link: opened again from where it stopped") }
                 if await self.reopen(channel, renewed: renewed, at: position, generation: active, context: "refused renew prepare") { return }
             } else {
                 Diagnostics.shared.record(.warning, "player", "refused link not renewed: the source gave \(renewed == nil ? "no link" : "the same link")")

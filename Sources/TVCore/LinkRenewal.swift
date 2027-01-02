@@ -17,6 +17,17 @@ public actor LinkRenewal {
 
     public init(resolve: @escaping Resolve) { self.resolve = resolve }
 
+    /// Whether a refused link's renewal is opened: a different address always, and the same address
+    /// again when the episode had played past its start. A source can answer the address already
+    /// playing (Bilibili's signed address is the same throughout its validity, #11848): opening it
+    /// again from where it stopped is what Try Again by hand does, and it plays on. At the start the
+    /// same address would only be refused again, so it ends in its error as before. The caller asks
+    /// at most once a minute, so a link that stays refused still ends there.
+    public nonisolated static func reopens(renewed: URL?, playing: URL, position: Double) -> Bool {
+        guard let renewed else { return false }
+        return renewed != playing || position > 1
+    }
+
     /// A closure for `CloudStreams.register` and `Remux.httpSource`: a fresh link to a file of `length` bytes (the
     /// reader checks the length itself when it isn't known yet).
     public nonisolated func renewal(length: Int?, name: String) -> @Sendable () async -> CloudStreams.Source? {
