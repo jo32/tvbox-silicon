@@ -95,7 +95,6 @@ struct LayoutBoard: View {
             } else {
                 GeometryReader { room in
                     ZStack {
-                        Backdrop()
                         // Under the scene until that has come in over it.
                         if !shown, let about, about.poster != nil { LayoutCover(title: about, top: room.safeAreaInsets.top) }
                         if onScreen {
@@ -110,8 +109,10 @@ struct LayoutBoard: View {
                                 .position(x: spot.midX, y: spot.midY).allowsHitTesting(false).accessibilityHidden(true)
                         }
                     }
-                    .ignoresSafeArea()
+                    // An iPad's sidebar lies over the page's left side: the scene stands beside it, not under it (#11862).
+                    .ignoresSafeArea(edges: UIDevice.current.userInterfaceIdiom == .pad ? .vertical : .all)
                 }
+                .background { Backdrop().ignoresSafeArea() }
             }
         }
         .barsColorScheme(night.map { $0 ? .dark : .light })

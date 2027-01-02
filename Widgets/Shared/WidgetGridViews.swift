@@ -62,8 +62,6 @@ struct WidgetChannelGrid: View {
     let entry: YingxiaEntry
     let family: WidgetFamily
     @Environment(\.widgetStrings) private var strings
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.widgetPalette) private var palette
 
     private var items: [WidgetItem] { entry.library.items(.channels) }
     private var columns: Int { family == .systemSmall ? 2 : 4 }
@@ -111,24 +109,35 @@ struct WidgetChannelGrid: View {
 
     private func tile(_ item: WidgetItem) -> some View {
         let content = VStack(spacing: 3) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(palette.panel(scheme).opacity(scheme == .dark ? 1 : 0.9))
-                if let image = entry.images[item.image] {
-                    Image(decorative: image, scale: 1).resizable().widgetPicture().aspectRatio(contentMode: .fit).padding(6)
-                } else {
-                    // No logo: the name's first word ("CCTV-5", "Phoenix"; a Chinese name whole), shrunk to fit.
-                    Text(item.title.split(separator: " ").first.map(String.init) ?? item.title)
-                        .font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
-                        .foregroundStyle(palette.accent(scheme)).padding(.horizontal, 5)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: tileHeight)
+            WidgetChannelLogo(item: item, images: entry.images).frame(height: tileHeight)
             Text(item.title).font(.system(size: 10, weight: .medium)).lineLimit(1).foregroundStyle(.secondary)
         }
         return Group {
             if family == .systemSmall { content } else { Link(destination: item.url ?? WidgetLink.section(.live).url) { content } }
         }
+    }
+}
+
+/// A channel's logo on a tile, as wide as it is given.
+struct WidgetChannelLogo: View {
+    let item: WidgetItem
+    let images: WidgetImageSet
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.widgetPalette) private var palette
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8, style: .continuous).fill(palette.panel(scheme).opacity(scheme == .dark ? 1 : 0.9))
+            if let image = images[item.image] {
+                Image(decorative: image, scale: 1).resizable().widgetPicture().aspectRatio(contentMode: .fit).padding(6)
+            } else {
+                // No logo: the name's first word ("CCTV-5", "Phoenix"; a Chinese name whole), shrunk to fit.
+                Text(item.title.split(separator: " ").first.map(String.init) ?? item.title)
+                    .font(.system(size: 13, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(palette.accent(scheme)).padding(.horizontal, 5)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

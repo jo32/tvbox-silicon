@@ -6,12 +6,11 @@
 "Choose whose library this widget shows." = "选择此小组件显示哪个用户的内容。";
 "Comics" = "漫画";
 "Comics you read show up here." = "你看过的漫画会显示在这里。";
-"Compact Rows" = "紧凑行高";
 "Continue Reading" = "继续阅读";
 "Continue Reading: Comics" = "继续阅读：漫画";
 "Continue Reading: Novels" = "继续阅读：小说";
 "Continue Watching" = "继续观看";
-"Dashboard" = "信息仪表盘";
+"Dashboard" = "总览";
 "Discover" = "发现";
 "Favorite a channel in Live TV to see it here." = "在直播中收藏频道后，会显示在这里。";
 "Favorites" = "收藏";
@@ -70,7 +69,6 @@
 "Today" = "今天";
 "Tomorrow" = "明天";
 "Watch, follow or read something and it shows up here." = "开始观看、追剧或阅读后，内容会显示在这里。";
-"Watching" = "在看";
 "Yingxia" = "映匣";
 "Yingxia Music" = "映匣音乐";
 "Your favorite channels, ready to play." = "收藏的频道，一点即播。";
