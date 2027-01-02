@@ -6,7 +6,7 @@ Status: **in progress** on `feature/mpv-engine-spike`, built with the recommende
 
 ## Progress
 
-- **Phase 0, done.** `Scripts/build-apple-mpv.sh` builds libmpv 0.41.0 + libplacebo against our FFmpeg and libass for
+- **Phase 0, done.** `Scripts/build-apple-mpv.sh` builds libmpv 0.42.0 + libplacebo against our FFmpeg and libass for
   all six slices (about 4 MB a slice). On 客厅 (Apple TV 4K, SDR mode) a 4K60 HDR10 HEVC file plays at 3840×2160
   with VideoToolbox, 0 dropped frames in 90 s, CPU 17–24 %, 378–535 MB, seeks 85–189 ms; today's path converts it
   to 1080p. Not measured yet: Jo32iPhone, the Mac, heat over a whole film, the app's size change.
@@ -160,7 +160,7 @@ So:
   (`streamyfin/MPVKit`, tag `0.41.0-av5`, patch `0004-avfoundation-video-output.patch`). We would carry that patch
   and its updates ourselves. MPVKit's other patches (tvOS AVFoundation audio output, AudioUnit channel layouts) are
   also needed.
-- **One FFmpeg.** TVMedia already links FFmpeg n8.1.3 statically (`Scripts/build-apple-ffmpeg.sh`). MPVKit ships
+- **One FFmpeg.** TVMedia already links FFmpeg n9.1 statically (`Scripts/build-apple-ffmpeg.sh`). MPVKit ships
   its own FFmpeg, and two copies in one binary clash. So libmpv should be built against **our** FFmpeg, which then
   needs libavfilter, libswresample and more decoders, plus libplacebo (mpv requires it). Network protocols can stay
   off: mpv reads through our loopback servers (`HLSProxy`, `RemuxServer`) or mpv's `stream_cb` API on top of

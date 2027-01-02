@@ -9,7 +9,7 @@ header (`ass/ass.h`, `ass/ass_types.h`) is exported.
 | --- | --- | --- | --- | --- |
 | libass | https://github.com/libass/libass | 0.17.5 | `4a05d8127f525943ebf45fdc6497c9e665947f0d` | ISC (`LICENSE.libass`) |
 | FreeType | https://gitlab.freedesktop.org/freetype/freetype | VER-2-15-0 | `37515cf56ba3349656049edbed89ffc6f6466f2d` | FreeType License, chosen over GPLv2 (`LICENSE.freetype`, `FTL.freetype`) |
-| HarfBuzz | https://github.com/harfbuzz/harfbuzz | 15.1.0 | `3df40d9b98d6b32f0e4288d4ecfbb158ddb3a372` | Old MIT (`LICENSE.harfbuzz`); its Universal Shaping Engine tables MIT (`LICENSE.harfbuzz-ms-use`) |
+| HarfBuzz | https://github.com/harfbuzz/harfbuzz | 15.2.0 | `ed51d202cfd0c29372d3ee056eb0dc715688a410` | Old MIT (`LICENSE.harfbuzz`); its Universal Shaping Engine tables MIT (`LICENSE.harfbuzz-ms-use`) |
 | FriBidi | https://github.com/fribidi/fribidi | v1.0.18 | `15393e4937aa95bcf865d92143735746aeb654fa` | LGPL-2.1-or-later (`LICENSE.fribidi`) |
 
 How they are built:

@@ -44,7 +44,7 @@ fetch() {
 }
 fetch libass-0.17.5 https://github.com/libass/libass.git 0.17.5 4a05d8127f525943ebf45fdc6497c9e665947f0d
 fetch freetype-2.15.0 https://gitlab.freedesktop.org/freetype/freetype.git VER-2-15-0 37515cf56ba3349656049edbed89ffc6f6466f2d
-fetch harfbuzz-15.1.0 https://github.com/harfbuzz/harfbuzz.git 15.1.0 3df40d9b98d6b32f0e4288d4ecfbb158ddb3a372
+fetch harfbuzz-15.2.0 https://github.com/harfbuzz/harfbuzz.git 15.2.0 ed51d202cfd0c29372d3ee056eb0dc715688a410
 fetch fribidi-1.0.18 https://github.com/fribidi/fribidi.git v1.0.18 15393e4937aa95bcf865d92143735746aeb654fa
 # The build tools, in a folder of their own (the same versions FFmpeg's dav1d uses).
 TOOLS="$WORK/meson-1.9.1-ninja-1.13.2"
@@ -103,7 +103,7 @@ CROSS
   meson_build "$name" freetype-2.15.0 -Dzlib=disabled -Dbzip2=disabled -Dpng=disabled -Dharfbuzz=disabled \
     -Dbrotli=disabled -Dhvf=enabled -Dmmap=enabled
   meson_build "$name" fribidi-1.0.18 -Ddocs=false -Dbin=false -Dtests=false -Dfuzzer_ldflags=
-  meson_build "$name" harfbuzz-15.1.0 -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dcairo=disabled \
+  meson_build "$name" harfbuzz-15.2.0 -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dcairo=disabled \
     -Dchafa=disabled -Dicu=disabled -Dgraphite2=disabled -Dcoretext=disabled -Dtests=disabled -Ddocs=disabled \
     -Dutilities=disabled -Dintrospection=disabled -Dbenchmark=disabled -Dsubset=disabled
   meson_build "$name" libass-0.17.5 -Dfontconfig=disabled -Dcoretext=enabled -Ddirectwrite=disabled \
