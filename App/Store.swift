@@ -600,11 +600,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         NovelLibrary.shown(NovelStore.shared.shelf).contains(where: \.book.isAudio)
             || !NovelStore.shared.audioExplorable.isEmpty || !NovelStore.shared.audioSearchable.isEmpty
     }
-    /// The listening pages go with the section they belong to: Podcasts with Music, Audiobooks with Novels, and
+    /// The listening pages go with the section they belong to: Podcasts and Radio with Music, Audiobooks with Novels, and
     /// Audiobooks stays out too while there are none.
     private nonisolated static func withListeningPages(_ hidden: [AppSection], audiobooks: Bool = true) -> [AppSection] {
         var hidden = hidden
         if hidden.contains(.music), !hidden.contains(.podcasts) { hidden.append(.podcasts) }
+        if hidden.contains(.music), !hidden.contains(.radio) { hidden.append(.radio) }
         if !audiobooks || hidden.contains(.novels), !hidden.contains(.audiobooks) { hidden.append(.audiobooks) }
         return hidden
     }
