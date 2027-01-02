@@ -144,3 +144,18 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     layout.toggleDiscover(b, origin: moved)
     #expect(layout.discoverRows == [WatchNowLayout.row(a, origin: moved)])
 }
+
+@Test @MainActor func discoverCategoryRowsStayApartFromWatchNow() throws {
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let layout = WatchNowLayout(defaults: defaults)
+    let row = WatchNowLayout.customRow(source("a"), origin: origin, kind: .category, value: "movie", title: "Movies")
+    layout.toggleDiscoverCustom(row)
+    #expect(layout.containsDiscoverCustom(row))
+    #expect(!layout.containsCustom(row))
+    #expect(WatchNowLayout(defaults: defaults).discoverRows == [row])
+    let moved = URL(string: "https://moved.example/tv.json")!
+    layout.moveOrigin(from: origin, to: moved)
+    #expect(layout.discoverRows == [WatchNowLayout.customRow(source("a"), origin: moved, kind: .category, value: "movie", title: "Movies")])
+    layout.toggleDiscoverCustom(layout.discoverRows[0])
+    #expect(layout.discoverRows.isEmpty)
+}
