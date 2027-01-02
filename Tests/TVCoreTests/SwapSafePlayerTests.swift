@@ -67,4 +67,36 @@ import Testing
         await watching.value
         #expect(movedOn > 0)
     }
+
+    private final class SlowChange: NSObject {
+        var seen = 0
+        override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+            if change?[.notificationIsPriorKey] != nil { seen += 1; Thread.sleep(forTimeInterval: 0.7) }
+        }
+    }
+
+    /// A busy device can take over half a second to change the item, and observers still wait for it (report
+    /// 5ec1c6f3dfc3). With a shorter wait this ends the test process.
+    @MainActor @Test func observersWaitForASlowChange() async throws {
+        let shared = Shared(player: SwapSafePlayer()), slow = SlowChange()
+        let watching = Task.detached {
+            while !Task.isCancelled {
+                autoreleasepool {
+                    let watcher = Watcher()
+                    shared.player.addObserver(watcher, forKeyPath: "currentItem.hasEnabledAudio", options: [], context: nil)
+                    shared.player.removeObserver(watcher, forKeyPath: "currentItem.hasEnabledAudio")
+                }
+            }
+        }
+        shared.player.addObserver(slow, forKeyPath: "currentItem", options: [.prior], context: nil)
+        let file = URL(fileURLWithPath: "/nonexistent/episode.mp4")
+        for _ in 0..<4 {
+            shared.player.replaceCurrentItem(with: AVPlayerItem(url: file))
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        shared.player.removeObserver(slow, forKeyPath: "currentItem")
+        watching.cancel()
+        await watching.value
+        #expect(slow.seen >= 4)
+    }
 }
