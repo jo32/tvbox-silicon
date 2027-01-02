@@ -588,6 +588,8 @@ struct HistoryCard: View {
     /// The TMDB work a Cloud Files folder's history entry found (#2894): its context carries no poster and the raw
     /// folder name, while the file list and poster wall look the title up through CloudPosters.
     @State private var cloudWork: CloudPosters.Work?
+    /// The same show's line from a source that gave a cover, when TMDB has none for the folder (#11908).
+    @State private var coverLine: PlaybackHistoryContext?
     /// A landscape card's TMDB backdrop, when this device already matched the title (never a new search).
     @State private var backdrop: URL?
     /// The library's cover for the title, used when the source's poster is missing or won't load (#5042).
@@ -596,7 +598,10 @@ struct HistoryCard: View {
     @State private var sourcePosterFailed = false
     private var landscape: Bool { posterAspectRatio > 1 }
     /// The source's poster: its own, or a Cloud Files folder's found work poster.
-    private var sourcePoster: URL? { entry.context.poster ?? cloudWork?.poster }
+    private var sourcePoster: URL? { entry.context.poster ?? cloudWork?.poster ?? coverLine?.poster }
+    private var sourcePosterHeaders: [String: String] {
+        (entry.context.poster == nil && cloudWork?.poster == nil ? coverLine : entry.context)?.posterHeaders ?? [:]
+    }
     /// What the cover shows: the source poster while it works, else the library's cover (#5042).
     private var shownPoster: URL? {
         if let sourcePoster, !sourcePosterFailed { return sourcePoster }
@@ -689,6 +694,7 @@ struct HistoryCard: View {
         let name = MediaName(entry.context.videoName, isFile: false)
         guard name.isTitle else { return }
         if let found = await CloudPosters.shared.work(for: name), !Task.isCancelled { cloudWork = found }
+        if cloudWork?.poster == nil, !Task.isCancelled { coverLine = PlaybackHistory.coverLine(for: entry.context, in: store.visibleHistory) }
     }
 
     /// Landscape cards show the title's TMDB backdrop when its page already matched it, as Up Next does; otherwise the
@@ -783,7 +789,7 @@ struct HistoryCard: View {
                         // needs none. A failed source poster reports back so the library cover replaces it (#5042).
                         let usingSource = sourcePoster != nil && !sourcePosterFailed
                         PosterImage(url: usingSource ? sourcePoster : libraryPoster,
-                                    headers: usingSource ? entry.context.posterHeaders ?? [:] : [:],
+                                    headers: usingSource ? sourcePosterHeaders : [:],
                                     shape: landscape ? posterAspectRatio : nil,
                                     onFailure: usingSource ? { sourcePosterFailed = true } : nil)
                     }

@@ -61,7 +61,7 @@ struct WatchNowTVPage: View {
                 }
             }
             .task(id: showHero ? entries.map(\.id) : []) {
-                if showHero { await hero.load(entries) }
+                if showHero { await hero.load(entries, history: store.visibleHistory) }
             }
         }
         .festivalCelebration()
@@ -277,8 +277,8 @@ private struct WatchNowTVHero: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .background {
             // No TMDB backdrop: the page is tinted by the title's own cover, blurred, so show that cover itself too.
-            if state.paints[entry.id] != nil, details?.backdrop == nil, let poster = entry.context.poster {
-                WatchNowTVHeroArt(url: poster, headers: entry.context.posterHeaders ?? [:])
+            if state.paints[entry.id] != nil, details?.backdrop == nil, let cover = Optional(state.covers[entry.id] ?? entry.context), let poster = cover.poster {
+                WatchNowTVHeroArt(url: poster, headers: cover.posterHeaders ?? [:])
                     .id(entry.id).transition(.opacity)
             }
         }
@@ -686,6 +686,8 @@ struct WatchNowTVCategoryRail: View {
     /// Whether each title's picture was chosen for a wide hero.
     @ObservationIgnored private var shapes: [String: Bool] = [:]
     var details: [String: TMDBMatch.Details] = [:]
+    /// Cloud Files titles with the cover found for them (`illustrated`).
+    var covers: [String: PlaybackHistoryContext] = [:]
     var paint: DiscoverPaint? { selected.flatMap { paints[$0] } }
     /// Titles whose cover could not be loaded.
     var failed: Set<String> = []
@@ -694,20 +696,23 @@ struct WatchNowTVCategoryRail: View {
     /// Artwork for each title, two at a time, the shown one first: on Apple TV and the Mac the TMDB backdrop, else its own
     /// poster; on iPhone the TMDB cover, else its own. TMDB's details come from the title's page, else from a lookup of
     /// the hero's own (`heroDetails`). `wide`: the hero is wider than tall, as an iPad's is; it takes the backdrop too.
-    func load(_ entries: [PlaybackHistoryEntry], wide: Bool = true) async {
+    /// `history`: where a drive's title finds the same show's cover from another source.
+    func load(_ entries: [PlaybackHistoryEntry], wide: Bool = true, history: [PlaybackHistoryEntry] = []) async {
         if selected == nil || !entries.contains(where: { $0.id == selected }) { selected = entries.first?.id }
         // Turned wide or upright: each title's other picture replaces the one shown, which stays until then.
         let missing = entries.filter { paints[$0.id] == nil || shapes[$0.id] != wide }
-        await withTaskGroup(of: (String, TMDBMatch.Details?, DiscoverPaint?).self) { group in
+        await withTaskGroup(of: (String, TMDBMatch.Details?, PlaybackHistoryContext, DiscoverPaint?).self) { group in
             var remaining = missing.makeIterator()
             func enqueue(_ entry: PlaybackHistoryEntry) {
+                let coverLine = PlaybackHistory.coverLine(for: entry.context, in: history)
                 group.addTask {
                     let details = await Self.heroDetails(entry.context)
+                    let context = details == nil ? await Self.illustrated(entry.context, coverLine: coverLine) : entry.context
                     #if os(tvOS)
                     let paint: DiscoverPaint? = if let backdrop = details?.backdrop {
                         await DiscoverPainter.shared.paint(backdrop)
-                    } else if let poster = entry.context.poster {
-                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], soft: true)
+                    } else if let poster = context.poster {
+                        await DiscoverPainter.shared.paint(poster, headers: context.posterHeaders ?? [:], soft: true)
                     } else { nil }
                     #elseif os(macOS)
                     // The Mac's Watch Now hero is wide like Apple TV's: TMDB's landscape backdrop when there is one, so
@@ -715,7 +720,7 @@ struct WatchNowTVCategoryRail: View {
                     let paint: DiscoverPaint? = if let backdrop = details?.backdrop {
                         await DiscoverPainter.shared.paint(backdrop)
                     } else {
-                        await Self.wideCover(details: details, context: entry.context)
+                        await Self.wideCover(details: details, context: context)
                     }
                     #else
                     // The phone's hero is portrait: a cover fills it, sharp at the top, as Discover's. A source's own
@@ -724,20 +729,21 @@ struct WatchNowTVCategoryRail: View {
                     let paint: DiscoverPaint? = if wide, let backdrop = details?.backdrop {
                         await DiscoverPainter.shared.paint(backdrop)
                     } else if wide {
-                        await Self.wideCover(details: details, context: entry.context)
+                        await Self.wideCover(details: details, context: context)
                     } else if let poster = details?.heroPoster ?? details?.poster {
                         await DiscoverPainter.shared.paint(poster)
-                    } else if let poster = entry.context.poster {
-                        await DiscoverPainter.shared.paint(poster, headers: entry.context.posterHeaders ?? [:], shortFootWhenWide: Self.portraitHero)
+                    } else if let poster = context.poster {
+                        await DiscoverPainter.shared.paint(poster, headers: context.posterHeaders ?? [:], shortFootWhenWide: Self.portraitHero)
                     } else { nil }
                     #endif
-                    return (entry.id, details, paint)
+                    return (entry.id, details, context, paint)
                 }
             }
             for _ in 0..<2 { if let entry = remaining.next() { enqueue(entry) } }
-            for await (id, details, paint) in group {
+            for await (id, details, context, paint) in group {
                 guard !Task.isCancelled else { group.cancelAll(); break }
                 if let details { self.details[id] = details }
+                if details == nil, context.sourceKey == CloudFiles.sourceKey, context.poster != nil { covers[id] = context }
                 if let paint { paints[id] = paint; shapes[id] = wide } else { failed.insert(id) }
                 if let entry = remaining.next() { enqueue(entry) }
             }
@@ -763,6 +769,20 @@ struct WatchNowTVCategoryRail: View {
     #else
     private nonisolated static let portraitHero = false
     #endif
+
+    /// A Cloud Files title with a cover, which its folder has none of: the work its name finds, as its card shows, else
+    /// the same show's from another source (#11908).
+    private nonisolated static func illustrated(_ context: PlaybackHistoryContext, coverLine: PlaybackHistoryContext?) async -> PlaybackHistoryContext {
+        guard context.sourceKey == CloudFiles.sourceKey, context.poster == nil else { return context }
+        var context = context
+        let name = MediaName(context.videoName, isFile: false)
+        if name.isTitle, let poster = await CloudPosters.shared.work(for: name)?.poster {
+            context.poster = poster
+        } else if let coverLine {
+            context.poster = coverLine.poster; context.posterHeaders = coverLine.posterHeaders
+        }
+        return context
+    }
 
     /// The hero's details: what the title's page found, else a lookup of its own, as Downloads does, so a title whose page
     /// was never opened gets TMDB's art as Discover shows it, not its source's small cover blown up. At most the hero's

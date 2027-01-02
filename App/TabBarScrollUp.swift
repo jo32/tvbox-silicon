@@ -53,6 +53,8 @@ struct TabBarScrollUpWatcher: UIViewRepresentable {
         private weak var accessory: UIView?
         private var registration: (any UITraitChangeRegistration)?
         private var inlineSince: CFTimeInterval = 0
+        /// Where the mini player was on screen as the bar began to come back, until it has started to rise.
+        private var playerFrom: CGRect?
 
         private enum Step {
             case idle
@@ -118,9 +120,11 @@ struct TabBarScrollUpWatcher: UIViewRepresentable {
         private func expand(_ tabs: UITabBarController) {
             note(String(format: "scroll up: expand (%.2f s after the drag)", CACurrentMediaTime() - since))
             let small = Self.plate(of: tabs.tabBar)
+            playerFrom = Self.accessoryPlate(tabs).map { $0.convert($0.bounds, to: nil) }
             tabs.tabBarMinimizeBehavior = .never
             tabs.view.layoutIfNeeded()
             if let small, let full = Self.plate(of: tabs.tabBar) { grow(tabs.tabBar, from: small, to: full) }
+            raisePlayer(tabs)
             go(.expanding(tries: 0))
         }
 
@@ -134,9 +138,15 @@ struct TabBarScrollUpWatcher: UIViewRepresentable {
         /// an animation block too (#11859). So they grow out of the button they were folded into. Only on screen: the
         /// layer animation leaves the bar's own frame alone. No fade, which glass draws without what is behind it.
         private func grow(_ bar: UITabBar, from small: CGRect, to full: CGRect) {
-            guard !UIAccessibility.isReduceMotionEnabled, full.width > small.width * 1.5, full.height > 0 else { return }
+            guard full.width > small.width * 1.5 else { return }
+            spring(bar, from: small, to: full, center: CGPoint(x: bar.bounds.midX, y: bar.bounds.midY))
+        }
+
+        /// Draws `view` with its part at `full` starting out at `small`, both in the coordinates `center` (the middle of
+        /// the view) is in.
+        private func spring(_ view: UIView, from small: CGRect, to full: CGRect, center: CGPoint) {
+            guard !UIAccessibility.isReduceMotionEnabled, full.width > 0, full.height > 0 else { return }
             let x = small.width / full.width, y = small.height / full.height
-            let center = CGPoint(x: bar.bounds.midX, y: bar.bounds.midY)
             let start = CATransform3DConcat(CATransform3DMakeScale(x, y, 1), CATransform3DMakeTranslation(
                 small.midX - center.x - (full.midX - center.x) * x, small.midY - center.y - (full.midY - center.y) * y, 0))
             let spring = CASpringAnimation(perceptualDuration: 0.35, bounce: 0.12)
@@ -144,7 +154,28 @@ struct TabBarScrollUpWatcher: UIViewRepresentable {
             spring.fromValue = NSValue(caTransform3D: start)
             spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
             spring.duration = spring.settlingDuration
-            bar.layer.add(spring, forKey: "tabBar.grow")
+            view.layer.add(spring, forKey: "tabBar.grow")
+        }
+
+        /// The mini player with its glass: the largest view around its content that is still about its size.
+        @available(iOS 26, *)
+        private static func accessoryPlate(_ tabs: UITabBarController) -> UIView? {
+            guard let content = tabs.bottomAccessory?.contentView, content.window != nil, content.bounds.width > 0 else { return nil }
+            var plate: UIView = content
+            while let next = plate.superview, next !== tabs.view, next.bounds.width < content.bounds.width + 40, next.bounds.height < content.bounds.height + 40 { plate = next }
+            return plate
+        }
+
+        /// The mini player sits beside the button while the bar is minimized, and UIKit puts it back above the tabs in one
+        /// frame too (#11669). It rises from there with them, on the same spring.
+        @available(iOS 26, *)
+        private func raisePlayer(_ tabs: UITabBarController) {
+            guard let from = playerFrom, let plate = Self.accessoryPlate(tabs), let parent = plate.superview else { return }
+            let to = parent.convert(CGRect(x: plate.center.x - plate.bounds.width / 2, y: plate.center.y - plate.bounds.height / 2, width: plate.bounds.width, height: plate.bounds.height), to: nil)
+            guard from.minY - to.minY > 10 else { return }
+            playerFrom = nil
+            note("scroll up: mini player \(from) to \(to) in \(type(of: plate))")
+            spring(plate, from: parent.convert(from, from: nil), to: parent.convert(to, from: nil), center: plate.center)
         }
 
         private func go(_ next: Step) {
@@ -178,7 +209,8 @@ struct TabBarScrollUpWatcher: UIViewRepresentable {
                 if settled || waited > 1.5 { expand(tabs) }
             case .expanding(let tries):
                 // 400 ms with minimizing off, as before: the bar is back.
-                guard waited > 0.4 else { return }
+                guard waited > 0.4 else { return raisePlayer(tabs) }
+                playerFrom = nil
                 if tabs.tabBarMinimizeBehavior == .never { tabs.tabBarMinimizeBehavior = .init(rawValue: behavior) ?? .automatic }
                 note(String(format: "scroll up: minimizing on again (%.2f s)", waited))
                 go(.checking(tries: tries))

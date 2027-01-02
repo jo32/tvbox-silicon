@@ -44,3 +44,21 @@ private func line(_ name: String, source: String, video: String? = nil, episode:
     #expect(PlaybackHistory.foldedCopies(of: [recent.id], in: [recent, old], since: since) == [recent.id])
     #expect(PlaybackHistory.foldedCopies(of: [recent.id], in: [recent, old]) == [recent.id, old.id])
 }
+
+// #11908: a drive's folder has no picture of its own.
+@Test func aCloudFilesLineBorrowsTheSameShowsCover() {
+    func covered(_ name: String, year: String? = nil) -> PlaybackHistoryEntry {
+        var context = line(name, source: "a", year: year, at: 10).context
+        context.poster = URL(string: "https://one.example/cover.jpg")
+        return PlaybackHistoryEntry(context: context, position: 60, duration: 600, updatedAt: Date(timeIntervalSince1970: 10))
+    }
+    func cover(_ folder: String, _ lines: [PlaybackHistoryEntry]) -> URL? {
+        PlaybackHistory.coverLine(for: line(folder, source: CloudFiles.sourceKey, at: 20).context, in: lines)?.poster
+    }
+    #expect(cover("美顺与长生", [line("美顺与长生", source: "b", at: 15), covered("美顺与长生")]) != nil)
+    #expect(cover("美顺与长生.2026.S01.4K", [covered("美顺与长生", year: "2026")]) != nil)
+    // A remake, a later season, another show.
+    #expect(cover("三体 (2023)", [covered("三体", year: "2015")]) == nil)
+    #expect(cover("庆余年 第二季", [covered("庆余年")]) == nil)
+    #expect(cover("繁花", [covered("三体")]) == nil)
+}

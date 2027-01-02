@@ -45,6 +45,20 @@ extension PlaybackHistory {
         return key
     }
 
+    /// The line whose cover a Cloud Files line can show: the same show watched from a source that gave one. A drive's
+    /// folder has no picture of its own, and a new show may not be on TMDB yet (#11908). Not for a later season, whose
+    /// cover is another.
+    public nonisolated static func coverLine(for context: PlaybackHistoryContext, in lines: [PlaybackHistoryEntry]) -> PlaybackHistoryContext? {
+        guard context.sourceKey == CloudFiles.sourceKey, context.poster == nil else { return nil }
+        let name = MediaName(context.videoName, isFile: false)
+        guard name.isTitle, (name.season ?? 1) <= 1, let key = SearchTitleGroups.workKey(name.title) else { return nil }
+        return lines.first { line in
+            guard line.context.poster != nil, showKey(line.context) == key else { return false }
+            guard let year = name.year, let other = showYear(line.context.year) else { return true }
+            return abs(year - other) <= 1
+        }?.context
+    }
+
     /// The year a line's source gives its show: "2014", "2014-05-01", "2014年". Nil when it gives none.
     nonisolated static func showYear(_ text: String?) -> Int? {
         guard let text = text?.prefix(32), let match = text.firstMatch(of: /(?:19|20)\d{2}/) else { return nil }
