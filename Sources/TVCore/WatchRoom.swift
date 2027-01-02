@@ -69,6 +69,8 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         // A Bilibili video's parts, and the videos of its collection, go by their names: the numbers in them are anything.
         title.episode = BilibiliAPI.isVideo(video.id) ? nil : TMDBMatch.episodeNumber(episode.name)
         title.episodeName = title.episode == nil ? episode.name : nil
+        // 第1期上, 第1期下 and 第1期纯享 are all number 1: by the number alone everyone watched a different one (#11980).
+        if title.episode != nil, let cut = EpisodeCut(episode.name), !cut.isWhole { title.episode = nil; title.episodeName = cut.name }
         return title
     }
 
@@ -80,12 +82,39 @@ public struct WatchTitle: Codable, Hashable, Sendable {
         guard let first = episodes.first else { return nil }
         guard episode != nil || episodeName != nil else { return first }
         if let episodeName, let same = episodes.first(where: { $0.name == episodeName }) { return same }
-        guard let episode else { return nil }
-        if let numbered = episodes.first(where: { TMDBMatch.episodeNumber($0.name) == episode }) { return numbered }
+        guard let episode else {
+            guard let wanted = episodeName.flatMap(EpisodeCut.init), !wanted.isWhole else { return nil }
+            return episodes.first { EpisodeCut($0.name) == wanted }
+        }
+        let numbered = episodes.filter { TMDBMatch.episodeNumber($0.name) == episode }
+        if !numbered.isEmpty {
+            // The episode itself, else its first part; another cut of it is not what the others watch.
+            return numbered.first { EpisodeCut($0.name)?.isWhole != false } ?? numbered.first { EpisodeCut($0.name)?.cut.isEmpty != false }
+        }
         // A source that numbers nothing lists them in order.
         let line = episodes.filter { $0.flag == first.flag }
         guard !line.contains(where: { TMDBMatch.episodeNumber($0.name) != nil }) else { return nil }
         return episode >= 1 && episode <= line.count ? line[episode - 1] : nil
+    }
+}
+
+/// Which part or cut of a numbered episode a source's name says, whatever else is in the name.
+struct EpisodeCut: Equatable {
+    let number: Int
+    /// "1" 上, "2" 中, "3" 下, or "".
+    let part: String
+    /// 纯享, 加更…, or "" for the episode itself.
+    let cut: String
+    var isWhole: Bool { part.isEmpty && cut.isEmpty }
+    /// The same in every room, so two sources' names for it are one title.
+    var name: String { "第\(number)期" + (["1": "上", "2": "中", "3": "下"][part] ?? "") + cut }
+
+    init?(_ name: String) {
+        let drive = SubtitleMatch.driveFile(name), text = drive.note == nil ? name : drive.file
+        guard let number = TMDBMatch.episodeNumber(name) else { return nil }
+        self.number = number
+        part = CatalogDanmakuMatcher.episodeQualifier(text)
+        cut = CatalogDanmakuMatcher.episodeCut(text)
     }
 }
 
