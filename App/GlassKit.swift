@@ -2471,6 +2471,23 @@ struct LogoImage<Placeholder: View>: View {
     }
 }
 
+/// How many lines a poster's title takes. iOS 17's lazy grid guesses the height of rows that are off screen, and with rows of
+/// one and of two lines it corrected the guess each time the page was scrolled up: the page was pushed back down and never
+/// reached its top (#11584, #10443). There the titles of a grid that levels them (`even`) all take two lines' room.
+private struct PosterTitleLines: ViewModifier {
+    let limit: Int?
+    let even: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18, macOS 15, tvOS 18, *) {
+            content.lineLimit(limit)
+        } else if even, let limit {
+            content.lineLimit(limit, reservesSpace: true)
+        } else {
+            content.lineLimit(limit)
+        }
+    }
+}
+
 struct PosterCard: View {
     let name: String
     let poster: URL?
@@ -2561,7 +2578,7 @@ struct PosterCard: View {
             // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
             // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
             Text(name).font(Self.titleFont).foregroundStyle(.primary)
-                .lineLimit(PosterTitlePreference.lineLimit(fullTitles: fullTitles))
+                .modifier(PosterTitleLines(limit: PosterTitlePreference.lineLimit(fullTitles: fullTitles), even: titleRows != nil))
                 .fixedSize(horizontal: false, vertical: fullTitles)
                 .truncationMode(.middle).multilineTextAlignment(.leading)
                 #if os(tvOS)

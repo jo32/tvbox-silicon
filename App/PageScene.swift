@@ -41,6 +41,8 @@ struct PageScene: UIViewRepresentable {
         init(project: LayoutProject, entry: String, source: PageData, clear: Bool = false, freed: @escaping @MainActor () -> Void = {}, night: @escaping @MainActor (Bool?) -> Void = { _ in }, ready: @escaping @MainActor () -> Void, failed: @escaping @MainActor (String) -> Void) {
             self.project = project; self.entry = entry; self.source = source; self.failed = failed; self.night = night
             film = clear ? ClearFilmView() : RecapFilmView()
+            // A page of its own is mostly words. One behind a page of views says when it has some (`words`).
+            film.sharp = !clear
             super.init(frame: .zero)
             isMultipleTouchEnabled = false
             film.isUserInteractionEnabled = false
@@ -99,6 +101,7 @@ struct PageScene: UIViewRepresentable {
                 opened = true; data = asked.data; look = now
                 var fields = Self.fields(now)
                 fields["files"] = .object(project.files.mapValues(JSONValue.string)); fields["entry"] = .string(entry); fields["data"] = asked.data
+                fields["dots"] = .number(traitCollection.displayScale)
                 if let kept = source.kept { fields["kept"] = kept }
                 if let place { fields["place"] = Self.place(place) }
                 if let moment { fields["moment"] = .array(moment.map(JSONValue.number)) }
@@ -144,6 +147,7 @@ struct PageScene: UIViewRepresentable {
             if said["haptic"] != nil { UISelectionFeedbackGenerator().selectionChanged() }
             if let list = said["targets"]?.array { describe(list) }
             if let kept = said["kept"] { source.kept = kept }
+            if said["words"] != nil { film.sharp = true }
             if let dark = said["night"] { night(dark == .bool(true) ? true : dark == .bool(false) ? false : nil) }
             #if DEBUG
             if let words = said["log"]?.string { NSLog("PageScene: %@", words) }

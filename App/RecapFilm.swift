@@ -24,6 +24,9 @@ import UIKit
     private var engine: RecapFilmEngine?
     private var scene = "film"
     private var drawable = CGSize.zero
+    /// Drawn with every dot of the screen, for a scene with words in it: stretched from fewer they look out of focus beside
+    /// the system's (#11959). It costs about twice as much, so a scene of objects alone goes without.
+    var sharp = false { didSet { if sharp != oldValue { setNeedsLayout() } } }
     private var waiting: String?
     /// What was sent before the film had a size, and so a runtime, to hear it.
     private var early: [String] = []
@@ -52,7 +55,7 @@ import UIKit
     override func layoutSubviews() {
         super.layoutSubviews()
         // As sharp as the page's own film: two pixels a point on a phone, one and a half on an iPad.
-        let scale: CGFloat = min(bounds.width, bounds.height) < 600 ? 2 : 1.5
+        let scale: CGFloat = sharp ? min(3, max(1, traitCollection.displayScale)) : min(bounds.width, bounds.height) < 600 ? 2 : 1.5
         let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
         guard size.width > 16, size.height > 16, let layer = layer as? CAMetalLayer else { return }
         if let engine {

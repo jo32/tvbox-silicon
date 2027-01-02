@@ -202,6 +202,8 @@ struct LayoutPreview: View {
     @State private var night: Bool?
     @Environment(\.colorScheme) private var scheme
     static let size = CGSize(width: 402, height: 874), sideways = CGSize(width: 874, height: 402)
+    /// The sides of a music player's page without a scene.
+    static let playerMargin: CGFloat = 24
     static func size(_ page: LayoutProject.Page) -> CGSize { page == .player ? sideways : size }
     private static let safe = EdgeInsets(top: 112, leading: 0, bottom: 34, trailing: 0)
     private var samples: LayoutSamples { .shared }
@@ -287,7 +289,7 @@ struct LayoutPreview: View {
                         Color.black
                         LayoutSceneGround(project: project, page: page, file: scene, data: data, stage: stage)
                     } else if !entry.standard { LayoutBlocks.background(runner, data, project) }
-                    if fills { blocks.padding(.top, page == .musicPlayer ? 62 : Self.safe.top - 8).padding(.bottom, page == .musicPlayer ? 34 : 0).padding(.horizontal, page == .musicPlayer ? 24 : 0) }
+                    if fills { blocks.padding(.top, page == .musicPlayer ? 62 : Self.safe.top - 8).padding(.bottom, page == .musicPlayer ? 34 : 0).padding(.horizontal, page == .musicPlayer && scene == nil ? Self.playerMargin : 0) }
                     else { ScrollView { blocks.padding(.top, page == .watch ? 292 : Self.safe.top).padding(.horizontal, page == .watch || entry.standard && (page == .album || page == .artist) ? 16 : 0) }.scrollIndicators(.hidden) }
                 }
             }
