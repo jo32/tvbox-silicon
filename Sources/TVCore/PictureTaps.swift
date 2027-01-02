@@ -269,6 +269,12 @@ public enum TimeBesideBar {
     public static let key = "player.timeBesideBar"
 }
 
+/// The wall-clock time the video ends at, beside the seek bar's played/total time (#11824), with the
+/// new player controls on iPhone and iPad. Off unless turned on.
+public enum FinishTime {
+    public static let key = "player.finishTime"
+}
+
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"

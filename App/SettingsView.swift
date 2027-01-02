@@ -3239,6 +3239,8 @@ private extension FormSettingsView {
             keywords: ["progress", "bar", "line", "进度", "进度条", "迷你"])
         add(.playbackRow("timeBesideBar"), title: L10n.text("Time Beside the Progress Bar"), section: secPlayback,
             keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"])
+        add(.playbackRow("finishTime"), title: L10n.text("Show Finish Time"), section: secPlayback,
+            keywords: ["finish", "ends", "end time", "clock", "progress", "bar", "播完", "结束时间", "进度条", "时间"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("aspectByOrientation"), title: L10n.text("Aspect Ratio by Orientation"), section: secPlayback,
@@ -3628,6 +3630,7 @@ struct PlaybackSettingsView: View {
     #if os(iOS)
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     @StoredSetting(TimeBesideBar.key) private var timeBesideBar = false
+    @StoredSetting(FinishTime.key) private var showsFinishTime = false
     #endif
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
@@ -4052,6 +4055,14 @@ struct PlaybackSettingsView: View {
                 .disabled(!newPlayerControls)
                 .accessibilityIdentifier("settings.timeBesideBar")
                 .settingsAnchor(.playbackRow("timeBesideBar"))
+                Toggle(isOn: $showsFinishTime) {
+                    FormLabel(symbol: "clock", tint: .teal, title: L10n.text("Show Finish Time"),
+                              subtitle: L10n.text("The seek bar's time also says when the video ends at the current speed, like \u{2192} 21:45. Needs New Player Controls."))
+                }
+                .settingsSwitch()
+                .disabled(!newPlayerControls)
+                .accessibilityIdentifier("settings.finishTime")
+                .settingsAnchor(.playbackRow("finishTime"))
                 #endif
                 // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {

@@ -5075,6 +5075,8 @@
 "Mini Progress Bar" = "Mini Progress Bar";
 "Time Beside the Progress Bar" = "Time Beside the Progress Bar";
 "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls.";
+"Show Finish Time" = "Show Finish Time";
+"The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls." = "The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls.";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
 "Return to Video Page at End" = "Return to Video Page at End";

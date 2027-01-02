@@ -300,6 +300,10 @@ final class SeekBarView: UIView {
         var classic = false
         /// The time played and the time left stand at the bar's ends (`TimeBesideBar`).
         var timeBeside = false
+        /// The wall-clock time the video ends at stands with the time (`FinishTime`).
+        var showsFinish = false
+        /// The speed playing, so the finish time is when it really ends; 1 while unknown.
+        var rate: Double = 1
     }
     private static let timeRow = SeekBar<EmptyView>.timeRow, gap: CGFloat = 6
     /// The bar's own row, all there is of it where the time stands beside it and the buttons have their own row.
@@ -417,13 +421,20 @@ final class SeekBarView: UIView {
         let glide = glides && state.playing && !held && clock.scrubbing == nil && value > shownPosition && value - shownPosition < 2.5
         track.move(to: fraction, glide: glide && track.distance(to: fraction) > 1 / max(1, traitCollection.displayScale) ? 0.27 : 0)
         shownPosition = value
+        // When it ends, at the speed playing: the rest of the video from now (#11824). While
+        // scrubbing, from where the finger is aiming, so the finish follows the drag.
+        let finish = state.showsFinish && duration > 0
+            ? "\u{2192} " + Date.now.addingTimeInterval(max(0, duration - value) / max(state.rate, 0.01))
+                .formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: L10n.locale))
+            : nil
         var parts = [SeekBar<EmptyView>.format(value) + " / " + SeekBar<EmptyView>.format(duration)]
+        if let finish { parts.append(finish) }
         if state.sliding, let start = state.slideStart { parts.append(Self.moved(value - start)) }
         if let speed = SeekBar<EmptyView>.fineLabel(fineness) { parts.append(speed) }
         time.show(parts)
         if state.timeBeside {
             played.show([SeekBar<EmptyView>.format(value)])
-            left.show(["\u{2212}" + SeekBar<EmptyView>.format(max(0, duration - value))])
+            left.show(["\u{2212}" + SeekBar<EmptyView>.format(max(0, duration - value))] + (finish.map { [$0] } ?? []))
         }
         // Beside the bar, the row above comes back while scrubbing: how far, and how finely.
         time.isHidden = state.timeBeside && !held
