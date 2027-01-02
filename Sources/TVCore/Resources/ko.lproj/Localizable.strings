@@ -2650,6 +2650,7 @@
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "보낸 피드백은 포인트로 적립되며, 개발자가 채택한 메시지는 더 많이 적립됩니다. 이 기기에서 지난 30일 동안 보낸 피드백도 포함됩니다.";
 "Lifetime" = "평생";
 "%lld points" = "%lld포인트";
+"1 point" = "1포인트";
 "Messages sent from Settings › Send Feedback while signed in count here. Each one earns points, and many more when the developer adopts it." = "로그인한 상태로 ‘설정 › 피드백 보내기’에서 보낸 메시지가 여기에 집계됩니다. 메시지마다 포인트가 적립되며, 개발자가 채택하면 훨씬 더 많이 적립됩니다.";
 "Not active" = "비활성";
 "Not planned" = "계획 없음";
@@ -5991,16 +5992,19 @@
 "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "“%@”은(는) 그대로 유지됩니다. 이를 바탕으로 이 페이지들을 넣은 내 프로젝트가 만들어지며, 일부 페이지가 작동하지 않을 수 있습니다.";
 "You don't have enough points for this layout." = "이 레이아웃을 사기에 포인트가 부족합니다.";
 "The price is now %lld points." = "현재 가격은 %lld포인트입니다.";
+"The price is now 1 point." = "현재 가격은 1포인트입니다.";
 "This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own." = "이 레이아웃에는 다른 사람의 작업이 들어 있어 이대로 게시할 수 없습니다. 전부 직접 만든 것만 판매할 수 있습니다.";
 "A layout can cost %lld to %lld points." = "레이아웃 가격은 %lld~%lld포인트입니다.";
 "Buy this layout first." = "먼저 이 레이아웃을 구매하세요.";
 "Bought" = "구매함";
 "Buy for %lld Points" = "%lld포인트로 구매";
+"Buy for 1 Point" = "1포인트로 구매";
 "Sold" = "판매";
 "Price" = "가격";
 "Your Points" = "내 포인트";
 "Left After" = "구매 후 잔액";
 "You need %lld more points." = "%lld포인트가 더 필요합니다.";
+"You need 1 more point." = "1포인트가 더 필요합니다.";
 "Buy and Use" = "구매하고 사용";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "포인트는 모두 제작자에게 갑니다. 레이아웃을 계속 쓰고 이후 버전도 받을 수 있습니다. 순위표의 순위는 바뀌지 않습니다.";
 "Buy Layout" = "레이아웃 구매";
@@ -6014,6 +6018,7 @@
 "Changes apply at once. People who already have it keep it." = "변경 사항은 바로 적용됩니다. 이미 가진 사람은 계속 사용할 수 있습니다.";
 "Sell for Points" = "포인트로 판매";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "누군가 구매할 때마다 %lld포인트를 모두 받습니다. 구매자는 이후 버전도 받습니다. 직접 만든 것만 판매할 수 있습니다.";
+"You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "누군가 구매할 때마다 1포인트를 받습니다. 구매자는 이후 버전도 받습니다. 직접 만든 것만 판매할 수 있습니다.";
 "Sold %lld times for %lld points" = "%lld회 판매, 총 %lld포인트";
 "Layouts Sold" = "레이아웃 판매";
 "Layouts Bought" = "레이아웃 구매 지출";

@@ -53,7 +53,7 @@ public enum LayoutStore {
     /// `bought`: also those their makers took back since.
     public struct Mine: Codable, Sendable { public let layouts: [Layout], liked: [String], bought: [Layout]? }
     /// What a layout may cost, in points (PRICES on the server).
-    public static let prices = 10...1000
+    public static let prices = 1...1000
     public enum Kind: String, Sendable { case themes, store }
     public enum Sort: String, CaseIterable, Sendable { case popular, new, featured }
 
@@ -65,7 +65,7 @@ public enum LayoutStore {
         public var errorDescription: String? {
             switch self {
             case .tooFewPoints: L10n.text("You don't have enough points for this layout.")
-            case .priceChanged(let price): L10n.text("The price is now %lld points.", price)
+            case .priceChanged(let price): price == 1 ? L10n.text("The price is now 1 point.") : L10n.text("The price is now %lld points.", price)
             case .refused(let reason):
                 switch reason {
                 case "suspended": L10n.text("This account can't publish layouts.")

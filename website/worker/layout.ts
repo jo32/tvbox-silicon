@@ -139,7 +139,7 @@ export function layoutPage(layout: SharedLayout, lang: Lang, t: Tools) {
 <div class="ly${shots.length === 1 ? " one" : ""}">${shots[0] ? `<img class="glow" src="${esc(shots[0].url)}" alt="">` : ""}
   <div class="say"><p class="kind">${esc(STRINGS.kind[lang])}</p><h1>${esc(title)}</h1>${byline}
     ${about ? `<p class="about">${esc(about)}</p>` : ""}
-    ${layout.pro ? `<div class="cost">${esc(STRINGS.pro[lang])}</div>` : ""}${layout.price ? `<div class="cost"><span aria-hidden="true">★</span>${esc(fill(STRINGS.price[lang], { n: layout.price.toLocaleString(lang) }))}</div>` : ""}<div class="go"><a class="btn big" href="yingxia://layout/${esc(layout.id)}">${esc(STRINGS.open[lang])}</a></div>
+    ${layout.pro ? `<div class="cost">${esc(STRINGS.pro[lang])}</div>` : ""}${layout.price ? `<div class="cost"><span aria-hidden="true">★</span>${esc(lang === "en" && layout.price === 1 ? "1 point" : fill(STRINGS.price[lang], { n: layout.price.toLocaleString(lang) }))}</div>` : ""}<div class="go"><a class="btn big" href="yingxia://layout/${esc(layout.id)}">${esc(STRINGS.open[lang])}</a></div>
     <p class="hint">${esc((layout.price || layout.pro ? STRINGS.closed : STRINGS.hint)[lang])}</p></div>
   <div class="row" tabindex="0" role="region" aria-label="${esc(STRINGS.pages[lang])}">${phones}</div>
 </div>
@@ -156,7 +156,7 @@ const SCRIPT = `addEventListener("message",(e)=>{const f=document.querySelector(
 export function livePage(origin: string, id: string, source: { files: Record<string, string>; assets: Record<string, string> }, lang: Lang): Response {
   const assets = Object.fromEntries(Object.entries(source.assets ?? {}).map(([path, name]) => [path, `/l/${id}/asset/${name}`]));
   const given = JSON.stringify({ files: source.files, assets, language: lang }).replace(/</g, "\\u003c");
-  const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=402"><meta name="robots" content="noindex"><style>
+  const html = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=402"><meta name="robots" content="noindex"><meta name="color-scheme" content="dark"><meta name="darkreader-lock"><style id="own">
 *{-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,system-ui,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
 button{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;cursor:pointer}button:active{opacity:.6}[hidden]{display:none!important}*{scrollbar-width:none}
 .glass{-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:inset 0 0 0 1px #ffffff26,inset 0 1px 0 #ffffff40}

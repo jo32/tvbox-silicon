@@ -235,7 +235,7 @@ struct LayoutBuyView: View {
                     }.background(.primary.opacity(0.06), in: .rect(cornerRadius: 20, style: .continuous))
                     VStack(spacing: 12) {
                         if missing > 0 {
-                            Text(L10n.text("You need %lld more points.", missing)).font(.headline)
+                            Text(missing == 1 ? L10n.text("You need 1 more point.") : L10n.text("You need %lld more points.", missing)).font(.headline)
                             RouteLink { PointsGuideView(offersSignIn: false) } label: { Text(L10n.text("How Points Work")).font(.headline).foregroundStyle(Brand.onAccent).frame(maxWidth: .infinity, minHeight: 50).background(Brand.accent, in: Capsule()) }.buttonStyle(.plain)
                         } else {
                             Button(action: pay) {
@@ -546,7 +546,7 @@ struct LayoutDetailPage: View {
             // Their account may have Pro.
             else { Button { desk.signedIn {} } label: { gold(L10n.text("Sign In to Use It")) }.buttonStyle(.plain).accessibilityIdentifier("playerLayouts.proSignIn") }
         } else if pick.locked, let layout {
-            Button { desk.buy(layout) } label: { HStack(spacing: 7) { Image(systemName: "star.fill").font(.subheadline); Text(L10n.text("Buy for %lld Points", layout.cost)).monospacedDigit() } }
+            Button { desk.buy(layout) } label: { HStack(spacing: 7) { Image(systemName: "star.fill").font(.subheadline); Text(layout.cost == 1 ? L10n.text("Buy for 1 Point") : L10n.text("Buy for %lld Points", layout.cost)).monospacedDigit() } }
                 .buttonStyle(LayoutButtonStyle(fills: true)).accessibilityIdentifier("playerLayouts.buy")
         } else { useIt }
     }
@@ -820,7 +820,7 @@ struct LayoutTerms: View {
             }
         } footer: {
             if sells {
-                if LayoutStore.prices.contains(price) { Text(L10n.text("You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold.", price)) }
+                if LayoutStore.prices.contains(price) { Text(price == 1 ? L10n.text("You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold.") : L10n.text("You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold.", price)) }
                 else { Text(L10n.text("A layout can cost %lld to %lld points.", LayoutStore.prices.lowerBound, LayoutStore.prices.upperBound)).foregroundStyle(Brand.rose) }
             }
         }

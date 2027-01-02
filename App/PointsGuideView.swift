@@ -51,7 +51,7 @@ struct PointsGuideView: View {
                  points: rules.recapOpened),
             Rule(kind: .layouts, symbol: "paintbrush.fill", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-palette-purple", title: L10n.text("Layouts Sold"),
                  detail: L10n.text("Publish a layout you made in Sources › Layouts on iPhone or iPad and give it a price. You get all of the points each time someone buys it. What you spend on layouts doesn't lower your place on the leaderboard."),
-                 points: 0, worth: "+10–1,000"),
+                 points: 0, worth: "+1–1,000"),
         ]
     }
 

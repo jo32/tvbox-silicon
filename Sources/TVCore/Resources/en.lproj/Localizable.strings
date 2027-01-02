@@ -2654,6 +2654,7 @@
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too.";
 "Lifetime" = "Lifetime";
 "%lld points" = "%lld points";
+"1 point" = "1 point";
 "Messages sent from Settings › Send Feedback while signed in count here. Each one earns points, and many more when the developer adopts it." = "Messages sent from Settings › Send Feedback while signed in count here. Each one earns points, and many more when the developer adopts it.";
 "Not active" = "Not active";
 "Not planned" = "Not planned";
@@ -5991,16 +5992,19 @@
 "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work.";
 "You don't have enough points for this layout." = "You don't have enough points for this layout.";
 "The price is now %lld points." = "The price is now %lld points.";
+"The price is now 1 point." = "The price is now 1 point.";
 "This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own." = "This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own.";
 "A layout can cost %lld to %lld points." = "A layout can cost %lld to %lld points.";
 "Buy this layout first." = "Buy this layout first.";
 "Bought" = "Bought";
 "Buy for %lld Points" = "Buy for %lld Points";
+"Buy for 1 Point" = "Buy for 1 Point";
 "Sold" = "Sold";
 "Price" = "Price";
 "Your Points" = "Your Points";
 "Left After" = "Left After";
 "You need %lld more points." = "You need %lld more points.";
+"You need 1 more point." = "You need 1 more point.";
 "Buy and Use" = "Buy and Use";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change.";
 "Buy Layout" = "Buy Layout";
@@ -6014,6 +6018,7 @@
 "Changes apply at once. People who already have it keep it." = "Changes apply at once. People who already have it keep it.";
 "Sell for Points" = "Sell for Points";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold.";
+"You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold.";
 "Sold %lld times for %lld points" = "Sold %lld times for %lld points";
 "Layouts Sold" = "Layouts Sold";
 "Layouts Bought" = "Layouts Bought";
