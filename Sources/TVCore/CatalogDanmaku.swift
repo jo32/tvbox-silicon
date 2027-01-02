@@ -233,7 +233,9 @@ public enum CatalogDanmakuMatcher {
     /// What the search field starts with: the title without the year its source put after it ("新聊斋2026"), which the
     /// services' own search finds nothing for (#10416). A year that isn't the work's ("请回答1988") is part of the title.
     public static func searchTitle(_ title: String, year: String?, now: Date = Date()) -> String {
-        let text = withoutReleaseNotes(title)
+        let post = postTitle(title)
+        if post.year != nil { return post.title }
+        let text = withoutReleaseNotes(post.title)
         guard let split = trailingYear(text), let number = Int(split.year) else { return text }
         if let year, !year.isEmpty { return year.contains(split.year) ? split.title : text }
         let current = Calendar(identifier: .gregorian).component(.year, from: now)
@@ -500,6 +502,36 @@ public enum CatalogDanmakuMatcher {
         }
         return title
     }
+
+    /// The work's name out of a shared drive post's title ("🚩🚩【第24集全】隐瞒之事 (2026)【4K+HDR】【类型：剧情 / 悬疑】"): without the
+    /// marks in front, the notes on how many episodes there are, the quality and the labelled details, and the year
+    /// behind them. The services find nothing for the whole title (#11878). A title with no such note stays as it is.
+    public static func postTitle(_ text: String) -> (title: String, year: String?) {
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var title = whole
+        func isNote(_ part: Substring) -> Bool {
+            if part.range(of: postLabel, options: .regularExpression) != nil { return true }
+            var note = normalized(String(part))
+            for word in releaseWords { note = note.replacingOccurrences(of: word, with: "") }
+            return note.replacingOccurrences(of: postCount, with: "", options: .regularExpression).isEmpty
+        }
+        if let start = title.range(of: #"^[\p{So}\p{Sk}\p{Cf}\p{Mn}\s]+"#, options: .regularExpression) { title = String(title[start.upperBound...]) }
+        while let range = title.range(of: #"^[【\[][^】\]]+[】\]]\s*"#, options: .regularExpression), range.upperBound < title.endIndex, isNote(title[range]) {
+            title = String(title[range.upperBound...])
+        }
+        while let range = title.range(of: #"\s*[（(【\[][^（）()【】\[\]]+[）)】\]]\s*$|\s+\S+\s*$"#, options: .regularExpression),
+              range.lowerBound > title.startIndex, isNote(title[range]) {
+            title = String(title[..<range.lowerBound])
+        }
+        guard title != whole, !normalized(title).isEmpty else { return (whole, nil) }
+        if let dated = title.range(of: #"\s*[（(]\s*(?:19|20)[0-9]{2}\s*[）)]$"#, options: .regularExpression), dated.lowerBound > title.startIndex {
+            return (String(title[..<dated.lowerBound]), String(title[dated].filter { $0.isASCII && $0.isNumber }))
+        }
+        return (title, nil)
+    }
+    /// 第24集全, 全24集, 更新至12集, 更12, 已完结: how far a series is.
+    private static let postCount = "(?:已?更(?:新)?(?:至|到)?第?[0-9]+[集期]?|第?[0-9]+(?:-[0-9]+)?集全|全[0-9]+[集期]|已?完结|全集|连载中|持续更新|更新中)"
+    private static let postLabel = #"^\s*[（(【\[]?\s*(?:类型|题材|标签|主演|演员|导演|地区|年份|年代|语言|字幕|画质|格式|大小|豆瓣|评分)\s*[:：]"#
 
     /// Remove service-authored metadata only; season names and arbitrary subtitles remain significant.
     static func titleMetadata(_ text: String) -> (title: String, year: String?, source: String?, type: String?) {

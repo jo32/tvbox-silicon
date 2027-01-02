@@ -3600,6 +3600,46 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         return catalog(for: channel)?.playlist.previous(before: context)
     }
 
+    /// A season that is a title of its own on the source (#11888): its last episode ended and Auto-play Next
+    /// is on, so the next season is found the way Other Seasons finds it (`SeasonTitles.discover`) and its
+    /// first episode plays, on the first line that can play, as that season's own page would open. False
+    /// when there is no next season on this source, it has no episodes yet, or the search fails: the caller
+    /// then ends as it did before. A video whose lines are its seasons never reaches here, as its playlist
+    /// already crosses (`EpisodePlaylist.next`).
+    func playNextSeason(after channel: Channel) async -> Bool {
+        guard playing == channel, autoPlayNext, let catalog = catalog(for: channel),
+              nextEpisode(after: channel) == nil,
+              SeasonsButton.offered(for: catalog.video, episodes: catalog.video.episodes.count, site: catalog.client.site)
+        else { return false }
+        let own = SeasonTitles.parse(catalog.video.name).season ?? 1
+        let client = catalog.client, ended = catalog.video
+        do {
+            // A source that doesn't answer must not hold the ended episode on screen.
+            let seasons = try await AgentToolKit.withTimeout(10, "The search for the next season") {
+                try await SeasonTitles.discover(for: ended) { query in
+                    try await client.list(category: nil, query: query, page: 1).videos
+                }
+            }
+            guard playing == channel, let found = seasons.first(where: { $0.season == own + 1 }) else { return false }
+            let detail = try await client.detail(found.video.id)
+            guard playing == channel, !detail.episodes.isEmpty else { return false }
+            // The details may answer under another id than the season was found by; history keeps the found
+            // one, as a season's own page keeps the id it was opened with.
+            let video = detail.opened(as: found.video.id)
+            let flags = EpisodePlaylist(video.episodes).flags
+            let flag = CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
+            guard let first = video.episodes.first(where: { $0.flag == flag }) else { return false }
+            Diagnostics.shared.record(.info, "catalog", "season \(own) ended; playing season \(own + 1) first episode")
+            selectEpisode(first, from: channel, season: video)
+            return true
+        } catch {
+            if !(error is CancellationError) {
+                Diagnostics.shared.record(.warning, "catalog", "next season not found \(Diagnostics.describe(error))")
+            }
+            return false
+        }
+    }
+
     /// The same episode on a transcoded line (FTY's 智 lines are the drive's own HLS) when the
     /// playing original can't play here. The same drive's line comes first: 夸父原1 → 夸父智1.
     func transcodedLine(for channel: Channel) -> Episode? {

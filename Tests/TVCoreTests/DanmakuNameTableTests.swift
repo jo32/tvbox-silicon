@@ -36,6 +36,7 @@ enum DanmakuNameTable {
         (CatalogDanmakuAnime(id: "16", title: "什么意思夫妇"), [CatalogDanmakuEpisode(id: "16-1", title: "正片")]),
         work("17", "第二个信号", 1...12),
         work("18", "测试剧", 1...12),
+        work("20", "隐瞒之事(2026)", 1...24),
         (CatalogDanmakuAnime(id: "19", title: "幻影凶间(2007)"), [CatalogDanmakuEpisode(id: "19-1", title: "正片")]),
     ]
 
@@ -44,6 +45,9 @@ enum DanmakuNameTable {
     }
 
     static let cases: [DanmakuNameCase] = [
+        // #11878: a shared drive post's whole title
+        .init(video: "🚩🚩【第24集全】隐瞒之事 (2026)【4K+HDR】【类型：剧情 / 爱情 / 悬疑 / 犯罪】", episode: "[2.1GB]03.mkv", work: "20", track: "20-3"),
+        .init(video: "庆余年 第二季 更新至12集 4K", episode: "[2.1GB]05.mkv", work: "7", track: "7-5"),
         // #3379
         .init(video: "长安二十四计", episode: "[6.5GB]The.Vendetta.of.An.2025.S01E17.2160p.HQ.WEB-DL.60fps.H.265.AAC.mp4【C 长安＠24！記】", work: "1", track: "1-17"),
         .init(video: "谷雨（臻彩）", episode: "[5.2GB]27.mkv【G-GUYUGM/4K SDR 高码率】", work: "2", track: "2-27"),

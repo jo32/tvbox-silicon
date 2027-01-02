@@ -525,7 +525,7 @@ private struct DownloadKindBar: ViewModifier {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Layout.gutter)
-                .background(TVStyle.background)
+                .background { TVTitleGround() }
                 .focusSection()
             }
             #else

@@ -964,7 +964,7 @@ extension View {
                     .frame(maxWidth: width, alignment: .leading)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, Layout.gutter).padding(.top, 16).padding(.bottom, 12)
-                    .background(TVStyle.background)
+                    .background { TVTitleGround() }
             }
         #else
         navigationTitle(title)
@@ -2906,6 +2906,21 @@ struct LoadingCard: View {
 }
 
 #if os(tvOS)
+/// What stands behind a page's title, over the rows scrolled under it: the piece of the page's own backdrop that is
+/// there. In one colour it was a flat band across the top of a page in a mixed or holiday theme.
+struct TVTitleGround: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let band = proxy.frame(in: .global), screen = UIScreen.main.bounds.size
+            Backdrop()
+                .frame(width: screen.width, height: screen.height)
+                .mask(alignment: .top) { Rectangle().frame(height: max(0, band.maxY)) }
+                .offset(x: -band.minX, y: -band.minY)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Apple TV's surfaces, in the colour theme.
 enum TVStyle {
     static var background: Color { ColorThemes.shared.current.palette.backdropDark }
