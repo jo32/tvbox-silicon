@@ -110,6 +110,22 @@ public enum SourceGroups {
         return groups
     }
 
+    /// Hide Grouped Sources on All Sources (#11564): while organizing, a source already filed into one of
+    /// the viewer's groups leaves its original group (its subscription's, Pinned, Recommended…), so what
+    /// stays listed there is what is still ungrouped. The viewer's groups keep their sources, and Hidden
+    /// Sources stays whole for managing them. An original group emptied this way drops off the page.
+    /// Off by default at the call site: a grouped source otherwise stays in its subscription too, since
+    /// vanishing from it once grouped read as lost.
+    public static func hidingGrouped(_ groups: [SourceGroup], groupedKeys: Set<String>, key: (Site) -> String) -> [SourceGroup] {
+        guard !groupedKeys.isEmpty else { return groups }
+        return groups.compactMap { group in
+            guard group.folderID == nil, group.kind != .hidden else { return group }
+            var group = group
+            group.sites = group.sites.filter { !groupedKeys.contains(key($0)) }
+            return group.sites.isEmpty ? nil : group
+        }
+    }
+
     /// The Watch Now source row. Pinned and built-in sources keep the order they were given.
     /// Telegram channels follow the sources page's Telegram group, and every other source follows
     /// the sources page: one subscription after another, in that page's order.

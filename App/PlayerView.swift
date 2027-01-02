@@ -3978,9 +3978,13 @@ private struct DesktopPlaybackView: View {
         // Played here again (Space, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
             guard !paused else { return }
+            // The next episode is opening on its way to the TV (#11807): its local start doesn't call the cast off.
+            guard CastController.shared.pendingNext == nil else { return }
             playingOn = nil
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
         }
+        // The next episode follows the last one to the TV it ended on (#11807), controls showing or not.
+        .castCarryOn(channel: channel, session: session, sent: { playingOn = $0 }, failed: { playingOn = nil })
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
@@ -3997,7 +4001,7 @@ private struct DesktopPlaybackView: View {
         .driveTVSignIn($tvSignIn) {}
         // Do not stop PiP here: hiding the window for Picture in Picture (`orderOut`) must leave the floating window
         // playing (#2533, #2318). `PlayerWindowController.windowWillClose` stops PiP when the window actually closes.
-        .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
+        .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(advancing: store.playing != nil); clock.detach() }
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         // A subtitle file dropped on the video shows on it (#576).
         .dropDestination(for: URL.self) { urls, _ in

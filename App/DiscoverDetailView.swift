@@ -2267,7 +2267,9 @@ private struct DiscoverSourcePicker: View {
             let checked = match.id == selected?.id
             Button { choose(match); dismiss() } label: {
                 NovelRow(symbol: checked ? "checkmark.circle.fill" : "circle", title: SourceLabel(match.site.name).text,
-                         detail: match.video.remarks.isEmpty ? match.video.year ?? "" : match.video.remarks, note: match.video.name)
+                         detail: [match.video.remarks.isEmpty ? match.video.year ?? "" : match.video.remarks,
+                                  match.video.durationMinutes.map { L10n.text("%lld min", $0) } ?? ""]
+                            .filter { !$0.isEmpty }.joined(separator: " · "), note: match.video.name)
             }
             #if os(tvOS)
             .glassRow()
@@ -2309,7 +2311,10 @@ private struct DiscoverSourceRow: View {
         let name = label.parts.first ?? label.title
         let tags = Array(label.parts.dropFirst().prefix(2))
         let remarks = match.video.remarks.isEmpty ? match.video.year ?? "" : match.video.remarks
-        let detail = [match.video.name, remarks].filter { !$0.isEmpty }.joined(separator: " · ")
+        // With how long the copy runs when its source said, as the search page shows it (#11827, #7409):
+        // a trailer and the feature itself look alike in this list.
+        let detail = [match.video.name, remarks, match.video.durationMinutes.map { L10n.text("%lld min", $0) } ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         Button(action: action) {
             HStack(spacing: 12) {

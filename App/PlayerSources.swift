@@ -151,8 +151,12 @@ struct SourceMatchesSheet: View {
                         Text(match.video.name).font(.footnote).foregroundStyle(.secondary)
                             .lineLimit(2).multilineTextAlignment(.leading)
                     }
-                    if !match.video.remarks.isEmpty {
-                        Text(match.video.remarks).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    // How long the copy runs, when its source said (#11827): a trailer and the feature
+                    // itself look alike here, and the search page already tells them apart this way (#7409).
+                    let detail = [match.video.remarks, match.video.durationMinutes.map { L10n.text("%lld min", $0) } ?? ""]
+                        .filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !detail.isEmpty {
+                        Text(detail).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)

@@ -58,6 +58,10 @@ struct SitesView: View {
     @State private var healthFilter: SourceHealth.Status?
     /// Hides sources that have not been checked yet (`.unknown`) unless explicitly filtered to them (#4016).
     @StoredSetting("sources.hideUnchecked") private var hideUnchecked = false
+    /// Hides sources already filed into the viewer's groups from their original groups, so organizing
+    /// All Sources leaves only the ungrouped ones there (#11564). Off unless turned on, as in the
+    /// group picker: a grouped source otherwise stays in its subscription too.
+    @StoredSetting("sources.hideGroupedSources") private var hideGroupedSources = false
     /// The sources chosen while the page is selecting, by key, to search or hide together (#6827); nil when it isn't.
     @State private var chosenSources: Set<String>?
     /// Choosing a group for the batch-selected sources (#9248).
@@ -164,7 +168,7 @@ struct SitesView: View {
                 let kindOf = { store.sourceKindOverrides.kind(of: $0, origin: config.origin) }
                 let kinds = pick == nil ? [] : RecommendationSourceKind.available(in: eligible, kindOf: kindOf)
                 let activeKind = kindFilter.flatMap { kinds.contains($0) ? $0 : nil }
-                let groups = RecommendationSourceKind.filter(found, by: activeKind, kindOf: kindOf)
+                let groups = hidingGrouped(RecommendationSourceKind.filter(found, by: activeKind, kindOf: kindOf))
                 #else
                 let groups = found
                 #endif
@@ -265,6 +269,8 @@ struct SitesView: View {
                 // was away, and the list came back that much lower than it was left (#5440). The group change below
                 // still takes a new group to its top.
                 .modifier(KeepsScrollPosition(lead: summary))
+                // Scrolled by hand before the current source was found: the list is the viewer's from then on (#11847).
+                .onScrollByHand { if pick != nil { pickedShown = true } }
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
@@ -456,6 +462,11 @@ struct SitesView: View {
                         #endif
                         Toggle(L10n.text("Hide Unchecked Sources"), menuIcon: "circle.dashed", isOn: $hideUnchecked)
                             .accessibilityIdentifier("sources.edit.hideUnchecked")
+                        // Only with a group to file into: with none, the switch would hide nothing.
+                        if !store.sourceFolders.folders.isEmpty {
+                            Toggle(L10n.text("Hide Grouped Sources"), menuIcon: "eye.slash", isOn: $hideGroupedSources)
+                                .accessibilityIdentifier("sources.edit.hideGrouped")
+                        }
                         // Many subscriptions carry the same source under different names; the duplicates are offered
                         // for hiding at once (#4026).
                         if !duplicateSources.isEmpty {
@@ -859,9 +870,21 @@ struct SitesView: View {
     /// unchecked sources, and its page has no switch to bring them back.
     private var hidesUnchecked: Bool { hideUnchecked && only == nil }
 
+    /// Hide Grouped Sources (#11564), on All Sources alone, whose Edit menu has the switch: a
+    /// subscription's own page and a search still show every source, grouped or not, so the one
+    /// being looked for is never the one hidden. Picking a source is not organizing either.
+    private func hidingGrouped(_ groups: [SourceGroup]) -> [SourceGroup] {
+        guard hideGroupedSources, pick == nil, only == nil, query.isEmpty else { return groups }
+        let grouped = Set(store.sourceFolders.folders.flatMap { store.sourceFolderKeys($0.id) })
+        return SourceGroups.hidingGrouped(groups, groupedKeys: grouped) { site in
+            guard let origin = site.provenance?.origin ?? store.subscription?.origin else { return "" }
+            return SourceFolders.key(site, origin: origin)
+        }
+    }
+
     /// The sources the page shows now: the ones Select All chooses.
     private var selectableSites: [Site] {
-        let groups = shown(store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes).filter { only == nil || $0.id == only })
+        let groups = shown(hidingGrouped(store.sourceGroups(includeHidden: false).filtered(by: query, groupText: store.subscriptionNotes).filter { only == nil || $0.id == only }))
         var seen = Set<String>()
         return groups.flatMap { group in
             group.sites.filter { site in
@@ -1033,6 +1056,8 @@ struct SitesView: View {
     }
 
     private func choose(_ id: String) {
+        // The viewer is choosing now: the list stops looking for the current source, which pulled it away (#11847).
+        pickedShown = true
         if pick == nil { group = id } else { withAnimation(ContinuousMotion.rows) { group = id } }
         if pick == nil { UserDefaults.standard.set(id, forKey: Self.groupKey) }
     }
@@ -3866,7 +3891,7 @@ private struct CategoryFilterSearchSheet: View {
                     Text(L10n.text("No Matching Options")).foregroundStyle(.secondary)
                 }
             }
-            .searchable(text: $query, prompt: Text(L10n.text("Search %@", filter.name)))
+            .textSearchable($query, prompt: L10n.text("Search %@", filter.name))
             .navigationTitle(filter.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
