@@ -4938,10 +4938,20 @@ extension Store {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
         case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
-        // The last episode ended, so return to the page the player opened from (the detail page): Apple TV (#8293), or
-        // another player with Return to Video Page at End on (#1827). An iPhone watch page shows its cover again.
-        case .exit: store.playing = nil
-        case .stay: break
+        // The last episode of this season ended: a next season that is a title of its own plays on (#11888),
+        // and only when there is none does the player return to the page it opened from (the detail page):
+        // Apple TV (#8293), or another player with Return to Video Page at End on (#1827). An iPhone watch
+        // page shows its cover again. A playlist played in order keeps its own ending.
+        case .exit, .stay:
+            let leaves = decision == .exit
+            if playlist == .notPlaylist {
+                Task { [weak store] in
+                    guard let store, await !store.playNextSeason(after: channel), leaves, store.playing == channel else { return }
+                    store.playing = nil
+                }
+            } else if leaves {
+                store.playing = nil
+            }
         }
     }
     // Near the end the next episode is resolved and queued, so it plays on without stopping to load.
