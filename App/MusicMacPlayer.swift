@@ -32,14 +32,14 @@ struct MusicMacBar: View {
                 if !narrow {
                 MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 11, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
                 }
-                // A podcast skips within the episode (#7406).
-                if music.isPodcast {
+                // A podcast or a listening chapter skips within itself (#7406, #11834).
+                if music.skipsWithinTrack {
                     MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 14, prominent: true) { music.skip(by: -15) }
                 } else {
                     MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
                 }
                 MusicMacPlayButton(size: 19, frame: 34)
-                if music.isPodcast {
+                if music.skipsWithinTrack {
                     MusicMacButton(symbol: "goforward.30", label: "Forward 30 Seconds", size: 14, prominent: true) { music.skip(by: 30) }
                 } else {
                     MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
@@ -734,7 +734,7 @@ struct MusicMacNowPlaying: View {
         return HStack {
             MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 14, on: music.playOrder != .inOrder, frame: 36) { music.cyclePlayOrder() }
             Spacer(minLength: 0)
-            if music.isPodcast {
+            if music.skipsWithinTrack {
                 MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 20, prominent: true, frame: 44) { music.skip(by: -15) }
             } else {
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
@@ -742,7 +742,7 @@ struct MusicMacNowPlaying: View {
             Spacer(minLength: 0)
             MusicMacPlayButton(size: 28, frame: 52)
             Spacer(minLength: 0)
-            if music.isPodcast {
+            if music.skipsWithinTrack {
                 MusicMacButton(symbol: "goforward.30", label: "Forward 30 Seconds", size: 20, prominent: true, frame: 44) { music.skip(by: 30) }
             } else {
                 MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)

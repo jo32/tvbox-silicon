@@ -227,9 +227,10 @@ extension Store {
         commands.likeCommand.isEnabled = true
         commands.likeCommand.isActive = current.liked
         commands.previousTrackCommand.isEnabled = true
-        // A podcast's Lock Screen skips back 15 and ahead 30 seconds, as Podcasts' does (#7406); songs keep Previous and Next.
-        commands.skipBackwardCommand.isEnabled = music.isPodcast
-        commands.skipForwardCommand.isEnabled = music.isPodcast
+        // A podcast's or a listening chapter's Lock Screen skips back 15 and ahead 30 seconds, as Podcasts' does
+        // (#7406, #11834); songs keep Previous and Next.
+        commands.skipBackwardCommand.isEnabled = music.skipsWithinTrack
+        commands.skipForwardCommand.isEnabled = music.skipsWithinTrack
 
         // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
         // place there and on the Lock Screen, with the song and artist under it (#5249).

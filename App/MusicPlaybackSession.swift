@@ -158,6 +158,12 @@ typealias MusicTrack = TVCore.MusicTrack
     /// Whether the track playing is a podcast episode (#7406): the transport skips back 15 and ahead 30 seconds instead of
     /// going to the previous or next track.
     var isPodcast: Bool { track?.source?.podcastKey != nil }
+    /// Whether the transport skips back 15 and ahead 30 seconds within the track instead of going to the previous
+    /// or next one: a podcast episode (#7406), and a listening chapter — a novel audiobook's or a TVBox listening
+    /// source's (#11834), which can run an hour or two, so a missed passage is a small step back, not a chapter.
+    /// The same tracks that offer a speed; songs keep Previous and Next, and live radio has nowhere to skip to.
+    /// Chapter jumping stays in Up Next.
+    var skipsWithinTrack: Bool { offersSpeed }
     /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
     /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
     var offersRepeat: Bool { !isAudiobook }
