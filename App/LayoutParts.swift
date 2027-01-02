@@ -237,7 +237,7 @@ struct LayoutPrice: View {
     var body: some View {
         HStack(spacing: 4) { Image(systemName: "star.fill").font(.caption2); Text(points.formatted()).monospacedDigit() }
             .font(.footnote.weight(.bold)).foregroundStyle(MemberCard.ink).padding(.horizontal, 10).padding(.vertical, 5).background(MemberCard.gold, in: Capsule())
-            .accessibilityElement(children: .ignore).accessibilityLabel(L10n.text("%lld points", points))
+            .accessibilityElement(children: .ignore).accessibilityLabel(points == 1 ? L10n.text("1 point") : L10n.text("%lld points", points))
     }
 }
 

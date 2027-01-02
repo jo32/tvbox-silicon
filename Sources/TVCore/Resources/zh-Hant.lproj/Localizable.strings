@@ -2650,6 +2650,7 @@
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多。這台裝置最近 30 天傳送的意見也會計入。";
 "Lifetime" = "永久";
 "%lld points" = "%lld 積分";
+"1 point" = "1 積分";
 "Messages sent from Settings › Send Feedback while signed in count here. Each one earns points, and many more when the developer adopts it." = "登入後透過「設定 › 意見回饋」傳送的意見會計入這裡。每則意見都能獲得積分，被開發者採納後獲得更多。";
 "Not active" = "未開通";
 "Not planned" = "暫不計畫";
@@ -5989,16 +5990,19 @@
 "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "「%@」保持不變。會以它為基礎新增一個你自己的專案並加入這些頁面，其中有些頁面可能無法使用。";
 "You don't have enough points for this layout." = "積分不夠，無法購買此版面。";
 "The price is now %lld points." = "現在的價格是 %lld 積分。";
+"The price is now 1 point." = "現在的價格是 1 積分。";
 "This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own." = "此版面包含別人的作品，不能這樣發布。完全由你自己製作的版面才能出售。";
 "A layout can cost %lld to %lld points." = "版面的價格可為 %lld 到 %lld 積分。";
 "Buy this layout first." = "請先購買此版面。";
 "Bought" = "已購買";
 "Buy for %lld Points" = "用 %lld 積分購買";
+"Buy for 1 Point" = "用 1 積分購買";
 "Sold" = "已售";
 "Price" = "價格";
 "Your Points" = "你的積分";
 "Left After" = "購買後剩餘";
 "You need %lld more points." = "還差 %lld 積分。";
+"You need 1 more point." = "還差 1 積分。";
 "Buy and Use" = "購買並使用";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "全部積分歸作者所有。版面永久歸你使用，並可取得後續版本。你在排行榜上的名次不受影響。";
 "Buy Layout" = "購買版面";
@@ -6012,6 +6016,7 @@
 "Changes apply at once. People who already have it keep it." = "變更會立即生效，不影響已經擁有它的人。";
 "Sell for Points" = "用積分出售";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "每次有人購買，你都會獲得全部 %lld 積分。買家也能取得後續版本。只能出售你自己製作的版面。";
+"You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "每次有人購買，你都會獲得 1 積分。買家也能取得後續版本。只能出售你自己製作的版面。";
 "Sold %lld times for %lld points" = "售出 %lld 次，共獲得 %lld 積分";
 "Layouts Sold" = "出售版面";
 "Layouts Bought" = "購買版面支出";

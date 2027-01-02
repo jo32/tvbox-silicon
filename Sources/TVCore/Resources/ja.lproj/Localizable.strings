@@ -2650,6 +2650,7 @@
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "送ったフィードバックはポイントになり、開発者に採用されるとさらに多くもらえます。このデバイスから過去30日間に送ったフィードバックも数えられます。";
 "Lifetime" = "永久";
 "%lld points" = "%lldポイント";
+"1 point" = "1ポイント";
 "Messages sent from Settings › Send Feedback while signed in count here. Each one earns points, and many more when the developer adopts it." = "サインイン中に「設定 › フィードバックを送信」から送ったメッセージがここに数えられます。送るたびにポイントがもらえ、開発者に採用されるとさらに多くもらえます。";
 "Not active" = "未登録";
 "Not planned" = "予定なし";
@@ -5991,16 +5992,19 @@
 "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "「%@」はそのまま残ります。それを元にこれらのページを加えた自分のプロジェクトが作られますが、動かないページが出ることがあります。";
 "You don't have enough points for this layout." = "このレイアウトを買うにはポイントが足りません。";
 "The price is now %lld points." = "現在の価格は%lldポイントです。";
+"The price is now 1 point." = "現在の価格は1ポイントです。";
 "This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own." = "このレイアウトには他の人の作品が含まれているため、このままでは公開できません。販売できるのは、すべて自分で作ったものだけです。";
 "A layout can cost %lld to %lld points." = "レイアウトの価格は%lld〜%lldポイントです。";
 "Buy this layout first." = "先にこのレイアウトを購入してください。";
 "Bought" = "購入済み";
 "Buy for %lld Points" = "%lldポイントで購入";
+"Buy for 1 Point" = "1ポイントで購入";
 "Sold" = "販売数";
 "Price" = "価格";
 "Your Points" = "あなたのポイント";
 "Left After" = "購入後の残り";
 "You need %lld more points." = "あと%lldポイント必要です。";
+"You need 1 more point." = "あと1ポイント必要です。";
 "Buy and Use" = "購入して使う";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "ポイントはすべて作者に渡ります。購入後はずっと使え、新しいバージョンも入手できます。ランキングの順位は変わりません。";
 "Buy Layout" = "レイアウトを購入";
@@ -6014,6 +6018,7 @@
 "Changes apply at once. People who already have it keep it." = "変更はすぐに反映されます。すでに持っている人はそのまま使えます。";
 "Sell for Points" = "ポイントで販売";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "購入されるたびに%lldポイントがすべてあなたに入ります。購入者は新しいバージョンも入手できます。販売できるのは自分で作ったものだけです。";
+"You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "購入されるたびに1ポイントがあなたに入ります。購入者は新しいバージョンも入手できます。販売できるのは自分で作ったものだけです。";
 "Sold %lld times for %lld points" = "%lld回販売、合計%lldポイント";
 "Layouts Sold" = "レイアウトの販売";
 "Layouts Bought" = "レイアウトの購入";

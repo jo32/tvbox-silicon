@@ -219,6 +219,23 @@ function place() {
 function clock() { if (scene) tell({ type: "film", moment: [position, song().duration] }); follow.forEach((one) => one()); }
 function fail(problem: unknown) { if (over) return; over = true; console.error(problem); say("failed"); }
 
+/** The scene is shown once something is on it; one that stays empty leaves the layout's picture on the page. */
+function seen() {
+  const small = document.createElement("canvas"), c = small.getContext("2d", { willReadFrequently: true })!, from = performance.now();
+  small.width = 20; small.height = 40;
+  canvas.addEventListener("webglcontextlost", () => fail("The scene was lost"));
+  const look = () => {
+    if (over || !scene) return;
+    c.clearRect(0, 0, 20, 40); c.drawImage(canvas, 0, 0, 20, 40);
+    const { data } = c.getImageData(0, 0, 20, 40);
+    // Private windows change colors a little.
+    for (let i = 4; i < data.length; i++) if (Math.abs(data[i] - data[i % 4]) > 12) { say("ready"); return; }
+    if (performance.now() - from > 5000) fail("The scene stayed empty"); else requestAnimationFrame(look);
+  };
+  // After the scene's own turn in the same frame, while its picture can be read.
+  requestAnimationFrame(look);
+}
+
 // MARK: Starting
 
 listen((message) => {
@@ -226,7 +243,7 @@ listen((message) => {
     console.warn(message.message);
     // As in the app, the page goes on without its scene.
     if (scene) { scene = false; canvas.remove(); refresh(); say("ready"); }
-  } else if (message.type === "film") { place(); say("ready"); }
+  } else if (message.type === "film") { place(); seen(); }
   else {
     if (message.ask) tell({ type: "film", answer: { id: message.ask, value: { items: [] } } });
     if (message.run) run(message.run, message.value, message.text);
@@ -234,7 +251,10 @@ listen((message) => {
   }
 });
 try {
-  document.body.append(ground, board);
+  // Out of reach of what makes other people's pages dark: such styles paint every layer, and the scene is under one.
+  const own = make("div", "position:fixed;inset:0"), inside = own.attachShadow({ mode: "closed" });
+  inside.append((document.getElementById("own") ?? document.querySelector("style")!).cloneNode(true), ground, board, document.querySelector(".bar")!);
+  document.body.append(own);
   const entry = JSON.parse(given.files["project.json"]).pages["music-player"], file = typeof entry === "string" ? entry : entry.file, drawn = typeof entry === "string" ? undefined : entry.scene;
   allow(true);
   // Without a scene the app keeps the page off the sides.

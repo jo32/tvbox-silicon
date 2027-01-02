@@ -2654,6 +2654,7 @@
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "你发送的反馈会累计积分，被开发者采纳的反馈积分更多。这台设备最近 30 天发送的反馈也会计入。";
 "Lifetime" = "永久";
 "%lld points" = "%lld 积分";
+"1 point" = "1 积分";
 "Messages sent from Settings › Send Feedback while signed in count here. Each one earns points, and many more when the developer adopts it." = "登录后通过“设置 › 反馈问题”发送的反馈会计入这里。每条反馈都能获得积分，被开发者采纳后获得更多。";
 "Not active" = "未开通";
 "Not planned" = "暂不计划";
@@ -5989,16 +5990,19 @@
 "“%@” stays as it is. A project of your own is made from it with these pages, and some of them may not work." = "“%@”保持不变。会以它为基础新建一个你自己的项目并加入这些页面，其中有些页面可能无法使用。";
 "You don't have enough points for this layout." = "积分不够，无法购买此布局。";
 "The price is now %lld points." = "现在的价格是 %lld 积分。";
+"The price is now 1 point." = "现在的价格是 1 积分。";
 "This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own." = "此布局包含别人的作品，不能这样发布。完全由你自己制作的布局才能出售。";
 "A layout can cost %lld to %lld points." = "布局的价格可为 %lld 到 %lld 积分。";
 "Buy this layout first." = "请先购买此布局。";
 "Bought" = "已购买";
 "Buy for %lld Points" = "用 %lld 积分购买";
+"Buy for 1 Point" = "用 1 积分购买";
 "Sold" = "已售";
 "Price" = "价格";
 "Your Points" = "你的积分";
 "Left After" = "购买后剩余";
 "You need %lld more points." = "还差 %lld 积分。";
+"You need 1 more point." = "还差 1 积分。";
 "Buy and Use" = "购买并使用";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "全部积分归作者所有。布局永久归你使用，并可获得后续版本。你在排行榜上的名次不受影响。";
 "Buy Layout" = "购买布局";
@@ -6012,6 +6016,7 @@
 "Changes apply at once. People who already have it keep it." = "更改会立即生效，不影响已经拥有它的人。";
 "Sell for Points" = "用积分出售";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "每次有人购买，你都会获得全部 %lld 积分。买家也能获得后续版本。只能出售你自己制作的布局。";
+"You get 1 point each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "每次有人购买，你都会获得 1 积分。买家也能获得后续版本。只能出售你自己制作的布局。";
 "Sold %lld times for %lld points" = "售出 %lld 次，共获得 %lld 积分";
 "Layouts Sold" = "出售布局";
 "Layouts Bought" = "购买布局支出";
