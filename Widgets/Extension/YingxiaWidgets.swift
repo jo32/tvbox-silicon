@@ -15,6 +15,7 @@ struct YingxiaWidgets: WidgetBundle {
         FavoritesWidget()
         LiveChannelsWidget()
         QuickActionsWidget()
+        DashboardWidget()
         // Offered in every build. While Music is hidden (an App Store/TestFlight build before a subscription is added)
         // they show a neutral "Open Yingxia" state and their buttons do nothing (WidgetBridge.music).
         NowPlayingWidget()
@@ -131,6 +132,19 @@ struct QuickActionsWidget: Widget {
         .configurationDisplayName(Text(strings.text("Quick Actions")))
         .description(Text(strings.text("Search, or jump to a section.")))
         .families([.systemSmall, .systemMedium])
+    }
+}
+
+struct DashboardWidget: Widget {
+    var body: some WidgetConfiguration {
+        let strings = WidgetEntries.strings
+        return AppIntentConfiguration(kind: WidgetKind.dashboard.rawValue, intent: DashboardWidgetIntent.self,
+                                      provider: DashboardProvider()) { entry in
+            WidgetFamilyReader { WidgetDashboardView(entry: entry, family: $0) }.widgetEnvironment(entry)
+        }
+        .configurationDisplayName(Text(strings.text("Dashboard")))
+        .description(Text(strings.text("Your watching, shows, live TV and reading at a glance.")))
+        .families([.systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
 
