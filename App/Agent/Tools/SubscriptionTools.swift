@@ -10,8 +10,12 @@ import TVCore
             AppTool("subscriptions_list", .read, """
                 The viewer's subscriptions in their order: id, name, host (never the full address), on or off, \
                 how many sources and live playlists each brings, when it last refreshed successfully \
-                (last_refresh_at) and its last refresh error.
-                """, Schema.object()) { _ in list(store) },
+                (last_refresh_at) and its last refresh error. Use offset and limit for pages; responses \
+                include total and next_offset when another page exists. Without limit, a page has 30.
+                """, Schema.object([
+                    "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
+                    "limit": Schema.integer("How many subscriptions (1-120; default 30).", minimum: 1, maximum: 120),
+                ])) { args in try list(args, store) },
 
             AppTool("subscription_add", .change, """
                 Adds a subscription by its address (a TVBox JSON config, an M3U/TXT live playlist, a source list for \
@@ -100,8 +104,26 @@ import TVCore
         return format.string(from: date)
     }
 
-    private static func list(_ store: Store) -> JSONValue {
-        .capped("subscriptions", store.subscriptions.map { json($0, store) }, limit: 30, extra: ["busy": store.importing ? .bool(true) : nil])
+    private static func list(_ args: AgentArguments, _ store: Store) throws -> JSONValue {
+        let offset = try args.int("offset") ?? 0
+        guard offset >= 0 else { throw AgentToolError("`offset` must be 0 or more.") }
+        let limit: Int
+        if let requested = try args.int("limit") {
+            guard (1...120).contains(requested) else { throw AgentToolError("`limit` must be between 1 and 120.") }
+            limit = requested
+        } else {
+            limit = 30
+        }
+        // Only the page is described: a viewer can keep hundreds of subscriptions (#11007), and
+        // describing every one to show thirty is the work the cap was avoiding.
+        let page = AgentToolKit.paginated(store.subscriptions, offset: offset, limit: limit)
+        return .obj([
+            "total": .num(page.total),
+            "more": page.more > 0 ? .num(page.more) : nil,
+            "next_offset": page.nextOffset.map { .num($0) },
+            "busy": store.importing ? .bool(true) : nil,
+            "subscriptions": .list(page.items.map { json($0, store) }),
+        ])
     }
 
     /// Waits for an import or refresh the viewer started to end, so the tool's own call isn't dropped.
