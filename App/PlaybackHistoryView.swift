@@ -41,6 +41,37 @@ struct PlaybackHistoryView: View {
         visibleEntries.filter { kind.keeps($0, store: store) }
             .filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
     }
+    /// The shown entries under the day each was last watched, newest day first; entries already run
+    /// newest first, so each day's titles keep their order.
+    private var dayGroups: [(day: Date, entries: [PlaybackHistoryEntry])] {
+        var groups: [(day: Date, entries: [PlaybackHistoryEntry])] = []
+        for entry in entries {
+            let day = Calendar.current.startOfDay(for: entry.updatedAt)
+            if groups.last?.day == day { groups[groups.count - 1].entries.append(entry) }
+            else { groups.append((day, [entry])) }
+        }
+        return groups
+    }
+    /// "Today", "Yesterday", else the weekday and date, with the year once it isn't this one.
+    private func dayTitle(_ day: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return L10n.text("Today") }
+        if calendar.isDateInYesterday(day) { return L10n.text("Yesterday") }
+        if calendar.component(.year, from: day) == calendar.component(.year, from: Date()) {
+            return day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        }
+        return day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().year())
+    }
+    /// The day in a glass capsule that stays at the top while its titles scroll by, as the Following
+    /// Calendar's week heading does.
+    private func dayHeader(_ day: Date) -> some View {
+        Text(dayTitle(day)).font(.system(size: 15, weight: .bold)).lineLimit(1)
+            .padding(.horizontal, 14).frame(height: 34)
+            .glassSurface(.regular, in: Capsule())
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("history.day")
+    }
     /// Whether the history holds more than one kind, so splitting them helps (#6933, #3059).
     private var showsKindFilter: Bool {
         let kinds = [HistoryKind.videos, .music, .audiobooks].filter { kind in
@@ -119,21 +150,29 @@ struct PlaybackHistoryView: View {
                 #endif
                 if showsKindFilter { kindFilter }
                 header
-                LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing) {
-                    ForEach(entries) { entry in
-                        HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
-                                    removesFolded: removesFolded,
-                                    action: managing ? { tap(entry) } : nil)
-                        #if os(iOS)
-                        .background {
-                            if managing {
-                                GeometryReader { geometry in
-                                    Color.clear.preference(key: SelectionFrames.self,
-                                        value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
+                // Grouped by the day each title was last watched, the day staying at the top while its
+                // titles scroll by, so a title from a few days ago can be found by its date (#11873, #11800).
+                LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing, pinnedViews: [.sectionHeaders]) {
+                    ForEach(dayGroups, id: \.day) { group in
+                        Section {
+                            ForEach(group.entries) { entry in
+                                HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
+                                            removesFolded: removesFolded,
+                                            action: managing ? { tap(entry) } : nil)
+                                #if os(iOS)
+                                .background {
+                                    if managing {
+                                        GeometryReader { geometry in
+                                            Color.clear.preference(key: SelectionFrames.self,
+                                                value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
+                                        }
+                                    }
                                 }
+                                #endif
                             }
+                        } header: {
+                            dayHeader(group.day)
                         }
-                        #endif
                     }
                 }
                 #if os(iOS)
