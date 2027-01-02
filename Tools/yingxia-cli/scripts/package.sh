@@ -8,7 +8,7 @@ OS=$1 ARCH=$2 JAVAHOST=$(cd "$3" && pwd) OUT=$4
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$HERE/package.json" | head -1)
-NODE_VERSION=v26.13.0
+NODE_VERSION=v26.15.1
 PYTHON_VERSION=3.12
 NAME="yingxia-$VERSION-$OS-$ARCH"
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
