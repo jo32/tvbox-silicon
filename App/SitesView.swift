@@ -173,6 +173,10 @@ struct SitesView: View {
                 let groups = found
                 #endif
                 let sites = store.orderedSites(config)
+                // The order card and editor list the sources a search actually asks (#11941): one left out under
+                // Sources to Search is never searched, so arranging it there only misled. The saved order keeps the
+                // rest of the sources in their places.
+                let searchedSites = sites.filter { store.searchSources.includes($0, origin: config.origin) }
                 let visibleGroups = shown(groups)
                 let pickerTarget = pick == nil || !query.isEmpty ? nil
                     : SourcePickerScroll.target(picked: picked, visibleKeys: visibleGroups.flatMap(\.sites).map(\.key))
@@ -200,7 +204,7 @@ struct SitesView: View {
                         }
                         if only == nil, pick == nil, query.isEmpty && sites.count > 1 {
                             VStack(alignment: .leading, spacing: Layout.cardSpacing) {
-                                SourceOrderCard(sites: sites) { arranging = true }
+                                SourceOrderCard(sites: searchedSites) { arranging = true }
                                     .focused($firstActionFocused)
                                 HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
                                 Button { choosingSearched = true } label: {
@@ -325,7 +329,10 @@ struct SitesView: View {
                 .sensoryFeedback(.selection, trigger: swipes)
                 #endif
                 }
-                .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
+                .sheet(isPresented: $arranging) {
+                    SourceOrderEditor(sites: searchedSites,
+                                      automatic: store.automaticSites(config).filter { store.searchSources.includes($0, origin: config.origin) })
+                }
                 .navigationDestination(item: $openedSubscription) { $0.build().environment(\.swapRoute, nil) }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
                 #if !os(tvOS)
@@ -2234,6 +2241,10 @@ struct SourceOrderEditor: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
                         .font(.system(size: 24)).foregroundStyle(.secondary).padding(.bottom, 12)
+                    if store.searchSources.isLimited {
+                        Text(L10n.text("Only sources in the current search scope are listed; the rest are left out of search. Adjust the scope under Sources to Search."))
+                            .font(.system(size: 20)).foregroundStyle(.secondary).padding(.bottom, 12)
+                    }
                     ForEach(Array(sites.enumerated()), id: \.element.id) { index, site in
                         Button { moving = site } label: { SourceOrderRow(site: site, rank: index + 1).frame(maxWidth: .infinity) }
                             .glassRow()
@@ -2310,6 +2321,11 @@ struct SourceOrderEditor: View {
                 }
                 if store.sourceOrder.enabled {
                     Section {
+                        if sites.isEmpty {
+                            // A search scope with nothing in it: nothing to arrange until some source is asked (#11941).
+                            Text(L10n.text("No source is in the search scope right now. Tick sources under Sources to Search, then arrange them here."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         ForEach(Array(sites.enumerated()), id: \.element.id) { index, site in
                             SourceOrderRow(site: site, rank: index + 1)
                                 #if os(iOS)
@@ -2331,7 +2347,12 @@ struct SourceOrderEditor: View {
                         }
                         .onMove { sites.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
-                        Text(L10n.text("Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.text("Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
+                            if store.searchSources.isLimited {
+                                Text(L10n.text("Only sources in the current search scope are listed; the rest are left out of search. Adjust the scope under Sources to Search."))
+                            }
+                        }
                     }
                 }
             }

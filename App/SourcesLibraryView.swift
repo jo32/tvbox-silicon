@@ -561,7 +561,9 @@ struct SourcesLibraryView: View {
         .sheet(isPresented: $hidingSources) { HiddenSourcesEditor() }
         .sheet(isPresented: $arrangingOrder) {
             if let config = store.subscription {
-                SourceOrderEditor(sites: store.orderedSites(config), automatic: store.automaticSites(config))
+                // Only the sources the search actually asks, as the Sources page's editor does (#11941).
+                SourceOrderEditor(sites: store.orderedSites(config).filter { store.searchSources.includes($0, origin: config.origin) },
+                                  automatic: store.automaticSites(config).filter { store.searchSources.includes($0, origin: config.origin) })
             }
         }
         .cloudSignIn($signingIn, done: reload)
