@@ -45,9 +45,11 @@ import UIKit
     @ObservationIgnored private var onProgress: ((Double, Double, Bool, Bool) -> Void)?
     /// The TV played what it was sent to the end (`CastEnd`): the player sends the next episode (#11807).
     @ObservationIgnored private var onEnded: (() -> Void)?
-    /// The next episode is on its way to this TV, after the channel with this id: the player that opens it
-    /// casts it there instead of playing it here, and a local unpause meanwhile doesn't call the cast off.
-    @ObservationIgnored var pendingNext: (device: DLNADevice, after: String)?
+    /// The next episode is on its way to this TV: the player that opens it casts it there instead of playing
+    /// it here, and a local unpause meanwhile doesn't call the cast off. `after` is the ended episode's
+    /// channel id, as the player's channel names it; `castAfter` is the id the session held for it, its live
+    /// room or plugin address already resolved, which can differ — each is only compared with its own kind.
+    @ObservationIgnored var pendingNext: (device: DLNADevice, after: String, castAfter: String)?
     @ObservationIgnored private var reportedAt = Date.distantPast
     @ObservationIgnored private var reportedPaused: Bool?
     #if os(iOS)
