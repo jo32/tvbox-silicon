@@ -978,7 +978,7 @@ struct MusicGlassPhone<Menu: View>: View {
                     // Alongside the buttons' own taps, so they still work.
                     .simultaneousGesture(SpatialTapGesture().onEnded { ripple(at: $0.location) })
                     .offset(x: card.minX, y: card.minY)
-                    topBar.padding(.horizontal, 16).padding(.top, insets.top + 6)
+                    topBar.contentShape(.rect).pullsNowPlayingDown().padding(.horizontal, 16).padding(.top, insets.top + 6)
                 }
                 .frame(width: canvas.width, height: canvas.height)
                 .task(id: SceneKey(cover: cover.map(ObjectIdentifier.init), canvas: canvas)) {

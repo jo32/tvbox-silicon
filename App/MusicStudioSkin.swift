@@ -899,7 +899,7 @@ struct MusicStudioPhone<Menu: View>: View {
         GeometryReader { proxy in
             let scale = min(1.15, proxy.size.width / Self.design.width, proxy.size.height / Self.design.height)
             VStack(spacing: 0) {
-                header(music)
+                header(music).contentShape(.rect).pullsNowPlayingDown()
                 StudioTurntable(side: Self.deck, volume: volume).padding(.top, 14)
                 // Above "Next song in", in the space beside the clock, so the page never moves.
                 StudioPhoneTime()

@@ -295,6 +295,10 @@ struct MusicNowPlayingScreen: View {
             .accessibilityLabel(L10n.text("Close"))
             .accessibilityIdentifier("music.close")
             .padding(.top, 4)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38, alignment: .top)
+            .contentShape(.rect)
+            .pullsNowPlayingDown()
         }
     }
 
@@ -488,6 +492,7 @@ struct MusicNowPlayingScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Lyrics"))
             .accessibilityIdentifier("music.cover")
+            .pullsNowPlayingDown()
             .matchedGeometryEffect(id: "cover", in: cover)
     }
 
@@ -998,6 +1003,11 @@ extension View {
         if #available(iOS 26, *) { navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom)) } else { self }
     }
 
+    /// A pull down from here closes the player where the system has no gesture for it: an iPad's full-screen cover before
+    /// iOS 26, which doesn't zoom. There only a tap on the small bar at the top closed it (#11905). On the top row and the
+    /// large cover, clear of the lyrics, lists and sliders that take drags of their own.
+    func pullsNowPlayingDown() -> some View { modifier(NowPlayingPull()) }
+
     /// The sheet's own ground under Now Playing, from iOS 18. On iOS 17 a presentation background of its own,
     /// gradient or plain colour, kept the sheet laying itself out without end as it came up: the app froze at full CPU
     /// with its memory climbing by over 100 MB a second until the system stopped it (#6432, #6375). There the page's
@@ -1194,6 +1204,22 @@ private struct PresentationLanded: UIViewControllerRepresentable {
             fallback?.cancel()
             landed()
         }
+    }
+}
+
+private struct NowPlayingPull: ViewModifier {
+    @Environment(Store.self) private var store
+    @Environment(\.nowPlayingCoversScreen) private var coversScreen
+    private var needed: Bool {
+        if #available(iOS 26, *) { return false }
+        return coversScreen && !MusicNowPlayingScreen.phoneCoversScreen
+    }
+    func body(content: Content) -> some View {
+        // Before the buttons under it, so a pull that starts on one isn't also a tap.
+        content.highPriorityGesture(DragGesture(minimumDistance: 16, coordinateSpace: .global).onChanged { drag in
+            guard drag.translation.height > 90, drag.translation.height > abs(drag.translation.width) * 1.5, store.music.presentsPlayer else { return }
+            store.music.presentsPlayer = false
+        }, including: needed ? .all : .subviews)
     }
 }
 
