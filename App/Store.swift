@@ -3612,10 +3612,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
               SeasonsButton.offered(for: catalog.video, episodes: catalog.video.episodes.count, site: catalog.client.site)
         else { return false }
         let own = SeasonTitles.parse(catalog.video.name).season ?? 1
-        let client = catalog.client
+        let client = catalog.client, ended = catalog.video
         do {
-            let seasons = try await SeasonTitles.discover(for: catalog.video) { query in
-                try await client.list(category: nil, query: query, page: 1).videos
+            // A source that doesn't answer must not hold the ended episode on screen.
+            let seasons = try await AgentToolKit.withTimeout(10, "The search for the next season") {
+                try await SeasonTitles.discover(for: ended) { query in
+                    try await client.list(category: nil, query: query, page: 1).videos
+                }
             }
             guard playing == channel, let found = seasons.first(where: { $0.season == own + 1 }) else { return false }
             let detail = try await client.detail(found.video.id)

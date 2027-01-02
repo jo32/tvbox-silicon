@@ -375,6 +375,7 @@ private struct FeedbackComposer: View {
         // Capture everything the viewer approved before any await. A newer revision or another profile must not
         // change this message, its kind, attachments or privacy choices while the log is being prepared.
         let combined = Feedback.combined(message, context: includeDetails ? context : "")
+        let written = message.trimmingCharacters(in: .whitespacesAndNewlines)
         let revision = draft.revision, submittedKind = kind, submittedMedia = attachments, includeLog = attachLog
         if let existing = Feedback.duplicate(of: combined) {
             sent = Feedback.Issue(number: existing.number, url: existing.url, tier: existing.tier)
@@ -403,8 +404,9 @@ private struct FeedbackComposer: View {
                     if let log { Feedback.discard([log]) } // no current media was submitted
                     return
                 }
-                // The server also cuts over-limit messages: preserving the full draft prevents losing unsent text.
-                if submission.issue.number > 0, combined.utf16.count <= Feedback.limit {
+                // The server also cuts over-limit messages: preserving the full draft prevents losing unsent text. Only the
+                // viewer's own words count: details too long for the limit are cut behind them, and kept the sent text here (#11831).
+                if submission.issue.number > 0, written.utf16.count <= Feedback.limit {
                     await draft.clearSubmitted(revision: revision, from: viewID, freshContext: ownsDraft ? freshContext : nil)
                 }
                 Feedback.discard(files)
