@@ -126,6 +126,18 @@ import WidgetKit
         paused.nowPlaying?.isPrivate = spec.name == "now-playing"
         var states = [State(id: "Light", entry: sample, scheme: .light, allFamilies: true),
                       State(id: "Dark", entry: sample, scheme: .dark, allFamilies: true)]
+        if spec.name == "dashboard" {
+            // What is missing leaves its room to the rest.
+            func without(_ name: String, _ change: (inout WidgetLibrary) -> Void) {
+                var library = WidgetSamples.library()
+                change(&library)
+                states.append(State(id: name, entry: entry(library, WidgetSamples.images), scheme: .dark, allFamilies: true))
+            }
+            without("Nothing being watched") { $0.profile?.watching = [] }
+            without("No channels, no reading") { $0.profile?.channels = []; $0.shared?.comics = []; $0.shared?.novels = [] }
+            without("Only watching and channels") { $0.profile?.upNext = []; $0.shared?.airingToday = []; $0.shared?.comics = []; $0.shared?.novels = [] }
+            without("One of each") { $0.profile?.watching.removeLast(5); $0.profile?.upNext.removeLast(7); $0.profile?.channels.removeLast(11); $0.shared?.comics = []; $0.shared?.novels.removeLast(7) }
+        }
         if spec.name == "now-playing" {
             states.append(State(id: "Incognito, paused", entry: entry(paused, WidgetSamples.images), scheme: .dark, allFamilies: false))
         }

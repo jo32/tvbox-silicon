@@ -55,36 +55,84 @@ struct WidgetCards: View {
         }
     }
 
-    // MARK: The big card
+    private func hero(_ item: WidgetItem) -> some View {
+        WidgetHeroCard(item: item, images: images, symbol: symbol, fallback: fallback, portrait: portrait, highlightsSubtitle: highlightsSubtitle)
+    }
 
-    @ViewBuilder private func hero(_ item: WidgetItem) -> some View {
+    // MARK: Cards
+
+    /// A smaller card: the picture with the ring in its corner, the name under it (and the episode or day, where there's
+    /// room). `fills`: the picture takes the height the card is given; otherwise it keeps the picture's shape.
+    @ViewBuilder private func card(_ index: Int, fills: Bool, detail showsDetail: Bool) -> some View {
+        if let item = items.widgetElement(index) {
+            Link(destination: item.url ?? fallback) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Group {
+                        if fills { WidgetPicture(item: item, images: images, symbol: symbol) } else { WidgetPicture(item: item, images: images, symbol: symbol).aspectRatio(portrait ? 2.0 / 3.0 : 16.0 / 9.0, contentMode: .fit) }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: portrait ? 8 : 10, style: .continuous))
+                    .overlay(alignment: .bottomTrailing) {
+                        if let progress = item.progress { WidgetProgressBadge(value: progress).padding(4) }
+                    }
+                    if highlightsSubtitle, let day = item.subtitle {
+                        Text(day).font(.system(size: 11, weight: .bold)).foregroundStyle(palette.accent(scheme)).lineLimit(1)
+                    }
+                    Text(item.title).font(.system(size: portrait ? 11 : 12, weight: .semibold)).lineLimit(1)
+                    if showsDetail, !highlightsSubtitle, let detail = item.detail(dayApart: highlightsSubtitle) {
+                        Text(detail).font(.system(size: portrait ? 10 : 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .top)
+        } else {
+            Color.clear.frame(maxWidth: .infinity, maxHeight: fills ? .infinity : 1)
+        }
+    }
+}
+
+/// The latest thing as a big card: a video's frame with the words over its foot, or a cover beside them.
+struct WidgetHeroCard: View {
+    let item: WidgetItem
+    let images: WidgetImageSet
+    let symbol: String
+    let fallback: URL
+    var portrait = false
+    var highlightsSubtitle = false
+    /// Half a medium widget: the ring goes to the top corner, so the words have the whole width.
+    var narrow = false
+    @Environment(\.widgetPalette) private var palette
+
+    var body: some View {
         Link(destination: item.url ?? fallback) {
-            if portrait { portraitHero(item) } else { landscapeHero(item) }
+            if portrait { portraitHero } else { landscapeHero }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// A video's frame across the card, the name and episode over its foot, the ring in the corner.
-    private func landscapeHero(_ item: WidgetItem) -> some View {
-        artwork(item)
+    private var landscapeHero: some View {
+        WidgetPicture(item: item, images: images, symbol: symbol)
             .overlay {
                 LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .black.opacity(0.8), location: 1)],
                                startPoint: .top, endPoint: .bottom)
             }
             .overlay(alignment: .bottomLeading) {
                 HStack(alignment: .bottom, spacing: 8) {
-                    words(item, titleLines: 2)
+                    words(titleLines: 2)
                     Spacer(minLength: 4)
-                    if let progress = item.progress { WidgetProgressBadge(value: progress) }
+                    if !narrow, let progress = item.progress { WidgetProgressBadge(value: progress) }
                 }
                 .foregroundStyle(.white)
-                .padding(12)
+                .padding(narrow ? 10 : 12)
+            }
+            .overlay(alignment: .topTrailing) {
+                if narrow, let progress = item.progress { WidgetProgressBadge(value: progress).padding(8) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     /// A cover beside the name and chapter, over the cover blurred; the ring under the words.
-    private func portraitHero(_ item: WidgetItem) -> some View {
+    private var portraitHero: some View {
         HStack(alignment: .center, spacing: 12) {
             Color.clear
                 .aspectRatio(2.0 / 3.0, contentMode: .fit)
@@ -92,7 +140,7 @@ struct WidgetCards: View {
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
             VStack(alignment: .leading, spacing: 8) {
-                words(item, titleLines: 3)
+                words(titleLines: 3)
                 if let progress = item.progress { WidgetProgressBadge(value: progress) }
             }
             .foregroundStyle(.white)
@@ -114,59 +162,37 @@ struct WidgetCards: View {
     }
 
     /// The big card's words: the day first for My Shows, then the name, then the episode or chapter.
-    private func words(_ item: WidgetItem, titleLines: Int) -> some View {
+    private func words(titleLines: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if highlightsSubtitle, let day = item.subtitle {
                 Text(day).font(.system(size: 12, weight: .bold)).foregroundStyle(palette.accent(.dark)).lineLimit(1)
             }
             Text(item.title).font(.system(size: 16, weight: .bold)).lineLimit(titleLines)
-            if let detail = detail(item) {
+            if let detail = item.detail(dayApart: highlightsSubtitle) {
                 Text(detail).font(.system(size: 12, weight: .medium)).opacity(0.8).lineLimit(1)
             }
         }
     }
+}
 
-    // MARK: Cards
+/// The picture filling whatever frame it is given, never sizing it.
+struct WidgetPicture: View {
+    let item: WidgetItem
+    let images: WidgetImageSet
+    let symbol: String
 
-    /// A smaller card: the picture with the ring in its corner, the name under it (and the episode or day, where there's
-    /// room). `fills`: the picture takes the height the card is given; otherwise it keeps the picture's shape.
-    @ViewBuilder private func card(_ index: Int, fills: Bool, detail showsDetail: Bool) -> some View {
-        if let item = items.widgetElement(index) {
-            Link(destination: item.url ?? fallback) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Group {
-                        if fills { artwork(item) } else { artwork(item).aspectRatio(portrait ? 2.0 / 3.0 : 16.0 / 9.0, contentMode: .fit) }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: portrait ? 8 : 10, style: .continuous))
-                    .overlay(alignment: .bottomTrailing) {
-                        if let progress = item.progress { WidgetProgressBadge(value: progress).padding(4) }
-                    }
-                    if highlightsSubtitle, let day = item.subtitle {
-                        Text(day).font(.system(size: 11, weight: .bold)).foregroundStyle(palette.accent(scheme)).lineLimit(1)
-                    }
-                    Text(item.title).font(.system(size: portrait ? 11 : 12, weight: .semibold)).lineLimit(1)
-                    if showsDetail, !highlightsSubtitle, let detail = detail(item) {
-                        Text(detail).font(.system(size: portrait ? 10 : 11)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: fills ? .infinity : nil, alignment: .top)
-        } else {
-            Color.clear.frame(maxWidth: .infinity, maxHeight: fills ? .infinity : 1)
-        }
-    }
-
-    /// The picture filling whatever frame it is given, never sizing it.
-    private func artwork(_ item: WidgetItem) -> some View {
+    var body: some View {
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { WidgetArtwork(image: images[item.image], title: item.title, symbol: symbol) }
             .clipped()
     }
+}
 
-    /// The episode or chapter with its count ("Vol. 01 · 1/240"); for My Shows the episode, the day being shown apart.
-    private func detail(_ item: WidgetItem) -> String? {
-        let parts = (highlightsSubtitle ? [item.caption] : [item.subtitle, item.caption]).compactMap { $0 }.filter { !$0.isEmpty }
+extension WidgetItem {
+    /// The episode or chapter with its count ("Vol. 01 · 1/240"); for My Shows (`dayApart`) the episode, the day being shown apart.
+    func detail(dayApart: Bool) -> String? {
+        let parts = (dayApart ? [caption] : [subtitle, caption]).compactMap { $0 }.filter { !$0.isEmpty }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

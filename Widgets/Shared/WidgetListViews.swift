@@ -55,39 +55,12 @@ struct WidgetListView: View {
     private var items: [WidgetItem] {
         let items = entry.library.items(spec.list)
         switch spec.list {
-        case .upNext: return items.compactMap { dated($0, clock: false) }
-        case .airingToday: return items.compactMap { dated($0, clock: true) }
+        case .upNext: return items.compactMap { entry.dated($0, clock: false, strings: strings, locale: locale) }
+        case .airingToday: return items.compactMap { entry.dated($0, clock: true, strings: strings, locale: locale) }
         default: return items
         }
     }
     private var locked: Bool { entry.library.isLocked(spec.list) }
-
-    /// Up Next's day ("Today", "Tomorrow", "Thu") and today's airing times, worked out for the entry's moment, so they
-    /// stay right on the days after the app last wrote them. Episodes that are past drop out.
-    private func dated(_ item: WidgetItem, clock: Bool) -> WidgetItem? {
-        guard let date = item.date else { return item }
-        let calendar = Calendar.current
-        var item = item
-        if clock {
-            guard calendar.isDate(date, inSameDayAs: entry.date) else { return nil }
-            item.caption = [item.subtitle, item.caption].compactMap { $0 }.joined(separator: " \u{00B7} ")
-            item.subtitle = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
-        } else {
-            guard date >= calendar.startOfDay(for: entry.date) else { return nil }
-            item.subtitle = dayName(date)
-        }
-        return item
-    }
-
-    private func dayName(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: entry.date) { return strings.text("Today") }
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: entry.date), calendar.isDate(date, inSameDayAs: tomorrow) {
-            return strings.text("Tomorrow")
-        }
-        if date.timeIntervalSince(entry.date) < 6 * 86400 { return date.formatted(.dateTime.weekday(.abbreviated).locale(locale)) }
-        return date.formatted(.dateTime.month(.abbreviated).day().locale(locale))
-    }
 
     var body: some View {
         switch family {
@@ -224,6 +197,35 @@ struct WidgetRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension YingxiaEntry {
+    /// Up Next's day ("Today", "Tomorrow", "Thu") and today's airing times, worked out for the entry's moment, so they
+    /// stay right on the days after the app last wrote them. Episodes that are past drop out.
+    func dated(_ item: WidgetItem, clock: Bool, strings: WidgetStrings, locale: Locale) -> WidgetItem? {
+        guard let day = item.date else { return item }
+        let calendar = Calendar.current
+        var item = item
+        if clock {
+            guard calendar.isDate(day, inSameDayAs: self.date) else { return nil }
+            item.caption = [item.subtitle, item.caption].compactMap { $0 }.joined(separator: " \u{00B7} ")
+            item.subtitle = day.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
+        } else {
+            guard day >= calendar.startOfDay(for: self.date) else { return nil }
+            item.subtitle = dayName(day, strings: strings, locale: locale)
+        }
+        return item
+    }
+
+    private func dayName(_ date: Date, strings: WidgetStrings, locale: Locale) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: self.date) { return strings.text("Today") }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: self.date), calendar.isDate(date, inSameDayAs: tomorrow) {
+            return strings.text("Tomorrow")
+        }
+        if date.timeIntervalSince(self.date) < 6 * 86400 { return date.formatted(.dateTime.weekday(.abbreviated).locale(locale)) }
+        return date.formatted(.dateTime.month(.abbreviated).day().locale(locale))
     }
 }
 
