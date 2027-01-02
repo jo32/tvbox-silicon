@@ -63,3 +63,21 @@ import Testing
     #expect(PictureEdgeBack.triggers(translationX: 25, velocityX: 600))
     #expect(!PictureEdgeBack.triggers(translationX: 30, velocityX: 100))
 }
+
+@Test func aMouseWheelOverThePictureSetsTheLevelBySideAndNeverLeaves() {
+    // Upright notches: brightness on the left half, volume on the right, wherever the pointer is.
+    #expect(PictureWheel.slide(velocityX: 0, velocityY: 120, x: 100, width: 800, levels: true, moves: false) == .brightness)
+    #expect(PictureWheel.slide(velocityX: 0, velocityY: -120, x: 700, width: 800, levels: true, moves: false) == .volume)
+    // A sideways tilt seeks, even at the left edge a finger swipe would leave from.
+    #expect(PictureWheel.slide(velocityX: 120, velocityY: 0, x: 4, width: 800, levels: true, moves: false) == .seek)
+    // Level slides off: an upright notch stays with the page; a tilt still seeks.
+    #expect(PictureWheel.slide(velocityX: 0, velocityY: 120, x: 700, width: 800, levels: false, moves: false) == nil)
+    #expect(PictureWheel.slide(velocityX: -120, velocityY: 0, x: 700, width: 800, levels: false, moves: false) == .seek)
+    // A zoomed picture moves, as a finger slide moves it.
+    #expect(PictureWheel.slide(velocityX: 0, velocityY: 120, x: 700, width: 800, levels: true, moves: true) == .move)
+    // Rolling up reports a positive height; negated it raises the level like a finger sliding up.
+    let up = PictureWheel.moved(width: 0, height: 10)
+    #expect(PictureLevel.value(from: 0.5, moved: up.height, height: 800) > 0.5)
+    let down = PictureWheel.moved(width: 0, height: -10)
+    #expect(PictureLevel.value(from: 0.5, moved: down.height, height: 800) < 0.5)
+}

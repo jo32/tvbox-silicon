@@ -3563,6 +3563,10 @@ struct PictureGestures: UIViewRepresentable {
         // A finger that moves before the hold begins slides instead.
         let pan = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.panned(_:)))
         pan.maximumNumberOfTouches = 1
+        // A mouse wheel over the picture (#11956): without this the notch fell through to the page
+        // under the player and rolling up closed the video. Discrete only, so a trackpad's scroll
+        // still scrolls the page; what the wheel does is `PictureWheel`'s.
+        pan.allowedScrollTypesMask = .discrete
         pan.delegate = coordinator
         let pinch = UIPinchGestureRecognizer(target: coordinator, action: #selector(Coordinator.pinched(_:)))
         for recognizer in [press, tap, pan, pinch] { view.addGestureRecognizer(recognizer) }
@@ -3608,7 +3612,12 @@ struct PictureGestures: UIViewRepresentable {
             case .began: parent?.swipe(.began(slide))
             case .changed:
                 let moved = pan.translation(in: view), speed = pan.velocity(in: view)
-                parent?.swipe(.moved(CGSize(width: moved.x, height: moved.y), in: view.bounds.size, velocity: CGSize(width: speed.x, height: speed.y)))
+                // A wheel notch has no touches and reports the content's movement (`PictureWheel.moved`).
+                let wheel = pan.numberOfTouches == 0
+                let size = wheel ? PictureWheel.moved(width: Double(moved.x), height: Double(moved.y)) : (width: Double(moved.x), height: Double(moved.y))
+                let pace = wheel ? PictureWheel.moved(width: Double(speed.x), height: Double(speed.y)) : (width: Double(speed.x), height: Double(speed.y))
+                parent?.swipe(.moved(CGSize(width: size.width, height: size.height), in: view.bounds.size,
+                                     velocity: CGSize(width: pace.width, height: pace.height)))
             case .cancelled, .failed: parent?.swipe(slide == .episode || slide == .channel ? .cancelled : .ended)
             case .ended: parent?.swipe(.ended)
             default: break
@@ -3638,6 +3647,17 @@ struct PictureGestures: UIViewRepresentable {
         /// Home indicator use.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
+            // A wheel notch has no touches: it sets the level or seeks, and never leaves the player,
+            // changes the episode or the channel, wherever the pointer is (#11956).
+            if pan.numberOfTouches == 0 {
+                let velocity = pan.velocity(in: view), location = pan.location(in: view)
+                guard let wheel = PictureWheel.slide(velocityX: Double(velocity.x), velocityY: Double(velocity.y),
+                                                     x: Double(location.x), width: Double(view.bounds.width),
+                                                     levels: parent?.levels == true, moves: parent?.moves == true)
+                else { return false }
+                slide = switch wheel { case .seek: .seek; case .brightness: .brightness; case .volume: .volume; case .move: .move }
+                return true
+            }
             if parent?.moves == true { slide = .move; return true }
             let velocity = pan.velocity(in: view)
             let location = pan.location(in: view)
