@@ -461,9 +461,15 @@ public final class MangaCookieJar: @unchecked Sendable {
         var domain = cookie.domain.lowercased()
         let hostOnly = !domain.hasPrefix(".")
         if domain.hasPrefix(".") { domain.removeFirst() }
-        guard host == domain || (!hostOnly && host.hasSuffix("." + domain)) || host.hasSuffix("." + domain) else { return false }
+        // A cookie set without Domain is host-only: it goes to that host alone, never its subdomains
+        // (#11363). Only a Domain cookie (leading dot) covers subdomains.
+        guard host == domain || (!hostOnly && host.hasSuffix("." + domain)) else { return false }
         let path = url.path.isEmpty ? "/" : url.path
-        return path.hasPrefix(cookie.path) || cookie.path.isEmpty
+        // Path-match (RFC 6265 5.1.4): equal, or a prefix ending at a "/" boundary, so a cookie for
+        // "/foo" is not sent to "/foobar".
+        let cookiePath = cookie.path.isEmpty ? "/" : cookie.path
+        return path == cookiePath || (path.hasPrefix(cookiePath)
+            && (cookiePath.hasSuffix("/") || path.dropFirst(cookiePath.count).first == "/"))
     }
 
     public func cookies(for url: URL) -> [HTTPCookie] { lock.withLock { ensureLoaded(); return cookies.filter { Self.matches($0, url) } } }
