@@ -1,5 +1,5 @@
 // @ts-nocheck
-// ThreeRT 0b2e052f77, android/runtime/materials.ts, as it is there (MIT, see LICENSE). Scripts/build-apple-threert.sh has the same version.
+// ThreeRT 61c9f4232a, android/runtime/materials.ts, as it is there (MIT, see LICENSE). Scripts/build-apple-threert.sh has the same version.
 import { lightingSource, installLightingPatch } from './lighting-glsl.ts';
 import {sessionBoot} from './launch.ts';
 // Translate a useful subset of Three r187 ShaderMaterial at program construction.
