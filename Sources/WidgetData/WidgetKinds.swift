@@ -11,17 +11,20 @@ public enum WidgetKind: String, CaseIterable, Sendable {
     case nowPlaying = "NowPlaying"
     case likedSongs = "LikedSongs"
     case quickActions = "QuickActions"
+    case dashboard = "Dashboard"
 
     /// The widgets that show a profile's lists, and which of them changed between two snapshots.
     public static func changed(from old: WidgetProfileSnapshot?, to new: WidgetProfileSnapshot) -> Set<WidgetKind> {
         guard let old, old.profile == new.profile, old.locked == new.locked else {
-            return [.continueWatching, .upNext, .favorites, .liveChannels, .likedSongs]
+            return [.continueWatching, .upNext, .favorites, .liveChannels, .likedSongs, .dashboard]
         }
         var kinds = Set<WidgetKind>()
         if old.watching != new.watching { kinds.insert(.continueWatching) }
         if old.upNext != new.upNext { kinds.insert(.upNext) }
         if old.favorites != new.favorites { kinds.insert(.favorites) }
         if old.channels != new.channels { kinds.insert(.liveChannels) }
+        // The dashboard counts and rows these three lists.
+        if old.watching != new.watching || old.upNext != new.upNext || old.channels != new.channels { kinds.insert(.dashboard) }
         if old.likedSongs != new.likedSongs { kinds.insert(.likedSongs) }
         return kinds
     }
@@ -34,6 +37,8 @@ public enum WidgetKind: String, CaseIterable, Sendable {
         if old.comics != new.comics { kinds.insert(.comics) }
         if old.novels != new.novels { kinds.insert(.novels) }
         if old.airingToday != new.airingToday { kinds.insert(.upNext) }
+        // The dashboard's reading row and airing count.
+        if old.comics != new.comics || old.novels != new.novels || old.airingToday != new.airingToday { kinds.insert(.dashboard) }
         return kinds
     }
 }

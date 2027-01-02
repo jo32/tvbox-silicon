@@ -104,3 +104,32 @@ private func item(_ id: String, progress: Double? = nil) -> WidgetItem {
     }
     #expect(WidgetStorage.safeName("a/b") != WidgetStorage.safeName("a\\b"))
 }
+
+@Test func dashboardReloadsWithAnyListItShows() {
+    let base = WidgetProfileSnapshot(profile: main, watching: [item("w")], favorites: [item("f")], upNext: [item("u")],
+                                     channels: [item("tv")], likedSongs: [item("s")])
+    #expect(WidgetKind.changed(from: base, to: base).isEmpty)
+    var watching = base; watching.watching = [item("w2")]
+    #expect(WidgetKind.changed(from: base, to: watching) == [.continueWatching, .dashboard])
+    var upNext = base; upNext.upNext = [item("u2")]
+    #expect(WidgetKind.changed(from: base, to: upNext) == [.upNext, .dashboard])
+    var channels = base; channels.channels = [item("tv2")]
+    #expect(WidgetKind.changed(from: base, to: channels) == [.liveChannels, .dashboard])
+    // Lists the dashboard doesn't show don't reload it.
+    var favorites = base; favorites.favorites = [item("f2")]
+    #expect(WidgetKind.changed(from: base, to: favorites) == [.favorites])
+    // No previous snapshot (or a lock change) reloads it with the other profile widgets.
+    #expect(WidgetKind.changed(from: nil, to: base).contains(.dashboard))
+    var locked = base; locked.locked = true
+    #expect(WidgetKind.changed(from: base, to: locked).contains(.dashboard))
+
+    let shared = WidgetSharedSnapshot(currentProfile: "main", profiles: [main], comics: [item("c")], novels: [item("n")],
+                                      airingToday: [item("t")])
+    #expect(WidgetKind.changed(from: shared, to: shared).isEmpty)
+    var comics = shared; comics.comics = [item("c2")]
+    #expect(WidgetKind.changed(from: shared, to: comics) == [.comics, .dashboard])
+    var novels = shared; novels.novels = [item("n2")]
+    #expect(WidgetKind.changed(from: shared, to: novels) == [.novels, .dashboard])
+    var airing = shared; airing.airingToday = [item("t2")]
+    #expect(WidgetKind.changed(from: shared, to: airing) == [.upNext, .dashboard])
+}

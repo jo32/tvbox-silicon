@@ -16,11 +16,16 @@ is separate). One WidgetKit extension serves iOS/iPadOS 17+ and macOS 15+.
 | Now Playing | small, medium; Lock Screen circular, rectangular | the song, artist and cover, with Previous / Play-Pause / Next buttons | the buttons act in place; the rest opens Music |
 | Liked Songs | small, medium, large | liked songs' covers, with Shuffle and Play | plays from that song |
 | Quick Actions | small, medium | Search, Live TV, Music, Comics (or Discover / Novels when one is hidden) | opens that section |
+| Dashboard | medium, large, extra large | counts (airing today, My Shows, watching), the continue-watching hero, then My Shows, Live TV and reading rows; empty rows are left out | each count and row opens its item or section |
 | Controls (iOS 18+, macOS 26+) | Control Center, Lock Screen, Action button | Play/Pause music (`YingxiaPlayPause`), Search (`YingxiaSearch`), Continue Watching (`YingxiaContinueWatching`) | open the app there; Play/Pause acts in place |
 
 Every widget has an empty state that says how to fill it, a gallery preview with sample content, and a placeholder.
 Continue Watching, My Shows, Favorites, Live TV and Liked Songs can be set to a profile (Edit Widget); by default they
 follow the profile open in the app. Comics, novels and music are not per profile in the app, so neither are their widgets.
+Dashboard is set to a profile the same way, and Edit Widget also chooses whether its Live TV and reading rows show
+and whether its rows are compact; everything shows at the standard density by default. It reads the same snapshot
+lists as the single-list widgets (watching, up next, airing today, channels, comics, novels), so the app writes
+nothing extra for it, and its provider decodes only the thumbnails each row draws.
 
 ## Architecture
 

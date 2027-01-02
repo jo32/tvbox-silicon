@@ -10,6 +10,8 @@ struct YingxiaEntry: TimelineEntry {
     let images: WidgetImageSet
     /// The widget gallery's preview, or a placeholder: sample content.
     var isSample = false
+    /// The Dashboard widget's Edit Widget choices; the defaults for every other widget.
+    var dashboard = WidgetDashboardOptions()
 
     var strings: WidgetStrings { WidgetStrings(language: library.shared?.language) }
 }
