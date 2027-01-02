@@ -4970,44 +4970,16 @@ extension PlaybackSession {
             }
             prepared.url = address
         }
-        // A source that wraps its CDN link in its own Go proxy says it is read on several connections (`thread`), and
-        // through one the drive sent 0.1 MB/s (#10081). That link streams like any other drive file; every other link
-        // keeps `Remux.httpSource`'s one connection.
-        if let thread = await EmbeddedJarHost.shared.revealedDirect(address) {
+        // The next episode fetched ahead starts from its copy, and the rest comes straight from its drive: read through
+        // the source's proxy, it stood still every few seconds at 2x.
+        let opening = await StreamPrecache.shared.opening(at: address)
+        let link = if let opening { opening.link } else { await DriveLink.find(address, headers: channel.headers) }
+        if let link {
             try Task.checkCancellation()
-            let revealed = address
-            if let direct = await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers) {
-                try Task.checkCancellation()
-                address = CloudStreams.register(direct, parallel: thread < CloudStreams.usualConnections ? thread : nil, renewal: renewal(for: channel, length: direct.length, name: direct.name)) {
-                    await EmbeddedJarHost.probeDirect(revealed, headers: channel.headers)
-                }
-                prepared.url = address
-                Diagnostics.shared.record(.info, "player", "cloud revealed direct host=\(direct.url.host() ?? "-") length=\(direct.length) thread=\(thread)")
-            }
-        } else if let media = await EmbeddedJarHost.shared.directMedia(address) {
-            try Task.checkCancellation()
-            let proxied = address
-            address = CloudStreams.register(media, renewal: renewal(for: channel, length: media.length, name: media.name)) {
-                await EmbeddedJarHost.shared.directMedia(proxied)
-            }
+            address = CloudStreams.register(link.source, parallel: link.parallel, opening: opening?.copy,
+                                            renewal: renewal(for: channel, length: link.source.length, name: link.source.name), refresh: link.refresh)
             prepared.url = address
-            Diagnostics.shared.record(.info, "player", "cloud direct host=\(media.url.host() ?? "-") length=\(media.length)")
-        } else if let media = await CatPawOpen.proxiedMedia(address, headers: channel.headers) {
-            try Task.checkCancellation()
-            if let direct = await CatPawOpen.directMedia(media) {
-                try Task.checkCancellation()
-                // A drive file whose link the bundle's proxy reveals streams straight from the drive, like the plugins'
-                // (above): through the bundle, a 4K file filled the heap of the phone's Node until it stopped (#530).
-                address = CloudStreams.register(direct, renewal: renewal(for: channel, length: direct.length, name: direct.name)) {
-                    await CatPawOpen.renewedDirectMedia(media)
-                }
-                Diagnostics.shared.record(.info, "player", "catpaw direct host=\(direct.url.host() ?? "-") length=\(direct.length)")
-                prepared.url = address
-            } else {
-                // Otherwise the bundle's proxy plays as the source returned it: it downloads with the threads and pieces its
-                // config set for the drive. Read again in the app's own chunks on top, it fell to 2.6 MB/s (#7455).
-                Diagnostics.shared.record(.info, "player", "catpaw stream as returned length=\(media.length)")
-            }
+            Diagnostics.shared.record(.info, "player", "\(link.note) host=\(link.source.url.host() ?? "-") length=\(link.source.length) copy=\(opening != nil)")
         } else if EmbeddedJarHost.isPluginProxy(address) {
             Diagnostics.shared.record(.warning, "player", "plugin proxy stream \(EmbeddedJarHost.proxyRoute(address))")
             prepared.pluginProxy = true

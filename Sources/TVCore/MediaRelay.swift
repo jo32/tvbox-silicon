@@ -292,6 +292,9 @@ final class RelaySession: @unchecked Sendable {
         }
     }
 
+    /// The copy behind the media route of `url`.
+    func copy(of url: URL) -> RelaySpool? { lock.withLock { closed ? nil : keys[url].flatMap { routes[$0] }?.spool } }
+
     /// A read-only snapshot of bytes copied for exactly these registered media routes.
     /// A missing or unsuccessful spool has no known total; do not report a made-up percentage.
     func precacheProgress(for urls: [URL]) -> StreamPrecache.Progress? {
@@ -925,6 +928,9 @@ final class RelaySpool: @unchecked Sendable {
         waiters.forEach { $0.resume() }
         if let error, !(error is CancellationError) { Diagnostics.shared.record(.warning, "rescue", "copy stopped at=\(lock.withLock { written }) \(Diagnostics.describe(error))") }
     }
+
+    /// The file's length as its server named it.
+    var declaredLength: Int64? { declared }
 
     /// How many bytes are on disk now, without waiting.
     var writtenNow: Int64 { lock.withLock { written } }

@@ -3523,7 +3523,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                                                                                             capMegabytes: precacheCapMegabytes)
                                                                  : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond,
                                                                                             capMegabytes: precacheCapMegabytes),
-                                                progressOwner: progressOwner)
+                                                progressOwner: progressOwner, findsDrive: true)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")
                 } else {
