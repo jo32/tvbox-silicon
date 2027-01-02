@@ -233,20 +233,21 @@ struct DiscoverUpcomingView: View {
                 .scrollIndicators(.hidden)
                 .padding(.top, DiscoverLayout.gutter)
             }
-            LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
+            // A grid for each month: one grid with the months as its sections guessed its height from them, and the page
+            // could spring back at the end of a month with the next ones still below (#11930).
+            VStack(alignment: .leading, spacing: gridSize.rowSpacing) {
                 ForEach(DiscoverUpcoming.months(TMDBUpcoming.items(items, of: kind)), id: \.month) { month in
-                    Section {
+                    Text(DiscoverFollowing.format(month.month + "-01", Date.FormatStyle().year().month(.wide)))
+                        .font(.system(size: DiscoverLayout.heading, weight: .semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                         ForEach(month.items, id: \.key) { item in
                             DiscoverUpcomingCard(item: item, onDark: true, picking: picking,
                                                  picked: picked.contains(item.key), reserved: isReserved(item)) {
                                 togglePick(item)
                             }
                         }
-                    } header: {
-                        Text(DiscoverFollowing.format(month.month + "-01", Date.FormatStyle().year().month(.wide)))
-                            .font(.system(size: DiscoverLayout.heading, weight: .semibold))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityAddTraits(.isHeader)
                     }
                 }
             }.padding(DiscoverLayout.gutter)

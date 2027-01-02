@@ -60,8 +60,10 @@ import TVCore
 
             AppTool("sources_list", .read, """
                 The video sources of the subscriptions that are on, in the viewer's order: source_id, name, subscription \
-                and subscription_id, kind of source, whether Global Search asks it (search), pinned, the viewer's group \
-                (source_groups) and note for it, and its health (healthy, unstable, failing or unknown). Hidden sources \
+                and subscription_id, kind of source, whether Global Search asks it (search) and could (searchable), pinned, the viewer's group \
+                (source_groups) and note for it, its health (healthy, unstable, failing or unknown), when it last \
+                answered (last_checked_at, absent if it never has), and why an unknown health is unknown \
+                (health_reason: not_searchable, search_off, never_checked or expired). Hidden sources \
                 are left out unless include_hidden. Find a source by name, pinyin or initials. To look over many sources \
                 (to sort them into groups), use brief: source_id, name, group, and subscription when names repeat. \
                 Use offset and limit for pages; responses include total and next_offset when another page exists. \
@@ -267,11 +269,24 @@ import TVCore
                              "subscription": repeated ? .text(subName) : nil,
                              "group": .text(filed?.name), "hidden": hidden ? .bool(true) : nil])
             }
+            let checkedAt = SourceHealth.shared.lastChecked(site, origin: config.origin)
+            // Why an unknown health is unknown, so a patrol does not report a source nobody asks
+            // as broken (#11925): it cannot search, Global Search does not ask it, it has never
+            // answered, or its last answer is too old to say anything about today.
+            let healthReason: String?
+            if health != "unknown" { healthReason = nil }
+            else if checkedAt != nil { healthReason = "expired" }
+            else if !site.searchable { healthReason = "not_searchable" }
+            else if store.searchSources.includes(site, origin: config.origin) { healthReason = "never_checked" }
+            else { healthReason = "search_off" }
             return .obj([
                 "source_id": .str(AgentLookup.sourceID(site, origin: config.origin)), "name": .str(site.name),
                 "subscription": .text(subName), "subscription_id": .text(subID),
                 "kind": .str(kind(site)), "health": .str(health),
-                "search": site.searchable ? .bool(store.searchSources.includes(site, origin: config.origin)) : .str("can't search"),
+                "last_checked_at": checkedAt.map { .str(AgentLookup.isoDate($0)) },
+                "health_reason": .text(healthReason),
+                "search": .bool(site.searchable && store.searchSources.includes(site, origin: config.origin)),
+                "searchable": .bool(site.searchable),
                 "pinned": store.pinnedSources.contains(site, origin: config.origin) ? .bool(true) : nil,
                 "hidden": hidden ? .bool(true) : nil,
                 "group": .text(filed?.name), "note": .text(site.note),

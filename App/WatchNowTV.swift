@@ -636,13 +636,21 @@ struct WatchNowTVCategoryRail: View {
     let category: TVCore.Category
     let client: CatalogClient
     let seeAll: Route
+    /// Said under the title when the category is empty; without it the row goes.
+    var emptyMessage: String? = nil
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
     private var key: String { WatchNowRows.key(category: category, client: client, profile: store.profile.id) }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]
         Group {
-            if let row, row.videos.isEmpty {
+            if let row, row.videos.isEmpty, let emptyMessage {
+                VStack(alignment: .leading, spacing: 0) {
+                    WatchNowTVHeading(title: title)
+                    Text(emptyMessage).font(.system(size: 24)).foregroundStyle(.white.opacity(0.6))
+                        .padding(.horizontal, DiscoverLayout.gutter)
+                }
+            } else if let row, row.videos.isEmpty {
                 // An empty or failing category leaves no row behind.
                 Color.clear.frame(height: 0)
             } else {

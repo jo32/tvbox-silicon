@@ -281,5 +281,10 @@ enum Schema {
         throw AgentToolError("No episode is called “\(text)”.")
     }
 
-    static func isoDate(_ date: Date) -> String { date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)) }
+    static func isoDate(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = .current
+        return formatter.string(from: date)
+    }
 }

@@ -58,6 +58,8 @@ import TVCore
         let config = store.subscription
         return .obj([
             "platform": .str(platform),
+            "app_version": .text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String),
+            "app_build": .text(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String),
             "language": .str(L10n.resolvedLanguage()),
             "page": .str(AgentNavigator.name(store.section)),
             "page_title": .str(store.section.title),
