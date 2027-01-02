@@ -3907,6 +3907,9 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Not searched" = "Not searched";
+"Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search." = "Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search.";
+"Move Searched to Top" = "Move Searched to Top";
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "Player Style";
