@@ -4,18 +4,18 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- Aligned with the keiyoushi extension compile-time versions. -->
-    <kotlin.version>2.4.10</kotlin.version>
+    <!-- At least the versions keiyoushi extensions are compiled against (older calls keep working). -->
+    <kotlin.version>2.5.0</kotlin.version>
     <kotlinx-coroutines.version>1.11.0</kotlinx-coroutines.version>
-    <kotlinx-serialization.version>1.11.0</kotlinx-serialization.version>
-    <okhttp.version>5.4.0</okhttp.version>
+    <kotlinx-serialization.version>1.13.0</kotlinx-serialization.version>
+    <okhttp.version>5.5.1</okhttp.version>
   </properties>
   <dependencies>
-    <dependency><groupId>com.github.zhkl0228</groupId><artifactId>unidbg-android</artifactId><version>0.9.8</version></dependency>
-    <dependency><groupId>com.github.zhkl0228</groupId><artifactId>unidbg-unicorn2</artifactId><version>0.9.8</version></dependency>
+    <dependency><groupId>com.github.zhkl0228</groupId><artifactId>unidbg-android</artifactId><version>0.9.9</version></dependency>
+    <dependency><groupId>com.github.zhkl0228</groupId><artifactId>unidbg-unicorn2</artifactId><version>0.9.9</version></dependency>
     <dependency><groupId>org.smali</groupId><artifactId>baksmali</artifactId><version>2.5.2</version></dependency>
-    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><version>2.0.13</version></dependency>
-    <dependency><groupId>de.femtopedia.dex2jar</groupId><artifactId>dex-translator</artifactId><version>2.4.37</version></dependency>
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><version>2.0.20</version></dependency>
+    <dependency><groupId>de.femtopedia.dex2jar</groupId><artifactId>dex-translator</artifactId><version>2.4.39</version></dependency>
     <!-- Its org.json (2008) has no JSONArray.remove(int), and lib/* loads in no set order: a plugin that got it instead of
          Android's own (android-json below) failed with NoSuchMethodError (#10491). -->
     <dependency><groupId>com.google.android</groupId><artifactId>android</artifactId><version>4.1.1.4</version>
@@ -23,7 +23,7 @@
     </dependency>
     <!-- OkHttp 5 is what keiyoushi extensions link against (CompressionInterceptor,
          okhttp3.brotli). The 4.12 API TVBox spiders use is binary compatible;
-         the whole host compiles and links against 5.4.0 unchanged. okhttp-zstd is
+         the whole host compiles and links against 5.5.1 unchanged. okhttp-zstd is
          left out: its decoder is native code (zstd-kmp JNI), which the embedded
          iOS/tvOS JVM cannot load. Extensions still name okhttp3.zstd.Zstd, so the
          host's Kotlin shim provides one that never asks for zstd. -->
@@ -33,15 +33,15 @@
     <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-coroutines-core-jvm</artifactId><version>${kotlinx-coroutines.version}</version></dependency>
     <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-serialization-json-jvm</artifactId><version>${kotlinx-serialization.version}</version></dependency>
     <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-serialization-protobuf-jvm</artifactId><version>${kotlinx-serialization.version}</version></dependency>
-    <!-- OkHttp 5.4 is built against Okio 3.17; json-okio would otherwise pull okio-jvm down to 3.9. -->
-    <dependency><groupId>com.squareup.okio</groupId><artifactId>okio-jvm</artifactId><version>3.17.0</version></dependency>
+    <!-- OkHttp 5.5 is built against Okio 3.18; json-okio would otherwise pull okio-jvm down to 3.9. -->
+    <dependency><groupId>com.squareup.okio</groupId><artifactId>okio-jvm</artifactId><version>3.19.0</version></dependency>
     <!-- keiyoushi extensions decode responses with Json.decodeFromBufferedSource (json-okio). -->
     <dependency><groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-serialization-json-okio-jvm</artifactId><version>${kotlinx-serialization.version}</version></dependency>
-    <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.14.0</version></dependency>
+    <dependency><groupId>com.google.code.gson</groupId><artifactId>gson</artifactId><version>2.15.0</version></dependency>
     <!-- TVBox ships zxing, and plugins draw their sign-in QR codes with it. -->
-    <dependency><groupId>com.google.zxing</groupId><artifactId>core</artifactId><version>3.5.3</version></dependency>
-    <dependency><groupId>org.bouncycastle</groupId><artifactId>bcprov-jdk18on</artifactId><version>1.78.1</version></dependency>
-    <dependency><groupId>org.jsoup</groupId><artifactId>jsoup</artifactId><version>1.22.2</version></dependency>
+    <dependency><groupId>com.google.zxing</groupId><artifactId>core</artifactId><version>3.6.0</version></dependency>
+    <dependency><groupId>org.bouncycastle</groupId><artifactId>bcprov-jdk18on</artifactId><version>1.87</version></dependency>
+    <dependency><groupId>org.jsoup</groupId><artifactId>jsoup</artifactId><version>1.24.1</version></dependency>
     <!-- Runtime dependency of sardine-android (WebDAV), which Android TVBox hosts bundle for plugins.
          The JDK's StAX replaces the XML parsers simple-xml would pull in. -->
     <dependency><groupId>org.simpleframework</groupId><artifactId>simple-xml</artifactId><version>2.7.1</version>

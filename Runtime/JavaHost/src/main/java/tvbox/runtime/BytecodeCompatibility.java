@@ -25,11 +25,12 @@ public final class BytecodeCompatibility {
     // v25: java.sql's dates and exception are the host's own (tvbox.runtime.sql): no bundled runtime has that module.
     // v27: a plugin that ends its process (System.exit, Runtime.exit or halt) fails its own call, not the app (PluginExit).
     // v28: a plugin's own server doesn't call a plain body chunked, which iOS refuses (LoopbackReplies).
-    public static final String VERSION = "host-v28";
+    // v29: "0 > x" and its like compare the right way round (dex2jar 2.4.39).
+    public static final String VERSION = "host-v29";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.
-    public static final String DEX2JAR_VERSION = "dex2jar-v2";
+    public static final String DEX2JAR_VERSION = "dex2jar-v3";
     private static final java.util.Set<String> connections = java.util.Set.of("java/net/URLConnection", "java/net/HttpURLConnection", "javax/net/ssl/HttpsURLConnection");
     // Field types that can hold a String, or a Class, on the JVM. ART stores a static value in any reference field.
     private static final java.util.Set<String> stringFields = java.util.Set.of("Ljava/lang/Object;", "Ljava/lang/CharSequence;", "Ljava/io/Serializable;", "Ljava/lang/Comparable;");

@@ -5,12 +5,12 @@ cd "$(dirname "$0")/.."
 # ships, Scripts/build-universal-hosts.sh), downloaded once per Mac into ~/Library/Caches/tvbox-node, so nobody needs
 # their own Node: Homebrew's links to libraries in /opt/homebrew that other Macs do not have.
 # NODE_BIN (with NODE_LICENSE, the LICENSE distributed with it) selects another standalone binary.
-NODE_VERSION=v26.13.0
+NODE_VERSION=v26.15.1
 DEST="$PWD/build/ScriptHost"
 if [ -z "${NODE_BIN:-}" ]; then
   case "$(uname -m)" in
-    arm64) ARCH=arm64 SHA256=d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6 ;;
-    *) ARCH=x64 SHA256=525c9b29bb0263d687de60a4cec0e2a6db876a8eb032369e5795eca71e7c358e ;;
+    arm64) ARCH=arm64 SHA256=61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515 ;;
+    *) ARCH=x64 SHA256=e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32 ;;
   esac
   NAME="node-$NODE_VERSION-darwin-$ARCH"
   CACHE="${TVBOX_CACHE:-$HOME/Library/Caches}/tvbox-node"

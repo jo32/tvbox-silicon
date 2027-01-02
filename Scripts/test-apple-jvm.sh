@@ -13,7 +13,7 @@ BOOT="$ROOT/build/apple-runtime/boot-jdk/jdk-26.0.2.1+1/Contents/Home"
 LIB="$JDK/images/static-libs/lib"
 APP="$ROOT/build/apple-runtime/RuntimeSpike-$TARGET.app"
 test -f "$LIB/zero/libjvm.a"
-FFI="$ROOT/build/apple-runtime/libffi-$TARGET-3.4.8/install/lib/libffi.a"
+FFI="$ROOT/build/apple-runtime/libffi-$TARGET-3.8.3/install/lib/libffi.a"
 if [ ! -f "$FFI" ]; then "$ROOT/Scripts/build-apple-libffi.sh" "$TARGET"; fi
 mkdir -p "$APP/lib/modules" "$APP/lib/lib/security" "$APP/lib/conf/security" "$APP/spike"
 # Optional third argument: comma-separated classes for isolated cold/warm timing.

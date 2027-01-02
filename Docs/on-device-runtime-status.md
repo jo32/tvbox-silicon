@@ -11,7 +11,7 @@ in-process: no server, no child process and no JIT.
 - **JVM:** OpenJDK Zero, a C++ interpreter that generates no machine code, built from the
   `openjdk/mobile` repository (JDK 28-internal, pinned at `c1ed06aaef34c8dccf71e236d1ffa20918a77cfb`
   in `Scripts/build-apple-jvm.sh`). Local patches remove process creation, avoid an executable
-  code cache, and handle Mach APIs tvOS lacks. The JVM, static JNI bindings, libffi 3.4.8 and
+  code cache, and handle Mach APIs tvOS lacks. The JVM, static JNI bindings, libffi 3.8.3 and
   the native libraries are linked into the main executable, so never enable
   `ENABLE_DEBUG_DYLIB`. Since `61d929e` the JDK classes ship as one jimage (the 1.6.4 tvOS IPA
   holds 190 files instead of about 11,000).

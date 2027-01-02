@@ -20,7 +20,7 @@ cp "$BOOT/include/jni.h" "$BOOT/include/darwin/jni_md.h" "$OUT/include/"
 LIB="$JDK/images/static-libs/lib"
 ARCHIVES=("$LIB/zero/libjvm.a")
 for name in java net nio zip jimage verify management; do ARCHIVES+=("$LIB/lib$name.a"); done
-ARCHIVES+=("$WORK/libffi-$TARGET-3.4.8/install/lib/libffi.a" "$WORK/unicorn-tci-$TARGET/libunicorn.a" "$WORK/capstone-$TARGET/libcapstone.a" "$WORK/keystone-$TARGET/llvm/lib/libkeystone.a" "$WORK/native-$TARGET/libapplebindings.a")
+ARCHIVES+=("$WORK/libffi-$TARGET-3.8.3/install/lib/libffi.a" "$WORK/unicorn-tci-$TARGET/libunicorn.a" "$WORK/capstone-$TARGET/libcapstone.a" "$WORK/keystone-$TARGET/llvm/lib/libkeystone.a" "$WORK/native-$TARGET/libapplebindings.a")
 xcrun libtool -static -o "$OUT/lib/libTVAppleRuntime.a" "${ARCHIVES[@]}"
 # Link the classes into one jimage (lib/lib/modules, as java.home is lib) instead of shipping the
 # exploded module folders: sideload signers (SideStore, Xcode's export) read every file starting with

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 WORK="$ROOT/build/apple-runtime"
 SOURCE="$WORK/openjdk-mobile"
-REVISION=c1ed06aaef34c8dccf71e236d1ffa20918a77cfb
+REVISION=c13417aa36f8f44755d0984b58aa735d0b41f233
 BOOT="$WORK/boot-jdk/jdk-26.0.2.1+1/Contents/Home"
 TARGET="${1:-ios}"
 case "$TARGET" in
@@ -35,7 +35,7 @@ fetch https://download2.gluonhq.com/mobile/mobile-support-20250106.zip \
 if [ ! -d "$WORK/support/support" ]; then unzip -q "$WORK/mobile-support.zip" -d "$WORK/support"; fi
 if [ ! -d "$SOURCE/.git" ]; then git clone --depth 1 https://github.com/openjdk/mobile.git "$SOURCE"; fi
 if [ "$(git -C "$SOURCE" rev-parse HEAD)" != "$REVISION" ]; then
-  git -C "$SOURCE" fetch origin "$REVISION"
+  git -C "$SOURCE" fetch --depth 1 origin "$REVISION"
   git -C "$SOURCE" checkout --detach "$REVISION"
 fi
 PATCH="$ROOT/Runtime/AppleRuntime/patches/openjdk-apple-zero.patch"
@@ -48,7 +48,7 @@ SUPPORT="$WORK/support/support"
 # Device SDK libffi stubs are not sufficient for the static JVM. Build for the
 # exact platform: arm64 device and simulator archives are not interchangeable.
 "$ROOT/Scripts/build-apple-libffi.sh" "$TARGET"
-FFI="$WORK/libffi-$TARGET-3.4.8/install"
+FFI="$WORK/libffi-$TARGET-3.8.3/install"
 cd "$SOURCE"
 sh configure --with-conf-name="$CONF" --disable-warnings-as-errors \
   --openjdk-target=aarch64-macos-ios --with-jvm-variants=zero --with-boot-jdk="$BOOT" \

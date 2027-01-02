@@ -14,7 +14,7 @@ case "$TARGET" in
   tvos-simulator) FAMILY=tvOS; PLATFORM=appletvsimulator; SLICE=tvos-arm64_x86_64-simulator; COMPILER=arm64-apple-tvos-simulator ;;
   *) echo "Usage: $0 [ios|ios-simulator|tvos|tvos-simulator]" >&2; exit 2 ;;
 esac
-VERSION=3.14; SUPPORT=b13
+VERSION=3.14; SUPPORT=b16
 LIBXML2=2.14.6; LIBXML2_SHA256=7ce458a0affeb83f0b55f1f4f9e0e55735dbfc1a9de124ee86fb4a66b597203a
 # The versions lxml's own macOS and Linux wheels use, with the libxslt fixes its sdist carries.
 LIBXSLT=1.1.43; LIBXSLT_SHA256=5a3d6b383ca5afc235b171118e90f5ff6aa27e9fea3303065231a6d403f0183a

@@ -6,11 +6,11 @@ if [ "$#" != 1 ]; then echo "Usage: $0 /path/to/FishGuard-v8.so" >&2; exit 2; fi
 GUARD="$1"
 WORK="$ROOT/build/apple-runtime"
 SOURCE="$WORK/unidbg"
-REVISION=c4ced05858a7878f3c68f6df465ae02fa59f6759
+REVISION=ee936a4bedb02b1e2d61533275246c49ed390e22
 JDK="${JAVA_HOME:-$(/usr/libexec/java_home -v 19)}"
 bash Scripts/build-apple-interpreter.sh macos
 if [ ! -d "$SOURCE/.git" ]; then
-  git clone --depth 1 --branch v0.9.8 https://github.com/zhkl0228/unidbg.git "$SOURCE"
+  git clone --depth 1 --branch v0.9.9 https://github.com/zhkl0228/unidbg.git "$SOURCE"
 fi
 test "$(git -C "$SOURCE" rev-parse HEAD)" = "$REVISION"
 NATIVE="$SOURCE/backend/unicorn2/src/main/native"

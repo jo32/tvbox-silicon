@@ -44,6 +44,18 @@ public final class SuperSelfCallTest {
             new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0));
     }
 
+    /** `0 > x ? "yes" : "no"`. dex2jar loads only x, so the comparison has to be turned round (fixed in dex2jar 2.4.39). */
+    static ImmutableMethod zeroAbove() {
+        return new ImmutableMethod(PROBE, "zeroAbove", List.of(new ImmutableMethodParameter("I", Set.of(), null)), "Ljava/lang/String;",
+            AccessFlags.PUBLIC.getValue() | AccessFlags.STATIC.getValue(), Set.of(), Set.of(), new ImmutableMethodImplementation(3, List.of(
+                new ImmutableInstruction11n(Opcode.CONST_4, 0, 0),
+                new ImmutableInstruction22t(Opcode.IF_GT, 0, 2, 5),
+                new ImmutableInstruction21c(Opcode.CONST_STRING, 1, new ImmutableStringReference("no")),
+                new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 1),
+                new ImmutableInstruction21c(Opcode.CONST_STRING, 1, new ImmutableStringReference("yes")),
+                new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 1)), null, null));
+    }
+
     static byte[] probeDex() throws Exception {
         int open = AccessFlags.PUBLIC.getValue();
         var pool = new DexPool(Opcodes.getDefault());
@@ -55,7 +67,7 @@ public final class SuperSelfCallTest {
             calling("name", Opcode.INVOKE_SUPER, "name"),
             // A private method of the class itself is still called directly.
             constant(PROBE, "own", AccessFlags.PRIVATE.getValue(), "own"),
-            calling("direct", Opcode.INVOKE_DIRECT, "own"))));
+            calling("direct", Opcode.INVOKE_DIRECT, "own"), zeroAbove())));
         var store = new MemoryDataStore();
         pool.writeTo(store);
         return Arrays.copyOf(store.getBuffer(), store.getSize());
@@ -77,6 +89,8 @@ public final class SuperSelfCallTest {
                 catch (java.lang.reflect.InvocationTargetException e) { throw new AssertionError("super call through the own class failed: " + e.getCause()); }
                 check("base".equals(name), "super call through the own class returned " + name);
                 check("own".equals(probe.getMethod("direct").invoke(instance)), "private call no longer reaches the class's own method");
+                var above = probe.getMethod("zeroAbove", int.class);
+                check("yes".equals(above.invoke(null, -1)) && "no".equals(above.invoke(null, 1)), "0 > x was compiled as x > 0");
             }
         } finally {
             try (var files = Files.walk(root)) { for (Path p : files.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }

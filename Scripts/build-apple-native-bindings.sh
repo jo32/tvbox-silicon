@@ -19,8 +19,8 @@ checkout() {
 checkout jna https://github.com/java-native-access/jna.git 8230fd9c023246e331601690a2afb82f37e6d4b6
 checkout capstone https://github.com/zhkl0228/capstone.git aecd7d0b2bee96643f7ed2c100399afde6d44bce
 checkout keystone https://github.com/keystone-engine/keystone.git 0d9567f08c0c23e8f604b2cad3d49450c93cfb40
-checkout unidbg https://github.com/zhkl0228/unidbg.git c4ced05858a7878f3c68f6df465ae02fa59f6759
-FFI="$WORK/libffi-$TARGET-3.4.8/install"
+checkout unidbg https://github.com/zhkl0228/unidbg.git ee936a4bedb02b1e2d61533275246c49ed390e22
+FFI="$WORK/libffi-$TARGET-3.8.3/install"
 if [ ! -f "$FFI/lib/libffi.a" ]; then Scripts/build-apple-libffi.sh "$TARGET"; fi
 if [ ! -f "$WORK/unicorn-tci-$TARGET/libunicorn.a" ]; then Scripts/build-apple-interpreter.sh "$TARGET"; fi
 # Compatibility with CMake 4; no engine behavior changes.
