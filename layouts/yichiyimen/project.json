@@ -1,0 +1,29 @@
+{
+  "author": "muse-backup3",
+  "name": "一池一面",
+  "pages": {
+    "album": {
+      "base": "standard",
+      "file": "pages/album.js"
+    },
+    "book": {
+      "base": "standard",
+      "file": "pages/book.js"
+    },
+    "books": "pages/books.js",
+    "comic": {
+      "base": "standard",
+      "file": "pages/comic.js"
+    },
+    "comics": "pages/comics.js",
+    "detail": {
+      "base": "standard",
+      "file": "pages/detail.js"
+    },
+    "explore": "pages/explore.js",
+    "music": "pages/music.js",
+    "watch-now": "pages/watch-now.js",
+    "player": "pages/player.js"
+  },
+  "version": "1"
+}
