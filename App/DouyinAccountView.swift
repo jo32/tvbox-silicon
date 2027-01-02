@@ -172,7 +172,7 @@ struct DouyinLoginView: View {
         configuration.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: configuration)
         // The desktop page offers text-message and code sign-in; the phone page sends people to the app.
-        view.customUserAgent = DouyinAccount.userAgent
+        view.customUserAgent = DouyinAccount.signInUserAgent
         return view
     }()
     @State private var error: String?
@@ -206,8 +206,9 @@ struct DouyinLoginView: View {
                 #if os(iOS)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                     // Douyin's desktop page needs about this much width: in less, an iPad cut the sign-in box, code
-                    // included, at the window's side, and the page doesn't scroll sideways (#9018).
-                    guard width > 0, UIDevice.current.userInterfaceIdiom == .pad else { return }
+                    // included, at the window's side, and the page doesn't scroll sideways (#9018). An iPhone is
+                    // narrower still, so it scales the same way rather than showing the page cut off.
+                    guard width > 0 else { return }
                     webView.pageZoom = min(1, width / 1000)
                 }
                 #endif

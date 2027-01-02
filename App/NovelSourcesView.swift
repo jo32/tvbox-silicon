@@ -772,7 +772,12 @@ private struct NovelWebSignIn: View {
         }
         guard !Task.isCancelled else { return }
         Self.restoredStores[source.key] = websiteDataStore
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        // A source that signs in on Douyin: with the phone's own agent Douyin serves its app-download
+        // landing page, which has no sign-in on it. Present as Mac Safari, as the Douyin account
+        // sign-in does, so the desktop page with its sign-in button is what loads.
+        if DouyinAccount.isDouyinPage(page) { view.customUserAgent = DouyinAccount.signInUserAgent }
+        webView = view
     }
 
     var body: some View {
@@ -781,6 +786,14 @@ private struct NovelWebSignIn: View {
                 if let webView { NovelSignInBrowser(webView: webView, page: page) }
                 else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
+            #if os(iOS)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                // Douyin's desktop page needs about 1000pt: scale it to the sheet, as the Douyin
+                // account sign-in does, instead of showing the sign-in box cut off at the side.
+                guard width > 0, DouyinAccount.isDouyinPage(page) else { return }
+                webView?.pageZoom = min(1, width / 1000)
+            }
+            #endif
                 .overlay(alignment: .bottom) { if let failure { Text(failure).font(.footnote).padding(10).background(.regularMaterial, in: Capsule()).padding() } }
                 .navigationTitle(L10n.text("Sign In to %@", source.name))
                 #if os(iOS)

@@ -8,6 +8,15 @@ import Network
 public struct DouyinAccount: Codable, Equatable, Sendable {
     /// The desktop browser Douyin's sign-in page and its account check expect.
     public static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    /// The Mac Safari the sign-in web views present as. The Windows Chrome agent above disagrees with the
+    /// WebKit engine under it, and Douyin's page can tell: on an iPhone it served the app-download landing
+    /// page, with no sign-in at all, instead of the desktop page. A Mac Safari agent matches the engine.
+    public static let signInUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
+    /// Whether a page is Douyin's, so a sign-in sheet for it can present as a desktop browser.
+    public static func isDouyinPage(_ url: URL) -> Bool {
+        guard let host = url.host()?.lowercased() else { return false }
+        return host == "douyin.com" || host.hasSuffix(".douyin.com")
+    }
     /// The douyin.com cookies of the signed-in web session.
     public var cookie = ""
     public var name = ""
