@@ -1,7 +1,8 @@
 --- a/backend/unicorn2/src/main/native/unicorn.c
 +++ b/backend/unicorn2/src/main/native/unicorn.c
-@@ -1,5 +1,9 @@
- #include "unicorn.h"
+@@ -25,6 +25,10 @@
+   abort();
+ }
  
 +#ifndef TVBOX_TCG_BUFFER_SIZE
 +#define TVBOX_TCG_BUFFER_SIZE (32u * 1024 * 1024)
@@ -10,7 +11,7 @@
  static JavaVM* cachedJVM;
  
  static jmethodID onBlock = 0;
-@@ -51,6 +55,15 @@
+@@ -120,6 +124,15 @@
    (JNIEnv *env, jclass cls, jint arch, jint mode) {
    uc_engine *eng = NULL;
    uc_err err = uc_open((uc_arch)arch, (uc_mode)mode, &eng);

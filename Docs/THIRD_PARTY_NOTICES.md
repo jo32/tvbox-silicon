@@ -37,7 +37,7 @@ The iOS and tvOS apps link the JVM and the native emulation stack statically. Th
 | [Unicorn](https://github.com/unicorn-engine/unicorn) | GPL-2.0 (some parts LGPL-2.0) | Built with the TCI interpreter, commit pinned in `Scripts/build-apple-interpreter.sh` |
 | [Capstone](https://github.com/capstone-engine/capstone) | BSD-3-Clause (LLVM-derived parts under the LLVM license) | Disassembler used by unidbg |
 | [Keystone](https://github.com/keystone-engine/keystone) | GPL-2.0 (LLVM-derived parts under the LLVM license) | Assembler used by unidbg |
-| [libffi](https://github.com/libffi/libffi) 3.4.8 | MIT | Foreign calls for the JVM |
+| [libffi](https://github.com/libffi/libffi) 3.8.3 | MIT | Foreign calls for the JVM |
 | [JNA](https://github.com/java-native-access/jna) | Apache-2.0 | Native bindings used by unidbg |
 
 How Unicorn's and Keystone's GPL-2.0 terms apply to apps that embed this runtime is still an open question (see the [runtime extraction plan](runtime-extraction-plan.md)).
