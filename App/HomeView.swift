@@ -43,8 +43,10 @@ struct HomeView: View {
             classic
         }
         #elseif os(iOS)
-        // iPhone (and an iPad's narrow window) lays Watch Now out as Discover; a full iPad keeps its grid for now.
-        if let config = store.subscription, settled, sizeClass == .compact {
+        // iPhone (and an iPad's narrow window) lays Watch Now out as Discover; a full iPad keeps its grid unless
+        // the layout in use draws or arranges Watch Now, which the grid never showed: choosing any of the
+        // built-in layouts changed nothing there (#11862).
+        if let config = store.subscription, settled, sizeClass == .compact || layoutDrawsWatchNow {
             LayoutPage(page: .watchNow) {
                 WatchNowPhonePage(config: config, sections: shownSections)
                     .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
@@ -68,6 +70,14 @@ struct HomeView: View {
         }
         #endif
     }
+
+    #if os(iOS)
+    /// Whether the layout in use takes over Watch Now itself, whole or by arranging its sections: on a full
+    /// iPad that is the only way off the classic grid, and putting this page back to standard returns to it.
+    private var layoutDrawsWatchNow: Bool {
+        LayoutBoard.draws(.watchNow) || LayoutSections<EmptyView>.arranges(.watchNow)
+    }
+    #endif
 
     /// The sections the profile has switched on (#3904 follow-up: each profile's own, like the order).
     private var shownSections: Set<HomeSection> {
