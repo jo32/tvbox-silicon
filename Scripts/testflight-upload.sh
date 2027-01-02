@@ -100,7 +100,7 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
   else
     ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=Config/iOS/${ICLOUD_FILE:-App.entitlements}
   fi
-  # SharePlay: the same entitlements and one more, written beside the archives.
+  # SharePlay and the larger address space: the same entitlements and two more, written beside the archives.
   if [ "$GROUP_ACTIVITIES" = 1 ]; then
     [ -n "$ICLOUD_SETTING" ] || { echo "GROUP_ACTIVITIES=1 needs ICLOUD=1 or APPLE_SIGN_IN=1 on the Apple TV" >&2; exit 1; }
     entitlements=$PWD/$OUT/$platform.entitlements
@@ -113,6 +113,9 @@ for platform in ${TF_PLATFORMS:-iOS tvOS Beta Pro}; do
     fi
     cp "$source" "$entitlements"
     /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.group-session bool true' "$entitlements"
+    # A larger address space: without it the Java, Node and video hosts together could use it up with memory to spare,
+    # and the app stopped. The four App IDs and their profiles have it.
+    /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.kernel.extended-virtual-addressing bool true' "$entitlements"
     ICLOUD_SETTING=ICLOUD_ENTITLEMENTS=$entitlements
   fi
   settings=(${ICLOUD_SETTING:+"$ICLOUD_SETTING"} "$APPLE_SIGN_IN_SETTING" "$GROUP_SETTING" "${TRAKT_SETTINGS[@]}")
@@ -235,6 +238,10 @@ EOF
     check=$OUT/$platform/check
     rm -rf "$check" && mkdir -p "$check" && ditto -x -k "$ipa" "$check"
     codesign --verify --deep --strict "$check/Payload/$scheme.app"
+    if [ "$GROUP_ACTIVITIES" = 1 ]; then
+      codesign -d --entitlements - --xml "$check/Payload/$scheme.app" 2>/dev/null | grep -F extended-virtual-addressing >/dev/null ||
+        { echo "$ipa is not signed for the larger address space" >&2; exit 1; }
+    fi
     # The app and its widget extension must share the App Group, or the widgets stay empty.
     for bundle_path in "$check/Payload/$scheme.app" "$check/Payload/$scheme.app/PlugIns/YingxiaWidgets.appex"; do
       codesign -d --entitlements - --xml "$bundle_path" 2>/dev/null | grep -F "<string>group.$bundle</string>" >/dev/null ||
