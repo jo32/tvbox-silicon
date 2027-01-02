@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR 実行環境";
 "The test JAR could not be found." = "テスト JAR が見つかりません。";
 "Imported sources: %lld · Live playlists: %lld" = "読み込んだソース：%lld · ライブ再生リスト：%lld";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "「%@」は追加済みです。重複して追加せず、更新しました。";
+"Added as a new subscription; “%@” on the same host was kept." = "新しい購読として追加しました。同じホストの「%@」は置き換えずに残しています。";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "新しい購読として追加しました。同じホストの購読 %lld 件は置き換えずに残しています。";
 "Import failed: %@" = "読み込み失敗：%@";
 "No file was handed over." = "ファイルが渡されませんでした。";
 "No Sources Yet" = "ソースはまだありません";
@@ -3904,6 +3907,9 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ソースを選んで移動します。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "ドラッグしてソースを並べ替えます。上にあるソースから先に検索し、その結果を先に表示します。「今すぐ観る」のソースもこの順に並びます。";
+"Not searched" = "検索対象外";
+"Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search." = "薄く表示されたソースは検索されませんが、「今すぐ観る」ではこの順に並びます。対象は「検索対象」で変更できます。";
+"Move Searched to Top" = "検索するソースを上へ移動";
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "プレーヤーのスタイル";
@@ -5072,6 +5078,8 @@
 "Mini Progress Bar" = "ミニ進行状況バー";
 "Time Beside the Progress Bar" = "再生バーの両端に時間を表示";
 "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全画面では、再生した時間と残り時間を再生バーの左右に表示します。「新しいプレーヤーコントロール」が必要です。";
+"Show Finish Time" = "終了時刻を表示";
+"The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls." = "再生バーの時間に、現在の速度で終わる時刻も表示します（例：→ 21:45）。新しいプレーヤーコントロールが必要です。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
 "Turn Holidays off to hide all of it." = "「祝日」をオフにすると、すべて非表示になります。";
 "Return to Video Page at End" = "再生終了後に詳細ページへ戻る";

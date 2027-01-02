@@ -32,12 +32,12 @@ struct PhoneTabs: Equatable {
     static func slots(horizontal: UserInterfaceSizeClass?, vertical: UserInterfaceSizeClass?) -> Int {
         horizontal == .regular && vertical == .regular ? wideBarSlots : barSlots
     }
-    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .rss, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts, .audiobooks])
+    static let standard = PhoneTabs(bar: [.home, .discover, .live, .search], more: [.music, .manga, .novels, .rss, .sites, .files, .history, .favorites, .downloads, .incognito, .messages, .settings, .podcasts, .audiobooks, .radio])
     /// The iPad sidebar's order until the viewer arranges it, without the sections only the phone lists (`phoneOnly`).
     static let sidebarStandard: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
-    /// Pages the phone lists in More, or its tab bar, that the iPad's sidebar leaves out: Podcasts and Audiobooks are
+    /// Pages the phone lists in More, or its tab bar, that the iPad's sidebar leaves out: Podcasts, Audiobooks and Radio are
     /// in Music's library there, as on the Mac and Apple TV, and RSS is on the Sources page there (#11196).
-    static let phoneOnly: Set<AppSection> = [.messages, .podcasts, .audiobooks, .rss]
+    static let phoneOnly: Set<AppSection> = [.messages, .podcasts, .audiobooks, .radio, .rss]
     var bar: [AppSection]
     var more: [AppSection]
     /// The editor saved a bar with fewer sections than its screen had places for, so it keeps that many (#3488):
@@ -114,6 +114,7 @@ extension AppSection {
         case .messages: Color(red: 1.0, green: 0.60, blue: 0.20)
         case .podcasts: .red
         case .audiobooks: .purple
+        case .radio: .orange
         case .files: Color(red: 0.25, green: 0.62, blue: 0.98)
         case .settings, .more: Color(white: 0.56)
         case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
@@ -142,6 +143,7 @@ extension AppSection {
         case .messages: "k-megaphone-orange"
         case .podcasts: "k-radio-tower-red"
         case .audiobooks: "k-headphones-purple"
+        case .radio: "k-radio-tower-pink"
         case .files: "k-folder-blue"
         case .settings, .more: "k-settings-gray"
         case .incognito: "k-eye-off-violet"
@@ -154,7 +156,7 @@ extension AppSection {
     /// Switches and system tabs (More, Incognito, Now Playing, website tabs) are not destinations.
     static let longPressTargets: [AppSection] = [
         .home, .discover, .live, .search, .music, .manga, .novels, .rss, .sites,
-        .files, .history, .favorites, .downloads, .messages, .settings, .podcasts, .audiobooks,
+        .files, .history, .favorites, .downloads, .messages, .settings, .podcasts, .audiobooks, .radio,
     ]
 
     /// The SF Symbol the tab bar, the sidebar and the System Symbols tiles draw: the one picked in Edit Tab Bar › Icons
@@ -516,6 +518,7 @@ struct MoreView: View {
         case .music: musicSourceCount
         case .podcasts: store.podcasts.shows.count
         case .audiobooks: audiobookCount
+        case .radio: RadioStations.shared.all.count
         // Count actual installed comic sources and loaded, deduplicated book sources, not the lists advertising them.
         case .manga: MangaStore.shared.sources.count
         case .novels: NovelStore.shared.sources.count

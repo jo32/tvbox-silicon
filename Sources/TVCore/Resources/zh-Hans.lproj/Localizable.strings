@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR 运行环境";
 "The test JAR could not be found." = "未找到测试 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已导入点播源：%lld 个 · 直播列表：%lld 个";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "“%@”已添加，已刷新该订阅，未重复添加。";
+"Added as a new subscription; “%@” on the same host was kept." = "已作为新订阅添加；同域名的“%@”已保留，未被替换。";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "已作为新订阅添加；同域名的 %lld 个订阅已保留，未被替换。";
 "Import failed: %@" = "导入失败：%@";
 "No file was handed over." = "没有收到文件。";
 "No Sources Yet" = "尚未导入点播源";
@@ -3913,6 +3916,9 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "选择一个源来移动它。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖动源即可调整顺序。排在前面的源优先搜索，结果也排在前面。“现在观看”中的源也按此顺序排列。";
+"Not searched" = "不参与搜索";
+"Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search." = "变淡的源不参与搜索，但“现在观看”仍按此顺序排列。可在“搜索范围”中调整。";
+"Move Searched to Top" = "参与搜索的排到前面";
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "播放器样式";
@@ -5073,6 +5079,8 @@
 "Mini Progress Bar" = "迷你进度条";
 "Time Beside the Progress Bar" = "时间显示在进度条两端";
 "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全屏播放时，已播放时间和剩余时间显示在进度条的左右两端。需要开启“新播放器控件”。";
+"Show Finish Time" = "显示播完时刻";
+"The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls." = "进度条的时间旁还会显示按当前倍速播完的时刻，如 → 21:45。需要开启“新播放器控件”。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控件隐藏时，画面底部用一条细线显示播放进度。";
 "Turn Holidays off to hide all of it." = "关闭“节日”可隐藏所有节日内容。";
 "Return to Video Page at End" = "播完返回视频详情页";

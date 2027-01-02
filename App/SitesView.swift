@@ -2168,6 +2168,10 @@ private struct SourceOrderRow: View {
     var body: some View {
         let label = SourceLabel(site.name)
         let detail = (label.parts.dropFirst() + [site.isBuiltIn && !site.isCloudFiles ? L10n.text("Recommended") : nil].compactMap { $0 }).joined(separator: " · ")
+        // A source left out of the search scope still has its place — Watch Now orders by this list too — so it stays
+        // in the editor, dimmed, with a mark saying search skips it (#11941).
+        let excluded = store.searchSources.isLimited
+            && (store.subscription.map { !store.searchSources.includes(site, origin: $0.origin) } ?? false)
         HStack(spacing: 12) {
             Text(rank, format: .number).font(caption.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(rank <= 3 ? Color.primary : Color.secondary)
@@ -2177,6 +2181,12 @@ private struct SourceOrderRow: View {
                 HStack(spacing: 6) {
                     Text(label.parts[0]).font(title).lineLimit(1)
                     SourceHealthDot(status: store.health(of: site))
+                    if excluded {
+                        Text(L10n.text("Not searched"))
+                            .font(caption.weight(.medium)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                    }
                 }
                 if !detail.isEmpty { Text(detail).font(caption).foregroundStyle(.secondary).lineLimit(1) }
             }
@@ -2187,7 +2197,9 @@ private struct SourceOrderRow: View {
             #endif
         }
         .padding(.vertical, 3)
+        .opacity(excluded ? 0.55 : 1)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(excluded ? Text(L10n.text("Not searched")) : Text(verbatim: ""))
     }
 }
 
@@ -2217,6 +2229,16 @@ struct SourceOrderEditor: View {
         withAnimation(.smooth) { sites = SourceHealth.quickestFirst(sites, seconds: seconds) }
     }
 
+    /// Searched sources first, the dimmed rest after; each keeps its relative place (#11941). The move is the user's:
+    /// it saves into the order Watch Now follows too.
+    private func moveSearchedToTop() {
+        guard let origin = store.subscription?.origin, store.searchSources.isLimited else { return }
+        let grouped = sites.filter { store.searchSources.includes($0, origin: origin) }
+            + sites.filter { !store.searchSources.includes($0, origin: origin) }
+        withAnimation(.smooth) { sites = grouped }
+        save()
+    }
+
     private func save() {
         if let config = store.subscription { store.sourceOrder.save(sites, origin: config.origin) }
     }
@@ -2234,6 +2256,10 @@ struct SourceOrderEditor: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
                         .font(.system(size: 24)).foregroundStyle(.secondary).padding(.bottom, 12)
+                    if store.searchSources.isLimited {
+                        Text(L10n.text("Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search."))
+                            .font(.system(size: 20)).foregroundStyle(.secondary).padding(.bottom, 12)
+                    }
                     ForEach(Array(sites.enumerated()), id: \.element.id) { index, site in
                         Button { moving = site } label: { SourceOrderRow(site: site, rank: index + 1).frame(maxWidth: .infinity) }
                             .glassRow()
@@ -2242,6 +2268,10 @@ struct SourceOrderEditor: View {
                     TVSettingsAction(title: L10n.text("Sort by Response Time")) { sortByResponseTime(); save() }
                         .accessibilityIdentifier("sources.order.speed")
                         .padding(.top, 16)
+                    if store.searchSources.isLimited {
+                        TVSettingsAction(title: L10n.text("Move Searched to Top")) { moveSearchedToTop() }
+                            .accessibilityIdentifier("sources.order.searchedFirst")
+                    }
                     TVSettingsAction(title: L10n.text("Reset"), destructive: true) {
                         withAnimation(.smooth) { sites = automatic }
                         save()
@@ -2294,6 +2324,13 @@ struct SourceOrderEditor: View {
                             .listRowBackground(Surface.color)
                             #endif
                             .accessibilityIdentifier("sources.order.speed")
+                        if store.searchSources.isLimited {
+                            Button(L10n.text("Move Searched to Top"), action: moveSearchedToTop)
+                                #if os(iOS)
+                                .listRowBackground(Surface.color)
+                                #endif
+                                .accessibilityIdentifier("sources.order.searchedFirst")
+                        }
                     } else {
                         Toggle(isOn: Binding { store.sourceOrder.recentFirst } set: { store.sourceOrder.recentFirst = $0 }) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -2331,7 +2368,12 @@ struct SourceOrderEditor: View {
                         }
                         .onMove { sites.move(fromOffsets: $0, toOffset: $1) }
                     } footer: {
-                        Text(L10n.text("Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.text("Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too."))
+                            if store.searchSources.isLimited {
+                                Text(L10n.text("Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search."))
+                            }
+                        }
                     }
                 }
             }
@@ -3473,7 +3515,8 @@ private struct SiteContentView: View {
                         }
                         .id(item.id)
                         .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1,
-                                       onWatchNow: store.watchNowLayout.containsCustom(watchNowRow(item)), pin: {
+                                       onWatchNow: store.watchNowLayout.containsCustom(watchNowRow(item)),
+                                       onDiscover: store.watchNowLayout.containsDiscoverCustom(watchNowRow(item)), pin: {
                             store.pinnedTabs.toggle(scope: scope, id: item.id)
                             // In an arranged row the pin also takes the front place, as it does unarranged.
                             if !pinned, store.tabLayout.hasOrder(scope: scope) {
@@ -3494,6 +3537,8 @@ private struct SiteContentView: View {
                             let row = watchNowRow(item)
                             if store.watchNowLayout.containsCustom(row) { store.watchNowLayout.remove(row) }
                             else { store.watchNowLayout.addCustom([row], sections: HomeSection.rowIDs) }
+                        }, discover: {
+                            store.watchNowLayout.toggleDiscoverCustom(watchNowRow(item))
                         }, hide: {
                             store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
                             // Hiding the open category leaves its list under no chip: go home instead.

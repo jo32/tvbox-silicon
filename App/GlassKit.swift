@@ -1468,14 +1468,18 @@ extension View {
     /// A source category chip's long-press menu (#4157): pin it, move it one place either way, put it
     /// on Watch Now as a row of its own (#7226), or hide it. A move past either end is left out rather
     /// than shown dead.
-    func tabLayoutMenu(pinned: Bool, canMoveLeft: Bool, canMoveRight: Bool, onWatchNow: Bool,
+    func tabLayoutMenu(pinned: Bool, canMoveLeft: Bool, canMoveRight: Bool, onWatchNow: Bool, onDiscover: Bool = false,
                        pin: @escaping () -> Void, move: @escaping (Int) -> Void,
-                       watchNow: @escaping () -> Void, hide: @escaping () -> Void) -> some View {
+                       watchNow: @escaping () -> Void, discover: @escaping () -> Void = {}, hide: @escaping () -> Void) -> some View {
         contextMenu {
             PinTabButton(pinned: pinned, toggle: pin)
             Button(action: watchNow) {
                 Label(L10n.text(onWatchNow ? "Remove from Watch Now" : "Add to Watch Now"),
                       menuIcon: onWatchNow ? "minus.circle" : "text.badge.plus")
+            }
+            Button(action: discover) {
+                Label(L10n.text(onDiscover ? "Remove from Discover" : "Show on Discover"),
+                      menuIcon: onDiscover ? "rectangle.stack.badge.minus" : "safari.fill")
             }
             if canMoveLeft {
                 Button { move(-1) } label: { Label(L10n.text("Move Left"), menuIcon: "arrow.left") }

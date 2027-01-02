@@ -690,9 +690,9 @@ struct MusicNowPlayingScreen: View {
         }
         .frame(height: 84)
     }
-    // A podcast skips within the episode, as in Podcasts (#7406).
+    // A podcast or a listening chapter skips within itself, as in Podcasts (#7406, #11834).
     @ViewBuilder private func previousButton(_ music: MusicPlaybackSession) -> some View {
-        if music.isPodcast {
+        if music.skipsWithinTrack {
             control("gobackward.15", size: 30, label: "Back 15 Seconds") { music.skip(by: -15) }
         } else {
             control("backward.fill", size: 30, label: "Previous") { music.previous() }
@@ -709,7 +709,7 @@ struct MusicNowPlayingScreen: View {
         }
     }
     @ViewBuilder private func nextButton(_ music: MusicPlaybackSession) -> some View {
-        if music.isPodcast {
+        if music.skipsWithinTrack {
             control("goforward.30", size: 30, label: "Forward 30 Seconds") { music.skip(by: 30) }
         } else {
             control("forward.fill", size: 30, label: "Next") { music.next() }.disabled(!music.canAdvance)

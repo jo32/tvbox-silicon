@@ -42,12 +42,13 @@ struct MusicFloatingLyricsContent: Equatable {
 
 #if os(macOS)
 /// The Mac's floating lyrics: a borderless panel above every app and Space, like QQ Music's desktop lyrics. Unlocked it
-/// can be dragged and shows a lock and a close button under the pointer; locked, clicks go through it. It hides while
-/// nothing plays and comes back with the next song.
+/// can be dragged and resized from its edges and shows a lock and a close button under the pointer; locked, clicks go
+/// through it. It hides while nothing plays and comes back with the next song.
 @MainActor final class MusicFloatingLyricsWindow: NSObject {
     static let shared = MusicFloatingLyricsWindow()
     private static let originKey = "musicFloatingLyricsOrigin"
-    private static let size = NSSize(width: 760, height: 150)
+    private static let sizeKey = "musicFloatingLyricsSize"
+    private static let defaultSize = NSSize(width: 760, height: 150)
     private var panel: NSPanel?
     private var store: Store?
     private var hideTask: Task<Void, Never>?
@@ -105,7 +106,8 @@ struct MusicFloatingLyricsContent: Equatable {
     }
 
     private func makePanel(_ store: Store) -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size),
+        let size = savedSize() ?? Self.defaultSize
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isFloatingPanel = true
         panel.level = .floating
@@ -116,20 +118,23 @@ struct MusicFloatingLyricsContent: Equatable {
         panel.hidesOnDeactivate = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
+        // Hover feedback for the resize edges: the cursor rects need move events to refresh.
+        panel.acceptsMouseMovedEvents = true
         panel.title = L10n.text("Floating Lyrics")
         let host = MusicFloatingLyricsHost(rootView: MusicFloatingLyricsView().environment(store))
-        host.frame = NSRect(origin: .zero, size: Self.size)
+        host.frame = NSRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
         panel.setFrameOrigin(savedOrigin() ?? defaultOrigin())
         NotificationCenter.default.addObserver(self, selector: #selector(moved), name: NSWindow.didMoveNotification, object: panel)
+        NotificationCenter.default.addObserver(self, selector: #selector(resized), name: .musicFloatingLyricsDidResize, object: panel)
         return panel
     }
 
     /// Low on the main screen, centred, above the Dock.
     private func defaultOrigin() -> NSPoint {
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        return NSPoint(x: screen.midX - Self.size.width / 2, y: screen.minY + 90)
+        return NSPoint(x: screen.midX - currentSize.width / 2, y: screen.minY + 90)
     }
 
     private func savedOrigin() -> NSPoint? {
@@ -137,45 +142,172 @@ struct MusicFloatingLyricsContent: Equatable {
               parts.count == 2 else { return nil }
         let point = NSPoint(x: parts[0], y: parts[1])
         // A screen that is gone (an unplugged display) puts it back on the main one.
-        let frame = NSRect(origin: point, size: Self.size)
+        let frame = NSRect(origin: point, size: currentSize)
         return NSScreen.screens.contains { $0.visibleFrame.intersects(frame) } ? point : nil
     }
+
+    /// The remembered size, clamped so a hand-edited default cannot hide the lyrics.
+    private func savedSize() -> NSSize? {
+        guard let parts = UserDefaults.standard.string(forKey: Self.sizeKey)?.split(separator: ",").compactMap({ Double($0) }),
+              parts.count == 2 else { return nil }
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        return NSSize(width: min(max(parts[0], musicFloatingLyricsMinSize.width), screen.width),
+                      height: min(max(parts[1], musicFloatingLyricsMinSize.height), screen.height))
+    }
+
+    private var currentSize: NSSize { savedSize() ?? Self.defaultSize }
 
     @objc private func moved(_ note: Notification) {
         // QA runs share the app's defaults (`-qaIsolatedData` moves files, not defaults): they leave the place alone.
         guard let panel, !UserDefaults.standard.bool(forKey: "qaIsolatedData") else { return }
         UserDefaults.standard.set("\(Int(panel.frame.minX)),\(Int(panel.frame.minY))", forKey: Self.originKey)
     }
+
+    @objc private func resized(_ note: Notification) {
+        guard let panel, !UserDefaults.standard.bool(forKey: "qaIsolatedData") else { return }
+        UserDefaults.standard.set("\(Int(panel.frame.width)),\(Int(panel.frame.height))", forKey: Self.sizeKey)
+    }
+}
+
+/// Posted by the panel's host after an edge drag changed the panel's size; the window saves it.
+private extension Notification.Name {
+    static let musicFloatingLyricsDidResize = Notification.Name("MusicFloatingLyricsDidResize")
+}
+
+/// Distance from a panel edge, or corner, where a drag resizes rather than moves.
+private let musicFloatingLyricsEdgeInset: CGFloat = 6
+
+/// Below this the two lines stop being readable, so an edge drag clamps here.
+private let musicFloatingLyricsMinSize = NSSize(width: 320, height: 80)
+
+/// The panel edges a press sits within, for resizing instead of moving.
+private struct MusicFloatingLyricsEdges: OptionSet {
+    let rawValue: UInt8
+    static let left = MusicFloatingLyricsEdges(rawValue: 1 << 0)
+    static let right = MusicFloatingLyricsEdges(rawValue: 1 << 1)
+    static let top = MusicFloatingLyricsEdges(rawValue: 1 << 2)
+    static let bottom = MusicFloatingLyricsEdges(rawValue: 1 << 3)
 }
 
 /// The panel's content: a plain `NSHostingView` plus the dragging `isMovableByWindowBackground` never managed — on a
 /// borderless, non-activating panel the press reaches the content view but AppKit doesn't turn it into a window drag,
 /// so the lyrics could not be moved at all (#11931). Move the panel by hand while the pointer travels instead; plain
-/// clicks pass through to SwiftUI untouched, so the lock and close buttons keep working.
+/// clicks pass through to SwiftUI untouched, so the lock and close buttons keep working. A press that starts within a
+/// few points of an edge or corner resizes the panel instead (#11945); the matching resize cursor shows on hover.
 private final class MusicFloatingLyricsHost<Root: View>: NSHostingView<Root> {
-    /// The pointer's last position in screen coordinates; nil while no drag is under way.
+    /// The pointer's last position in screen coordinates; nil while no move drag is under way.
     private var lastDragPoint: NSPoint?
+    /// The edges being dragged, with the frame and pointer the resize started from.
+    private var resize: (edges: MusicFloatingLyricsEdges, frame: NSRect, mouse: NSPoint)?
+    /// Whether a resize cursor is pushed, so mouseUp pops exactly once.
+    private var cursorPushed = false
+    private var trackingArea: NSTrackingArea?
+
+    /// The edges, if any, the press or pointer sits within.
+    private func edges(at event: NSEvent) -> MusicFloatingLyricsEdges {
+        let point = convert(event.locationInWindow, from: nil), bounds = self.bounds
+        var edges = MusicFloatingLyricsEdges()
+        if point.x <= bounds.minX + musicFloatingLyricsEdgeInset { edges.insert(.left) }
+        else if point.x >= bounds.maxX - musicFloatingLyricsEdgeInset { edges.insert(.right) }
+        if point.y <= bounds.minY + musicFloatingLyricsEdgeInset { edges.insert(.bottom) }
+        else if point.y >= bounds.maxY - musicFloatingLyricsEdgeInset { edges.insert(.top) }
+        return edges
+    }
+
+    private static func cursor(for edges: MusicFloatingLyricsEdges) -> NSCursor {
+        if edges.isEmpty { return .arrow }
+        if edges == .left || edges == .right { return .resizeLeftRight }
+        if edges == .top || edges == .bottom { return .resizeUpDown }
+        let corner: NSCursor.FrameResizePosition = edges.contains(.top)
+            ? (edges.contains(.left) ? .topLeft : .topRight) : (edges.contains(.left) ? .bottomLeft : .bottomRight)
+        return .frameResize(position: corner, directions: .all)
+    }
 
     override func mouseDown(with event: NSEvent) {
-        lastDragPoint = NSEvent.mouseLocation
+        let edges = edges(at: event)
+        if edges.isEmpty {
+            lastDragPoint = NSEvent.mouseLocation
+        } else {
+            resize = (edges, window?.frame ?? .zero, NSEvent.mouseLocation)
+            Self.cursor(for: edges).push()
+            cursorPushed = true
+        }
         super.mouseDown(with: event)
     }
 
     override func mouseDragged(with event: NSEvent) {
         super.mouseDragged(with: event)
-        guard let panel = window as? NSPanel, !panel.ignoresMouseEvents, let last = lastDragPoint else { return }
+        guard let panel = window as? NSPanel, !panel.ignoresMouseEvents else { return }
         let now = NSEvent.mouseLocation
-        panel.setFrameOrigin(NSPoint(x: panel.frame.minX + now.x - last.x, y: panel.frame.minY + now.y - last.y))
-        lastDragPoint = now
+        if let resize {
+            var frame = resize.frame
+            let dx = now.x - resize.mouse.x, dy = now.y - resize.mouse.y
+            if resize.edges.contains(.right) { frame.size.width += dx }
+            if resize.edges.contains(.left) { frame.origin.x += dx; frame.size.width -= dx }
+            if resize.edges.contains(.top) { frame.size.height += dy }
+            if resize.edges.contains(.bottom) { frame.origin.y += dy; frame.size.height -= dy }
+            // Keep the two lines readable, and the panel inside the screen it is on.
+            let screen = NSScreen.screens.first { $0.visibleFrame.intersects(panel.frame) }?.visibleFrame
+                ?? NSScreen.main?.visibleFrame ?? frame
+            if frame.size.width < musicFloatingLyricsMinSize.width {
+                if resize.edges.contains(.left) { frame.origin.x -= musicFloatingLyricsMinSize.width - frame.size.width }
+                frame.size.width = musicFloatingLyricsMinSize.width
+            }
+            if frame.size.width > screen.width {
+                if resize.edges.contains(.left) { frame.origin.x -= frame.size.width - screen.width }
+                frame.size.width = screen.width
+            }
+            if frame.size.height < musicFloatingLyricsMinSize.height {
+                if resize.edges.contains(.bottom) { frame.origin.y -= musicFloatingLyricsMinSize.height - frame.size.height }
+                frame.size.height = musicFloatingLyricsMinSize.height
+            }
+            if frame.size.height > screen.height {
+                if resize.edges.contains(.bottom) { frame.origin.y -= frame.size.height - screen.height }
+                frame.size.height = screen.height
+            }
+            panel.setFrame(frame, display: false)
+        } else if let last = lastDragPoint {
+            panel.setFrameOrigin(NSPoint(x: panel.frame.minX + now.x - last.x, y: panel.frame.minY + now.y - last.y))
+            lastDragPoint = now
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
+        let resized = resize?.edges
+        resize = nil
         lastDragPoint = nil
+        if cursorPushed { NSCursor.pop(); cursorPushed = false }
         super.mouseUp(with: event)
-        // A hand-set frame may not post a move; ask the window to save the resting place regardless.
-        if let panel = window {
-            NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: panel)
+        // A hand-set frame may not post a move or the end of a live resize; ask the window to save both regardless.
+        guard let panel = window else { return }
+        NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: panel)
+        if resized != nil {
+            NotificationCenter.default.post(name: .musicFloatingLyricsDidResize, object: panel)
         }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .cursorUpdate, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    // SwiftUI hears the pointer through these too: without them the lock and close buttons would not come and go.
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        Self.cursor(for: edges(at: event)).set()
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        super.cursorUpdate(with: event)
+        Self.cursor(for: edges(at: event)).set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        NSCursor.arrow.set()
     }
 }
 

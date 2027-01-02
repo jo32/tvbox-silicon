@@ -123,3 +123,18 @@ private func site(_ key: String, _ name: String, type: Int, api: String) -> [Str
                                          from: Data(#"{"address":"https://a.example/one.json","enabled":false}"#.utf8))
     #expect(older.directory == nil && !older.enabled)
 }
+
+@Test func sameHostEntriesLeaveOutTheExactAddressAndOtherHosts() {
+    let existing = [
+        SubscriptionEntry(address: "https://example.com/one.json", name: "One"),
+        SubscriptionEntry(address: "https://www.example.com/two.json", name: "Two"),
+        SubscriptionEntry(address: "https://other.example/three.json", name: "Three"),
+        SubscriptionEntry(address: "file:///tmp/four.json", name: "Four"),
+    ]
+    // Another address on the same host (www. or not) is named; the exact address is a refresh, not a
+    // neighbour, and an imported file has no host to share.
+    let added = SubscriptionEntry(address: "https://example.com/five.json")
+    #expect(added.sameHostEntries(in: existing).map(\.name) == ["One", "Two"])
+    #expect(existing[0].sameHostEntries(in: existing).map(\.name) == ["Two"])
+    #expect(existing[3].sameHostEntries(in: existing).isEmpty)
+}

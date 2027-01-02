@@ -528,7 +528,7 @@ private struct ChannelGroups {
     let filtered: [Channel]
 
     init(channels: [Channel], group: String?, query: String, isHidden: (String) -> Bool) {
-        groups = Array(Set(channels.map(\.group))).sorted()
+        groups = LiveLineup.groupOrder(of: channels)
         var hidden: [String] = [], shown: [String] = []
         for value in groups { if isHidden(value) { hidden.append(value) } else { shown.append(value) } }
         hiddenGroups = hidden

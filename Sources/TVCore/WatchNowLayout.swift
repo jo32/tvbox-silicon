@@ -70,7 +70,7 @@ public enum RowOrder {
         saved = Self.normalized(original)
         hidden = Self.hiddenSections(defaults, legacy: legacy ?? defaults)
         if saved != original { defaults.set(saved, forKey: Self.key) }
-        discoverRows = Self.normalized(defaults.stringArray(forKey: Self.discoverKey) ?? []).filter(Self.isSource)
+        discoverRows = Self.normalized(defaults.stringArray(forKey: Self.discoverKey) ?? []).filter { Self.isSource($0) || Self.parseCustom($0) != nil }
     }
 
     /// The profile's switched-off sections. The first read in a profile copies the app-wide switches it had before,
@@ -239,8 +239,18 @@ public enum RowOrder {
         let row = Self.row(site, origin: origin)
         reorderDiscover(discoverRows.contains(row) ? discoverRows.filter { $0 != row } : discoverRows + [row])
     }
+    public func containsDiscoverCustom(_ row: String) -> Bool {
+        let id = Self.identity(row)
+        return discoverRows.contains { Self.identity($0) == id }
+    }
+    /// Adds a category row to Discover after the ones there, or takes it away.
+    public func toggleDiscoverCustom(_ row: String) {
+        guard Self.parseCustom(row) != nil else { return }
+        let id = Self.identity(row)
+        reorderDiscover(containsDiscoverCustom(row) ? discoverRows.filter { Self.identity($0) != id } : discoverRows + [row])
+    }
     public func reorderDiscover(_ rows: [String]) {
-        let next = Self.normalized(rows).filter(Self.isSource)
+        let next = Self.normalized(rows).filter { Self.isSource($0) || Self.parseCustom($0) != nil }
         guard next != discoverRows else { return }
         discoverRows = next
         defaults.set(next, forKey: Self.discoverKey)
@@ -252,6 +262,10 @@ public enum RowOrder {
     /// Rows saved under a subscription's old address, moved to its new one (#982).
     public func moveOrigin(from old: URL, to new: URL) {
         reorderDiscover(discoverRows.map { row in
+            if let custom = Self.parseCustom(row), custom.origin == Self.subscriptionID(old.absoluteString) {
+                return Self.customRow(CustomRow(origin: new.absoluteString, sourceKey: custom.sourceKey,
+                                                kind: custom.kind, value: custom.value, title: custom.title))
+            }
             guard let parts = Self.sourceParts(row), parts[0] == Self.subscriptionID(old.absoluteString) else { return row }
             return Self.sourceRow(origin: new.absoluteString, key: parts[1])
         })
