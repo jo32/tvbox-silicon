@@ -15,7 +15,7 @@ struct PointsGuideView: View {
     private var claim: String { "Yingxia account: \(accounts.account?.id ?? "u_…")" }
 
     private struct Rule: Identifiable {
-        enum Kind { case daily, feedback, fixed, adopted, pullRequest, recap }
+        enum Kind { case daily, feedback, fixed, adopted, pullRequest, recap, layouts }
         let kind: Kind
         let symbol: String
         let tint: Color
@@ -24,6 +24,9 @@ struct PointsGuideView: View {
         let title: String
         let detail: String
         let points: Int
+        /// What stands there when it isn't one number.
+        var worth: String?
+        var shown: String { worth ?? "+\(points.formatted())" }
         var id: Kind { kind }
     }
 
@@ -46,6 +49,9 @@ struct PointsGuideView: View {
             Rule(kind: .recap, symbol: "square.and.arrow.up", tint: .blue, artwork: "k-share-blue", title: L10n.text("Year in Review Shared"),
                  detail: L10n.text("The first time someone opens the link to your Year in Review. Once for each year."),
                  points: rules.recapOpened),
+            Rule(kind: .layouts, symbol: "paintbrush.fill", tint: Color(red: 0.75, green: 0.5, blue: 1), artwork: "k-palette-purple", title: L10n.text("Layouts Sold"),
+                 detail: L10n.text("Publish a layout you made in Sources › Layouts on iPhone or iPad and give it a price. You get all of the points each time someone buys it. What you spend on layouts doesn't lower your place on the leaderboard."),
+                 points: 0, worth: "+10–1,000"),
         ]
     }
 
@@ -64,7 +70,7 @@ struct PointsGuideView: View {
                                     .font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(5)
                             }
                             Spacer(minLength: 32)
-                            Text(verbatim: "+\(item.points.formatted())")
+                            Text(verbatim: item.shown)
                                 .font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(item.tint)
                         }
                         .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
@@ -150,7 +156,7 @@ struct PointsGuideView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(item.title).font(.headline)
                     Spacer(minLength: 8)
-                    Text(verbatim: "+\(item.points.formatted())")
+                    Text(verbatim: item.shown)
                         .font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(item.tint)
                 }

@@ -13,6 +13,8 @@ import TVCore
     var copying: LayoutPick?
     var merging: LayoutPick?
     var trying: LayoutTry?
+    /// About to be paid for.
+    var buying: LayoutStore.Layout?
     /// Just made: said at the foot of the page for a while.
     var duplicated: PlayerLayoutLibrary.Item?
     /// Just published: its link is offered at the foot of the page for a while.
@@ -70,6 +72,8 @@ import TVCore
             withAnimation(.snappy(duration: 0.35)) { self.duplicated = copy }
         }
     }
+    /// Shows what it costs and what there is, with the points as they are now.
+    func buy(_ layout: LayoutStore.Layout) { signedIn { self.buying = layout } }
     func publish(_ item: PlayerLayoutLibrary.Item) { signedIn { self.publishing = item } }
     /// Does it now, or shows where to sign in. Right after a launch the account may not be known yet.
     func signedIn(_ then: @escaping @MainActor () -> Void) {
@@ -93,6 +97,7 @@ private struct LayoutDeskSheets: ViewModifier {
             .sheet(item: $desk.project) { LayoutProjectEditor(draft: $0) }
             .sheet(item: $desk.publishing) { LayoutPublishView(item: $0) { layout in withAnimation(.snappy(duration: 0.35)) { desk.duplicated = nil; desk.published = layout } } }
             .sheet(item: $desk.merging) { LayoutMergeView(pick: $0) }
+            .sheet(item: $desk.buying) { layout in LayoutBuyView(layout: layout) { desk.use(.store($0)) } }
             .modifier(LayoutAlone(pick: desk.alone, shown: Binding(get: { desk.alone != nil }, set: { if !$0 { desk.alone = nil } }), add: { [pick = desk.alone] in desk.merging = pick }, use: { [pick = desk.alone] in if let pick { desk.use(pick, anyway: true) } }))
             .fullScreenCover(item: $desk.trying) { LayoutTryView(pick: $0.pick, page: $0.page) }
             .overlay(alignment: .bottom) {
@@ -172,7 +177,7 @@ struct LayoutMenu: View {
         if let item, item.isOwn {
             Button { desk.edit(item) } label: { Label(L10n.text("Edit"), menuIcon: "square.and.pencil") }
         }
-        Button { desk.trying = .init(pick: pick) } label: { Label(L10n.text("Visual Preview"), menuIcon: "eye") }
+        if !pick.locked { Button { desk.trying = .init(pick: pick) } label: { Label(L10n.text("Visual Preview"), menuIcon: "eye") } }
         // One's own is duplicated; from any other one's own is made.
         if let item, item.isOwn { Button { desk.duplicate(item) } label: { Label(L10n.text("Duplicate Project"), menuIcon: "doc.on.doc") }.accessibilityIdentifier("playerLayouts.duplicate") }
         else if pick.copies { Button { desk.copying = pick } label: { Label(L10n.text("Copy & Edit"), menuIcon: "doc.on.doc") } }
@@ -191,6 +196,77 @@ struct LayoutMenu: View {
         } else if case .store(let layout) = pick, LayoutShop.shared.mine(layout.id) != nil {
             // Published from another device, or removed here since.
             Button(role: .destructive) { desk.takeDown(layout) } label: { Label(L10n.text("Take Down from the Store"), menuIcon: "xmark") }
+        }
+    }
+}
+
+/// What a layout costs, what the viewer has and what is left of it, before it is paid for.
+struct LayoutBuyView: View {
+    @State var layout: LayoutStore.Layout
+    let done: (LayoutStore.Layout) -> Void
+    @State private var paying = false
+    @State private var failure: String?
+    @State private var tall: CGFloat = 420
+    @Environment(\.dismiss) private var dismiss
+    private var points: Account.Points? { AccountStore.shared.account?.points }
+    private var balance: Int { points?.balance ?? 0 }
+    private var missing: Int { max(0, layout.cost - balance) }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    HStack(spacing: 16) {
+                        LayoutPhone(url: layout.shots.first?.url, page: layout.shots.first.flatMap { LayoutProject.Page(rawValue: $0.page) }, width: 72)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(layout.name).font(.title2.weight(.bold)).lineLimit(2)
+                            if let person = layout.person { HStack(spacing: 6) { AudienceAvatar(person: person, size: 20); Text(person.shownName).lineLimit(1) }.font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    VStack(spacing: 0) {
+                        line(L10n.text("Price"), layout.cost)
+                        Divider().padding(.leading, 16)
+                        line(L10n.text("Your Points"), balance)
+                        if missing == 0 { Divider().padding(.leading, 16); line(L10n.text("Left After"), balance - layout.cost) }
+                    }.background(.primary.opacity(0.06), in: .rect(cornerRadius: 20, style: .continuous))
+                    VStack(spacing: 12) {
+                        if missing > 0 {
+                            Text(L10n.text("You need %lld more points.", missing)).font(.headline)
+                            RouteLink { PointsGuideView(offersSignIn: false) } label: { Text(L10n.text("How Points Work")).font(.headline).foregroundStyle(Brand.onAccent).frame(maxWidth: .infinity, minHeight: 50).background(Brand.accent, in: Capsule()) }.buttonStyle(.plain)
+                        } else {
+                            Button(action: pay) {
+                                HStack(spacing: 8) { if paying { ProgressView().tint(MemberCard.ink) } else { Image(systemName: "star.fill").font(.subheadline) }; Text(L10n.text("Buy and Use")) }
+                                    .font(.headline).foregroundStyle(MemberCard.ink).frame(maxWidth: .infinity, minHeight: 50).background(MemberCard.gold, in: Capsule())
+                            }.buttonStyle(.plain).disabled(paying).accessibilityIdentifier("playerLayouts.pay")
+                        }
+                        if let failure { Text(failure).font(.subheadline).foregroundStyle(Brand.rose).multilineTextAlignment(.center).accessibilityIdentifier("playerLayouts.buyFailure") }
+                        Text(L10n.text("All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change.")).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                }.padding(20).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .navigationTitle(L10n.text("Buy Layout")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(paying) } }
+        }
+        .presentationDetents([.height(tall + 70), .large]).interactiveDismissDisabled(paying)
+        .task { await AccountStore.shared.refresh() }
+    }
+    private func line(_ name: String, _ points: Int) -> some View {
+        HStack { Text(name); Spacer(); Image(systemName: "star.fill").font(.caption).foregroundStyle(MemberCard.gold); Text(points.formatted()).fontWeight(.semibold).monospacedDigit().contentTransition(.numericText()) }
+            .padding(.horizontal, 16).frame(minHeight: 50).accessibilityElement(children: .combine)
+    }
+    private func pay() {
+        paying = true; failure = nil
+        Task {
+            do { try await LayoutShop.shared.buy(layout); UINotificationFeedbackGenerator().notificationOccurred(.success); dismiss(); done(layout) }
+            catch is CancellationError {}
+            catch {
+                failure = error.localizedDescription
+                // The new price is shown before anything is paid.
+                if case .priceChanged = error as? LayoutStore.Failure, let now = try? await LayoutStore.layout(layout.id) { withAnimation(.snappy(duration: 0.3)) { layout = now } }
+                await AccountStore.shared.refresh()
+            }
+            paying = false
         }
     }
 }
@@ -360,7 +436,7 @@ struct LayoutDetailPage: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 26) {
                     head.padding(.horizontal, 24)
-                    LayoutStage3(pick: pick, phone: min(max(width * 0.58, 180), 270), shown: $shown, tapped: { desk.trying = .init(pick: pick, page: $0) }) { url = $0 }
+                    LayoutStage3(pick: pick, phone: min(max(width * 0.58, 180), 270), shown: $shown, tapped: pick.locked ? nil : { desk.trying = .init(pick: pick, page: $0) }) { url = $0 }
                 }
                 .padding(.top, 12).padding(.bottom, 40)
                 .environment(\.colorScheme, .dark)
@@ -426,6 +502,8 @@ struct LayoutDetailPage: View {
     private struct Act { let title: String, symbol: String, id: String, run: () -> Void }
     /// Beside Use, what else can be done with it, in the order it is shown.
     private var acts: [Act] {
+        // Only its pictures can be seen before it is bought.
+        guard !pick.locked else { return [] }
         var all = [Act(title: L10n.text("Visual Preview"), symbol: "play.fill", id: "playerLayouts.try") { desk.trying = .init(pick: pick, page: shown) }]
         if let item = pick.item, item.isOwn {
             all.append(Act(title: L10n.text("Edit"), symbol: "pencil", id: "playerLayouts.edit") { desk.edit(item) })
@@ -444,7 +522,13 @@ struct LayoutDetailPage: View {
             ForEach(Array(stride(from: beside, to: acts.count, by: 2)), id: \.self) { first in HStack(spacing: 10) { ForEach(acts[first..<first + 2], id: \.id, content: button) } }
         }
     }
-    private var use: some View {
+    @ViewBuilder private var use: some View {
+        if pick.locked, let layout {
+            Button { desk.buy(layout) } label: { HStack(spacing: 7) { Image(systemName: "star.fill").font(.subheadline); Text(L10n.text("Buy for %lld Points", layout.cost)).monospacedDigit() } }
+                .buttonStyle(LayoutButtonStyle(fills: true)).accessibilityIdentifier("playerLayouts.buy")
+        } else { useIt }
+    }
+    private var useIt: some View {
         Button { desk.use(pick) } label: { HStack(spacing: 8) { if desk.busy == pick.id { ProgressView().tint(.black) } else if pick.inUseWhole { Image(systemName: "checkmark") }; Text(L10n.text(pick.inUseWhole ? "In Use" : "Use")) } }
             .buttonStyle(LayoutButtonStyle(fills: true)).disabled(pick.inUseWhole && desk.busy == nil).accessibilityIdentifier("playerLayouts.use")
     }
@@ -468,6 +552,7 @@ struct LayoutDetailPage: View {
             if let layout {
                 HStack(spacing: 0) {
                     if layout.uses > 0 { fact(layout.uses.formatted(.number.notation(.compactName)), L10n.text("People Use It")) }
+                    if isMine, let sold = layout.sold ?? LayoutShop.shared.mine(layout.id)?.sold, sold > 0 { fact(sold.formatted(.number.notation(.compactName)), L10n.text("Sold")) }
                     if layout.likes > 0 { fact(layout.likes.formatted(.number.notation(.compactName)), L10n.text("Likes")) }
                     fact("\(layout.version)", L10n.text("Version"))
                     fact(Date(timeIntervalSince1970: layout.updated > 1e11 ? layout.updated / 1000 : layout.updated).formatted(.dateTime.month(.abbreviated).day()), L10n.text("Updated"))
@@ -692,6 +777,10 @@ struct LayoutPublishView: View {
     @State private var notes = ""
     @State private var tags: Set<String> = []
     @State private var copies = true
+    @State private var sells = false
+    @State private var price = 50
+    @FocusState private var pricing: Bool
+    private static let usual = [20, 50, 100, 200, 500]
     @State private var cover: LayoutProject.Page?
     /// Some of the pages, in the order they were picked, instead of the whole project.
     @State private var parts = false
@@ -718,10 +807,11 @@ struct LayoutPublishView: View {
     private var shots: [LayoutProject.Page: URL] { key.flatMap { LayoutShots.shared.taken[$0] } ?? [:] }
     private var problems: [LayoutProject.Page: String] { key.flatMap { LayoutShots.shared.failures[$0] } ?? [:] }
     private var pages: [LayoutProject.Page] { project.map(LayoutShots.pages) ?? [] }
-    private var ready: Bool { (parts ? !chosen.isEmpty : !taking && !shots.isEmpty) && !sending && !title.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var ready: Bool { (parts ? !chosen.isEmpty : !taking && !shots.isEmpty) && !sending && !title.trimmingCharacters(in: .whitespaces).isEmpty && (!sells || LayoutStore.prices.contains(price)) }
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { form in
             Form {
                 if pages.count > 1 {
                     Picker(L10n.text("What to Publish"), selection: $parts.animation(.smooth(duration: 0.3))) { Text(L10n.text("Whole Project")).tag(false); Text(L10n.text("Some Pages")).tag(true) }
@@ -758,8 +848,9 @@ struct LayoutPublishView: View {
                         }
                     }.padding(.vertical, 4)
                 } header: { Text(L10n.text("Tags")) }
+                selling
                 Section {
-                    if parts {
+                    if sells { EmptyView() } else if parts {
                         Label { Text(L10n.text("People can add these pages to a project of their own. Before they do, they are warned that it can break pages that work now.")) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                             .font(.subheadline).accessibilityIdentifier("playerLayouts.partsWarning")
                     } else { Toggle(L10n.text("Let others make their own from it"), isOn: $copies) }
@@ -770,6 +861,10 @@ struct LayoutPublishView: View {
             .formStyle(.grouped)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) { status }
+            // A number pad over the price would hide what is typed.
+            .onChange(of: pricing) { if pricing { Task { try? await Task.sleep(for: .seconds(0.35)); withAnimation(.smooth(duration: 0.3)) { form.scrollTo("price", anchor: UnitPoint(x: 0.5, y: 0.25)) } } } }
+            .contentMargins(.bottom, pricing ? 340 : nil, for: .scrollContent)
+            }
             .navigationTitle(L10n.text(known == nil ? "Publish Layout" : "Update in the Store")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() }.disabled(sending) }
@@ -779,6 +874,7 @@ struct LayoutPublishView: View {
         .interactiveDismissDisabled(sending)
         .task {
             fill(); copies = known?.copies ?? true
+            if let cost = known?.cost, cost > 0 { sells = true; price = cost }
             guard let project = PlayerLayoutLibrary.shared.project(of: item.id) else { failure = PlayerLayoutError.unreadable.errorDescription; return }
             self.project = project
             let taken = await LayoutShots.shared.take(project, dark: scheme == .dark, store: store)
@@ -786,6 +882,30 @@ struct LayoutPublishView: View {
             taking = false
         }
         .onChange(of: only) { fill() }
+    }
+    /// What it costs: free, or a price to pick or type.
+    private var selling: some View {
+        Section {
+            Toggle(L10n.text("Sell for Points"), isOn: $sells.animation(.smooth(duration: 0.3))).disabled(sending).accessibilityIdentifier("playerLayouts.sells")
+            if sells {
+                HStack(spacing: 10) {
+                    Image(systemName: "star.fill").font(.title2).foregroundStyle(MemberCard.gold)
+                    TextField(L10n.text("Price"), value: $price, format: .number).keyboardType(.numberPad).focused($pricing).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit().accessibilityIdentifier("playerLayouts.price")
+                    Text(L10n.text("Points")).foregroundStyle(.secondary)
+                }.listRowSeparator(.hidden, edges: .bottom).id("price")
+                HStack(spacing: 8) {
+                    ForEach(Self.usual, id: \.self) { one in
+                        Button { pricing = false; UISelectionFeedbackGenerator().selectionChanged(); withAnimation(.snappy(duration: 0.25)) { price = one } } label: { Text(one.formatted()).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(price == one ? AnyShapeStyle(MemberCard.ink) : AnyShapeStyle(.primary)).frame(maxWidth: .infinity, minHeight: 36).background(price == one ? AnyShapeStyle(MemberCard.gold) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule()) }
+                            .buttonStyle(.plain).accessibilityAddTraits(price == one ? .isSelected : [])
+                    }
+                }.padding(.vertical, 4)
+            }
+        } footer: {
+            if sells {
+                if LayoutStore.prices.contains(price) { Text(L10n.text("You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold.", price)) }
+                else { Text(L10n.text("A layout can cost %lld to %lld points.", LayoutStore.prices.lowerBound, LayoutStore.prices.upperBound)).foregroundStyle(Brand.rose) }
+            }
+        }
     }
     private func pick(_ page: LayoutProject.Page) {
         UISelectionFeedbackGenerator().selectionChanged()
@@ -822,10 +942,10 @@ struct LayoutPublishView: View {
     private func send() {
         guard let project else { return }
         let only = only, order = parts ? chosen : pages.filter { $0 == cover } + pages.filter { $0 != cover }, key = LayoutProject.storeKey(item.id, only: only)
-        typing = false
+        typing = false; pricing = false
         withAnimation(.snappy(duration: 0.3)) { sending = true; step = nil; failure = nil }
         var listing = LayoutStore.Listing()
-        listing.title = title.trimmingCharacters(in: .whitespaces); listing.summary = summary; listing.notes = notes; listing.tags = tags.sorted(); listing.copies = parts || copies; listing.copyOf = item.copyOf
+        listing.title = title.trimmingCharacters(in: .whitespaces); listing.summary = summary; listing.notes = notes; listing.tags = tags.sorted(); listing.copies = parts || copies; listing.copyOf = item.copyOf; listing.price = sells ? price : 0
         Task {
             do {
                 var sent = project, pictures = shots

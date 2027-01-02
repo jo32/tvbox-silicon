@@ -28,6 +28,7 @@ struct PlayerLayoutsView: View {
                 notices
                 mine
                 if !shop.published.isEmpty { published }
+                if !shop.bought.isEmpty { bought }
                 if !shop.themes.isEmpty { themes }
                 store
                 make
@@ -128,6 +129,7 @@ struct PlayerLayoutsView: View {
                                 HStack(spacing: 12) {
                                     Label(layout.uses.formatted(.number.notation(.compactName)), systemImage: "arrow.down.circle").accessibilityLabel(L10n.text("People Use It") + " \(layout.uses)")
                                     Label(layout.likes.formatted(.number.notation(.compactName)), systemImage: "heart").accessibilityLabel(L10n.text("Likes") + " \(layout.likes)")
+                                    if let income = layout.income, income > 0 { Label("+" + income.formatted(.number.notation(.compactName)), systemImage: "star.fill").foregroundStyle(MemberCard.gold).accessibilityLabel(L10n.text("Sold %lld times for %lld points", layout.sold ?? 0, income)) }
                                     if layout.hidden == true { Label(L10n.text("Hidden"), systemImage: "eye.slash").foregroundStyle(.orange) }
                                 }.font(.footnote.weight(.medium)).foregroundStyle(.secondary).labelStyle(.titleAndIcon).padding(.horizontal, 4)
                             }.frame(width: 172)
@@ -138,6 +140,21 @@ struct PlayerLayoutsView: View {
             }
             .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
         }.accessibilityElement(children: .contain).accessibilityIdentifier("playerLayouts.published")
+    }
+    /// What the viewer paid for, to take in again on any of their devices.
+    private var bought: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            title(L10n.text("Bought"))
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 14) {
+                    ForEach(shop.bought) { layout in
+                        let pick = LayoutPick.store(layout)
+                        RouteLink { LayoutDetailPage(pick) } label: { LayoutCard(pick: pick).frame(width: 172) }.buttonStyle(.plain).contextMenu { LayoutMenu(pick: pick, desk: desk) }
+                    }
+                }.scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
+        }.accessibilityElement(children: .contain).accessibilityIdentifier("playerLayouts.bought")
     }
     private var themes: some View {
         VStack(alignment: .leading, spacing: 14) {

@@ -28,7 +28,7 @@ struct LayoutMergeView: View {
     /// The viewer's own that `pick` can go into, and the one in use when it is someone else's: of that a duplicate takes it.
     static func targets(_ pick: LayoutPick) -> [PlayerLayoutLibrary.Item] {
         let library = PlayerLayoutLibrary.shared
-        return pick.copies ? library.items.filter { ($0.isOwn || $0.id == library.chosen && LayoutPick.mine($0).copies) && $0.id != pick.item?.id } : []
+        return pick.mixes && !pick.locked ? library.items.filter { ($0.isOwn || $0.id == library.chosen && LayoutPick.mine($0).copies) && $0.id != pick.item?.id } : []
     }
     /// The layout in use when `pick`, a page or a few, would put other pages of it back to standard if it were used by itself.
     static func losing(_ pick: LayoutPick) -> PlayerLayoutLibrary.Item? {

@@ -121,10 +121,14 @@ public struct Account: Codable, Sendable, Equatable {
         public var adjusted: Int
         /// For pages of the person's years that someone opened.
         public var recaps: Int
+        /// Points from layouts sold, and for layouts bought.
+        public var sold: Int, spent: Int
+        /// What can be spent. `total` doesn't fall by spending. A server from before sends none.
+        public var balance: Int
         public var rules: Rules
 
         private enum CodingKeys: String, CodingKey {
-            case total, days, sent, fixed, adopted, pullRequests, pullRequestsSmall, adjusted, recaps, rules
+            case total, days, sent, fixed, adopted, pullRequests, pullRequestsSmall, adjusted, recaps, sold, spent, balance, rules
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -138,6 +142,9 @@ public struct Account: Codable, Sendable, Equatable {
             try values.encode(pullRequestsSmall, forKey: .pullRequestsSmall)
             try values.encode(adjusted + recaps, forKey: .adjusted)  // As the server sends it: the account is kept and read again.
             try values.encode(recaps, forKey: .recaps)
+            try values.encode(sold, forKey: .sold)
+            try values.encode(spent, forKey: .spent)
+            try values.encode(balance, forKey: .balance)
             try values.encode(rules, forKey: .rules)
         }
 
@@ -151,6 +158,9 @@ public struct Account: Codable, Sendable, Equatable {
             pullRequests = try values.decode(Int.self, forKey: .pullRequests)
             pullRequestsSmall = try values.decodeIfPresent(Int.self, forKey: .pullRequestsSmall) ?? 0
             recaps = try values.decodeIfPresent(Int.self, forKey: .recaps) ?? 0
+            sold = try values.decodeIfPresent(Int.self, forKey: .sold) ?? 0
+            spent = try values.decodeIfPresent(Int.self, forKey: .spent) ?? 0
+            balance = try values.decodeIfPresent(Int.self, forKey: .balance) ?? total
             // The server counts them in `adjusted` too, for the apps from before.
             adjusted = try values.decode(Int.self, forKey: .adjusted) - recaps
             rules = try values.decode(Rules.self, forKey: .rules)
