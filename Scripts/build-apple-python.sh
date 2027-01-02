@@ -17,11 +17,11 @@ case "$TARGET" in
   tvos-simulator) FAMILY=tvOS; PLATFORM=appletvsimulator; SLICE=tvos-arm64_x86_64-simulator ;;
   *) echo "Usage: $0 [ios|ios-simulator|tvos|tvos-simulator]" >&2; exit 2 ;;
 esac
-VERSION=3.14; SUPPORT=b13
+VERSION=3.14; SUPPORT=b16
 MINIMUM_OS=17.0  # the apps' deployment target in project.yml
 case "$FAMILY" in
-  iOS) SHA256=ce1c68affa1cbd9c5611a0f4a013e412f14a760cf22c6bb58cfb4d893073bd45 ;;
-  tvOS) SHA256=72380111fcf9362b587b30e1fdf31df4ca8d6d0f72f46054eb7e3673d61f44d1 ;;
+  iOS) SHA256=6325ff19b7ec06d0d90b882903d24000ff6935f1e8936674a100c6115cca26f2 ;;
+  tvOS) SHA256=42388683d5951bbe665c71507e90dc470fbd11226e000a5a8bed65f54638f22a ;;
 esac
 # Bytecode and the libraries' tags must match the embedded interpreter's minor version.
 HOST_PYTHON="${HOST_PYTHON:-$(command -v python$VERSION || true)}"
