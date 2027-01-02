@@ -237,9 +237,15 @@ struct WatchNowPhonePage: View {
         case .recommendations: RecommendationsView(config: config, rails: true)
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
-            if !store.homeFavorites.isEmpty {
-                WatchNowPhoneShelf(title: store.homeFavoritesTitle, action: { openSection(.favorites) }) {
-                    ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
+            if !store.homeFavoriteCards.isEmpty {
+                WatchNowPhoneShelf(title: store.homeFavoritesTitle, action: { openSection(store.homeFavoritesSection) }) {
+                    ForEach(Array(store.homeFavoriteCards.prefix(20))) { one in
+                        switch one {
+                        case .saved(let item): WatchNowPhoneFavorite(item: item)
+                        case .movie(let title): DiscoverFavoriteLink(title: title) { WatchNowPhoneCover(title: ContentText.display(title.name), detail: title.year.map(String.init) ?? "", poster: title.poster) }
+                        case .series(let show): DiscoverFavoriteLink(title: show) { WatchNowPhoneCover(title: ContentText.display(show.name), detail: show.year.map(String.init) ?? "", poster: show.poster) }
+                        }
+                    }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
             }

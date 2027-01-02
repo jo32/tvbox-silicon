@@ -130,3 +130,33 @@ public struct FollowedTitle: Codable, Hashable, Sendable, Identifiable {
         return true
     }
 }
+
+/// One cover in Watch Now's Favorites row: a favorite of a source, or a title favorited in Discover (#11881).
+public enum HomeFavorite: Identifiable, Sendable {
+    case saved(FavoriteItem)
+    case movie(FollowedTitle)
+    case series(FollowedShow)
+
+    public var id: String {
+        switch self {
+        case .saved(let item): item.id
+        case .movie(let title): "discover|" + title.key
+        case .series(let show): "discover|" + show.key
+        }
+    }
+
+    /// The lists take turns, each newest first: none of them knows when something was added, and one after the other the
+    /// last would never be seen. A title also saved from a source shows once, as the source's.
+    public static func row(_ saved: [FavoriteItem], movies: [FollowedTitle], series: [FollowedShow]) -> [HomeFavorite] {
+        let names = Set(saved.compactMap { item -> String? in
+            switch item {
+            case .video(let video): video.videoName
+            case .episode(let episode): episode.video.videoName
+            default: nil
+            }
+        })
+        let lists: [[HomeFavorite]] = [saved.map { .saved($0) }, movies.filter { !names.contains($0.name) }.map { .movie($0) },
+                                       series.filter { !names.contains($0.name) }.map { .series($0) }]
+        return (0..<(lists.map(\.count).max() ?? 0)).flatMap { place in lists.compactMap { place < $0.count ? $0[place] : nil } }
+    }
+}
