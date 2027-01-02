@@ -5072,6 +5072,8 @@
 "Mini Progress Bar" = "ミニ進行状況バー";
 "Time Beside the Progress Bar" = "再生バーの両端に時間を表示";
 "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全画面では、再生した時間と残り時間を再生バーの左右に表示します。「新しいプレーヤーコントロール」が必要です。";
+"Show Finish Time" = "終了時刻を表示";
+"The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls." = "再生バーの時間に、現在の速度で終わる時刻も表示します（例：→ 21:45）。新しいプレーヤーコントロールが必要です。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
 "Turn Holidays off to hide all of it." = "「祝日」をオフにすると、すべて非表示になります。";
 "Return to Video Page at End" = "再生終了後に詳細ページへ戻る";
