@@ -26,6 +26,8 @@ const STRINGS = {
     "zh-Hant": "適用於 iPhone 與 iPad，需要最新版映匣。使用前可以先在 App 裡預覽。",
     "zh-Hans": "适用于 iPhone 和 iPad，需要最新版映匣。使用前可以先在 App 里预览。",
   },
+  albums: { en: "Albums in the preview", ja: "プレビューのアルバム", ko: "미리보기에 쓰인 앨범", "zh-Hant": "預覽中的專輯", "zh-Hans": "预览中的专辑" },
+  resized: { en: "covers made smaller", ja: "カバーは縮小", ko: "커버 크기 줄임", "zh-Hant": "封面已縮小", "zh-Hans": "封面已缩小" },
   live: { en: "Live preview: tap, swipe and play", ja: "ライブプレビュー：タップ、スワイプ、再生", ko: "라이브 미리보기: 탭하고 밀고 재생하세요", "zh-Hant": "即時預覽：可以點按、滑動和播放", "zh-Hans": "实时预览：可以点按、滑动和播放" },
   price: { en: "{n} points", ja: "{n} ポイント", ko: "{n}포인트", "zh-Hant": "{n} 積分", "zh-Hans": "{n} 积分" },
   pro: { en: "Only for Pro members", ja: "Proメンバー限定", ko: "Pro 회원 전용", "zh-Hant": "僅限 Pro 會員", "zh-Hans": "仅限 Pro 会员" },
@@ -58,6 +60,16 @@ const PAGES: Record<string, Record<Lang, string>> = {
   books: { en: "Novels", ja: "小説", ko: "소설", "zh-Hant": "小說", "zh-Hans": "小说" },
 };
 
+// The albums of src/layouts/songs.ts, all CC BY 4.0: what, by whom, whose cover, where.
+const ALBUMS = [
+  ["Let Yourself Be Huge", "Cloudkicker", "Three Bears Design", "https://cloudkicker.bandcamp.com/album/let-yourself-be-huge"],
+  ["Slam Funk", "Broke For Free", "", "https://brokeforfree.bandcamp.com/album/slam-funk"],
+  ["Unending", "Cloudkicker", "Suruchi, Charlie Wagers", "https://cloudkicker.bandcamp.com/album/unending"],
+  ["The Wake", "Josh Woodward", "", "https://joshwoodward.bandcamp.com/album/the-wake"],
+  ["Cylinders", "Chris Zabriskie", "Patrick Scott Bell", "https://chriszabriskie.bandcamp.com/album/cylinders"],
+  ["Library Songs 6", "Scott Buckley", "", "https://scottbuckley.bandcamp.com/album/library-songs-6"],
+];
+
 const CSS = `
 .ly{position:relative;border-radius:32px;overflow:hidden;background:#29292b;color:#fff;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:8px;align-items:center;isolation:isolate}
 .ly .glow{position:absolute;inset:-25%;width:150%;height:150%;object-fit:cover;filter:blur(70px) saturate(1.25);z-index:-2}
@@ -89,8 +101,8 @@ const CSS = `
 .ly.one .about{font-size:19px;max-width:400px}
 .ly.one .hint{max-width:360px}
 .ly.one .row{justify-content:center;padding:44px 40px 36px}
-/* The light of the first sample song, which the preview opens with: a dark layout would leave the card black. */
-.ly.one:has(.live)::before{background:radial-gradient(75% 95% at 76% 48%,rgba(92,98,214,.62),rgba(70,74,170,.22) 55%,transparent),linear-gradient(90deg,rgba(0,0,0,.45),rgba(0,0,0,.2))}
+/* The light of the first song, which the preview opens with: a dark layout would leave the card black. */
+.ly.one:has(.live)::before{background:radial-gradient(75% 95% at 76% 48%,rgba(226,132,98,.6),rgba(150,70,82,.26) 55%,transparent),linear-gradient(90deg,rgba(0,0,0,.45),rgba(0,0,0,.2))}
 .ly .cost+.cost{margin-left:8px}
 .ly .cost{display:inline-flex;align-items:center;gap:6px;margin-top:20px;padding:6px 14px;border-radius:99px;background:linear-gradient(100deg,#f8dc8f,#c98f2e);color:#3a2606;font-size:15px;font-weight:700}
 .ly figcaption{margin-top:14px;font-size:15px;font-weight:600;opacity:.88}
@@ -98,6 +110,8 @@ const CSS = `
 .lf dt{color:var(--sub);font-size:14px}
 .lf dd{margin:0;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .lf div{display:flex;flex-direction:column-reverse}
+.lc{margin:28px 0 0;color:var(--sub);font-size:13px;line-height:1.6;max-width:760px}
+.lc a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .lp{margin:0;color:var(--sub);font-size:17px}
 @media (max-width:820px){
   .ly{grid-template-columns:minmax(0,1fr);border-radius:26px;gap:0}
@@ -107,7 +121,7 @@ const CSS = `
   .ly .btn.big{width:100%}
   .ly .hint{max-width:none}
   .ly.one{grid-template-columns:minmax(0,1fr)}
-  .ly.one:has(.live)::before{background:radial-gradient(130% 60% at 50% 68%,rgba(92,98,214,.6),rgba(70,74,170,.2) 60%,transparent)}
+  .ly.one:has(.live)::before{background:radial-gradient(130% 60% at 50% 68%,rgba(226,132,98,.58),rgba(150,70,82,.24) 60%,transparent)}
   .ly.one .say{padding:28px 22px 0}
   .ly.one h1{font-size:38px}
   .ly.one .about{font-size:17px;max-width:none}
@@ -135,6 +149,7 @@ export function layoutPage(layout: SharedLayout, lang: Lang, t: Tools) {
   const first = live ? `<figure class="live"><div class="phone"><img src="${esc(live.url)}" alt="${esc(pageName(live.page))}"><iframe src="/l/${esc(layout.id.replace(/^l-/, ""))}/live" sandbox="allow-scripts" title="${esc(STRINGS.live[lang])}" tabindex="-1"></iframe></div><figcaption>${esc(STRINGS.live[lang])}</figcaption></figure>` : "";
   const phones = first + shots.filter((shot) => shot !== live).map((shot, index) =>
     `<figure${shot.page === "player" ? ' class="side"' : ""}><img src="${esc(shot.url)}" alt="${esc(pageName(shot.page))}"${index > 2 ? ' loading="lazy"' : ""}><figcaption aria-hidden="true">${esc(pageName(shot.page))}</figcaption></figure>`).join("");
+  const credits = `<p class="lc">${esc(STRINGS.albums[lang])}: ${ALBUMS.map(([album, artist, art, url]) => `<a href="${url}" rel="noopener">${esc(album)}</a>, ${esc(artist)}${art ? ` (${esc(art)})` : ""}`).join(" · ")}. <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener">CC BY 4.0</a>, ${esc(STRINGS.resized[lang])}.</p>`;
   const body = `
 <div class="ly${shots.length === 1 ? " one" : ""}">${shots[0] ? `<img class="glow" src="${esc(shots[0].url)}" alt="">` : ""}
   <div class="say"><p class="kind">${esc(STRINGS.kind[lang])}</p><h1>${esc(title)}</h1>${byline}
@@ -144,7 +159,7 @@ export function layoutPage(layout: SharedLayout, lang: Lang, t: Tools) {
   <div class="row" tabindex="0" role="region" aria-label="${esc(STRINGS.pages[lang])}">${phones}</div>
 </div>
 <dl class="lf">${layout.uses > 0 ? fact(number.format(layout.uses), STRINGS.uses[lang]) : ""}${layout.likes > 0 ? fact(number.format(layout.likes), STRINGS.likes[lang]) : ""}${fact(String(layout.version), STRINGS.version[lang])}${fact(t.date(layout.updated), STRINGS.updated[lang])}</dl>
-<section><h2>${esc(STRINGS.pages[lang])}</h2><p class="lp">${esc(layout.pages.map(pageName).filter(Boolean).join(" · "))}</p></section>
+<section><h2>${esc(STRINGS.pages[lang])}</h2><p class="lp">${esc(layout.pages.map(pageName).filter(Boolean).join(" · "))}</p>${live ? credits : ""}</section>
 ${t.cta()}`;
   return { title: fill(person ? STRINGS.title[lang] : STRINGS.own[lang], { title, name }), description: about || layout.pages.map(pageName).filter(Boolean).join(" · "), image: shots[0]?.url ?? "", css: CSS, body, script: live ? SCRIPT : undefined };
 }

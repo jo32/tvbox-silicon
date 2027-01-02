@@ -1,13 +1,13 @@
 // A layout's music player, running in a browser: the page of a shared layout (worker/layout.ts) has it in a phone. The scripts are the
 // ones the app runs, by people nobody knows, so worker/layout.ts serves this in a frame with an origin of its own and no network; what
-// the app would do for them is done here, with made-up songs and no sound.
+// the app would do for them is done here, with a few songs (songs.ts) and no sound.
 import { canvas, listen } from "./host";
 import * as THREE from "three/webgpu";
 import "../pages/native";
 import { allow, link } from "../pages/link";
 import "../../../Sources/TVCore/ScriptAssets/player/prelude.js";
 import { icon } from "./icons";
-import { cover, SONGS } from "./songs";
+import { cover, LINES, SONGS } from "./songs";
 import { make, press, square, view, type Made, type Node } from "./views";
 
 type Answer = { view: unknown; commands: { name: string; value?: number; text?: string }[]; asks: { key: string }[]; run: number };
@@ -65,7 +65,7 @@ const button = (name: string, size: number, label: string, action: () => void, s
   return { el, w: false, h: false, solid: true };
 };
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-const line = () => { const { lines, duration } = song(); return Math.min(lines.length * 3 - 1, Math.floor((position / duration) * lines.length * 3)); };
+const lines = LINES[given.language] ?? LINES.en, line = () => { const { duration } = song(); return Math.min(lines.length * 3 - 1, Math.floor((position / duration) * lines.length * 3)); };
 function spread(...list: Made[]): Made { const el = make("div", "display:flex;align-items:center;justify-content:space-evenly"); el.append(...list.map((one) => one.el)); return { el, w: true, h: false }; }
 
 function scrubber(): Made {
@@ -83,7 +83,7 @@ function scrubber(): Made {
   return { el, w: true, h: false };
 }
 function lyrics(): Made {
-  const el = make("div", "overflow-y:auto;min-height:0;mask:linear-gradient(#0000,#000 12%,#000 82%,#0000)"), { lines } = song(), all = [...lines, ...lines, ...lines];
+  const el = make("div", "overflow-y:auto;min-height:0;mask:linear-gradient(#0000,#000 12%,#000 82%,#0000)"), all = [...lines, ...lines, ...lines];
   el.append(make("div", "height:22%"), ...all.map((text, i) => { const one = make("button", "display:block;text-align:start;width:100%;padding:9px 0;font-size:26px;line-height:1.22;font-weight:700;transition:opacity .3s", text); press(one, () => run("seek", ((i + 0.05) / all.length) * song().duration)); return one; }), make("div", "height:45%"));
   let shown = -1;
   const show = () => {
@@ -143,7 +143,7 @@ function part(name: string, o: Record<string, any>): Made | null {
     case "Lyrics": return lyrics();
     case "Queue": return queue();
     case "LyricLine": case "section lyrics": {
-      const el = make("button", "padding:12px 0;font-size:16px;font-weight:600;opacity:.8"), show = () => { const { lines } = song(); el.textContent = lines[line() % lines.length]; };
+      const el = make("button", "padding:12px 0;font-size:16px;font-weight:600;opacity:.8"), show = () => { el.textContent = lines[line() % lines.length]; };
       press(el, () => run("show", undefined, "lyrics")); follow.push(show); show();
       const made: Made = { el, w: name !== "LyricLine", h: false };
       return made;
