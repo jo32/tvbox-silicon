@@ -185,13 +185,15 @@ public final class ErrorReports: @unchecked Sendable {
     /// Changes this launch's context and, while it is on screen, saves it with fresh memory figures.
     private func note(kinds: KindsSample = .never, _ change: (inout QuitContext) -> Void) {
         let memory = Self.memory()
-        let wanted = kinds == .always || (kinds == .whenLarge && (memory.footprint ?? 0) >= Self.kindsFootprint)
-        let held = wanted && lock.withLock({ sampler != nil }) ? MemoryKinds.sample() : nil
+        let space = Self.addressSpace(), tight = space.map { QuitContext.tight($0.used, of: $0.limit) } ?? false
+        let wanted = kinds == .always || (kinds == .whenLarge && ((memory.footprint ?? 0) >= Self.kindsFootprint || tight))
+        let held = wanted && lock.withLock({ sampler != nil }) ? MemoryKinds.walk() : nil
         lock.withLock {
             change(&context)
             guard sampler != nil else { return }
             context.footprint = memory.footprint; context.available = memory.available
-            if kinds != .never { context.kinds = held }
+            context.space = space?.used; context.spaceLimit = space?.limit
+            if kinds != .never { context.kinds = held?.held; context.reserved = tight ? held?.reserved : nil }
             context.saved = Int(Date().timeIntervalSince1970)
             if let data = try? JSONEncoder().encode(context) { contextWriter.async { self.contextStore.set(data, forKey: Self.contextKey) } }
         }
@@ -212,6 +214,19 @@ public final class ErrorReports: @unchecked Sendable {
         #else
         return (footprint, nil)
         #endif
+    }
+
+    /// Megabytes of address space: how much this process has set aside, and how much the system gives it. iPhones, iPads
+    /// and Apple TVs give an app only a few GB, and the plugin engines set aside far more than they use: an iPhone XR with
+    /// 1.4 GB of memory left could not grow a buffer, and the app was ended (349f34c3057f, 62b81bf131df, 63505cbdf568).
+    static func addressSpace() -> (used: Int, limit: Int)? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        guard result == KERN_SUCCESS, info.max_address > info.min_address else { return nil }
+        return (Int(info.virtual_size / 1_048_576), Int((info.max_address - info.min_address) / 1_048_576))
     }
 
     /// This installed copy of the app: where it is installed (a new folder for each install and update) and when its
