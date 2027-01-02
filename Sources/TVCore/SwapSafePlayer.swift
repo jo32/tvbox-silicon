@@ -9,8 +9,10 @@ public final class SwapSafePlayer: AVQueuePlayer, @unchecked Sendable {
     /// Item changes holding `swapping`; read and written only while it is held.
     private nonisolated(unsafe) var changes = 0
 
-    /// Waits half a second at most: an observer that waits for the other thread itself must not freeze the app.
-    private nonisolated func hold() -> Bool { swapping.lock(before: Date(timeIntervalSinceNow: 0.5)) }
+    /// Never waits for good: an observer that waits for the other thread itself must not freeze the app. The main thread
+    /// waits half a second at most. Another thread waits longer, as going ahead during a change ends the app, and a busy
+    /// device can take over half a second to change the item (report 5ec1c6f3dfc3).
+    private nonisolated func hold() -> Bool { swapping.lock(before: Date(timeIntervalSinceNow: Thread.isMainThread ? 0.5 : 3)) }
     private nonisolated func release(_ held: Bool) { if held { swapping.unlock() } }
 
     /// AVPlayer announces every change of its item with this pair. Holding from one to the other also covers the changes
