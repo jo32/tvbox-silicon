@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && npm run build:site",
-    "build:site": "vite build && node scripts/prerender.mjs",
+    "build:site": "vite build && vite build -c vite.layouts.config.ts && node scripts/prerender.mjs",
     "preview": "npm run build:site && vite preview",
     "deploy": "npm run build:site && wrangler deploy",
     "typecheck": "tsc -b"

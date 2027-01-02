@@ -9,7 +9,7 @@
 // jo32/yingxia-accounts, src/recommend.ts and src/music.ts) and yingxia-tmdb (GET /v1/details, pictures through /v1/proxy/ so they load where TMDB's hosts
 // are blocked). Pages are kept at the edge for a few minutes, the TMDB details for a day.
 
-import { layoutPage, type SharedLayout } from "./layout";
+import { layoutPage, livePage, type SharedLayout } from "./layout";
 import { recapPage, type Recap } from "./recap";
 
 // ACCOUNTS_ORIGIN: only for local QA (.dev.vars), a yingxia-accounts test server instead of the live one. TMDB_ORIGIN: the same for title details.
@@ -563,7 +563,26 @@ async function sharedLayoutPage(request: Request, id: string, lang: Lang): Promi
   let layout: SharedLayout;
   try { layout = await getJSON(`${ACCOUNTS}/v1/layouts/l-${id}`); } catch (problem) { return gone(request, lang, problem instanceof Missing ? 404 : 502, problem instanceof Missing ? "gone" : "error"); }
   const { body, ...head } = layoutPage(layout, lang, { esc, fill, https, avatar: (person, size) => avatarHTML(person, size, lang), tier: tierHTML, name: (name) => shownName(name, lang), date: (seconds) => date(seconds, lang), cta: () => cta(lang) });
-  return page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/l/${id}`, lang }, body);
+  const made = page({ ...head, image: head.image || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/l/${id}`, lang }, body);
+  // The running preview can't lead its frame to another site.
+  made.headers.set("content-security-policy", "frame-src 'self'");
+  return made;
+}
+
+/** /l/<id>/live, the layout running, and /l/<id>/asset/<name>, a picture of its own. What isn't for everyone (one that is sold) the
+ * server doesn't give. */
+async function liveLayout(request: Request, id: string, asset: string | undefined, lang: Lang): Promise<Response> {
+  const none = (status: number) => new Response(null, { status, headers: { "cache-control": "public, max-age=60" } });
+  try {
+    if (asset) {
+      const art = await fetch(`${ACCOUNTS}/v1/layouts/l-${id}/files/${asset}`), type = art.headers.get("content-type") ?? "";
+      if (!art.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return none(404);
+      return new Response(art.body, { headers: { "content-type": type, "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" } });
+    }
+    const layout = await getJSON<SharedLayout>(`${ACCOUNTS}/v1/layouts/l-${id}`);
+    if (layout.price) return none(404);
+    return livePage(new URL(request.url).origin, id, await getJSON(`${ACCOUNTS}/v1/layouts/l-${id}/files/${encodeURIComponent(layout.source)}.json`), lang);
+  } catch (problem) { return none(problem instanceof Missing ? 404 : 502); }
 }
 
 // ---- Worker -----------------------------------------------------------------------------------------------------------
@@ -600,6 +619,15 @@ export default {
       if (kept) return kept;
       const response = await trailer(film[1], small);
       await cache.put(key, response.clone());
+      return response;
+    }
+    const running = /^\/l\/([0-9a-f]{16})\/(?:live|asset\/([0-9a-f]{64}\.(?:jpe?g|png|webp)))$/.exec(url.pathname);
+    if (running && request.method === "GET") {
+      if (env.ACCOUNTS_ORIGIN) ACCOUNTS = env.ACCOUNTS_ORIGIN;
+      const cache = (caches as unknown as { default: Cache }).default, lang = pickLang(request), key = new Request(`${url.origin}${url.pathname}?lang=${lang}`), kept = await cache.match(key);
+      if (kept) return kept;
+      const response = await liveLayout(request, running[1], running[2], lang);
+      if (response.ok) await cache.put(key, response.clone());
       return response;
     }
     const year = /^\/y\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);

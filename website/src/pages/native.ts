@@ -25,7 +25,7 @@ type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; place?: n
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
 type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
 
-const host = globalThis as unknown as { __shellEvent: (event: Event) => void; __androidPost: (message: string) => void };
+const host = globalThis as unknown as { /** In a browser (src/layouts/preview.ts): what to draw on. */ __sceneCanvas?: HTMLCanvasElement; __shellEvent: (event: Event) => void; __androidPost: (message: string) => void };
 const post = host.__androidPost.bind(host), say = (message: object) => post(JSON.stringify({ type: "page", ...message }));
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const words = (problem: unknown) => problem instanceof Error ? problem.message : String(problem);
@@ -252,7 +252,7 @@ function keep() {
 
 async function open(event: Open) {
   look = event; shown = event.data; place = event.place ?? place; moment = event.moment ?? moment;
-  renderer = new THREE.WebGPURenderer({ antialias: true });
+  renderer = new THREE.WebGPURenderer({ antialias: true, ...(host.__sceneCanvas ? { canvas: host.__sceneCanvas } : {}) });
   // Shaders written for browsers are put in ThreeRT's terms.
   prepareMaterials(renderer, null);
   await renderer.init();
