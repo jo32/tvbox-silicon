@@ -57,7 +57,7 @@ public struct DanmakuQuery: Sendable, Equatable {
             && (parsed.movieName || (isFile && named.season == nil && hint?.isMovie != false) || hint?.isMovie == true)
         // A year narrows a film down among remakes; a series' seasons are listed under their own years, which TMDB's
         // first one isn't, so only the source's own goes for those.
-        year = context.year ?? (isMovie ? hint?.year ?? parsed.year : nil)
+        year = context.year ?? CatalogDanmakuMatcher.postTitle(context.videoName).year ?? (isMovie ? hint?.year ?? parsed.year : nil)
         fileName = isFile ? DanmakuNames.fileName(context.episodeName) : nil
     }
 
@@ -249,7 +249,7 @@ enum DanmakuNames {
 
     /// A title without edition notes, with its season apart: "庆余年第二季" is 庆余年, 2.
     static func title(_ name: String) -> (title: String, season: Int?) {
-        var text = CatalogDanmakuMatcher.withoutReleaseNotes(name)
+        var text = CatalogDanmakuMatcher.withoutReleaseNotes(CatalogDanmakuMatcher.postTitle(name).title)
         // A leading quality tag ("[4K]庆余年").
         while let range = text.range(of: #"^\s*[【\[][^】\]]+[】\]]\s*"#, options: .regularExpression), range.upperBound < text.endIndex {
             var note = CatalogDanmakuMatcher.normalized(String(text[range]))
