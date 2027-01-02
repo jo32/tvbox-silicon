@@ -4793,7 +4793,7 @@
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
 			requirement = {
 				kind = exactVersion;
-				version = 2.10.0;
+				version = 2.11.2;
 			};
 		};
 		D015483E0AF4B2350CD7C06F /* XCRemoteSwiftPackageReference "ColorfulX" */ = {

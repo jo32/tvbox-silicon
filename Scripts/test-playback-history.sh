@@ -77,7 +77,7 @@ packages:
     path: ../../Packages/TVCore
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.10.0
+    exactVersion: 2.11.2
   ColorfulX:
     url: https://github.com/Lakr233/ColorfulX
     exactVersion: 6.2.1

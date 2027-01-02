@@ -57,7 +57,7 @@ the simulator (MLX has no simulator GPU) and not on Intel Macs; `YINGXIA_KOKORO_
 
 - The network (StyleTTS 2 + iSTFTNet) is vendored from
   [mlx-audio-swift](https://github.com/Neywa-Labs/mlx-audio-swift) (MIT) at the commit in `Sources/KokoroMLX/UPSTREAM.md`,
-  on mlx-swift 0.33.0. Each file's header says what changed.
+  on mlx-swift 0.33.1. Each file's header says what changed.
 - The text front end is sherpa-onnx's, ported to Swift (`KokoroTokenizer`): the same lexicons, the same FSTs (through
   a small C API over kaldifst, `Scripts/sherpa-onnx-extras/`, built into the sherpa-onnx xcframework), the same
   longest-match lookup. `TVBoxProbe --tts-tokens <folder> <file>` prints its token IDs; on 20 tricky lines (dates,

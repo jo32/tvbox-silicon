@@ -54,7 +54,7 @@ packages:
   # Mac updates (App/MacUpdater.swift). Scripts/make-appcast.sh uses the same version's tools.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.10.0
+    exactVersion: 2.11.2
   # The Mac detail page's aurora backdrop (App/DetailAurora.swift).
   ColorfulX:
     url: https://github.com/Lakr233/ColorfulX

@@ -829,7 +829,7 @@ jsoup 1.22.2
 https://jsoup.org
 MIT License. Copyright (c) 2009-2026 Jonathan Hedley.
 
-Sparkle 2.10.0
+Sparkle 2.11.2
 https://github.com/sparkle-project/Sparkle
 
 MIT License, with the licenses of the code Sparkle bundles (bsdiff, sais-lite, Ed25519).

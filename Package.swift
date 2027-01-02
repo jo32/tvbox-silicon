@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17), .tvOS(.v17)],
     products: [.library(name: "TVCore", targets: ["TVCore"]), .library(name: "WidgetData", targets: ["WidgetData"]), .executable(name: "TVBoxProbe", targets: ["TVBoxProbe"])],
     // Read Aloud's GPU voice (KokoroMLX).
-    dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],
+    dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.1")],
     targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["OnnxRuntimeC", "DexRuntime", "QuickJS", "TVMedia", "TVMPV", "SMBClient", "CArchive", "WidgetData", "CrashSignal",
                                                  // Read Aloud's Kokoro voice; Apple TV has only ONNX Runtime from it, for OnnxRuntimeC (Sources/TVCore/KokoroVoice.swift).
                                                  .target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS])),
