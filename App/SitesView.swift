@@ -2192,7 +2192,7 @@ private struct SourceOrderRow: View {
             }
             Spacer(minLength: 8)
             #if os(macOS)
-            // macOS lists draw no handle of its own; any part of the row drags.
+            // macOS lists draw no handle of their own; any part of the row drags.
             Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
             #endif
         }

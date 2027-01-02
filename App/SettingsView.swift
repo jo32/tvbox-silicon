@@ -4056,7 +4056,7 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.timeBesideBar")
                 .settingsAnchor(.playbackRow("timeBesideBar"))
                 Toggle(isOn: $showsFinishTime) {
-                    FormLabel(symbol: "clock", tint: .teal, title: L10n.text("Show Finish Time"),
+                    FormLabel(symbol: "clock.fill", tint: .gray, title: L10n.text("Show Finish Time"),
                               subtitle: L10n.text("The seek bar's time also says when the video ends at the current speed, like \u{2192} 21:45. Needs New Player Controls."))
                 }
                 .settingsSwitch()

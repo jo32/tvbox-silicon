@@ -3913,6 +3913,9 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "選擇一個來源來移動它。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖曳來源即可調整順序。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
+"Not searched" = "不參與搜尋";
+"Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search." = "變淡的來源不參與搜尋，但「立即觀看」仍按此順序排列。可在「搜尋範圍」中調整。";
+"Move Searched to Top" = "參與搜尋的排到前面";
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "播放器樣式";

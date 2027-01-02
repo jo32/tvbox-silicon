@@ -218,7 +218,9 @@ private final class MusicFloatingLyricsHost<Root: View>: NSHostingView<Root> {
         if edges.isEmpty { return .arrow }
         if edges == .left || edges == .right { return .resizeLeftRight }
         if edges == .top || edges == .bottom { return .resizeUpDown }
-        return .crosshair
+        let corner: NSCursor.FrameResizePosition = edges.contains(.top)
+            ? (edges.contains(.left) ? .topLeft : .topRight) : (edges.contains(.left) ? .bottomLeft : .bottomRight)
+        return .frameResize(position: corner, directions: .all)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -292,15 +294,19 @@ private final class MusicFloatingLyricsHost<Root: View>: NSHostingView<Root> {
         trackingArea = area
     }
 
+    // SwiftUI hears the pointer through these too: without them the lock and close buttons would not come and go.
     override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
         Self.cursor(for: edges(at: event)).set()
     }
 
     override func cursorUpdate(with event: NSEvent) {
+        super.cursorUpdate(with: event)
         Self.cursor(for: edges(at: event)).set()
     }
 
     override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
         NSCursor.arrow.set()
     }
 }

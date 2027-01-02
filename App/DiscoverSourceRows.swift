@@ -67,7 +67,8 @@ struct DiscoverSourceRowsEditor: View {
             Section {
                 ForEach(rows, id: \.row) { item in
                     HStack {
-                        Text(WatchNowLayout.parseCustom(item.row)?.title ?? item.site.name).lineLimit(1)
+                        // A category says whose it is: many sources have one named Movies.
+                        Text(WatchNowLayout.parseCustom(item.row).map { $0.title + " · " + item.site.name } ?? item.site.name).lineLimit(1)
                         #if os(macOS)
                         Spacer()
                         Button(L10n.text("Remove")) { remove(item) }
