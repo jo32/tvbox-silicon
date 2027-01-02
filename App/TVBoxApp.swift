@@ -50,6 +50,7 @@ import TVCore
         #endif
         #if os(iOS)
         PadAppOnMac.keepSearchFromCrashing()
+        PadAppOnMac.keepPictureInPictureFromCrashing()
         _ = MusicRemoteControl.shared
         // A widget's music button can start the app in the background: its intent needs the store before any scene.
         WidgetBridge.connect(Store.shared)
@@ -905,6 +906,23 @@ enum PadAppOnMac {
         guard let getter = class_getInstanceMethod(UIApplication.self, #selector(getter: UIApplication.supportsMultipleScenes)) else { return }
         let several: @convention(block) (UIApplication) -> Bool = { _ in true }
         method_setImplementation(getter, imp_implementationWithBlock(several))
+    }
+
+    /// Picture in Picture could close the app: AVKit tells the view it puts around a player layer that the mode is on, and
+    /// on a Mac that view has no such method (still so in macOS 27.3). The layer itself has it, so it is told instead.
+    static func keepPictureInPictureFromCrashing() {
+        guard ProcessInfo.processInfo.isiOSAppOnMac else { return }
+        addPictureInPictureMode()
+    }
+    static func addPictureInPictureMode() {
+        let set = NSSelectorFromString("setPIPModeEnabled:"), held = NSSelectorFromString("playerLayer")
+        guard let view = NSClassFromString("AVPictureInPicturePlayerLayerView"), !class_respondsToSelector(view, set) else { return }
+        let pass: @convention(block) (NSObject, Bool) -> Void = { view, on in
+            guard view.responds(to: held), let layer = view.perform(held)?.takeUnretainedValue() as? NSObject, layer.responds(to: set) else { return }
+            typealias Setter = @convention(c) (NSObject, Selector, Bool) -> Void
+            unsafeBitCast(layer.method(for: set), to: Setter.self)(layer, set, on)
+        }
+        class_addMethod(view, set, imp_implementationWithBlock(pass), "v@:B")
     }
 }
 #endif
