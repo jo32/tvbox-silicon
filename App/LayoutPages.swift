@@ -355,7 +355,11 @@ struct LayoutMusicPlayer<Ground: View>: View {
 
     var body: some View {
         let scene = stage.file(project, .musicPlayer)
-        LayoutBlocks(page: .musicPlayer, project: project, data: data, runner: runner, fills: true, ownsPage: true, stage: scene == nil ? nil : stage, part: part).id(PlayerLayoutLibrary.shared.revision)
+        // In a stack of its own: on the script's views themselves the ground would be made anew whenever they become others
+        // (lyrics, the queue, an iPhone turned on its side), and the scene would go black and start over.
+        ZStack {
+            LayoutBlocks(page: .musicPlayer, project: project, data: data, runner: runner, fills: true, ownsPage: true, stage: scene == nil ? nil : stage, part: part).id(PlayerLayoutLibrary.shared.revision)
+        }
             .padding(.top, top).padding(.bottom, 6)
             .background {
                 ZStack {
