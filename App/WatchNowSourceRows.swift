@@ -170,7 +170,8 @@ struct WatchNowTVSourceRail: View {
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
-                WatchNowTVCategoryRail(title: site.name, category: first, client: client, seeAll: page)
+                // The viewer added this row: it doesn't vanish without a word when that category is empty (#11913).
+                WatchNowTVCategoryRail(title: site.name, category: first, client: client, seeAll: page, emptyMessage: emptyHomeMessage)
             } else if let home, home.items.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowTVHeading(title: site.name)
@@ -222,7 +223,8 @@ struct WatchNowPhoneSourceRail: View {
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
-                WatchNowPhoneCategoryRail(title: site.name, category: first, client: client, seeAll: page)
+                // The viewer added this row: it doesn't vanish without a word when that category is empty (#11913).
+                WatchNowPhoneCategoryRail(title: site.name, category: first, client: client, seeAll: page, emptyMessage: emptyHomeMessage)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowPhoneHeading(title: site.name, route: page)

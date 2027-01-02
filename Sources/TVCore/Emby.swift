@@ -582,7 +582,9 @@ public actor Emby {
         // and CloudStreams needs 206 responses to serve ranges.
         let ext = (name as NSString).pathExtension.lowercased()
         if ext == "m3u8" || source.length <= 0 {
-            guard let token = signIns[server.id]?.token, var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
+            // Only to the server itself: a .strm's own address is someone else's (`direct`).
+            guard source.headers["X-Emby-Token"] != nil, let token = signIns[server.id]?.token,
+                  var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
             parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "api_key", value: token)]
             return parts.url ?? source.url
         }
@@ -591,7 +593,9 @@ public actor Emby {
         // the probe gets a 200, fall back to direct URL playback.
         let ranged = await SubtitleFileHash.range(source.url, headers: source.headers, from: 0, count: 1, session: session) != nil
         if !ranged {
-            guard let token = signIns[server.id]?.token, var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
+            // Only to the server itself: a .strm's own address is someone else's (`direct`).
+            guard source.headers["X-Emby-Token"] != nil, let token = signIns[server.id]?.token,
+                  var parts = URLComponents(url: source.url, resolvingAgainstBaseURL: false) else { return source.url }
             parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "api_key", value: token)]
             return parts.url ?? source.url
         }
@@ -657,12 +661,27 @@ public actor Emby {
         var length = (media?["Size"] as? NSNumber)?.intValue ?? 0
         // A `.strm`'s size is the .strm's own: the server relays the address it names, which says its size.
         if !Self.stored(media) {
+            var refused = false
             length = await SubtitleFileHash.range(url, headers: headers, from: 0, count: 1, session: session) { answer in
                 // Which side refused it: the server, or the address its .strm names (#11070).
                 Diagnostics.shared.record(.warning, "files", "emby relayed file not read by range status=\(answer?.statusCode ?? 0) moved=\(answer.map { $0.url?.host() != url.host() } ?? false)")
+                refused = (answer?.statusCode ?? 0) >= 400
             }.map { Int($0.1) } ?? 0
+            if refused, let direct = await direct(media, name: name) { return direct }
         }
         return CloudStreams.Source(url: url, headers: headers, length: length, name: name)
+    }
+
+    /// The address a `.strm` names, asked by the app itself, for a server that won't relay it: one with a redirecting
+    /// proxy in front refused the relay, while players that open the address themselves played it (#11070). The sign-in
+    /// stays with the server.
+    private func direct(_ media: [String: Any]?, name: String) async -> CloudStreams.Source? {
+        guard let path = media?["Path"] as? String, let url = URL(string: path), ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host() != nil else { return nil }
+        let headers = ["User-Agent": HTTPClient.userAgent]
+        let length = await SubtitleFileHash.range(url, headers: headers, from: 0, count: 1, session: session).map { Int($0.1) }
+        Diagnostics.shared.record(.info, "files", "emby strm address opened by the app answered=\(length != nil)")
+        return length.map { CloudStreams.Source(url: url, headers: headers, length: $0, name: name) }
     }
 
     /// The headers a poster of this server loads with (`MediaServerArtwork`): the sign-in's, signing in first if the app

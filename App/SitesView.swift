@@ -8420,9 +8420,12 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             }
             if #available(iOS 26, *) {
                 if tabs.isTabBarHidden { tabs.setTabBarHidden(false, animated: true) }
-            } else if tabs.tabBar.isHidden {
-                tabs.tabBar.isHidden = false
+                return
             }
+            if tabs.tabBar.isHidden { tabs.tabBar.isHidden = false }
+            // iOS 18 hides it through the controller, apart from the view's own flag: that hide stayed after a video turned to
+            // full screen and back, until the page's colours changed (#11920).
+            if #available(iOS 18, *), tabs.isTabBarHidden { tabs.setTabBarHidden(false, animated: true) }
         }
 
         override func viewDidDisappear(_ animated: Bool) {

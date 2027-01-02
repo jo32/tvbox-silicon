@@ -273,6 +273,15 @@ import Testing
         }
     }
 
+    /// A server whose proxy won't relay a .strm: the app opens the address it names itself, without the account's token (#11070).
+    @Test func aRefusedStrmIsOpenedAtItsOwnAddressWithoutTheToken() async throws {
+        EmbyStub.reset()
+        let server = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
+        let source = try await Emby(session: EmbyStub.session).source(server, id: "e6", name: "Film.mkv")
+        #expect(source.url.absoluteString == "http://drive.test/redirect?pickcode=abc" && source.length == 1_048_576)
+        #expect(source.headers.keys.sorted() == ["User-Agent"])
+    }
+
     /// A season longer than one answer lists every episode: this server caps each answer
     /// at fifty however many are asked for, and the rest are asked for from where it
     /// stopped (#11856).
@@ -570,7 +579,7 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
         configuration.protocolClasses = [EmbyStub.self]
         return URLSession(configuration: configuration)
     }()
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "emby.test" }
+    override class func canInit(with request: URLRequest) -> Bool { ["emby.test", "drive.test"].contains(request.url?.host()) }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let url = request.url, let client else { return }
@@ -583,8 +592,13 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
             while stream.hasBytesAvailable { let count = stream.read(&buffer, maxLength: buffer.count); if count <= 0 { break }; data.append(buffer, count: count) }
             body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         }
-        // A .strm's stream: the file it names, by ranges.
-        if path.hasPrefix("/Videos/") && path.hasSuffix("/stream") {
+        // A .strm's stream: the file it names, by ranges. The proxy before the server won't relay e6.
+        if path == "/Videos/e6/stream" {
+            client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 403, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed)
+            client.urlProtocolDidFinishLoading(self)
+            return
+        }
+        if url.host() == "drive.test" || path.hasPrefix("/Videos/") && path.hasSuffix("/stream") {
             Self.lock.withLock {
                 Self.log.append("\(request.httpMethod ?? "-") \(target) \(token ?? "-")")
                 Self.requests.append(url)
@@ -647,6 +661,9 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
             case "/Users/u1/Items/e3":
                 return (200, ["Id": "e3", "MediaType": "Video", "MediaSources": [["Id": "ms3", "Size": 31, "Container": "strm", "Protocol": "Http",
                                                                                  "Path": "http://nas:5244/d/S01E01.mkv?sign=abc"]]])
+            case "/Users/u1/Items/e6":
+                return (200, ["Id": "e6", "MediaType": "Video", "MediaSources": [["Id": "ms6", "Size": 31, "Container": "strm", "Protocol": "Http",
+                                                                                 "Path": "http://drive.test/redirect?pickcode=abc"]]])
             case "/Users/u1/Items":
                 return (200, ["Items": [["Id": "e10", "Name": "Finale", "Type": "Episode", "IndexNumber": 10, "IsFolder": false, "Path": "/media/Show/S01E10.mkv"],
                                         ["Id": "e2", "Name": "Pilot", "Type": "Episode", "IndexNumber": 2, "IsFolder": false, "Container": "mov,mp4,m4a,3gp,3g2,mj2"],
