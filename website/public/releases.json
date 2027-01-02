@@ -1,6 +1,208 @@
 {
   "releases": [
     {
+      "version": "1.8.74",
+      "build": 113,
+      "date": "2027-01-03",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios"
+      },
+      "features": [
+        {
+          "symbol": "star.circle",
+          "title": {
+            "en": "Sell Your Layouts for Points",
+            "zh-Hans": "用积分出售你的布局",
+            "zh-Hant": "用積分出售你的版面",
+            "ja": "レイアウトをポイントで販売",
+            "ko": "내 레이아웃을 포인트로 판매"
+          },
+          "detail": {
+            "en": "When you publish a layout or a music player skin, you can ask 1 to 1,000 points for it, and all of them go to you. You can also keep it for Pro members. Change either one later under Price & Access, and publish only some of your pages if you like.",
+            "zh-Hans": "发布布局或音乐播放器皮肤时，可以定价 1 到 1,000 积分，全部归你。也可以设为仅限 Pro 会员。发布后可在“价格与使用权限”里随时修改，还可以只发布部分页面。",
+            "zh-Hant": "發布版面或音樂播放器外觀時，可以定價 1 到 1,000 積分，全部歸你。也可以設為僅限 Pro 會員。發布後可在「價格與使用權限」裡隨時修改，還可以只發布部分頁面。",
+            "ja": "レイアウトや音楽プレーヤーのスキンを公開するとき、1〜1,000 ポイントの価格を付けられ、ポイントはすべてあなたに入ります。Pro メンバー限定にもできます。どちらも公開後に「価格と利用条件」で変更でき、一部のページだけを公開することもできます。",
+            "ko": "레이아웃이나 음악 플레이어 스킨을 게시할 때 1~1,000포인트로 가격을 정할 수 있고, 포인트는 모두 내가 받습니다. Pro 회원 전용으로 둘 수도 있습니다. 둘 다 게시한 뒤 '가격 및 이용 대상'에서 바꿀 수 있고, 일부 페이지만 게시할 수도 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "safari",
+          "title": {
+            "en": "Try a Player Skin in the Browser",
+            "zh-Hans": "在浏览器里试用播放器皮肤",
+            "zh-Hant": "在瀏覽器裡試用播放器外觀",
+            "ja": "プレーヤーのスキンをブラウザで試す",
+            "ko": "브라우저에서 플레이어 스킨 써 보기"
+          },
+          "detail": {
+            "en": "Share the link of a free music player skin, and anyone can tap, swipe and play with it on a web page before opening it in Yingxia. In the app, text in 3D layouts is sharper, and the scene keeps going when you open the lyrics.",
+            "zh-Hans": "分享免费音乐播放器皮肤的链接，别人不用打开映匣，就能先在网页上点按、滑动、试着播放。App 里 3D 布局的文字更清晰，打开歌词时场景也不再重新开始。",
+            "zh-Hant": "分享免費音樂播放器外觀的連結，別人不用打開映匣，就能先在網頁上點按、滑動、試著播放。App 裡 3D 版面的文字更清晰，打開歌詞時場景也不再重新開始。",
+            "ja": "無料の音楽プレーヤーのスキンのリンクを共有すると、映匣で開く前に、ウェブページでタップ、スワイプ、再生を試せます。App では 3D レイアウトの文字がくっきりし、歌詞を開いてもシーンが最初からになりません。",
+            "ko": "무료 음악 플레이어 스킨의 링크를 공유하면 앱에서 열기 전에 웹페이지에서 탭하고 밀고 재생해 볼 수 있습니다. 앱에서는 3D 레이아웃의 글자가 더 선명해지고, 가사를 열어도 장면이 처음부터 다시 시작되지 않습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "rectangle.3.group",
+          "title": {
+            "en": "One Widget for Everything",
+            "zh-Hans": "一个小组件看全部",
+            "zh-Hant": "一個小工具看全部",
+            "ja": "ひとつのウィジェットにまとめて",
+            "ko": "위젯 하나로 모두 보기"
+          },
+          "detail": {
+            "en": "The new dashboard widget shows what you watched last, the next episodes of your shows, and the comics and books you are reading, with live channels along the bottom.",
+            "zh-Hans": "新的总览小组件会显示上次观看的内容、追剧的下一集，以及正在读的漫画和小说，底部还有直播频道。",
+            "zh-Hant": "新的總覽小工具會顯示上次觀看的內容、追劇的下一集，以及正在讀的漫畫和小說，底部還有直播頻道。",
+            "ja": "新しいウィジェットに、最後に見た作品、フォロー中の番組の次のエピソード、読んでいるマンガと小説、下部にはライブチャンネルがまとめて表示されます。",
+            "ko": "새 위젯에서 마지막으로 본 작품, 팔로우하는 프로그램의 다음 회차, 읽고 있는 만화와 소설, 아래쪽의 라이브 채널까지 한눈에 볼 수 있습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "play.circle",
+          "title": {
+            "en": "On to the Next Season",
+            "zh-Hans": "自动接着播下一季",
+            "zh-Hant": "自動接著播下一季",
+            "ja": "次のシーズンへ続けて再生",
+            "ko": "다음 시즌까지 이어서 재생"
+          },
+          "detail": {
+            "en": "After the last episode of a season, auto-play goes on to the next one when your source has it. The next episode of a show on a cloud drive also keeps up at 2x speed.",
+            "zh-Hans": "播完一季的最后一集后，如果片源里有下一季，会自动接着播放。网盘剧集自动播放的下一集，在 2 倍速下也更流畅。",
+            "zh-Hant": "播完一季的最後一集後，如果片源裡有下一季，會自動接著播放。雲端硬碟影集自動播放的下一集，在 2 倍速下也更流暢。",
+            "ja": "シーズンの最終話が終わると、ソースに次のシーズンがあれば続けて再生します。クラウドドライブの番組の次のエピソードも、2 倍速でスムーズに再生されやすくなりました。",
+            "ko": "시즌의 마지막 회가 끝나면 소스에 다음 시즌이 있을 때 이어서 재생합니다. 클라우드 드라이브에 있는 프로그램의 다음 회차도 2배속에서 더 매끄럽게 재생됩니다."
+          }
+        },
+        {
+          "symbol": "clock.arrow.circlepath",
+          "title": {
+            "en": "History by Day, Favorites Together",
+            "zh-Hans": "历史按日期分组，收藏放在一起",
+            "zh-Hant": "歷史按日期分組，收藏放在一起",
+            "ja": "履歴は日ごとに、お気に入りはまとめて",
+            "ko": "날짜별 기록, 한곳에 모인 즐겨찾기"
+          },
+          "detail": {
+            "en": "Playback History groups titles by the day you watched them. The Favorites row on Watch Now also shows the movies and shows you saved on Discover.",
+            "zh-Hans": "播放历史会按观看日期分组。“现在观看”的收藏行也会显示你在“发现”里收藏的电影和剧集。",
+            "zh-Hant": "播放記錄會按觀看日期分組。「立即觀看」的收藏列也會顯示你在「探索」裡收藏的電影和影集。",
+            "ja": "再生履歴が、見た日ごとにまとまります。「今すぐ観る」のお気に入りには、「見つける」で保存した映画や番組も表示されます。",
+            "ko": "재생 기록이 시청한 날짜별로 묶입니다. '지금 보기'의 즐겨찾기 줄에는 '둘러보기'에서 저장한 영화와 프로그램도 표시됩니다."
+          }
+        },
+        {
+          "symbol": "iphone",
+          "title": {
+            "en": "More on iPhone and iPad",
+            "zh-Hans": "iPhone 和 iPad 更多功能",
+            "zh-Hant": "iPhone 和 iPad 更多功能",
+            "ja": "iPhone と iPad がさらに便利に",
+            "ko": "iPhone과 iPad에서 더 많이"
+          },
+          "detail": {
+            "en": "On iPhone, Radio has its own place in More. Turn on Show Finish Time in Settings › Playback to see when a video will end. Touch and hold a source's category to show it on Discover as a row of its own. When you cast to a TV, the next episode follows by itself.",
+            "zh-Hans": "iPhone 的“更多”里有了“电台”入口。在“设置 › 播放”打开“显示播完时刻”，就能看到视频几点播完。长按源的某个分类，可以让它在“发现”里单独成行。投屏到电视时，下一集会自动跟着播放。",
+            "zh-Hant": "iPhone 的「更多」裡有了「電台」入口。在「設定 › 播放」打開「顯示播完時刻」，就能看到影片幾點播完。長按來源的某個分類，可以讓它在「探索」裡單獨成列。投放到電視時，下一集會自動跟著播放。",
+            "ja": "iPhone の「その他」に「ラジオ」が加わりました。「設定 › 再生」で「終了時刻を表示」をオンにすると、動画が何時に終わるかわかります。ソースのカテゴリを長押しすると、「見つける」に独立した列として表示できます。テレビにキャスト中は、次のエピソードも自動で再生されます。",
+            "ko": "iPhone의 '더 보기'에 '라디오'가 따로 생겼습니다. '설정 › 재생'에서 '종료 시간 표시'를 켜면 동영상이 몇 시에 끝나는지 볼 수 있습니다. 소스의 카테고리를 길게 누르면 '둘러보기'에 별도의 줄로 표시할 수 있습니다. TV로 전송할 때 다음 회차도 자동으로 이어집니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "appletv",
+          "title": {
+            "en": "Type in Chinese on Apple TV",
+            "zh-Hans": "Apple TV 源内搜索可输入中文",
+            "zh-Hant": "Apple TV 來源內搜尋可輸入中文",
+            "ja": "Apple TV で中国語を入力",
+            "ko": "Apple TV에서 중국어 입력"
+          },
+          "detail": {
+            "en": "Pinyin now works when you search inside a source. In holiday and multicolor themes, page titles no longer cut off the backdrop.",
+            "zh-Hans": "在源里搜索时，现在可以用拼音输入汉字。使用节日或多色主题时，页面标题不再截断背景。",
+            "zh-Hant": "在來源裡搜尋時，現在可以用拼音輸入漢字。使用節日或多色主題時，頁面標題不再截斷背景。",
+            "ja": "ソース内の検索で、ピンインによる中国語入力ができるようになりました。祝日や多色のテーマで、ページのタイトルが背景を途切れさせることもなくなりました。",
+            "ko": "소스 안에서 검색할 때 병음으로 중국어를 입력할 수 있습니다. 명절 테마나 여러 색 테마에서 페이지 제목이 배경을 끊지 않습니다."
+          },
+          "platforms": [
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "quote.bubble",
+          "title": {
+            "en": "Floating Lyrics, Your Way",
+            "zh-Hans": "悬浮歌词随意摆放",
+            "zh-Hant": "懸浮歌詞隨意擺放",
+            "ja": "フローティング歌詞を自由に配置",
+            "ko": "떠 있는 가사를 원하는 대로"
+          },
+          "detail": {
+            "en": "Drag the floating lyrics anywhere on your screen, and drag an edge or a corner to change their size. Both are remembered.",
+            "zh-Hans": "悬浮歌词可以拖到屏幕任意位置，拖动边缘或四角还能调整大小，位置和大小都会记住。",
+            "zh-Hant": "懸浮歌詞可以拖到螢幕任意位置，拖動邊緣或四角還能調整大小，位置和大小都會記住。",
+            "ja": "フローティング歌詞を画面の好きな場所へドラッグでき、端や角をドラッグしてサイズも変えられます。位置とサイズは記憶されます。",
+            "ko": "떠 있는 가사를 화면 어디로든 끌어 옮기고, 가장자리나 모서리를 끌어 크기를 바꿀 수 있습니다. 위치와 크기는 그대로 기억됩니다."
+          },
+          "platforms": [
+            "macos"
+          ]
+        },
+        {
+          "symbol": "headphones",
+          "title": {
+            "en": "Audiobooks and Live TV",
+            "zh-Hans": "听书与直播",
+            "zh-Hant": "聽書與直播",
+            "ja": "オーディオブックとライブ TV",
+            "ko": "오디오북과 라이브 TV"
+          },
+          "detail": {
+            "en": "Audiobook chapters can skip back 15 seconds and ahead 30, as podcasts do. Live channel groups stay in the order your playlist lists them.",
+            "zh-Hans": "听书章节也能像播客一样后退 15 秒、前进 30 秒。直播分组会按播放列表里的顺序显示。",
+            "zh-Hant": "聽書章節也能像 Podcast 一樣倒退 15 秒、前進 30 秒。直播分組會按播放清單裡的順序顯示。",
+            "ja": "オーディオブックの章も、ポッドキャストと同じように 15 秒戻る、30 秒進むができます。ライブチャンネルのグループは、プレイリストの順番どおりに並びます。",
+            "ko": "오디오북의 장도 팟캐스트처럼 15초 뒤로, 30초 앞으로 건너뛸 수 있습니다. 라이브 채널 그룹은 재생목록에 적힌 순서대로 표시됩니다."
+          },
+          "platforms": [
+            "ios",
+            "macos"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "问题修复",
+            "zh-Hant": "問題修復",
+            "ja": "修正",
+            "ko": "문제 해결"
+          },
+          "detail": {
+            "en": "Watch Together opens the same part of an episode for everyone. Long Emby seasons list every episode. Bilibili videos played at a quality you picked no longer stop when their link expires. Discover no longer freezes on a closed iPhone Duo. The playback engines and the runtimes for sources are also up to date.",
+            "zh-Hans": "“一起看”里，分上下的节目会让每个人打开同一部分。Emby 集数很多的季会列出全部剧集。自选画质播放 B 站视频时，链接过期不再中断。iPhone Duo 合上时，“发现”不再卡死。播放引擎和片源运行环境也更新到了新版本。",
+            "zh-Hant": "「一起看」裡，分上下的節目會讓每個人打開同一部分。Emby 集數很多的季會列出全部集數。自選畫質播放 B 站影片時，連結過期不再中斷。iPhone Duo 合上時，「探索」不再卡住。播放引擎和來源執行環境也更新到了新版本。",
+            "ja": "「一緒に見る」では、前編・後編に分かれた回でも全員が同じ部分を開きます。話数の多い Emby のシーズンもすべてのエピソードが表示されます。画質を選んで再生したビリビリの動画が、リンクの期限切れで止まらなくなりました。iPhone Duo を閉じた状態で「見つける」が固まる問題も修正しました。再生エンジンとソースの実行環境も新しくなりました。",
+            "ko": "'함께 보기'에서 여러 부분으로 나뉜 회차도 모두가 같은 부분을 엽니다. 회차가 많은 Emby 시즌도 모든 회차가 표시됩니다. 화질을 골라 재생한 빌리빌리 동영상이 링크 만료로 멈추지 않습니다. iPhone Duo를 접은 상태에서 '둘러보기'가 멈추던 문제도 고쳤습니다. 재생 엔진과 소스 실행 환경도 새 버전으로 바뀌었습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.73",
       "build": 112,
       "date": "2027-01-02",
