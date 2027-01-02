@@ -116,9 +116,15 @@ struct WatchNowTVPage: View {
             }
         case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
         case .favorites:
-            if !store.homeFavorites.isEmpty {
-                WatchNowTVRail(title: store.homeFavoritesTitle, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
-                    ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowTVFavorite(item: $0) }
+            if !store.homeFavoriteCards.isEmpty {
+                WatchNowTVRail(title: store.homeFavoritesTitle, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = store.homeFavoritesSection }) {
+                    ForEach(Array(store.homeFavoriteCards.prefix(20))) { one in
+                        switch one {
+                        case .saved(let item): WatchNowTVFavorite(item: item)
+                        case .movie(let title): DiscoverFavoriteLink(title: title) { WatchNowTVCover(title: ContentText.display(title.name), detail: title.year.map(String.init) ?? "", poster: title.poster) }
+                        case .series(let show): DiscoverFavoriteLink(title: show) { WatchNowTVCover(title: ContentText.display(show.name), detail: show.year.map(String.init) ?? "", poster: show.poster) }
+                        }
+                    }
                 }
                 .id("favorites")
             }

@@ -108,6 +108,13 @@ import TVCore
         opens[id] = { [weak self] in self?.push(Route(page: VideoDetailView.self) { AnyView(VideoDetailView(video: listing, client: client)) }) }
         return .object(["id": .string(id), "name": .string(video.videoName), "source": .string(video.sourceName), "poster": named.name(video.poster, video.posterHeaders ?? [:])])
     }
+    func item(_ favorite: HomeFavorite) -> JSONValue? {
+        switch favorite {
+        case .saved(let one): item(one)
+        case .movie(let title): item(title.catalogItem)
+        case .series(let show): item(show.catalogItem)
+        }
+    }
     private func list(_ id: String, _ title: String, _ items: [JSONValue]) -> JSONValue { .object(["id": .string(id), "title": .string(title), "items": .array(items)]) }
 
     // MARK: The page's own data
@@ -249,7 +256,7 @@ import TVCore
     /// Watch Now: what is being watched, and favorites.
     func watchNow() {
         guard let store else { return }
-        let watching = store.continueWatching.prefix(20).map(item), favorites = store.homeFavorites.prefix(30).compactMap(item)
+        let watching = store.continueWatching.prefix(20).map(item), favorites = store.homeFavoriteCards.prefix(30).compactMap(item)
         set(["lists": .array([list("continue", L10n.text("Continue Watching"), Array(watching)), list("favorites", store.homeFavoritesTitle, Array(favorites))])])
     }
     /// Made-up titles, for a trial.

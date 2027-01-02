@@ -32,7 +32,7 @@ extension PageData {
         switch name {
         case "watch.history": return list(store.visibleHistory.prefix(min(200, most)).map(item))
         case "watch.continue": return list(store.continueWatching.prefix(most).map(item))
-        case "watch.favorites": return list(store.homeFavorites.prefix(most).compactMap(item))
+        case "watch.favorites": return list(store.homeFavoriteCards.prefix(most).compactMap(item))
         case "watch.following": return list(store.followedShows.shows.prefix(most).map { show in
             .object((item(show.catalogItem).object ?? [:]).merging(["next": next(show.id)]) { $1 })
         })

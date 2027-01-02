@@ -813,6 +813,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var homeFavorites: [FavoriteItem] {
         Favorites.home(visibleFavorites.filter { $0.kind != .music && $0.kind != .live }, folder: favorites.homeFolder)
     }
+    /// That row's covers, with the titles favorited in Discover among them (#11881), unless the row shows a folder or
+    /// Discover is hidden.
+    var homeFavoriteCards: [HomeFavorite] {
+        let saved = homeFavorites
+        if let folder = favorites.homeFolder, let first = saved.first, folder.keys.contains(first.key) { return saved.map { .saved($0) } }
+        guard !hiddenSections.contains(.discover) else { return saved.map { .saved($0) } }
+        return HomeFavorite.row(saved, movies: followedTitles.titles, series: followedTitles.series.shows)
+    }
+    /// Where the row's heading leads: to Discover's own lists when nothing is saved from a source.
+    var homeFavoritesSection: AppSection { homeFavorites.isEmpty ? .discover : .favorites }
     /// That row's title: the folder's name while the row shows one.
     var homeFavoritesTitle: String {
         guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }

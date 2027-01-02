@@ -58,7 +58,7 @@ private struct LayoutPageScreen: View {
         .onAppear { data.connect(store, push: { openRoute?($0) }, search: search); fill() }
         .modifier(LayoutPageFeed(page: page, data: data))
         .onChange(of: store.continueWatching.map(\.updatedAt)) { fill() }
-        .onChange(of: store.homeFavorites.count) { fill() }
+        .onChange(of: store.homeFavoriteCards.count) { fill() }
     }
     private func search() { if page == .explore { searches = true } else { store.openSearch(from: .home) } }
     private func fill() { if page == .watchNow { data.watchNow() } }
@@ -328,7 +328,7 @@ struct LayoutSections<Standard: View>: View {
                 .id(library.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); if page == .watchNow { data.watchNow() } }
                 .onChange(of: store.continueWatching.map(\.updatedAt)) { if page == .watchNow { data.watchNow() } }
-                .onChange(of: store.homeFavorites.count) { if page == .watchNow { data.watchNow() } }
+                .onChange(of: store.homeFavoriteCards.count) { if page == .watchNow { data.watchNow() } }
                 .onChange(of: shown, initial: true) { _, now in
                     data.arrange(now.sections, eager: now.eager, wide: now.wide, panel: now.panel)
                     if let title = now.title { data.show(title, wide: now.wide) }

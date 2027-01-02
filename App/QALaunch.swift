@@ -287,6 +287,13 @@ enum QALaunch {
                 store.watchNowLayout.toggle(site, origin: config.origin, sections: HomeSection.rowIDs)
             }
         }
+        // `-qaSeedDiscoverFavorites 1` favorites a movie and a series in Discover, for Watch Now's Favorites row.
+        if UserDefaults.standard.bool(forKey: "qaSeedDiscoverFavorites") {
+            for (id, kind, name, year) in [(603, TMDBMatch.MediaType.movie, "The Matrix", 1999), (1399, .tv, "Game of Thrones", 2011)] {
+                store.followedTitles.favorite(.init(id: id, mediaType: kind, name: name, originalName: name, year: year, overview: "",
+                                                    poster: URL(string: "http://127.0.0.1:8856/poster.png"), backdrop: nil, rating: nil, genreIDs: []))
+            }
+        }
         // `-qaSeedFavorites <source key>:<video id>,...` adds those videos to Favorites, for the Top Shelf's second row (#3686).
         if let seeds = UserDefaults.standard.string(forKey: "qaSeedFavorites"), let config = store.subscription {
             for seed in seeds.split(separator: ",") {

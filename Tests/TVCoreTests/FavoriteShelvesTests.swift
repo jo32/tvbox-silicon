@@ -74,3 +74,10 @@ private func show(_ id: String, _ name: String, source: String = "Source", origi
         #expect(older.favoriteFolders == nil && older.favoritePins == nil)
     }
 }
+
+/// Watch Now's row has Discover's favorites too (#11881): many saved videos don't push them out, and a title in both shows once.
+@Test func homeRowTakesTurnsBetweenSourceAndDiscoverFavorites() {
+    let saved = [show("1", "A"), show("2", "B"), show("3", "C")]
+    let row = HomeFavorite.row(saved, movies: [FollowedTitle(id: 7, name: "B"), FollowedTitle(id: 8, name: "M")], series: [FollowedShow(id: 8, name: "S")])
+    #expect(row.map(\.id) == [saved[0].id, "discover|movie:8", "discover|tv:8", saved[1].id, saved[2].id])
+}

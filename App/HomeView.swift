@@ -176,7 +176,7 @@ struct HomeView: View {
         (showsContinueWatching && !store.continueWatching.isEmpty)
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
-            || (showsFavorites && !store.homeFavorites.isEmpty)
+            || (showsFavorites && !store.homeFavoriteCards.isEmpty)
             || (showsMangaRecent && !MangaStore.shared.history.isEmpty)
             || (showsNovelRecent && NovelLibrary.hasRecentlyRead(NovelStore.shared.shelf))
             || (showsMangaFavorites && !MangaStore.shared.favorites.isEmpty)
@@ -219,7 +219,7 @@ struct HomeView: View {
             if store.orderedSites(config).contains(where: { store.pinnedSources.contains($0, origin: config.origin) }) { pinnedSources(config) }
         case .recommendations: RecommendationsView(config: config)
         case .favorites:
-            if !store.homeFavorites.isEmpty { favorites }
+            if !store.homeFavoriteCards.isEmpty { favorites }
         case .mangaRecent:
             if !MangaStore.shared.history.isEmpty { mangaRecent }
         case .novelRecent:
@@ -258,8 +258,8 @@ struct HomeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.text("Loading…"))
             }
-            if showsFavorites, !store.homeFavorites.isEmpty {
-                loadingSection(HomeSection.favorites.title, action: { openSection(.favorites) }) { cardRow }
+            if showsFavorites, !store.homeFavoriteCards.isEmpty {
+                loadingSection(HomeSection.favorites.title, action: { openSection(store.homeFavoritesSection) }) { cardRow }
             }
             if showsMangaRecent, !MangaStore.shared.history.isEmpty {
                 loadingSection(HomeSection.mangaRecent.title, action: { openSection(.manga) }) { cardRow }
@@ -439,11 +439,17 @@ struct HomeView: View {
 
     private var favorites: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: store.homeFavoritesTitle) { openSection(.favorites) }
+            SectionHeader(title: store.homeFavoritesTitle) { openSection(store.homeFavoritesSection) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
-                    ForEach(Array(store.homeFavorites.prefix(12))) { item in
-                        HomeFavoriteCard(item: item).frame(width: Layout.cardMin)
+                    ForEach(Array(store.homeFavoriteCards.prefix(12))) { one in
+                        Group {
+                            switch one {
+                            case .saved(let item): HomeFavoriteCard(item: item)
+                            case .movie(let title): HomeDiscoverFavoriteCard(title: title)
+                            case .series(let show): HomeDiscoverFavoriteCard(title: show)
+                            }
+                        }.frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)
             }
@@ -538,6 +544,36 @@ private struct FavoriteTile<Content: View>: View {
     }
 }
 #endif
+
+/// A title favorited in Discover, as the row's other cards; press and hold removes it.
+private struct HomeDiscoverFavoriteCard<Title: DiscoverFavorite>: View {
+    let title: Title
+    #if os(tvOS)
+    private static var thumb: CGFloat { 72 }
+    #else
+    private static var thumb: CGFloat { 50 }
+    #endif
+    var body: some View {
+        DiscoverFavoriteLink(title: title) {
+            HStack(spacing: 14) {
+                PosterImage(url: title.poster).frame(width: Self.thumb * 2 / 3, height: Self.thumb)
+                    .posterClip(RoundedRectangle(cornerRadius: Self.thumb * 0.28, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ContentText.display(title.name)).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                    Text(title.year.map(String.init) ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+            #if !os(tvOS)
+            .padding(12)
+            .contentPanel()
+            #else
+            .padding(12)
+            #endif
+        }
+    }
+}
 
 /// One of the 12 newest favorites on Watch Now, in the same panel as a channel card.
 private struct HomeFavoriteCard: View {
