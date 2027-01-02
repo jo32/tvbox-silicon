@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.74",
+          "buildVersion": "113",
+          "date": "2027-01-03",
+          "localizedDescription": "• 用积分出售你的布局\n• 在浏览器里试用播放器皮肤\n• 一个小组件看全部\n• 自动接着播下一季\n• 历史按日期分组，收藏放在一起\n• iPhone 和 iPad 更多功能\n• 听书与直播\n• 问题修复\n\n• Sell Your Layouts for Points\n• Try a Player Skin in the Browser\n• One Widget for Everything\n• On to the Next Season\n• History by Day, Favorites Together\n• More on iPhone and iPad\n• Audiobooks and Live TV\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.74/Yingxia-1.8.74-ios.ipa",
+          "size": 213089663,
+          "sha256": "f09288b70505ea133218d1a9ad28c7cd1c27d6ca30da79369da44d914bcb1e79",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.73",
           "buildVersion": "112",
           "date": "2027-01-02",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.70/Yingxia-1.8.70-ios.ipa",
           "size": 277993485,
           "sha256": "5410e216f6dd547bdc7103d93828647741694941506de1b92d7c39a8a3d1da4e",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.69",
-          "buildVersion": "108",
-          "date": "2026-12-29",
-          "localizedDescription": "• 按声音自动跳过片头片尾\n• 让你的 AI 助手操控映匣\n• 弹幕也能发到哔哩哔哩\n• 漫画与小说\n• Trakt 观看记录\n• 网盘文件也能投屏\n• 修复\n\n• Skip Intros by Their Sound\n• Let Your AI Agent Use Yingxia\n• Send Danmaku to Bilibili Too\n• Comics and Novels\n• Your Trakt History\n• Cast Videos from Cloud Files\n• Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.69/Yingxia-1.8.69-ios.ipa",
-          "size": 276145291,
-          "sha256": "6caacfc09b50bb7d9c3aff86d57fc22c085d8bab81614352b5315f251b2ff014",
           "minOSVersion": "17.0"
         }
       ],
