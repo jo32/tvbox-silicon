@@ -113,6 +113,9 @@ export default {
     defer { session.close() }
     let first = try await session.call([:])
     #expect(first["result"]?.string == "3000 3000", "\(first)")
+    // A failure from the app stays an error the script can catch: QuickJS makes its own InternalErrors uncatchable.
+    let caught = await session.evaluate("(() => { try { __host('no such operation', ''); } catch (error) { return 'caught'; } })()", within: 5)
+    #expect(caught["value"]?.string == "caught", "\(caught)")
     for grow in ["kept.push('x'.repeat(1 << 20) + kept.length)", "kept.push({ n: kept.length, s: String(kept.length) })"] {
         let grown = await session.evaluate("(() => { const kept = []; for (;;) \(grow); })()", within: 60)
         let error = try #require(grown["error"]?.string, "\(grown)")

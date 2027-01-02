@@ -39,7 +39,7 @@ static double now_seconds(void) {
     return (double)time.tv_sec + (double)time.tv_nsec / 1e9;
 }
 
-static int interrupt(JSRuntime *runtime, void *opaque) {
+static int interrupt(JSContext *context, void *opaque) {
     TVScript *script = opaque;
     return tv_script_cancellation_is_cancelled(script->cancellation) || (script->deadline > 0 && now_seconds() >= script->deadline);
 }
@@ -68,12 +68,14 @@ static char *copy(const char *text) {
 
 /// Gives the error just thrown its whole message. QuickJS formats a thrown error's message into 256 bytes, which cut a
 /// long module address and the host's reason after it mid-character, so a source's error page ended in replacement
-/// marks (#4153). Without a message (out of memory) the short one stays.
+/// marks (#4153). Without a message (out of memory) the short one stays. A script can catch it: since 0.18 QuickJS makes
+/// its own InternalErrors uncatchable, and a failed request is not one of those.
 static JSValue whole_message(JSContext *context, const char *message) {
     JSValue error = JS_GetException(context);
     if (message && JS_IsObject(error)) {
         JS_DefinePropertyValueStr(context, error, "message", JS_NewString(context, message), JS_PROP_WRITABLE | JS_PROP_CONFIGURABLE);
     }
+    JS_ClearUncatchableError(context, error);
     return JS_Throw(context, error);
 }
 
@@ -89,10 +91,10 @@ static char *joined(const char *what, const char *name, const char *reason) {
 static char *exception_text(TVScript *script) {
     JSContext *context = script->context;
     JSValue exception = JS_GetException(context);
-    const char *message = !interrupt(script->runtime, script) ? JS_ToCString(context, exception) : NULL;
-    JSValue stack = message && JS_IsObject(exception) && !interrupt(script->runtime, script)
+    const char *message = !interrupt(script->context, script) ? JS_ToCString(context, exception) : NULL;
+    JSValue stack = message && JS_IsObject(exception) && !interrupt(script->context, script)
         ? JS_GetPropertyStr(context, exception, "stack") : JS_UNDEFINED;
-    const char *trace = !JS_IsUndefined(stack) && !JS_IsException(stack) && !interrupt(script->runtime, script)
+    const char *trace = !JS_IsUndefined(stack) && !JS_IsException(stack) && !interrupt(script->context, script)
         ? JS_ToCString(context, stack) : NULL;
     size_t length = (message ? strlen(message) : 9) + (trace ? strlen(trace) : 0) + 2;
     char *result = malloc(length);
@@ -197,7 +199,7 @@ void tv_script_free(TVScript *script) {
 static JSValue settle(TVScript *script, JSValue value, bool *stranded) {
     JSContext *context = script->context;
     for (;;) {
-        if (interrupt(script->runtime, script)) {
+        if (interrupt(script->context, script)) {
             JS_FreeValue(context, value);
             return JS_ThrowInternalError(context, "interrupted: the script operation stopped");
         }
@@ -263,7 +265,7 @@ static bool begin_operation(TVScript *script, double seconds, TVScriptCancellati
         if (cancellation) atomic_fetch_add(&cancellation->owners, 1);
     }
     script->deadline = seconds > 0 ? now_seconds() + seconds : 0;
-    return !interrupt(script->runtime, script);
+    return !interrupt(script->context, script);
 }
 
 void tv_script_operation_finish(TVScript *script, TVScriptCancellation *cancellation) {
@@ -272,7 +274,7 @@ void tv_script_operation_finish(TVScript *script, TVScriptCancellation *cancella
 }
 
 static bool end_call(TVScript *script) {
-    bool stopped = interrupt(script->runtime, script);
+    bool stopped = interrupt(script->context, script);
     if (stopped) tv_script_cancellation_cancel(script->cancellation);
     if (stopped || !script->cancellation) finish_operation(script, stopped);
     script->deadline = 0;
