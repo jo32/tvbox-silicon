@@ -140,11 +140,38 @@ public enum MusicMatching {
         return evidence
     }
 
+    /// Some spider and extension sources list a song backwards: the artist where the title goes and
+    /// the song's name as its artist (影子音乐 in #11947, every row "刘德华" over a song name, which
+    /// then outranked the catalogs' own rows for an artist search). A track is turned round only on
+    /// another entry's evidence: its one "artist" is that entry's title, and its "title" is one of
+    /// that entry's artists. A track another entry already confirms as written stays as it is.
+    static func unswapped(_ lists: [[MusicTrack]]) -> [[MusicTrack]] {
+        let all = lists.flatMap { $0 }
+        func confirms(_ track: MusicTrack, title: String, artist: String) -> Bool {
+            baseTitle(track.title) == baseTitle(title)
+                && track.artists.contains { normalize($0) == normalize(artist) }
+        }
+        return lists.map { list in
+            list.map { track in
+                guard track.artists.count == 1, let named = track.artists.first,
+                      normalize(named) != normalize(track.title),
+                      all.contains(where: { confirms($0, title: named, artist: track.title) }),
+                      !all.contains(where: { $0.id != track.id && confirms($0, title: track.title, artist: named) })
+                else { return track }
+                var turned = track
+                turned.title = named
+                turned.artists = [track.title]
+                turned.tags = tags(in: named)
+                return turned
+            }
+        }
+    }
+
     /// Joins each catalog's results: an entry already present by ID is dropped, and one that is the
     /// same recording as an entry from another catalog adds its ID to it.
     public static func merge(_ lists: [[MusicTrack]]) -> [MusicTrack] {
         var merged: [MusicTrack] = []
-        for list in lists {
+        for list in unswapped(lists) {
             for track in list {
                 if merged.contains(where: { existing in track.ids.contains { existing.ids[$0.key] == $0.value } }) { continue }
                 let platforms = Set(track.ids.keys)
