@@ -223,10 +223,33 @@ public actor Emby {
             // a few fields an item, it marks what was watched.
             query["EnableImageTypes"] = "Primary"; query["ImageTypeLimit"] = "1"
         }
-        if let start, let limit { query["StartIndex"] = String(start); query["Limit"] = String(limit) }
-        let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
-        let items = answer?["Items"] as? [[String: Any]] ?? []
-        return (items, Self.total(answer, start: start ?? 0, limit: limit, count: items.count))
+        if let start, let limit {
+            query["StartIndex"] = String(start); query["Limit"] = String(limit)
+            let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
+            let items = answer?["Items"] as? [[String: Any]] ?? []
+            return (items, Self.total(answer, start: start, limit: limit, count: items.count))
+        }
+        // A whole folder is asked for a page at a time and followed to the total the server
+        // names: asked for all at once, some servers answer only their first fifty, and a
+        // season of 180 episodes listed fifty with nothing saying the rest were missing
+        // (#11856). A server that caps its answer below the page asked for is asked again
+        // from where it stopped, and one that repeats a page ends the listing instead of
+        // looping on it.
+        var items: [[String: Any]] = [], seen: Set<String> = [], fetched = 0, total = Int.max
+        while fetched < total {
+            query["StartIndex"] = String(fetched); query["Limit"] = "200"
+            let answer = try await call(server, query: query) { "/Users/\($0)/Items" } as? [String: Any]
+            let page = answer?["Items"] as? [[String: Any]] ?? []
+            total = Self.total(answer, start: fetched, limit: 200, count: page.count)
+            fetched += page.count
+            let fresh = page.filter { item in
+                guard let id = item["Id"] as? String else { return true }
+                return seen.insert(id).inserted
+            }
+            if fresh.isEmpty { break }
+            items += fresh
+        }
+        return (items, total == Int.max ? items.count : total)
     }
 
     /// The user's libraries, remembering which list their films or series as a whole.
