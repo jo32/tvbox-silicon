@@ -447,7 +447,7 @@ public extension TMDBMatch.Details {
         guard let season, !season.episodes.isEmpty else { return names.map { _ in nil } }
         let byNumber = Dictionary(season.episodes.map { ($0.number, $0) }, uniquingKeysWith: { first, _ in first })
         let numbers = names.map(TMDBMatch.episodeNumber)
-        // Most names carry a number, and different ones: go by them. Otherwise go by position.
+        // Most names carry a number, and mostly different ones: go by them. Otherwise go by position.
         let useNumbers = Self.goesByNumber(numbers)
         // Unless two names say they are the same episode (2026-11-19 第6期上 and 第6期下): the list then holds parts or
         // cuts of episodes, not TMDB's episodes one by one, and its order lines up with none of them. Going by position
@@ -473,7 +473,11 @@ public extension TMDBMatch.Details {
 
     private static func goesByNumber(_ numbers: [Int?]) -> Bool {
         let numbered = numbers.compactMap { $0 }
-        return numbered.count * 10 >= numbers.count * 6 && Set(numbered).count * 10 >= numbered.count * 8
+        // Different numbers in the majority: one episode listed twice (a temporary copy beside the
+        // finished one, 01, 02, 02临时, 03) must not flip the line to position, which gave the copy
+        // the next episode's title and still and shifted every episode after it (#11842). A line of
+        // parts or two sizes of each episode (6, 6, 7, 7) has no majority and keeps the old reading.
+        return numbered.count * 10 >= numbers.count * 6 && Set(numbered).count * 2 > numbered.count
     }
 
     /// TMDB's episode for each number the source gives its episodes, from the lines whose names line up by number (#8564).

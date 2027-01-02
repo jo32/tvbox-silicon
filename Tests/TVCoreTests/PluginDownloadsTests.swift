@@ -27,7 +27,7 @@ private final class DownloadProtocol: URLProtocol, @unchecked Sendable {
         let status = url.host() == "blocked.example" ? 503 : conditional ? 304 : (url.path.contains("retry") && count == 1 ? 503 : 200)
         let archive = "PK\u{3}\u{4}plugin PK\u{5}\u{6}end"
         let body = url.path.contains("spoiled") ? (count == 1 ? archive : url.path.contains("page") ? "<html>" : "{\"code\":500}") : url.path.contains("bytes") ? String(repeating: "p", count: 131_072) : (url.path.contains("changed") && count > 1 ? "plugin-v2" : "plugin")
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + (url.path.contains("slow") ? 1 : 0.02)) {
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["ETag": "\"v1\"", "Content-Length": String(status == 304 ? 0 : body.utf8.count)])!, cacheStoragePolicy: .notAllowed)
             if status != 304, url.path.contains("bytes") {
                 self.client?.urlProtocol(self, didLoad: Data(body.utf8.prefix(65_536)))
@@ -59,6 +59,23 @@ private func downloadHTTP() -> HTTPClient {
         for try await data in group { #expect(data == Data("plugin".utf8)) }
     }
     _ = try await cache.data(at: url, http: http)
+    #expect(DownloadProtocol.counts.count(url.absoluteString) == 1)
+}
+
+// Cancelling one waiter on a slow download throws for that waiter at once, and the download
+// itself goes on: the next caller joins the same flight and gets what came down (#11813).
+@Test func cancellingAPluginWaiterLeavesTheDownloadRunning() async throws {
+    let cache = PluginDownloads()
+    let http = downloadHTTP()
+    let url = URL(string: "https://example.com/\(UUID())-slow.js")!
+    let waiter = Task { try await cache.data(at: url, http: http) }
+    try await Task.sleep(for: .milliseconds(100))
+    let began = ContinuousClock.now
+    waiter.cancel()
+    await #expect(throws: CancellationError.self) { try await waiter.value }
+    #expect(began.duration(to: .now) < .milliseconds(800))
+    let data = try await cache.data(at: url, http: http)
+    #expect(data == Data("plugin".utf8))
     #expect(DownloadProtocol.counts.count(url.absoluteString) == 1)
 }
 

@@ -91,6 +91,11 @@ struct TMDBMatchTests {
         // TMDB's season holds two of the source's: 第01集 is its 6th episode. 第08集 doesn't fit after the offset (13 > 10),
         // so it is TMDB's own number.
         #expect(value.episodes(for: ["第01集", "第05集", "第08集"], numbering: .season, offset: 5).map { $0?.number } == [6, 10, 8])
+        // #11842: one episode listed twice (02 beside 02临时) keeps the line by number, so the copy
+        // is episode 2 and 03 stays episode 3, instead of position shifting both a title along.
+        #expect(value.episodes(for: ["01_4K [554MB]", "02_4K [509MB]", "02_4K临时 [510MB]", "03_4K [616MB]"], numbering: .season).map { $0?.number } == [1, 2, 2, 3])
+        // Parts of each episode (第6期上, 第6期下, …) still line up with none of TMDB's.
+        #expect(value.episodes(for: ["第1期上", "第1期下", "第2期上", "第2期下"], numbering: .season).map { $0?.number } == [nil, nil, nil, nil])
     }
 
     /// #11599: an episode counted on across seasons is skipped in the season it is in, by the number TMDB gives it there.

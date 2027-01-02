@@ -41,6 +41,14 @@ private struct LayoutPageScreen: View {
             // Whatever the script draws, there is a way back to the app's own page.
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    // The editor the standard page's More carries (#11354): a layout-drawn page replaces that
+                    // toolbar, and without this the rows can only be edited by switching back to standard.
+                    if page == .watchNow {
+                        Button(L10n.text("Edit Watch Now"), menuIcon: "slider.horizontal.3") {
+                            openRoute?(Route(page: WatchNowEditor.self) { AnyView(WatchNowEditor()) })
+                        }
+                        .accessibilityIdentifier("layout.editWatchNow")
+                    }
                     StandardLayoutButton(page: page)
                 } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 .accessibilityIdentifier("layout.more")
@@ -319,6 +327,7 @@ struct LayoutSections<Standard: View>: View {
                 .id(library.revision)
                 .onAppear { data.connect(store, push: { openRoute?($0) }, search: {}); if page == .watchNow { data.watchNow() } }
                 .onChange(of: store.continueWatching.map(\.updatedAt)) { if page == .watchNow { data.watchNow() } }
+                .onChange(of: store.homeFavorites.count) { if page == .watchNow { data.watchNow() } }
                 .onChange(of: shown, initial: true) { _, now in
                     data.arrange(now.sections, eager: now.eager, wide: now.wide, panel: now.panel)
                     if let title = now.title { data.show(title, wide: now.wide) }

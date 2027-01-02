@@ -79,6 +79,9 @@ public struct PictureZoom: Equatable, Sendable {
         let fill = max(1, fill)
         if scale > fill * Self.fillSnap { return .zoomed }
         let ratio = scale / max(start.scale, 0.01)
+        // Pinched in as far as it goes: the whole picture. A film a little wider than the screen fills it at 1.1 or less, so
+        // the way from Fill to Fit was always under the tenth below and the picture never came back (#11864).
+        if scale <= 1.001, start.scale > 1.001 { return .fit }
         // From Fit or Fill, under a tenth either way changes nothing, as before (#4378).
         if start.scale <= fill * Self.fillSnap, abs(ratio - 1) <= 0.1 { return .unchanged }
         // Pinched in below Fill: the whole picture again. Out, or in to about Fill: Fill.

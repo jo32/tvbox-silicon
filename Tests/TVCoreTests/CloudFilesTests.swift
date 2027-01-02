@@ -259,7 +259,7 @@ import Testing
         #expect(episodes.map(\.name) == ["2. Pilot.mp4", "10. Finale.mkv", "Film (2024).mkv"])
         #expect(episodes.allSatisfy { CloudFilesDrive.alist(server).plays($0) })
         #expect(EmbyStub.calls == ["POST /emby/Users/AuthenticateByName -", "GET /emby/Users/u1/Views tok-1",
-                                   "GET /emby/Users/u1/Items?Fields=Path,Container,MediaSources&ParentId=season&SortBy=SortName tok-1"])
+                                   "GET /emby/Users/u1/Items?Fields=Path,Container,MediaSources&Limit=200&ParentId=season&SortBy=SortName&StartIndex=0 tok-1"])
         // The server restarted and forgot the token: sign in again, once.
         EmbyStub.forgetTokens()
         _ = try await client.list(server, id: server.root)
@@ -271,6 +271,18 @@ import Testing
         await #expect(throws: TVError.self) {
             try await Emby(session: EmbyStub.session).check(AListServer(name: "Home", address: "http://emby.test/emby", username: "me", password: "no", kind: .emby))
         }
+    }
+
+    /// A season longer than one answer lists every episode: this server caps each answer
+    /// at fifty however many are asked for, and the rest are asked for from where it
+    /// stopped (#11856).
+    @Test func anEmbySeasonLongerThanOneAnswerListsEveryEpisode() async throws {
+        EmbyStub.reset()
+        let server = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
+        let episodes = try await Emby(session: EmbyStub.session).list(server, id: "long")
+        #expect(episodes.count == 180)
+        #expect(episodes.first?.name == "1. Episode 1.mkv" && episodes.last?.name == "180. Episode 180.mkv")
+        #expect(EmbyStub.calls.filter { $0.contains("ParentId=long") }.count == 4)
     }
 
     /// Requests made together sign in once; an account the server turned away isn't asked again for a while,
@@ -614,6 +626,17 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
                                          "ImageTags": ["Primary": "p1"]],
                                         ["Id": "m2", "Name": "Heat", "Type": "Movie", "ProductionYear": 1995, "IsFolder": false, "Path": "/m/Crime/Heat/Heat.mp4"]],
                               "TotalRecordCount": url.query?.contains("Limit=") == true ? 120 : 2])
+            case "/Users/u1/Items" where url.query?.contains("ParentId=long") == true:
+                // 180 episodes, at most fifty an answer however many are asked for (#11856).
+                let asked = Dictionary(uniqueKeysWithValues: (url.query ?? "").split(separator: "&").compactMap { pair -> (String, Int)? in
+                    let parts = pair.split(separator: "=", maxSplits: 1)
+                    return parts.count == 2 ? (String(parts[0]), Int(parts[1]) ?? 0) : nil
+                })
+                let start = asked["StartIndex"] ?? 0, count = max(0, min(50, asked["Limit"] ?? 50, 180 - start))
+                return (200, ["Items": (0..<count).map { offset in
+                    ["Id": "long\(start + offset + 1)", "Name": "Episode \(start + offset + 1)", "Type": "Episode",
+                     "IndexNumber": start + offset + 1, "IsFolder": false, "Path": "/media/Long/E\(start + offset + 1).mkv"] as [String: Any]
+                }, "TotalRecordCount": 180])
             case "/Users/u1/Items" where url.query?.contains("ParentId=remote") == true:
                 return (200, ["Items": [["Id": "e3", "Name": "Remote", "Type": "Episode", "IndexNumber": 1, "IsFolder": false, "MediaType": "Video",
                                          "Path": "/media/Show/S01E01.strm"],
