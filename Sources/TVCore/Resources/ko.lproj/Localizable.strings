@@ -6004,6 +6004,14 @@
 "Buy and Use" = "구매하고 사용";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "포인트는 모두 제작자에게 갑니다. 레이아웃을 계속 쓰고 이후 버전도 받을 수 있습니다. 순위표의 순위는 바뀌지 않습니다.";
 "Buy Layout" = "레이아웃 구매";
+"Only for Pro Members" = "Pro 회원 전용";
+"Only people with Yingxia Pro can use it. Everyone else can see its pictures. People who already use it keep it." = "Yingxia Pro 회원만 사용할 수 있습니다. 다른 사람은 이미지를 볼 수 있습니다. 이미 사용 중인 사람은 계속 사용할 수 있습니다.";
+"This layout is only for Pro members." = "이 레이아웃은 Pro 회원 전용입니다.";
+"Only for Pro members. You keep it if your Pro ends." = "Pro 회원 전용입니다. Pro가 끝나도 사용하던 것은 계속 쓸 수 있습니다.";
+"Get Pro to Use It" = "Pro 구매하고 사용하기";
+"Sign In to Use It" = "로그인하고 사용하기";
+"Price & Access" = "가격 및 이용 대상";
+"Changes apply at once. People who already have it keep it." = "변경 사항은 바로 적용됩니다. 이미 가진 사람은 계속 사용할 수 있습니다.";
 "Sell for Points" = "포인트로 판매";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "누군가 구매할 때마다 %lld포인트를 모두 받습니다. 구매자는 이후 버전도 받습니다. 직접 만든 것만 판매할 수 있습니다.";
 "Sold %lld times for %lld points" = "%lld회 판매, 총 %lld포인트";

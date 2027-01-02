@@ -6002,6 +6002,14 @@
 "Buy and Use" = "購買並使用";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "全部積分歸作者所有。版面永久歸你使用，並可取得後續版本。你在排行榜上的名次不受影響。";
 "Buy Layout" = "購買版面";
+"Only for Pro Members" = "僅限 Pro 會員";
+"Only people with Yingxia Pro can use it. Everyone else can see its pictures. People who already use it keep it." = "只有映匣 Pro 會員可以使用，其他人可以看到它的圖片。已經在用的人不受影響。";
+"This layout is only for Pro members." = "這個版面僅限 Pro 會員使用。";
+"Only for Pro members. You keep it if your Pro ends." = "僅限 Pro 會員。Pro 到期後，你用過的仍可繼續使用。";
+"Get Pro to Use It" = "開通 Pro 即可使用";
+"Sign In to Use It" = "登入後使用";
+"Price & Access" = "價格與使用權限";
+"Changes apply at once. People who already have it keep it." = "變更會立即生效，不影響已經擁有它的人。";
 "Sell for Points" = "用積分出售";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "每次有人購買，你都會獲得全部 %lld 積分。買家也能取得後續版本。只能出售你自己製作的版面。";
 "Sold %lld times for %lld points" = "售出 %lld 次，共獲得 %lld 積分";

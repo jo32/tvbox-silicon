@@ -220,6 +220,10 @@ import Testing
         let said = try #require(JSONDecoder().decode(JSONValue.self, from: body).object), source = try JSONDecoder().decode(LayoutStore.Source.self, from: Data(#require(said["source"]?.string).utf8))
         #expect(try LayoutProject(files: source.files).pages.keys.map(\.self) == [.player] && files.count == 1)
         #expect(files.allSatisfy { $0.key.prefix(64) == PluginChecksum.sha256($0.value) } && said["shots"]?.array?.first?.object?["name"]?.string == files.keys.first)
+        // What is only for Pro isn't offered for others to start from.
+        listing.pro = true
+        let closed = try #require(JSONDecoder().decode(JSONValue.self, from: LayoutStore.parcel(LayoutProject(player: PlayerLayoutLibrary.template), local: "one", listing).body).object)
+        #expect(said["copies"] == .bool(true) && said["pro"] == .bool(false) && closed["copies"] == .bool(false) && closed["pro"] == .bool(true))
     }
 
     @MainActor @Test func aDamagedLayoutListIsSetAside() throws {

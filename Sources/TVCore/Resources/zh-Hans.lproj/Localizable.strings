@@ -6002,6 +6002,14 @@
 "Buy and Use" = "购买并使用";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "全部积分归作者所有。布局永久归你使用，并可获得后续版本。你在排行榜上的名次不受影响。";
 "Buy Layout" = "购买布局";
+"Only for Pro Members" = "仅限 Pro 会员";
+"Only people with Yingxia Pro can use it. Everyone else can see its pictures. People who already use it keep it." = "只有映匣 Pro 会员可以使用，其他人可以看到它的图片。已经在用的人不受影响。";
+"This layout is only for Pro members." = "这个布局仅限 Pro 会员使用。";
+"Only for Pro members. You keep it if your Pro ends." = "仅限 Pro 会员。Pro 到期后，你用过的仍可继续使用。";
+"Get Pro to Use It" = "开通 Pro 即可使用";
+"Sign In to Use It" = "登录后使用";
+"Price & Access" = "价格与使用权限";
+"Changes apply at once. People who already have it keep it." = "更改会立即生效，不影响已经拥有它的人。";
 "Sell for Points" = "用积分出售";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "每次有人购买，你都会获得全部 %lld 积分。买家也能获得后续版本。只能出售你自己制作的布局。";
 "Sold %lld times for %lld points" = "售出 %lld 次，共获得 %lld 积分";
