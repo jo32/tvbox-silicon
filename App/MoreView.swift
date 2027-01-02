@@ -66,8 +66,10 @@ struct PhoneTabs: Equatable {
         var bar: [AppSection] = [], more: [AppSection] = []
         for section in halves[0] where !bar.contains(section) && bar.count < Self.wideBarSlots { bar.append(section) }
         // Add Discover once to an existing installation's visible tabs. Preserve their relative
-        // order; arranged(slots:) carries the last tab into More when the bar is full.
-        if !(halves[0] + halves[1]).contains(.discover) { bar.insert(.discover, at: min(1, bar.count)) }
+        // order; arranged(slots:) carries the last tab into More when the bar is full. Not in a trimmed bar: the
+        // editor that saves one knows Discover, and leaves it out only when it is hidden. Added back, it gave the
+        // bar a place more than the viewer left it, which More's first section then took (#11910).
+        if !trimmed, !(halves[0] + halves[1]).contains(.discover) { bar.insert(.discover, at: min(1, bar.count)) }
         // Overflow, then sections a newer version added, land in More.
         for section in halves[0] + halves[1] + Self.standard.more + Self.standard.bar where !bar.contains(section) && !more.contains(section) {
             more.append(section)
