@@ -20,6 +20,8 @@ import TVCore
     @ObservationIgnored private(set) var hits: [PageData.Row] = []
     @ObservationIgnored private(set) var albums: [Work] = []
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// When the pictures last couldn't be had: every page of a layout asks, and only the first waits for them again.
+    @ObservationIgnored private var missed: Date?
     struct Work { let name: String, author: String, album: String; var cover: URL? }
 
     /// A series first: its page has episodes. The first two fill a whole screen.
@@ -71,17 +73,19 @@ import TVCore
 
     /// Fetches the pictures, once; what can't be had is drawn.
     func prepare() async {
+        if let missed, missed.timeIntervalSinceNow > -60 { return }
         if work == nil {
             work = Task {
                 let chinese = Self.chinese
                 func known(_ all: [Known]) -> [Work] { all.map { Work(name: chinese ? ContentText.display($0.chinese) : $0.english, author: chinese ? ContentText.display($0.author) : $0.writer, album: "", cover: URL(string: "https://lain.bgm.tv/pic/cover/l/\($0.cover).jpg")) } }
                 let tracks = Self.tracks.map { Work(name: ContentText.display($0.name), author: ContentText.display($0.artist), album: ContentText.display($0.album), cover: URL(string: "https://is1-ssl.mzstatic.com/image/thumb/\($0.cover)/800x800bb.jpg")) }
                 async let novels = Self.covered(known(Self.novels), CGSize(width: 240, height: 360)), manga = Self.covered(known(Self.manga), CGSize(width: 240, height: 360)), music = Self.covered(tracks, CGSize(width: 300, height: 300))
-                async let star = AppleMusicCatalog.shared.artist(named: Self.tracks[0].artist)
+                let name = Self.tracks[0].artist
+                async let star = Self.within(6) { await AppleMusicCatalog.shared.artist(named: name) }
                 let found = await Self.fetched(Self.films)
                 let (novel, comic, song) = await (novels, manga, music)
                 books = novel.works; comics = comic.works; songs = song.works
-                let sings = await star
+                let sings = await star ?? nil
                 singer = AppleMusicCatalog.artwork(sings?.artwork, side: 800)
                 albums = (sings?.albums ?? []).filter { $0.artwork != nil }.prefix(6).map { Work(name: "", author: songs.first?.author ?? "", album: ContentText.display($0.title), cover: AppleMusicCatalog.artwork($0.artwork, side: 800)) }
                 hits = (sings?.topSongs ?? []).filter { $0.artwork != nil }.prefix(10).map { .init(name: ContentText.display($0.title), artist: songs.first?.author ?? "", album: ContentText.display($0.album ?? ""), duration: $0.duration, poster: AppleMusicCatalog.artwork($0.artwork, side: 800)) }
@@ -91,21 +95,35 @@ import TVCore
                                      backdrop: Self.drawn(name, nil, CGSize(width: 480, height: 270)), rating: 7.6, genreIDs: [16, 12], date: nil)
                 }
                 let more = titles.prefix(2).flatMap { [hero($0), details[$0.key]?.logo] } + cast.map(\.profile) + episodes.map(\.still) + [singer] + albums.map(\.cover) + hits.map(\.poster)
-                await withTaskGroup(of: Void.self) { group in
-                    for url in (titles.flatMap { [$0.poster, $0.backdrop] } + more).compactMap({ $0 }) { group.addTask { await PosterImage.fetch(url) } }
-                    // Still coming in, they were half there in the pictures.
-                    for url in titles.prefix(2).compactMap({ details[$0.key]?.logo }) { group.addTask { _ = await TMDBArtwork.load(url, maxPixels: 900) } }
+                let posters = (titles.flatMap { [$0.poster, $0.backdrop] } + more).compactMap { $0 }, logos = titles.prefix(2).compactMap { details[$0.key]?.logo }
+                // Still coming in, they were half there in the pictures.
+                let all: Void? = await Self.within(8) {
+                    await withTaskGroup(of: Void.self) { group in
+                        for url in posters { group.addTask { await PosterImage.fetch(url) } }
+                        for url in logos { group.addTask { _ = await TMDBArtwork.load(url, maxPixels: 900) } }
+                    }
                 }
-                ready = true; real = found.count > 5 && novel.drawn + comic.drawn + song.drawn < 9
-                // Without a network they were drawn: the pictures are asked for again next time.
+                ready = true; real = all != nil && found.count > 5 && novel.drawn + comic.drawn + song.drawn < 9
+                // Without a network they were drawn: the pictures are asked for again a while later.
+                missed = real ? nil : .now
                 if !real { work = nil }
             }
         }
         await work?.value
     }
+    /// What `job` gives, or nil after that many seconds. A server that can't be reached held every picture back for minutes
+    /// (#11955); what comes in later is kept for the next time.
+    private nonisolated static func within<T: Sendable>(_ seconds: Double, _ job: @escaping @Sendable () async -> T) async -> T? {
+        let (first, send) = AsyncStream.makeStream(of: T?.self)
+        Task { send.yield(await job()); send.finish() }
+        let limit = Task { try await Task.sleep(for: .seconds(seconds)); send.yield(nil); send.finish() }
+        defer { limit.cancel() }
+        for await one in first { return one }
+        return nil
+    }
     private static func fetched(_ wanted: [(type: TMDBMatch.MediaType, id: Int)]) async -> [(item: TMDBCatalog.Item, details: TMDBMatch.Details)] {
         let found = await withTaskGroup(of: (Int, TMDBMatch.Details?).self) { group in
-            for (place, one) in wanted.enumerated() { group.addTask { (place, try? await TMDBMatch.details(one.type, id: one.id, season: place == 0 ? 1 : nil)) } }
+            for (place, one) in wanted.enumerated() { group.addTask { (place, await within(6) { try? await TMDBMatch.details(one.type, id: one.id, season: place == 0 ? 1 : nil) } ?? nil) } }
             var all: [Int: TMDBMatch.Details] = [:]
             for await (place, one) in group { all[place] = one }
             return all
@@ -119,7 +137,7 @@ import TVCore
     /// The works with the covers that could be had, the others drawn, and how many those are.
     private static func covered(_ works: [Work], _ size: CGSize) async -> (works: [Work], drawn: Int) {
         let had = await withTaskGroup(of: Int?.self) { group in
-            for (place, one) in works.enumerated() { if let url = one.cover { group.addTask { await PosterImage.has(url) ? place : nil } } }
+            for (place, one) in works.enumerated() { if let url = one.cover { group.addTask { await within(6) { await PosterImage.has(url) } == true ? place : nil } } }
             var all: Set<Int> = []
             for await place in group { if let place { all.insert(place) } }
             return all
