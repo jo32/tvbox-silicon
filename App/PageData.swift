@@ -87,8 +87,14 @@ import TVCore
                 self.push(Route(page: VideoDetailView.self) { AnyView(VideoDetailView(video: entry.listVideo, client: client, resume: entry)) })
             } else { store.resume(entry) }
         }
+        // When it was last watched and whether it was finished (#11896): a layout can count today and this month
+        // from these, which progress alone cannot say. The year and the line's episode total ride along where kept.
+        let year = context.year.flatMap { Int($0.prefix(4)) }.flatMap { (1900...2100).contains($0) ? $0 : nil }
         return .object(["id": .string(id), "name": .string(context.displayVideoName), "episode": .string(context.episodeName), "progress": .number(entry.progress),
                         "position": .number(entry.position), "duration": .number(entry.duration), "source": .string(context.sourceName),
+                        "watchedAt": .string(entry.updatedAt.formatted(.iso8601)), "completed": .bool(entry.completed),
+                        "year": year.map { .number(Double($0)) } ?? .null,
+                        "episodes": context.episodeTotal.map { .number(Double($0)) } ?? .null,
                         "poster": named.name(context.poster, context.posterHeaders ?? [:])])
     }
     func item(_ favorite: FavoriteItem) -> JSONValue? {

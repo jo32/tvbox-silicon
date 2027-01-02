@@ -121,7 +121,8 @@ A person is `name, poster, tier` (`pro`, `core` or `member`). With Show Who Watc
 
 | About this device | Options | Answer |
 |---|---|---|
-| `watch.continue`, `watch.history`, `watch.favorites` | `limit` | `items` |
+| `watch.continue`, `watch.history` | `limit` | `items`: `id, name, episode, progress, position, duration, source, watchedAt` (ISO 8601, when last watched)`, completed, year, episodes` (the line's total, or null)`, poster` |
+| `watch.favorites` | `limit` | `items` |
 | `watch.following` | `limit` | the series followed, as items of Explore, with `next` (or null): `season, episode, episodes` ("7-8")`, date` |
 | `live.recent`, `live.favorites` | `limit` | channels: `id, name, group, poster` |
 | `downloads.list` | `limit` | `items`: `id, name, episode, status` (`completed`, `downloading`, `paused`, `failed`…)`, progress, size` (bytes)`, poster` |
