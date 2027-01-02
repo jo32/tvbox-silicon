@@ -31,7 +31,7 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     public let sourceName: String
     public let videoID: String
     public let videoName: String
-    public let poster: URL?
+    public var poster: URL?
     public let episodeID: String
     public let episodeName: String
     public let episodeFlag: String

@@ -94,7 +94,7 @@ struct WatchNowPhonePage: View {
             .ignoresSafeArea(edges: showHero ? .top : [])
             #endif
             .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight, shown: showHero)) {
-                if showHero { await hero.load(entries, wide: proxy.size.width > heroHeight) }
+                if showHero { await hero.load(entries, wide: proxy.size.width > heroHeight, history: store.visibleHistory) }
             }
         }
         .festivalCelebration()
