@@ -4,32 +4,33 @@ import Foundation
 /// response's declared length and the streamed bytes on the same, larger ceiling.
 private let pluginSizeLimit = 50_000_000
 
+private final class WaitBox<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Value, Error>?
+    private var result: Result<Value, Error>?
+    func wait(_ continuation: CheckedContinuation<Value, Error>) {
+        lock.lock()
+        if let result { lock.unlock(); continuation.resume(with: result); return }
+        self.continuation = continuation
+        lock.unlock()
+    }
+    func resume(with result: Result<Value, Error>) {
+        lock.lock()
+        guard self.result == nil else { lock.unlock(); return }
+        self.result = result
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(with: result)
+    }
+}
+
 /// Awaits a shared task without holding the waiter to it: cancelling the waiter throws at once,
 /// while the task itself runs on for whoever else is waiting on it. Awaiting `task.value` alone
 /// ignores the waiter's cancellation, so a download nobody wanted any more kept the page that
 /// asked for it spinning until it timed out (#11813).
 func cancellableValue<Value: Sendable>(of task: Task<Value, Error>) async throws -> Value {
-    final class Box: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<Value, Error>?
-        private var result: Result<Value, Error>?
-        func wait(_ continuation: CheckedContinuation<Value, Error>) {
-            lock.lock()
-            if let result { lock.unlock(); continuation.resume(with: result); return }
-            self.continuation = continuation
-            lock.unlock()
-        }
-        func resume(with result: Result<Value, Error>) {
-            lock.lock()
-            guard self.result == nil else { lock.unlock(); return }
-            self.result = result
-            let continuation = self.continuation
-            self.continuation = nil
-            lock.unlock()
-            continuation?.resume(with: result)
-        }
-    }
-    let box = Box()
+    let box = WaitBox<Value>()
     return try await withTaskCancellationHandler {
         try await withCheckedThrowingContinuation { continuation in
             box.wait(continuation)

@@ -196,7 +196,7 @@ import TVCore
             default: store.moveSubscription(current, by: 1)
             }
         }
-        guard let updated = store.subscriptions.first(where: { $0.address == entry.address }) else { return list(store) }
+        guard let updated = store.subscriptions.first(where: { $0.address == entry.address }) else { return try list(args, store) }
         return .obj(["subscription": json(updated, store),
                      "position": .num((store.subscriptions.firstIndex(of: updated) ?? 0) + 1), "of": .num(store.subscriptions.count)])
     }
