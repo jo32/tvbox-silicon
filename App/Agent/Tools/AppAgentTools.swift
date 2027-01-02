@@ -281,5 +281,9 @@ enum Schema {
         throw AgentToolError("No episode is called “\(text)”.")
     }
 
-    static func isoDate(_ date: Date) -> String { date.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)) }
+    /// ISO-8601 in the viewer's local time zone with an explicit offset (e.g. `2026-12-31T23:14:36+08:00`),
+    /// so agents never misread a bare UTC timestamp as local time (#11923).
+    static func isoDate(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .colon))
+    }
 }
