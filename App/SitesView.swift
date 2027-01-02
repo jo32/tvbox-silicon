@@ -269,6 +269,8 @@ struct SitesView: View {
                 // was away, and the list came back that much lower than it was left (#5440). The group change below
                 // still takes a new group to its top.
                 .modifier(KeepsScrollPosition(lead: summary))
+                // Scrolled by hand before the current source was found: the list is the viewer's from then on (#11847).
+                .onScrollByHand { if pick != nil { pickedShown = true } }
                 // Another group starts at its top (#2920). Kept where the last one was scrolled to, a short group
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
@@ -1054,6 +1056,8 @@ struct SitesView: View {
     }
 
     private func choose(_ id: String) {
+        // The viewer is choosing now: the list stops looking for the current source, which pulled it away (#11847).
+        pickedShown = true
         if pick == nil { group = id } else { withAnimation(ContinuousMotion.rows) { group = id } }
         if pick == nil { UserDefaults.standard.set(id, forKey: Self.groupKey) }
     }
