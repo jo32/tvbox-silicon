@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SPARKLE_VERSION=2.10.0 # the Sparkle package version in project.yml
+SPARKLE_VERSION=2.11.2 # the Sparkle package version in project.yml
 VERSION=${1:?usage: Scripts/make-appcast.sh <version> [--key <file>]}; shift
 KEY=~/.sparkle/yingxia_ed25519.key
 while [ $# -gt 0 ]; do

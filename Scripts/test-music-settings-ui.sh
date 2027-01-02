@@ -64,7 +64,7 @@ if platform != "tvOS":
     sources += [{"path": "../../Widgets/Shared"}, {"path": "../../Widgets/Resources"}]
     dependencies += [{"package": "TVCore", "product": "WidgetData"}]
 if platform == "macOS":
-    packages.update({"Sparkle": {"url": "https://github.com/sparkle-project/Sparkle", "exactVersion": "2.10.0"},
+    packages.update({"Sparkle": {"url": "https://github.com/sparkle-project/Sparkle", "exactVersion": "2.11.2"},
                      "ColorfulX": {"url": "https://github.com/Lakr233/ColorfulX", "exactVersion": "6.2.1"}})
     dependencies += [{"package": "Sparkle"}, {"package": "ColorfulX"}]
 else:
