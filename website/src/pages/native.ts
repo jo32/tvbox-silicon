@@ -21,7 +21,7 @@ type Place = { top: number; bottom: number; left: number; right: number };
 type Look = { dark: boolean; still: boolean; safe: Place };
 type Kept = { x: number; y: number; rails?: Record<string, number>; saved: Record<string, unknown> };
 type Open = Look & { /** The room a page of views leaves for the scene behind it, and where the song is. */ place?: number[]; moment?: number[]; /** The screen's own dots a point, which the page may be drawn with fewer of until it has words. */ dots?: number; files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
-type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; place?: number[]; moment?: number[]; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; /** When the finger did it, by its own clock: several can arrive at once after a frame. */ time?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
+type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; place?: number[]; moment?: number[]; tilt?: [number, number]; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; /** When the finger did it, by its own clock: several can arrive at once after a frame. */ time?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
 type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
 
@@ -30,7 +30,7 @@ const post = host.__androidPost.bind(host), say = (message: object) => post(JSON
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const words = (problem: unknown) => problem instanceof Error ? problem.message : String(problem);
 
-let renderer: THREE.WebGPURenderer, made: Made | null = null, awake = 3, last = 0, broken = false, told = true, place = [0, 0, 0, 0], moment = [0, 0], finger: { x: number; y: number } | null = null;
+let renderer: THREE.WebGPURenderer, made: Made | null = null, awake = 3, last = 0, broken = false, told = true, place = [0, 0, 0, 0], moment = [0, 0], tilt = [0, 1], finger: { x: number; y: number } | null = null;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5000), ground = { still: () => look.still, height: () => innerHeight, wake: () => wake() }, x = new Scroll(ground), y = new Scroll(ground);
 const targets: Target[] = [], waiting = new Map<number, [(value: unknown) => void, (problem: Error) => void]>(), pictures = new Map<string, Promise<THREE.Texture>>();
 const followed = new Map<number, (value: unknown) => void>();
@@ -211,6 +211,8 @@ const page = {
   get place() { return { x: place[0], y: place[1], width: place[2], height: place[3] }; },
   /** Where the song is and how long it is, in seconds; told every few seconds. */
   get moment() { return { position: moment[0], duration: moment[1] }; },
+  /** How the device is tilted: gravity on the screen, x right and y down, each -1...1 (upright is { x: 0, y: 1 }). Told as it moves, so a scene can lean with the hand; still under Reduce Motion. */
+  get tilt() { return { x: tilt[0], y: tilt[1] }; },
   get data() { return shown; }, get width() { return innerWidth; }, get height() { return innerHeight; },
   get dark() { return look.dark; }, get still() { return look.still; }, get safe() { return look.safe; },
 };
@@ -316,13 +318,14 @@ host.__shellEvent = (event) => {
   if (event.type !== "film") return;
   if (event.open) { open(event.open).catch(fail); return; }
   // While the script starts: what it finds when it asks, and what it is told once it is there.
-  if (!made || broken) { if (event.data !== undefined) { shown = event.data; missed = true; } if (event.look) { look = event.look; missed = true; } place = event.place ?? place; moment = event.moment ?? moment; return; }
+  if (!made || broken) { if (event.data !== undefined) { shown = event.data; missed = true; } if (event.look) { look = event.look; missed = true; } place = event.place ?? place; moment = event.moment ?? moment; tilt = event.tilt ?? tilt; return; }
   try {
     const now = event.time ?? performance.now();
     if (event.look) { look = event.look; allow(true); made.data?.(shown); }
     if (event.data !== undefined) { shown = event.data; allow(true); made.data?.(shown); }
     if (event.answer) { const { id, value, error } = event.answer, one = waiting.get(id), told = followed.get(id); if (told && error === undefined) { allow(true); told(value); } else if (told) { followed.delete(id); throw new Error(error); } waiting.delete(id); allow(true); if (error === undefined) one?.[0](value); else one?.[1](new Error(error)); }
     if (event.moment) moment = event.moment;
+    if (event.tilt) { tilt = event.tilt; if (!look.still) wake(); }
     if (event.place) {
       // Scrolled away it costs nothing.
       const seen = ([, top, , height]: number[]) => top + height > -80 && top < innerHeight + 80, before = seen(place);

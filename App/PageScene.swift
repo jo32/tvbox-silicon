@@ -1,4 +1,5 @@
 #if os(iOS)
+import CoreMotion
 import SwiftUI
 import TVCore
 
@@ -35,6 +36,11 @@ struct PageScene: UIViewRepresentable {
         private static let moment = 5.0
         private var mayAct: Bool { source.page == .player || CACurrentMediaTime() - touched < Self.moment }
         private var place: CGRect?, moment: [Double]?
+        /// How the device is tilted (`page.tilt`, #11738): gravity on the screen, x right and y down, each
+        /// -1...1, smoothed here so a script can lean things by it without jitter. Told only when it moves
+        /// enough to see, and the sensors run only while the scene is on screen and not resting.
+        private var sensors: CMMotionManager?
+        private var tilt = CGPoint(x: 0, y: 1), toldTilt: CGPoint?, resting = false
         private struct Look: Equatable { var dark: Bool, still: Bool, safe: EdgeInsets }
 
         /// `clear`: what is under it is seen where nothing is drawn.
@@ -80,8 +86,43 @@ struct PageScene: UIViewRepresentable {
 
         private func fail(_ reason: String) { guard !over else { return }; over = true; close(); failed(reason) }
         /// No frames for now, whatever the script asks for.
-        func rest(_ on: Bool) { film.rest(on) }
-        func close() { film.close(); over = true; asking.values.forEach { $0.cancel() }; asking = [:]; followed = [:] }
+        func rest(_ on: Bool) { resting = on; film.rest(on); followTilt() }
+        func close() { sensors?.stopDeviceMotionUpdates(); film.close(); over = true; asking.values.forEach { $0.cancel() }; asking = [:]; followed = [:] }
+
+        /// The tilt sensors follow the scene: on while it is in a window and not resting, off otherwise,
+        /// so a covered or closed page costs no battery for a value nobody sees.
+        private func followTilt() {
+            guard window != nil, opened, !resting, !over else { sensors?.stopDeviceMotionUpdates(); return }
+            if sensors == nil { sensors = CMMotionManager() }
+            guard let sensors, sensors.isDeviceMotionAvailable, !sensors.isDeviceMotionActive else { return }
+            sensors.deviceMotionUpdateInterval = 1.0 / 30
+            sensors.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+                guard let motion else { return }
+                let gravity = (motion.gravity.x, motion.gravity.y)
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let down = Self.onScreen(gravity.0, gravity.1,
+                                             orientation: window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait)
+                    tilt.x += (down.x - tilt.x) * 0.35
+                    tilt.y += (down.y - tilt.y) * 0.35
+                    // A resting hand still trembles a little; only a move worth drawing is told.
+                    if let toldTilt, abs(tilt.x - toldTilt.x) < 0.01, abs(tilt.y - toldTilt.y) < 0.01 { return }
+                    toldTilt = tilt
+                    send(["tilt": .array([.number(Double(tilt.x)), .number(Double(tilt.y))])])
+                }
+            }
+        }
+
+        /// A device-axes vector (x right, y up the portrait screen) on the screen as it's turned, y down,
+        /// as the festival card reads it (`FestivalAtmosphere`).
+        private static func onScreen(_ x: Double, _ y: Double, orientation: UIInterfaceOrientation) -> CGPoint {
+            switch orientation {
+            case .landscapeLeft: CGPoint(x: y, y: x)
+            case .landscapeRight: CGPoint(x: -y, y: -x)
+            case .portraitUpsideDown: CGPoint(x: -x, y: y)
+            default: CGPoint(x: x, y: -y)
+            }
+        }
 
         // MARK: To the script
 
@@ -93,7 +134,7 @@ struct PageScene: UIViewRepresentable {
 
         private var asked: (data: JSONValue, look: Look)?
         func show(data: JSONValue, dark: Bool, still: Bool, safe: EdgeInsets) { asked = (data, Look(dark: dark, still: still, safe: safe)); update() }
-        override func didMoveToWindow() { super.didMoveToWindow(); update() }
+        override func didMoveToWindow() { super.didMoveToWindow(); if window == nil { followTilt() } else { update() } }
         private func update() {
             guard let asked, window != nil, !over else { return }
             let now = asked.look
@@ -106,10 +147,12 @@ struct PageScene: UIViewRepresentable {
                 if let place { fields["place"] = Self.place(place) }
                 if let moment { fields["moment"] = .array(moment.map(JSONValue.number)) }
                 film.open(Self.json(.object(fields)), from: URL(string: "https://layout.local/")!, scene: "pages")
+                followTilt()
                 return
             }
             if now != look { look = now; send(["look": .object(Self.fields(now))]) }
             if asked.data != data { data = asked.data; send(["data": asked.data]) }
+            followTilt()
         }
 
         /// Behind a page of views: the room they leave for it, and where the song is.

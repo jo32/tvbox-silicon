@@ -342,6 +342,7 @@ the safe area changed, `resize(width, height)`. One unit is one point at z = 0, 
 | `scroll`, `slide` | up and down, and sideways: set `max` (and `step` to stop at, `far` for how many steps a throw may take), read `at`, `held`, `speed`; `to(at, jump, seconds)` moves there. Or `stops`: `[0, 800, { at: 2400, seconds: 5 }]`, places a swipe goes to one by one |
 | `rail(key, hit)` | a row of its own that scrolls sideways, like `slide`; `hit(x, y)` says whether that place on the screen is on it. The same key gives the same row, where it was left; 100 at most |
 | `pressed` | what a finger is on, one of `onTap`, until it moves or leaves |
+| `tilt` | how the device is tilted: `{ x, y }`, gravity on the screen (x right, y down), each -1...1; upright is `{ x: 0, y: 1 }`, lying flat near `{ x: 0, y: 0 }`. Told as it moves, for parallax or a tilt-driven game; it doesn't wake the page under Reduce Motion (`still`) |
 | `stage(scene, camera, finish)`, `show(stage, light)` | a scene of your own under `page.scene`, below |
 | `canvas(width, height)`, `texture(canvas)` | something to draw on in 2D, and that as a texture |
 | `room(blur)` | soft light all around, for glass and metal: `scene.environment = page.room(0.03)` |
