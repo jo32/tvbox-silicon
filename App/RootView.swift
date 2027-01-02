@@ -759,7 +759,7 @@ struct RootView: View {
                 content(.more).blendingTabBar().keepsTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { section in
-                        content(section).tvDefaultControls().blendingTabBar().environment(\.coverZoomSpace, covers).onAppear {
+                        content(section).tvDefaultControls().blendingTabBar().keepsTabBar().environment(\.coverZoomSpace, covers).onAppear {
                             // Also a section tapped in More's own list, which never went through `openInMore`: with
                             // Global Search still noted from before, the next search kept that section up (#8549).
                             moreSection = section
