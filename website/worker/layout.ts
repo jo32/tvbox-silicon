@@ -1,13 +1,13 @@
 // /l/<id>: a layout of the store (the app's Sources › Layouts), shared by its link: its pages in phones to swipe through, who made
 // it, and a button that opens it in the app. Data: GET /v1/layouts/l-<id> of yingxia-accounts (src/layouts.ts there).
-// /l/<id>/live: its music player, running (src/layouts/preview.ts), in the first of the phones. Not of one that is sold: its code is only
-// for who bought it, so that one shows its pictures and its price.
+// /l/<id>/live: its music player, running (src/layouts/preview.ts), in the first of the phones. Not of one that is sold or only
+// for Pro: its code is for who has it, so that one shows its pictures, and its price or who it is for.
 
 export type Lang = "en" | "ja" | "ko" | "zh-Hant" | "zh-Hans";
 interface Person { id: string | null; name: string; avatar: string | null; tier: string }
 export interface SharedLayout {
   id: string; title: string; summary: string; words: Record<string, { title?: string; summary?: string }>; pages: string[];
-  shots: { page: string; url: string }[]; files: string; source: string; price?: number; version: number; person: Person | null; uses: number; likes: number; updated: number;
+  shots: { page: string; url: string }[]; files: string; source: string; price?: number; pro?: boolean; version: number; person: Person | null; uses: number; likes: number; updated: number;
 }
 interface Tools {
   esc: (value: unknown) => string; fill: (text: string, values: Record<string, string | number>) => string; https: (url?: string) => string;
@@ -28,6 +28,11 @@ const STRINGS = {
   },
   live: { en: "Live preview: tap, swipe and play", ja: "ライブプレビュー：タップ、スワイプ、再生", ko: "라이브 미리보기: 탭하고 밀고 재생하세요", "zh-Hant": "即時預覽：可以點按、滑動和播放", "zh-Hans": "实时预览：可以点按、滑动和播放" },
   price: { en: "{n} points", ja: "{n} ポイント", ko: "{n}포인트", "zh-Hant": "{n} 積分", "zh-Hans": "{n} 积分" },
+  pro: { en: "Only for Pro members", ja: "Proメンバー限定", ko: "Pro 회원 전용", "zh-Hant": "僅限 Pro 會員", "zh-Hans": "仅限 Pro 会员" },
+  closed: {
+    en: "For iPhone and iPad, with the latest version of Yingxia.", ja: "最新バージョンの映匣が入った iPhone と iPad 用です。", ko: "최신 버전의 Yingxia가 설치된 iPhone 및 iPad용입니다.",
+    "zh-Hant": "適用於 iPhone 與 iPad，需要最新版映匣。", "zh-Hans": "适用于 iPhone 和 iPad，需要最新版映匣。",
+  },
   pages: { en: "Pages It Changes", ja: "変更されるページ", ko: "바뀌는 페이지", "zh-Hant": "會改變的頁面", "zh-Hans": "会改变的页面" },
   uses: { en: "People Use It", ja: "人が使用", ko: "명이 사용", "zh-Hant": "人在用", "zh-Hans": "人在用" },
   likes: { en: "Likes", ja: "いいね", ko: "좋아요", "zh-Hant": "喜歡", "zh-Hans": "喜欢" },
@@ -86,6 +91,7 @@ const CSS = `
 .ly.one .row{justify-content:center;padding:44px 40px 36px}
 /* The light of the first sample song, which the preview opens with: a dark layout would leave the card black. */
 .ly.one:has(.live)::before{background:radial-gradient(75% 95% at 76% 48%,rgba(92,98,214,.62),rgba(70,74,170,.22) 55%,transparent),linear-gradient(90deg,rgba(0,0,0,.45),rgba(0,0,0,.2))}
+.ly .cost+.cost{margin-left:8px}
 .ly .cost{display:inline-flex;align-items:center;gap:6px;margin-top:20px;padding:6px 14px;border-radius:99px;background:linear-gradient(100deg,#f8dc8f,#c98f2e);color:#3a2606;font-size:15px;font-weight:700}
 .ly figcaption{margin-top:14px;font-size:15px;font-weight:600;opacity:.88}
 .lf{display:flex;flex-wrap:wrap;gap:20px 56px;margin:40px 0 0}
@@ -124,7 +130,7 @@ export function layoutPage(layout: SharedLayout, lang: Lang, t: Tools) {
     : `<div class="byline"><strong>${esc(name)}</strong></div>`;
   const number = new Intl.NumberFormat(lang, { notation: "compact" });
   const fact = (value: string, label: string) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const live = !layout.price && layout.pages.includes("music-player") ? shots.find((shot) => shot.page === "music-player") : undefined;
+  const live = !layout.price && !layout.pro && layout.pages.includes("music-player") ? shots.find((shot) => shot.page === "music-player") : undefined;
   // The picture stays until it runs, and when it can't.
   const first = live ? `<figure class="live"><div class="phone"><img src="${esc(live.url)}" alt="${esc(pageName(live.page))}"><iframe src="/l/${esc(layout.id.replace(/^l-/, ""))}/live" sandbox="allow-scripts" title="${esc(STRINGS.live[lang])}" tabindex="-1"></iframe></div><figcaption>${esc(STRINGS.live[lang])}</figcaption></figure>` : "";
   const phones = first + shots.filter((shot) => shot !== live).map((shot, index) =>
@@ -133,8 +139,8 @@ export function layoutPage(layout: SharedLayout, lang: Lang, t: Tools) {
 <div class="ly${shots.length === 1 ? " one" : ""}">${shots[0] ? `<img class="glow" src="${esc(shots[0].url)}" alt="">` : ""}
   <div class="say"><p class="kind">${esc(STRINGS.kind[lang])}</p><h1>${esc(title)}</h1>${byline}
     ${about ? `<p class="about">${esc(about)}</p>` : ""}
-    ${layout.price ? `<div class="cost"><span aria-hidden="true">★</span>${esc(fill(STRINGS.price[lang], { n: layout.price.toLocaleString(lang) }))}</div>` : ""}<div class="go"><a class="btn big" href="yingxia://layout/${esc(layout.id)}">${esc(STRINGS.open[lang])}</a></div>
-    <p class="hint">${esc(STRINGS.hint[lang])}</p></div>
+    ${layout.pro ? `<div class="cost">${esc(STRINGS.pro[lang])}</div>` : ""}${layout.price ? `<div class="cost"><span aria-hidden="true">★</span>${esc(fill(STRINGS.price[lang], { n: layout.price.toLocaleString(lang) }))}</div>` : ""}<div class="go"><a class="btn big" href="yingxia://layout/${esc(layout.id)}">${esc(STRINGS.open[lang])}</a></div>
+    <p class="hint">${esc((layout.price || layout.pro ? STRINGS.closed : STRINGS.hint)[lang])}</p></div>
   <div class="row" tabindex="0" role="region" aria-label="${esc(STRINGS.pages[lang])}">${phones}</div>
 </div>
 <dl class="lf">${layout.uses > 0 ? fact(number.format(layout.uses), STRINGS.uses[lang]) : ""}${layout.likes > 0 ? fact(number.format(layout.likes), STRINGS.likes[lang]) : ""}${fact(String(layout.version), STRINGS.version[lang])}${fact(t.date(layout.updated), STRINGS.updated[lang])}</dl>

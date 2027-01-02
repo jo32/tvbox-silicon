@@ -31,6 +31,8 @@ public enum LayoutStore {
         public var uses: Int, likes: Int
         /// In points; nil or 0: free.
         public let price: Int?
+        /// Only for who has Pro.
+        public let pro: Bool?
         public let created: Double, updated: Double
         public let history: [Change]?
         /// Of the person's own: which layout on their device it is, and that nobody else sees it now.
@@ -38,6 +40,7 @@ public enum LayoutStore {
         /// Of the person's own: how many bought it, and the points that brought.
         public let sold: Int?, income: Int?
         public var cost: Int { price ?? 0 }
+        public var proOnly: Bool { pro == true }
 
         private var said: Words? { words[LayoutStore.language] ?? (LayoutStore.language.hasPrefix("zh") ? words["zh-Hans"] : nil) }
         public var name: String { said?.title.flatMap { $0.isEmpty ? nil : $0 } ?? title }
@@ -74,6 +77,7 @@ public enum LayoutStore {
                 case "not_yours_to_sell": L10n.text("This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own.")
                 case "bad_price": L10n.text("A layout can cost %lld to %lld points.", LayoutStore.prices.lowerBound, LayoutStore.prices.upperBound)
                 case "not_bought": L10n.text("Buy this layout first.")
+                case "pro_only": L10n.text("This layout is only for Pro members.")
                 case "not_found": L10n.text("This layout isn't in the store any more.")
                 case "bad_source", "bad_pages", "bad_files", "bad_shots", "bad_layout": L10n.text("The store can't take this layout.")
                 default: L10n.text("This layout can't be in the store: %@", reason)
@@ -86,8 +90,10 @@ public enum LayoutStore {
 
     // MARK: Finding
 
-    public static func list(_ kind: Kind? = nil, sort: Sort = .popular, page: LayoutProject.Page? = nil, by person: String? = nil, query: String = "", offset: Int = 0) async throws -> List {
+    /// `pro`: also those only for who has Pro.
+    public static func list(_ kind: Kind? = nil, sort: Sort = .popular, page: LayoutProject.Page? = nil, by person: String? = nil, query: String = "", offset: Int = 0, pro: Bool) async throws -> List {
         var items = [URLQueryItem(name: "sort", value: sort.rawValue), URLQueryItem(name: "paid", value: "1")]
+        if pro { items.append(.init(name: "pro", value: "1")) }
         if let kind { items.append(.init(name: "kind", value: kind.rawValue)) }
         if let page { items.append(.init(name: "page", value: page.rawValue)) }
         if let person { items.append(.init(name: "by", value: person)) }
@@ -120,6 +126,7 @@ public enum LayoutStore {
         // What is sold opens for who bought it. The session goes to Yingxia's server only, whatever address the layout names.
         if let url = request.url, url.host() == AccountService.base.host(), url.scheme == AccountService.base.scheme, url.port == AccountService.base.port, let token = AccountKeychain.token() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let (data, status) = try await send(request)
+        if status == 403, (try? JSONDecoder().decode(Problem.self, from: data))?.error == "pro_only" { throw Failure.refused("pro_only") }
         if status == 402 { throw Failure.refused("not_bought") }
         guard status == 200 else { throw Failure.refused("not_found") }
         guard data.count <= most, PluginChecksum.sha256(data) == name.prefix(64) else { throw PlayerLayoutError.unreadable }
@@ -134,6 +141,8 @@ public enum LayoutStore {
         public var title = "", summary = "", notes = "", tags: [String] = [], colors: [String] = [], copies = true, copyOf: String?
         /// In points; 0: free.
         public var price = 0
+        /// Only for who has Pro.
+        public var pro = false
         public var shots: [(page: LayoutProject.Page, jpeg: Data)] = []
         public init() {}
     }
@@ -141,7 +150,7 @@ public enum LayoutStore {
     static func parcel(_ project: LayoutProject, local: String, _ listing: Listing) throws -> (body: Data, files: [String: Data]) {
         struct File: Encodable { let name: String, size: Int }
         struct Taken: Encodable { let page: String, name: String }
-        struct Body: Encodable { let local, title, summary, notes: String, tags, colors: [String], source: String, files: [File], shots: [Taken], copies: Bool, copyOf: String?, price: Int }
+        struct Body: Encodable { let local, title, summary, notes: String, tags, colors: [String], source: String, files: [File], shots: [Taken], copies: Bool, copyOf: String?, price: Int, pro: Bool }
         var files: [String: Data] = [:], texts = project.files
         // A player layout of one file is a project of one page to others.
         if !project.isFolder { texts = [LayoutProject.manifest: #"{"pages":{"player":"player.js"}}"#, "player.js": project.files["player.js"] ?? ""] }
@@ -151,7 +160,7 @@ public enum LayoutStore {
         let source = String(decoding: try encoder.encode(Source(files: texts, assets: assets)), as: UTF8.self)
         let shots = listing.shots.map { Taken(page: $0.page.rawValue, name: add($0.jpeg, "jpg")) }
         let body = Body(local: local, title: listing.title, summary: listing.summary, notes: listing.notes, tags: listing.tags, colors: listing.colors, source: source,
-                        files: files.map { File(name: $0.key, size: $0.value.count) }.sorted { $0.name < $1.name }, shots: shots, copies: listing.copies && listing.price == 0, copyOf: listing.copyOf, price: listing.price)
+                        files: files.map { File(name: $0.key, size: $0.value.count) }.sorted { $0.name < $1.name }, shots: shots, copies: listing.copies && listing.price == 0 && !listing.pro, copyOf: listing.copyOf, price: listing.price, pro: listing.pro)
         return (try encoder.encode(body), files)
     }
     /// Where publishing is: pictures sent of how many, then the review.
@@ -194,6 +203,11 @@ public enum LayoutStore {
         do { return try await work() } catch AccountService.Failure.failed { throw Failure.refused("connection") }
     }
     public static func remove(_ id: String, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)", method: "DELETE", token: token) }
+    /// What one of the person's own costs and who it is for, changed at once and without publishing it again.
+    public static func edit(_ id: String, price: Int, pro: Bool, copies: Bool, token: String) async throws {
+        struct Terms: Encodable { let price: Int, pro, copies: Bool }
+        let _: Done = try await answer("v1/me/layouts/\(id)", method: "POST", json: JSONEncoder().encode(Terms(price: price, pro: pro, copies: copies)), token: token)
+    }
     public static func like(_ id: String, _ on: Bool, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)/like", method: "POST", json: JSONEncoder().encode(["on": on]), token: token) }
     /// Pays `price`, which is what the person was shown, and answers what they have left. Once bought it costs nothing again.
     public static func buy(_ id: String, price: Int, token: String) async throws -> Int {

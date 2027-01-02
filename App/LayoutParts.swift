@@ -47,10 +47,14 @@ enum LayoutPick: Hashable, Identifiable {
     }
     /// Whether one's own may be made from it: what others publish says so itself.
     @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || (LayoutShop.shared.known(item.store!)?.copies ?? (self.item ?? item).copies) == true; case .store(let layout): layout.copies || LayoutShop.shared.mine(layout.id) != nil } }
-    /// In the store for points, and not bought yet: its code can't be had.
-    @MainActor var locked: Bool { if case .store(let layout) = self { layout.cost > 0 && !LayoutShop.shared.has(layout) } else { false } }
-    /// Whether its pages may go into a project of one's own: who bought it may do that, without offering it to others.
-    @MainActor var mixes: Bool { copies || (item?.store ?? { if case .store(let layout) = self { layout.id } else { nil } }()).map { id in LayoutShop.shared.bought.contains { $0.id == id } } == true }
+    /// In the store for points or for Pro, and the viewer hasn't it: its code can't be had.
+    @MainActor var locked: Bool { if case .store(let layout) = self { !LayoutShop.shared.has(layout) } else { false } }
+    /// It takes Pro to have it, before any price.
+    @MainActor var needsPro: Bool { if case .store(let layout) = self { layout.proOnly && !AccountStore.shared.isPro && locked } else { false } }
+    /// Whether its pages may go into a project of one's own: who bought it, or has it with Pro, may do that, without offering it to others.
+    @MainActor var mixes: Bool { copies || (item?.store ?? { if case .store(let layout) = self { layout.id } else { nil } }()).map { id in LayoutShop.shared.bought.contains { $0.id == id } || LayoutShop.shared.known(id)?.proOnly == true } == true }
+    /// The viewer's own in the store, which can be given another price there.
+    @MainActor var offered: LayoutStore.Layout? { if case .store(let layout) = self { LayoutShop.shared.mine(layout.id) } else { item.flatMap { $0.isOwn ? LayoutShop.shared.published($0) : $0.store.flatMap(LayoutShop.shared.mine) } } }
     /// Pictures from the store; those of any other are taken here.
     var sent: [LayoutStore.Shot]? { switch self { case .standard, .example: nil; case .mine(let item): item.shots; case .store(let layout): layout.shots } }
     @MainActor func project() async throws -> LayoutProject {
@@ -65,7 +69,7 @@ enum LayoutPick: Hashable, Identifiable {
         switch (a, b) {
         case (.standard, .standard), (.example, .example): true
         case (.mine(let a), .mine(let b)): a == b
-        case (.store(let a), .store(let b)): a.id == b.id && a.version == b.version && a.likes == b.likes && a.uses == b.uses && a.cost == b.cost
+        case (.store(let a), .store(let b)): a.id == b.id && a.version == b.version && a.likes == b.likes && a.uses == b.uses && a.cost == b.cost && a.proOnly == b.proOnly
         default: false
         }
     }
@@ -206,8 +210,11 @@ struct LayoutCard: View {
             }
             // At the foot: the page's name takes the top.
             .overlay(alignment: .bottomTrailing) {
-                if case .store(let layout) = pick, layout.cost > 0 {
-                    if pick.locked || LayoutShop.shared.mine(layout.id) != nil { LayoutPrice(points: layout.cost).padding(10) } else { LayoutBadge(text: L10n.text("Bought"), symbol: "checkmark").padding(10) }
+                if case .store(let layout) = pick, layout.cost > 0 || layout.proOnly {
+                    HStack(spacing: 6) {
+                        if layout.proOnly { LayoutPro(locked: pick.needsPro) }
+                        if layout.cost > 0 { if pick.locked || LayoutShop.shared.mine(layout.id) != nil { LayoutPrice(points: layout.cost) } else { LayoutBadge(text: L10n.text("Bought"), symbol: "checkmark") } }
+                    }.padding(10)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -231,6 +238,16 @@ struct LayoutPrice: View {
         HStack(spacing: 4) { Image(systemName: "star.fill").font(.caption2); Text(points.formatted()).monospacedDigit() }
             .font(.footnote.weight(.bold)).foregroundStyle(MemberCard.ink).padding(.horizontal, 10).padding(.vertical, 5).background(MemberCard.gold, in: Capsule())
             .accessibilityElement(children: .ignore).accessibilityLabel(L10n.text("%lld points", points))
+    }
+}
+
+/// Only for who has Pro, on its card: with a lock until the viewer has it.
+struct LayoutPro: View {
+    let locked: Bool
+    var body: some View {
+        HStack(spacing: 4) { if locked { Image(systemName: "lock.fill").font(.caption2) }; Text(L10n.text("Pro")) }
+            .font(.footnote.weight(.bold)).foregroundStyle(MemberCard.ink).padding(.horizontal, 10).padding(.vertical, 5).background(MemberCard.gold, in: Capsule())
+            .accessibilityElement(children: .ignore).accessibilityLabel(L10n.text("Only for Pro Members"))
     }
 }
 
@@ -274,7 +291,8 @@ enum LayoutStep { case getting, drawing, done }
         guard !loading, again || asked.map({ $0.timeIntervalSinceNow < -120 }) ?? true else { return }
         loading = true; defer { loading = false }
         do {
-            async let themes = LayoutStore.list(.themes, sort: .featured), popular = LayoutStore.list(.store, sort: .popular), fresh = LayoutStore.list(.store, sort: .new)
+            let pro = AccountStore.shared.proAvailable
+            async let themes = LayoutStore.list(.themes, sort: .featured, pro: pro), popular = LayoutStore.list(.store, sort: .popular, pro: pro), fresh = LayoutStore.list(.store, sort: .new, pro: pro)
             let found = try await (themes.layouts, popular.layouts, fresh.layouts)
             (self.themes, self.popular, self.fresh) = found
             asked = .now; failure = nil
@@ -286,8 +304,8 @@ enum LayoutStep { case getting, drawing, done }
         guard let mine = try? await AccountStore.shared.myLayouts() else { return }
         published = mine.layouts; liked = Set(mine.liked); bought = mine.bought ?? []
     }
-    /// Whether its code opens for the viewer: their own, bought, or taken in while it was free.
-    func has(_ layout: LayoutStore.Layout) -> Bool { layout.cost == 0 || mine(layout.id) != nil || bought.contains { $0.id == layout.id } || PlayerLayoutLibrary.shared.item(store: layout.id) != nil }
+    /// Whether its code opens for the viewer: free and not only for Pro unless they have it, their own, bought, or taken in before.
+    func has(_ layout: LayoutStore.Layout) -> Bool { layout.cost == 0 && (!layout.proOnly || AccountStore.shared.isPro) || mine(layout.id) != nil || bought.contains { $0.id == layout.id } || PlayerLayoutLibrary.shared.item(store: layout.id) != nil }
     func buy(_ layout: LayoutStore.Layout) async throws {
         try await AccountStore.shared.buyLayout(layout.id, price: layout.cost)
         await loadMine()
@@ -301,6 +319,13 @@ enum LayoutStep { case getting, drawing, done }
     func like(_ id: String, _ on: Bool) async throws {
         if on { liked.insert(id) } else { liked.remove(id) }
         do { try await AccountStore.shared.likeLayout(id, on) } catch { if on { liked.remove(id) } else { liked.insert(id) }; throw error }
+    }
+    /// Shown with what it costs now everywhere, as the store's lists may be a minute old.
+    func edit(_ id: String, price: Int, pro: Bool, copies: Bool) async throws {
+        try await AccountStore.shared.editLayout(id, price: price, pro: pro, copies: copies)
+        await loadMine()
+        guard let now = mine(id) else { return }
+        for list in [\LayoutShop.popular, \LayoutShop.fresh] { if let at = self[keyPath: list].firstIndex(where: { $0.id == id }) { self[keyPath: list][at] = now } }
     }
     func changed() async { asked = nil; await load(again: true) }
 

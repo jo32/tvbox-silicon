@@ -6004,6 +6004,14 @@
 "Buy and Use" = "購入して使う";
 "All of the points go to its maker. You keep the layout and get its later versions. Your place on the leaderboard doesn't change." = "ポイントはすべて作者に渡ります。購入後はずっと使え、新しいバージョンも入手できます。ランキングの順位は変わりません。";
 "Buy Layout" = "レイアウトを購入";
+"Only for Pro Members" = "Proメンバー限定";
+"Only people with Yingxia Pro can use it. Everyone else can see its pictures. People who already use it keep it." = "映匣Proのメンバーだけが使えます。ほかの人は画像を見ることができます。すでに使っている人はそのまま使えます。";
+"This layout is only for Pro members." = "このレイアウトはProメンバー限定です。";
+"Only for Pro members. You keep it if your Pro ends." = "Proメンバー限定です。Proが終了しても、使ったものはそのまま使えます。";
+"Get Pro to Use It" = "Proを入手して使う";
+"Sign In to Use It" = "サインインして使う";
+"Price & Access" = "価格と利用条件";
+"Changes apply at once. People who already have it keep it." = "変更はすぐに反映されます。すでに持っている人はそのまま使えます。";
 "Sell for Points" = "ポイントで販売";
 "You get all %lld points each time someone buys it. Buyers get its later versions too. Only what you made yourself can be sold." = "購入されるたびに%lldポイントがすべてあなたに入ります。購入者は新しいバージョンも入手できます。販売できるのは自分で作ったものだけです。";
 "Sold %lld times for %lld points" = "%lld回販売、合計%lldポイント";

@@ -389,6 +389,7 @@ import TVCore
     func recaps() async throws -> [Recap.Page] { try await withSession(busy: false) { try await Recap.mine(token: $0) } }
     func myLayouts() async throws -> LayoutStore.Mine { try await withSession(busy: false) { try await LayoutStore.mine(token: $0) } }
     func publishLayout(_ project: LayoutProject, local: String, _ listing: LayoutStore.Listing, step: @escaping @Sendable (LayoutStore.Step) -> Void) async throws -> LayoutStore.Layout { try await withSession(busy: false) { try await LayoutStore.publish(project, local: local, listing, token: $0, step: step) } }
+    func editLayout(_ id: String, price: Int, pro: Bool, copies: Bool) async throws { try await withSession(busy: false) { try await LayoutStore.edit(id, price: price, pro: pro, copies: copies, token: $0) } }
     func removeLayout(_ id: String) async throws { try await withSession(busy: false) { try await LayoutStore.remove(id, token: $0) } }
     func likeLayout(_ id: String, _ on: Bool) async throws { try await withSession(busy: false) { try await LayoutStore.like(id, on, token: $0) } }
     /// Pays for a layout; the account then says what is left.

@@ -569,7 +569,7 @@ async function sharedLayoutPage(request: Request, id: string, lang: Lang): Promi
   return made;
 }
 
-/** /l/<id>/live, the layout running, and /l/<id>/asset/<name>, a picture of its own. What isn't for everyone (one that is sold) the
+/** /l/<id>/live, the layout running, and /l/<id>/asset/<name>, a picture of its own. What isn't for everyone (one that is sold or only for Pro) the
  * server doesn't give. */
 async function liveLayout(request: Request, id: string, asset: string | undefined, lang: Lang): Promise<Response> {
   const none = (status: number) => new Response(null, { status, headers: { "cache-control": "public, max-age=60" } });
@@ -580,7 +580,7 @@ async function liveLayout(request: Request, id: string, asset: string | undefine
       return new Response(art.body, { headers: { "content-type": type, "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" } });
     }
     const layout = await getJSON<SharedLayout>(`${ACCOUNTS}/v1/layouts/l-${id}`);
-    if (layout.price) return none(404);
+    if (layout.price || layout.pro) return none(404);
     return livePage(new URL(request.url).origin, id, await getJSON(`${ACCOUNTS}/v1/layouts/l-${id}/files/${encodeURIComponent(layout.source)}.json`), lang);
   } catch (problem) { return none(problem instanceof Missing ? 404 : 502); }
 }
