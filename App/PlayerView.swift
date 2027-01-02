@@ -3978,9 +3978,13 @@ private struct DesktopPlaybackView: View {
         // Played here again (Space, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
             guard !paused else { return }
+            // The next episode is opening on its way to the TV (#11807): its local start doesn't call the cast off.
+            guard CastController.shared.pendingNext == nil else { return }
             playingOn = nil
             if CastController.shared.device != nil { Task { await CastController.shared.stop() } }
         }
+        // The next episode follows the last one to the TV it ended on (#11807), controls showing or not.
+        .castCarryOn(channel: channel, session: session, sent: { playingOn = $0 }, failed: { playingOn = nil })
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
