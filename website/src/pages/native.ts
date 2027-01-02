@@ -20,7 +20,7 @@ for (const kind of [function () {}, async function () {}, function* () {}, async
 type Place = { top: number; bottom: number; left: number; right: number };
 type Look = { dark: boolean; still: boolean; safe: Place };
 type Kept = { x: number; y: number; rails?: Record<string, number>; saved: Record<string, unknown> };
-type Open = Look & { /** The room a page of views leaves for the scene behind it, and where the song is. */ place?: number[]; moment?: number[]; files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
+type Open = Look & { /** The room a page of views leaves for the scene behind it, and where the song is. */ place?: number[]; moment?: number[]; /** The screen's own dots a point, which the page may be drawn with fewer of until it has words. */ dots?: number; files: Record<string, string>; entry: string; data: unknown; kept?: Kept };
 type Event = { type: "film"; open?: Open; data?: unknown; look?: Look; place?: number[]; moment?: number[]; down?: [number, number]; move?: [number, number]; up?: boolean; cancel?: boolean; press?: number; /** When the finger did it, by its own clock: several can arrive at once after a frame. */ time?: number; turn?: [number, number]; answer?: { id: number; value?: unknown; error?: string } };
 type Made = { update?: (seconds: number) => boolean | void; data?: (data: unknown) => void; resize?: (width: number, height: number) => void };
 type Target = { id: number; object: THREE.Object3D; action: () => void; label: () => string };
@@ -63,7 +63,7 @@ function drop(address: string) {
 /** Weights between regular and bold are not there on a canvas: they would be regular letters smeared, so the nearer one is taken. */
 /** Words as a flat shape, in points. `width`: where lines break, `lines`: how many at most. */
 function text(value: string, { size = 17, weight = 600, color = "#fff", width = 0, lines = 1, align = "left" }: { size?: number; weight?: number; color?: string; width?: number; lines?: number; align?: "left" | "center" | "right" } = {}) {
-  const sharpness = Math.min(3, devicePixelRatio), font = `${weight > 500 && weight < 600 ? 500 : weight >= 600 && weight < 700 ? 700 : weight} ${size}px -apple-system, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif`;
+  const sharpness = Math.min(3, dots || devicePixelRatio), font = `${weight > 500 && weight < 600 ? 500 : weight >= 600 && weight < 700 ? 700 : weight} ${size}px -apple-system, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", sans-serif`;
   const canvas = document.createElement("canvas"), c = canvas.getContext("2d")!;
   c.font = font;
   const rows: string[] = [];
@@ -91,7 +91,19 @@ function text(value: string, { size = 17, weight = 600, color = "#fff", width = 
   if (clear < 1) { d.globalCompositeOperation = "destination-in"; d.fillStyle = `rgba(0,0,0,${clear})`; d.fillRect(0, 0, wide, tall); }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: sharp(new THREE.CanvasTexture(canvas)), transparent: true, depthWrite: false }));
   mesh.userData.width = wide; mesh.userData.height = tall;
+  // Drawn dot for dot: between two pixels every edge would be spread over both, and the words look out of focus beside the system's.
+  mesh.updateMatrixWorld = function () { THREE.Mesh.prototype.updateMatrixWorld.call(this, true); settle(this.matrixWorld.elements, wide, tall); };
   return mesh;
+}
+let dots = 0, worded = false;
+/** Moves flat words of their own size to the nearest whole pixels, seen by the page's own camera; turned, scaled or farther ones stay. */
+function settle(e: number[], wide: number, tall: number) {
+  const flat = (at: number, value: number) => Math.abs(e[at] - value) < 1e-4, far = innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360);
+  if (!(flat(0, 1) && flat(5, 1) && flat(1, 0) && flat(2, 0) && flat(4, 0) && flat(6, 0) && Math.abs(camera.position.z - e[14] - far) < 0.01 && Math.abs(camera.quaternion.w) > 0.999999)) return;
+  if (!worded) { worded = true; say({ words: true }); }
+  const ratio = devicePixelRatio, left = e[12] - wide / 2 - camera.position.x + innerWidth / 2, top = camera.position.y + innerHeight / 2 - e[13] - tall / 2;
+  e[12] += Math.round(left * ratio) / ratio - left;
+  e[13] -= Math.round(top * ratio) / ratio - top;
 }
 /** A scene of the script's own under `page.scene`, with its camera, and `finish`: what its picture goes through (bloom, grain, a
  * lens), as a TSL node made from the picture's. Without one it is toned as film is. */
@@ -251,7 +263,7 @@ function keep() {
 }
 
 async function open(event: Open) {
-  look = event; shown = event.data; place = event.place ?? place; moment = event.moment ?? moment;
+  look = event; dots = event.dots ?? 0; shown = event.data; place = event.place ?? place; moment = event.moment ?? moment;
   renderer = new THREE.WebGPURenderer({ antialias: true, ...(host.__sceneCanvas ? { canvas: host.__sceneCanvas } : {}) });
   // Shaders written for browsers are put in ThreeRT's terms.
   prepareMaterials(renderer, null);

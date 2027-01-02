@@ -361,6 +361,8 @@ struct LayoutMusicPlayer<Ground: View>: View {
             LayoutBlocks(page: .musicPlayer, project: project, data: data, runner: runner, fills: true, ownsPage: true, stage: scene == nil ? nil : stage, part: part).id(PlayerLayoutLibrary.shared.revision)
         }
             .padding(.top, top).padding(.bottom, 6)
+            // As the preview and the website show it: without a scene the page keeps off the sides, and its background doesn't.
+            .padding(.horizontal, scene == nil ? LayoutPreview.playerMargin : 0)
             .background {
                 ZStack {
                     if let scene {
