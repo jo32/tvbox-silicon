@@ -8,7 +8,12 @@ enum MemoryKinds {
     /// One walk over the app's regions: about 3,200 of them took 20-27 ms in the iPhone simulator (a 90 MB footprint,
     /// Java runtime started), on a utility thread. ErrorReports only asks at a large footprint or a memory warning.
     static func sample() -> String {
-        var totals: [String: UInt64] = [:]
+        walk().held
+    }
+
+    /// The same walk, also saying how much address space each kind has set aside, used or not.
+    static func walk() -> (held: String, reserved: String) {
+        var totals: [String: UInt64] = [:], spans: [String: UInt64] = [:]
         var address: vm_address_t = 0
         let task = mach_task_self_
         var walked = 0
@@ -25,6 +30,7 @@ enum MemoryKinds {
             guard result == KERN_SUCCESS, size > 0 else { break }
             walked += 1
             let kind = Self.kind(Int32(info.user_tag))
+            spans[kind, default: 0] += UInt64(size)
             // Shared mappings of files (the system's libraries) aren't the app's; shared video and GPU memory is.
             let mode = Int32(info.share_mode)
             let shared = mode == SM_SHARED || mode == SM_TRUESHARED
@@ -36,15 +42,18 @@ enum MemoryKinds {
             address = next
         }
         let page = UInt64(getpagesize())
-        let megabytes = totals.mapValues { Int($0 * page / 1_048_576) }
+        var parts = largest(totals.mapValues { Int($0 * page / 1_048_576) })
+        parts.append("urlcache=\(URLCache.shared.currentMemoryUsage / 1_048_576)")
+        return (parts.joined(separator: " "), largest(spans.mapValues { Int($0 / 1_048_576) }).joined(separator: " "))
+    }
+
+    private static func largest(_ megabytes: [String: Int]) -> [String] {
         var shown = megabytes.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
         if shown.count > 7 {
             let rest = shown.dropFirst(6).reduce(0) { $0 + $1.value }
             shown = Array(shown.prefix(6)) + [("rest", rest)]
         }
-        var parts = shown.map { "\($0.key)=\($0.value)" }
-        parts.append("urlcache=\(URLCache.shared.currentMemoryUsage / 1_048_576)")
-        return parts.joined(separator: " ")
+        return shown.map { "\($0.key)=\($0.value)" }
     }
 
     /// A region's tag (<mach/vm_statistics.h>) as a kind of memory.
