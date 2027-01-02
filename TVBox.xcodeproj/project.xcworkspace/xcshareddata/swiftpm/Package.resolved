@@ -6,17 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/ColorfulX",
       "state" : {
-        "revision" : "025be056e59a62d06c6867ad65a7cb03fc63baf1",
-        "version" : "6.2.1"
-      }
-    },
-    {
-      "identity" : "colorvector",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Lakr233/ColorVector.git",
-      "state" : {
-        "revision" : "6dc3839b6060b835aed8dc82d2d620cc3b4ebe33",
-        "version" : "2.0.0"
+        "revision" : "f4c60393ddb1661f1ca6e27c855c2e779d256709",
+        "version" : "7.1.0"
       }
     },
     {
@@ -24,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/DisplayLink.git",
       "state" : {
-        "revision" : "41bea2661e04bebcb1c4f15fc0b6197850100fdd",
-        "version" : "3.0.1"
+        "revision" : "dbe72cc026bed8996c3a0c01f1ad12720770afbd",
+        "version" : "3.0.2"
       }
     },
     {
@@ -51,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Lakr233/SpringInterpolation.git",
       "state" : {
-        "revision" : "c98d56c895abc41b3f78097dae7ab6dfb015e147",
-        "version" : "3.0.1"
+        "revision" : "2f3f600248a2610d99123e036ae42bf0f1bb4b7f",
+        "version" : "3.0.2"
       }
     },
     {
