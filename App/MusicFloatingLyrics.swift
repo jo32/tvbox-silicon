@@ -94,7 +94,6 @@ struct MusicFloatingLyricsContent: Equatable {
         }
         if let panel {
             panel.ignoresMouseEvents = state.locked
-            panel.isMovableByWindowBackground = !state.locked
         }
     }
 
@@ -102,7 +101,6 @@ struct MusicFloatingLyricsContent: Equatable {
         if panel == nil, let store { panel = makePanel(store) }
         guard let panel else { return }
         panel.ignoresMouseEvents = locked
-        panel.isMovableByWindowBackground = !locked
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
@@ -119,7 +117,7 @@ struct MusicFloatingLyricsContent: Equatable {
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
         panel.title = L10n.text("Floating Lyrics")
-        let host = NSHostingView(rootView: MusicFloatingLyricsView().environment(store))
+        let host = MusicFloatingLyricsHost(rootView: MusicFloatingLyricsView().environment(store))
         host.frame = NSRect(origin: .zero, size: Self.size)
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
@@ -147,6 +145,37 @@ struct MusicFloatingLyricsContent: Equatable {
         // QA runs share the app's defaults (`-qaIsolatedData` moves files, not defaults): they leave the place alone.
         guard let panel, !UserDefaults.standard.bool(forKey: "qaIsolatedData") else { return }
         UserDefaults.standard.set("\(Int(panel.frame.minX)),\(Int(panel.frame.minY))", forKey: Self.originKey)
+    }
+}
+
+/// The panel's content: a plain `NSHostingView` plus the dragging `isMovableByWindowBackground` never managed — on a
+/// borderless, non-activating panel the press reaches the content view but AppKit doesn't turn it into a window drag,
+/// so the lyrics could not be moved at all (#11931). Move the panel by hand while the pointer travels instead; plain
+/// clicks pass through to SwiftUI untouched, so the lock and close buttons keep working.
+private final class MusicFloatingLyricsHost<Root: View>: NSHostingView<Root> {
+    /// The pointer's last position in screen coordinates; nil while no drag is under way.
+    private var lastDragPoint: NSPoint?
+
+    override func mouseDown(with event: NSEvent) {
+        lastDragPoint = NSEvent.mouseLocation
+        super.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        super.mouseDragged(with: event)
+        guard let panel = window as? NSPanel, !panel.ignoresMouseEvents, let last = lastDragPoint else { return }
+        let now = NSEvent.mouseLocation
+        panel.setFrameOrigin(NSPoint(x: panel.frame.minX + now.x - last.x, y: panel.frame.minY + now.y - last.y))
+        lastDragPoint = now
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        lastDragPoint = nil
+        super.mouseUp(with: event)
+        // A hand-set frame may not post a move; ask the window to save the resting place regardless.
+        if let panel = window {
+            NotificationCenter.default.post(name: NSWindow.didMoveNotification, object: panel)
+        }
     }
 }
 
