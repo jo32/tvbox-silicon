@@ -2171,7 +2171,7 @@ private struct SourceOrderRow: View {
         // A source left out of the search scope still has its place — Watch Now orders by this list too — so it stays
         // in the editor, dimmed, with a mark saying search skips it (#11941).
         let excluded = store.searchSources.isLimited
-            && (store.subscription?.origin.map { !store.searchSources.includes(site, origin: $0) } ?? false)
+            && (store.subscription.map { !store.searchSources.includes(site, origin: $0.origin) } ?? false)
         HStack(spacing: 12) {
             Text(rank, format: .number).font(caption.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(rank <= 3 ? Color.primary : Color.secondary)
