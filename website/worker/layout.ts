@@ -65,18 +65,27 @@ const CSS = `
 .ly .about{margin:18px 0 0;font-size:17px;opacity:.9;overflow-wrap:anywhere}
 .ly .btn.big{margin-top:26px;background:#fff;color:#1d1d1f;min-height:48px}
 .ly .btn.big:hover{background:#ececef}
-.ly .hint{margin:14px 0 0;font-size:13px;opacity:.78;max-width:320px}
+.ly .hint{text-wrap:pretty;margin:14px 0 0;font-size:13px;opacity:.78;max-width:320px}
 .ly .row{display:flex;gap:22px;align-items:center;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-left:28px;padding:44px 40px 36px 28px;margin:0;scrollbar-width:none}
 .ly .row::-webkit-scrollbar{display:none}
 .ly .row:focus-visible{outline:3px solid #fff;outline-offset:-6px;border-radius:32px}
 .ly figure{margin:0;flex:none;scroll-snap-align:start;text-align:center}
 .ly figure img{width:232px;aspect-ratio:402/874;object-fit:cover;background:#1c1c1e;border-radius:34px;border:5px solid #121213;box-shadow:0 0 0 1px rgba(255,255,255,.3),0 22px 44px rgba(0,0,0,.4)}
 .ly figure.side img{width:420px;aspect-ratio:874/402;border-radius:28px}
-.ly figure.live .phone{position:relative;box-sizing:content-box;width:300px;height:652px;max-width:none;border-radius:44px;overflow:hidden;background:#000;border:5px solid #121213;box-shadow:0 0 0 1px rgba(255,255,255,.3),0 22px 44px rgba(0,0,0,.4)}
+.ly figure.live .phone{position:relative;box-sizing:content-box;width:272px;height:591px;max-width:none;border-radius:42px;overflow:hidden;background:#000;border:5px solid #121213;box-shadow:0 0 0 1px rgba(255,255,255,.3),0 22px 44px rgba(0,0,0,.4)}
 .ly figure.live img{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;box-shadow:none}
-.ly figure.live iframe{position:absolute;left:0;top:0;width:402px;height:874px;border:0;transform:scale(.7463);transform-origin:0 0;opacity:0;transition:opacity .5s}
+.ly figure.live iframe{position:absolute;left:0;top:0;width:402px;height:874px;border:0;transform:scale(.67662);transform-origin:0 0;opacity:0;transition:opacity .5s}
 .ly figure.live.on iframe{opacity:1}
 .ly .go{margin-top:20px}
+/* One phone: the words and the phone share the card evenly, each in the middle of its half. */
+.ly.one{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0}
+.ly.one .say{padding:44px 24px 44px 64px}
+.ly.one h1{font-size:54px;text-wrap:balance}
+.ly.one .about{font-size:19px;max-width:400px}
+.ly.one .hint{max-width:360px}
+.ly.one .row{justify-content:center;padding:44px 40px 36px}
+/* The light of the first sample song, which the preview opens with: a dark layout would leave the card black. */
+.ly.one:has(.live)::before{background:radial-gradient(75% 95% at 76% 48%,rgba(92,98,214,.62),rgba(70,74,170,.22) 55%,transparent),linear-gradient(90deg,rgba(0,0,0,.45),rgba(0,0,0,.2))}
 .ly .cost{display:inline-flex;align-items:center;gap:6px;margin-top:20px;padding:6px 14px;border-radius:99px;background:linear-gradient(100deg,#f8dc8f,#c98f2e);color:#3a2606;font-size:15px;font-weight:700}
 .ly figcaption{margin-top:14px;font-size:15px;font-weight:600;opacity:.88}
 .lf{display:flex;flex-wrap:wrap;gap:20px 56px;margin:40px 0 0}
@@ -91,7 +100,13 @@ const CSS = `
   .ly h1{font-size:38px}
   .ly .btn.big{width:100%}
   .ly .hint{max-width:none}
-  .ly .row{padding:28px 22px;gap:16px;scroll-padding-left:22px}
+  .ly.one{grid-template-columns:minmax(0,1fr)}
+  .ly.one:has(.live)::before{background:radial-gradient(130% 60% at 50% 68%,rgba(92,98,214,.6),rgba(70,74,170,.2) 60%,transparent)}
+  .ly.one .say{padding:28px 22px 0}
+  .ly.one h1{font-size:38px}
+  .ly.one .about{font-size:17px;max-width:none}
+  .ly.one .hint{max-width:none}
+  .ly .row,.ly.one .row{padding:28px 22px;gap:16px;scroll-padding-left:22px}
   .ly figure img{width:206px;border-radius:30px}
   .ly figure.side img{width:290px;border-radius:20px}
   .lf{gap:18px 36px;margin-top:30px}
@@ -115,7 +130,7 @@ export function layoutPage(layout: SharedLayout, lang: Lang, t: Tools) {
   const phones = first + shots.filter((shot) => shot !== live).map((shot, index) =>
     `<figure${shot.page === "player" ? ' class="side"' : ""}><img src="${esc(shot.url)}" alt="${esc(pageName(shot.page))}"${index > 2 ? ' loading="lazy"' : ""}><figcaption aria-hidden="true">${esc(pageName(shot.page))}</figcaption></figure>`).join("");
   const body = `
-<div class="ly">${shots[0] ? `<img class="glow" src="${esc(shots[0].url)}" alt="">` : ""}
+<div class="ly${shots.length === 1 ? " one" : ""}">${shots[0] ? `<img class="glow" src="${esc(shots[0].url)}" alt="">` : ""}
   <div class="say"><p class="kind">${esc(STRINGS.kind[lang])}</p><h1>${esc(title)}</h1>${byline}
     ${about ? `<p class="about">${esc(about)}</p>` : ""}
     ${layout.price ? `<div class="cost"><span aria-hidden="true">★</span>${esc(fill(STRINGS.price[lang], { n: layout.price.toLocaleString(lang) }))}</div>` : ""}<div class="go"><a class="btn big" href="yingxia://layout/${esc(layout.id)}">${esc(STRINGS.open[lang])}</a></div>
