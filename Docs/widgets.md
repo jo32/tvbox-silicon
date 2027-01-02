@@ -16,11 +16,14 @@ is separate). One WidgetKit extension serves iOS/iPadOS 17+ and macOS 15+.
 | Now Playing | small, medium; Lock Screen circular, rectangular | the song, artist and cover, with Previous / Play-Pause / Next buttons | the buttons act in place; the rest opens Music |
 | Liked Songs | small, medium, large | liked songs' covers, with Shuffle and Play | plays from that song |
 | Quick Actions | small, medium | Search, Live TV, Music, Comics (or Discover / Novels when one is hidden) | opens that section |
+| Dashboard | medium, large, extra large | what was on last as the big picture, then the next episodes of My Shows (or what airs today), the comics and books being read, and the favorite channels; an empty list leaves its room to the others | each picture, row and channel opens its item; a heading opens its section |
 | Controls (iOS 18+, macOS 26+) | Control Center, Lock Screen, Action button | Play/Pause music (`YingxiaPlayPause`), Search (`YingxiaSearch`), Continue Watching (`YingxiaContinueWatching`) | open the app there; Play/Pause acts in place |
 
 Every widget has an empty state that says how to fill it, a gallery preview with sample content, and a placeholder.
 Continue Watching, My Shows, Favorites, Live TV and Liked Songs can be set to a profile (Edit Widget); by default they
 follow the profile open in the app. Comics, novels and music are not per profile in the app, so neither are their widgets.
+Dashboard is set to a profile the same way, and Edit Widget also chooses whether it shows Live TV and reading. It reads
+the same snapshot lists as the other widgets, so the app writes nothing extra for it.
 
 ## Architecture
 

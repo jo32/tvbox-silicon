@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR Runtime";
 "The test JAR could not be found." = "The test JAR could not be found.";
 "Imported sources: %lld · Live playlists: %lld" = "Imported sources: %lld · Live playlists: %lld";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "“%@” was already added; it was refreshed instead of adding a second copy.";
+"Added as a new subscription; “%@” on the same host was kept." = "Added as a new subscription; “%@” on the same host was kept.";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "Added as a new subscription; %lld subscriptions on the same host were kept.";
 "Import failed: %@" = "Import failed: %@";
 "No file was handed over." = "No file was handed over.";
 "No Sources Yet" = "No Sources Yet";
@@ -3907,6 +3910,9 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too.";
+"Not searched" = "Not searched";
+"Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search." = "Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search.";
+"Move Searched to Top" = "Move Searched to Top";
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "Player Style";
@@ -5075,6 +5081,8 @@
 "Mini Progress Bar" = "Mini Progress Bar";
 "Time Beside the Progress Bar" = "Time Beside the Progress Bar";
 "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls.";
+"Show Finish Time" = "Show Finish Time";
+"The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls." = "The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls.";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
 "Return to Video Page at End" = "Return to Video Page at End";

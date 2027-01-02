@@ -10,9 +10,12 @@ enum WidgetEntries {
     /// The app's language, for the gallery's names and descriptions.
     static var strings: WidgetStrings { WidgetStrings(language: storage?.readShared()?.language) }
 
-    static func entry(profile: String?, lists: [WidgetList], nowPlaying: Bool = false, date: Date = Date()) -> YingxiaEntry {
+    /// `perList` caps how many thumbnails each list decodes (the Dashboard draws a few of many lists, and the
+    /// extension's memory is small); lists it doesn't name get `WidgetLimits.shown`.
+    static func entry(profile: String?, lists: [WidgetList], nowPlaying: Bool = false, date: Date = Date(),
+                      perList: [WidgetList: Int] = [:]) -> YingxiaEntry {
         let library = WidgetLibrary.load(storage, profile: profile)
-        let items = lists.flatMap { library.items($0).prefix(WidgetLimits.shown) }
+        let items = lists.flatMap { library.items($0).prefix(perList[$0] ?? WidgetLimits.shown) }
         let images = WidgetImageSet.load(items, extra: [nowPlaying ? library.nowPlaying?.image : nil], from: storage)
         return YingxiaEntry(date: date, library: library, images: images)
     }
@@ -88,6 +91,50 @@ struct ProfileProvider: AppIntentTimelineProvider {
         let dates = WidgetEntries.days(from: Date(), count: days)
         let entries = dates.map { WidgetEntries.entry(profile: configuration.profile?.id, lists: lists, date: $0) }
         return Timeline(entries: entries, policy: days > 0 ? .after(dates.last!.addingTimeInterval(3600)) : .never)
+    }
+}
+
+/// The Dashboard's Edit Widget: the profile, and whether Live TV and reading show. Everything does by default.
+struct DashboardWidgetIntent: WidgetConfigurationIntent {
+    static let title = LocalizedStringResource("Dashboard", table: "Widgets")
+    static let description = IntentDescription(LocalizedStringResource("Choose whose library this widget shows.", table: "Widgets"))
+
+    @Parameter(title: LocalizedStringResource("Profile", table: "Widgets"))
+    var profile: WidgetProfileEntity?
+
+    @Parameter(title: LocalizedStringResource("Show Live TV", table: "Widgets"), default: true)
+    var showLive: Bool
+
+    @Parameter(title: LocalizedStringResource("Show Reading", table: "Widgets"), default: true)
+    var showReading: Bool
+}
+
+/// The Dashboard: several lists in one entry, each with the thumbnails it can draw.
+struct DashboardProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> YingxiaEntry { WidgetEntries.sample() }
+
+    private func lists(_ configuration: DashboardWidgetIntent) -> [WidgetList] {
+        [.watching, .upNext, .airingToday] + (configuration.showLive ? [.channels] : [])
+            + (configuration.showReading ? [.comics, .novels] : [])
+    }
+
+    private func entry(_ configuration: DashboardWidgetIntent) -> YingxiaEntry {
+        var entry = WidgetEntries.entry(profile: configuration.profile?.id, lists: lists(configuration),
+                                        perList: [.watching: 5, .upNext: 7, .airingToday: 7, .channels: 12, .comics: 4, .novels: 4])
+        entry.dashboard = WidgetDashboardOptions(showLive: configuration.showLive, showReading: configuration.showReading)
+        return entry
+    }
+
+    func snapshot(for configuration: DashboardWidgetIntent, in context: Context) async -> YingxiaEntry {
+        let entry = entry(configuration)
+        return context.isPreview ? WidgetEntries.preview(entry, lists: lists(configuration)) : entry
+    }
+
+    func timeline(for configuration: DashboardWidgetIntent, in context: Context) async -> Timeline<YingxiaEntry> {
+        // Midnights too, so the days move on without the app. Read once: the entries share the thumbnails.
+        let now = entry(configuration), dates = WidgetEntries.days(from: now.date, count: 3)
+        return Timeline(entries: dates.map { YingxiaEntry(date: $0, library: now.library, images: now.images, dashboard: now.dashboard) },
+                        policy: .after(dates.last!.addingTimeInterval(3600)))
     }
 }
 

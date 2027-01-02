@@ -444,6 +444,8 @@ import TVCore
                          keywords: ["progress", "bar", "line", "进度条", "迷你"], available: { _ in AppTools.platform != "macOS" }))
         list.append(flag("time_beside_seek_bar", TimeBesideBar.key, "Time Beside the Progress Bar", page: playback, standard: false, anchor: "playback",
                          keywords: ["progress", "bar", "time", "remaining", "进度条", "时间", "剩余"], available: { _ in AppTools.platform != "macOS" }))
+        list.append(flag("show_finish_time", FinishTime.key, "Show Finish Time", page: playback, standard: false, anchor: "playback",
+                         keywords: ["finish", "ends", "end time", "clock", "progress", "bar", "播完", "结束时间", "进度条", "时间"], available: { _ in AppTools.platform != "macOS" }))
         list.append(flag("skip_settings_button", PlayerButtons.skipKey, "Skip intro / outro", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.buttonSkip" : "playback",
                          keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"]))

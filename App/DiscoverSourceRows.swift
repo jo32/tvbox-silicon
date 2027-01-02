@@ -7,7 +7,7 @@ extension Store {
         let rows = watchNowLayout.discoverRows
         guard !rows.isEmpty else { return [] }
         let sites = WatchNowLayout.sites(for: rows, among: orderedSites(config), origin: config.origin)
-        return rows.compactMap { row in sites[row].map { (row: row, site: $0) } }
+        return rows.compactMap { row in sites[WatchNowLayout.parseCustom(row)?.sourceRow ?? row].map { (row: row, site: $0) } }
     }
 }
 
@@ -17,11 +17,15 @@ struct DiscoverSourceRows: View {
     var body: some View {
         if let config = store.subscription {
             ForEach(store.discoverSourceRows(config), id: \.row) { item in
-                #if os(tvOS)
-                WatchNowTVSourceRail(site: item.site, config: config)
-                #else
-                WatchNowPhoneSourceRail(site: item.site, config: config)
-                #endif
+                if let custom = WatchNowLayout.parseCustom(item.row) {
+                    WatchNowCustomRow(site: item.site, custom: custom, config: config)
+                } else {
+                    #if os(tvOS)
+                    WatchNowTVSourceRail(site: item.site, config: config)
+                    #else
+                    WatchNowPhoneSourceRail(site: item.site, config: config)
+                    #endif
+                }
             }
         }
     }
@@ -56,13 +60,18 @@ struct DiscoverSourceRowsEditor: View {
             let ids = rows.map(\.row)
             // Rows of sources away for now are kept, after the others.
             let save: ([String]) -> Void = { next in layout.reorderDiscover(next + layout.discoverRows.filter { !ids.contains($0) }) }
+            let remove: ((row: String, site: Site)) -> Void = { item in
+                if WatchNowLayout.parseCustom(item.row) != nil { layout.toggleDiscoverCustom(item.row) }
+                else { layout.toggleDiscover(item.site, origin: config.origin) }
+            }
             Section {
                 ForEach(rows, id: \.row) { item in
                     HStack {
-                        Text(item.site.name).lineLimit(1)
+                        // A category says whose it is: many sources have one named Movies.
+                        Text(WatchNowLayout.parseCustom(item.row).map { $0.title + " · " + item.site.name } ?? item.site.name).lineLimit(1)
                         #if os(macOS)
                         Spacer()
-                        Button(L10n.text("Remove")) { layout.toggleDiscover(item.site, origin: config.origin) }
+                        Button(L10n.text("Remove")) { remove(item) }
                         #endif
                     }
                     .contextMenu {
@@ -71,7 +80,7 @@ struct DiscoverSourceRowsEditor: View {
                             .disabled(index == 0)
                         Button { save(RowOrder.step(ids, item.row, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
                             .disabled(index == ids.count - 1)
-                        Button(role: .destructive) { layout.toggleDiscover(item.site, origin: config.origin) } label: {
+                        Button(role: .destructive) { remove(item) } label: {
                             Label(L10n.text("Remove"), menuIcon: "trash")
                         }
                     }

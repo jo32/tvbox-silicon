@@ -10,6 +10,7 @@
 "Continue Reading: Comics" = "繼續閱讀：漫畫";
 "Continue Reading: Novels" = "繼續閱讀：小說";
 "Continue Watching" = "繼續觀看";
+"Dashboard" = "總覽";
 "Discover" = "探索";
 "Favorite a channel in Live TV to see it here." = "在直播中收藏頻道後，會顯示在這裡。";
 "Favorites" = "收藏";
@@ -31,6 +32,7 @@
 "No liked songs" = "沒有喜歡的歌曲";
 "Not Playing" = "未在播放";
 "Nothing coming up" = "近期沒有新集";
+"Nothing here yet" = "暫無內容";
 "Nothing to continue" = "沒有可繼續觀看的內容";
 "Novels" = "小說";
 "Now Playing" = "正在播放";
@@ -59,12 +61,16 @@
 "Search" = "搜尋";
 "Search Yingxia" = "搜尋映匣";
 "Search, or jump to a section." = "搜尋，或直接前往某個欄目。";
+"Show Live TV" = "顯示直播";
+"Show Reading" = "顯示閱讀";
 "Shuffle" = "隨機播放";
 "Shuffle or play the songs you liked." = "隨機或依序播放你喜歡的歌曲。";
 "Start watching something and it shows up here." = "開始觀看後，內容會顯示在這裡。";
 "Today" = "今天";
 "Tomorrow" = "明天";
+"Watch, follow or read something and it shows up here." = "開始觀看、追劇或閱讀後，內容會顯示在這裡。";
 "Yingxia" = "映匣";
 "Yingxia Music" = "映匣音樂";
 "Your favorite channels, ready to play." = "收藏的頻道，一點即播。";
 "Your favorite shows and movies, a tap away." = "收藏的劇集和電影，一點即達。";
+"Your watching, shows, live TV and reading at a glance." = "繼續觀看、追劇、直播與閱讀，一眼看全。";

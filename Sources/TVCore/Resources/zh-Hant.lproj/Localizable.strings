@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR 執行環境";
 "The test JAR could not be found." = "找不到測試 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已匯入隨選來源：%lld 個 · 直播清單：%lld 個";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "「%@」已加入，已重新整理該訂閱，未重複加入。";
+"Added as a new subscription; “%@” on the same host was kept." = "已作為新訂閱加入；同網域的「%@」已保留，未被取代。";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "已作為新訂閱加入；同網域的 %lld 個訂閱已保留，未被取代。";
 "Import failed: %@" = "匯入失敗：%@";
 "No file was handed over." = "沒有收到檔案。";
 "No Sources Yet" = "尚未匯入隨選來源";
@@ -3910,6 +3913,9 @@
 "Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
 "Choose a source to move it. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "選擇一個來源來移動它。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
 "Drag sources to reorder them. Sources at the top are searched first, and their results are listed first. Watch Now lists sources in this order too." = "拖曳來源即可調整順序。排在前面的來源優先搜尋，結果也排在前面。「立即觀看」中的來源也按此順序排列。";
+"Not searched" = "不參與搜尋";
+"Dimmed sources are left out of search, but Watch Now still follows this order. Adjust the scope under Sources to Search." = "變淡的來源不參與搜尋，但「立即觀看」仍按此順序排列。可在「搜尋範圍」中調整。";
+"Move Searched to Top" = "參與搜尋的排到前面";
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "播放器樣式";
@@ -5070,6 +5076,8 @@
 "Mini Progress Bar" = "迷你進度列";
 "Time Beside the Progress Bar" = "時間顯示在進度列兩端";
 "In full screen, the time played and the time left stand at the two ends of the progress bar. Needs New Player Controls." = "全螢幕播放時，已播放時間和剩餘時間顯示在進度列的左右兩端。需要開啟「新播放器控制項」。";
+"Show Finish Time" = "顯示播完時刻";
+"The seek bar's time also says when the video ends at the current speed, like → 21:45. Needs New Player Controls." = "進度列的時間旁還會顯示按目前倍速播完的時刻，如 → 21:45。需要開啟「新播放器控制項」。";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控制項隱藏時，畫面底部用一條細線顯示播放進度。";
 "Turn Holidays off to hide all of it." = "關閉「節日」可隱藏所有節日內容。";
 "Return to Video Page at End" = "播完返回影片詳情頁";
