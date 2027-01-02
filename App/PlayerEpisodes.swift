@@ -398,15 +398,23 @@ struct PlayerEpisodesSheet: View {
             } tabs: {
                 if let shownPage { pageTabs(pages, shownPage) }
             } grid: {
-                if let error = store.episodeError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 grid(shownPage.map { Array(items[pages[$0]]) } ?? items, among: episodes, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
                      marks: marks, poster: catalog.video.poster, posterHeaders: catalog.video.posterHeaders)
             }
             .padding(16)
+        }
+        // Why the chosen episode couldn't play, under the list whatever it is scrolled to. As a row over the grid it was out
+        // of sight in a long series, and coming and going it moved the lazy rows, which left the list empty (#11871).
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let error = store.episodeError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.bar)
+                    .accessibilityIdentifier("player.episodes.error")
+            }
         }
         // At the episode playing, as the page's All sheet opens (#1173): `scrollTo` from onAppear came before the lazy
         // grid was laid out and left a long series at episode 1 (#1380). A new layout under it (TMDB had nothing to

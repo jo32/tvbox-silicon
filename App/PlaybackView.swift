@@ -1253,7 +1253,9 @@ import CoreAudio
         let time = player.currentTime(), paused = player.rate == 0
         detachItem()
         self.quality = quality
-        configure(Channel(name: channel.name, group: channel.group, url: url, logo: channel.logo, headers: channel.headers), url: url, generation: generation)
+        // The same channel, with what it plays: as a bare address it had no episode to ask the source about, so a link that
+        // ran out (Bilibili's after two hours) stopped the video instead of being renewed (#11848).
+        configure(channel, url: url, generation: generation)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         if paused { player.pause() }
     }
@@ -1498,7 +1500,12 @@ import CoreAudio
             sourceSkips = reopened.skips; skipOffer = nil; skipOfferWindow.reset()
             adoptHLSAdapter(prepared, channel: reopened, generation: active)
             playing = reopened; automatic = prepared.url
-            configure(reopened, url: prepared.url, generation: active)
+            // The fresh link's own qualities, in the one that was playing: the old list's addresses ran out with the old link.
+            let offered = DashStreams.qualities(for: prepared.url)
+            let label = qualities.first { $0.id == quality }?.label
+            let same = label.flatMap { label in offered.first { $0.label == label } }
+            qualities = offered; quality = same?.id
+            configure(reopened, url: same?.url ?? prepared.url, generation: active)
             return true
         } catch {
             guard generation == active, !Task.isCancelled else { return true }
