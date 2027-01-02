@@ -119,8 +119,13 @@ struct PlaybackHistoryView: View {
                 #endif
                 if showsKindFilter { kindFilter }
                 header
-                LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing) {
-                    ForEach(entries) { entry in
+                // Grouped by watch day with the date pinned while scrolling (#11800),
+                // as the following calendar pins its day headers.
+                LazyVStack(alignment: .leading, spacing: Layout.headerSpacing, pinnedViews: [.sectionHeaders]) {
+                    ForEach(HistoryDayGroups.groups(entries) { $0.updatedAt }, id: \.day) { group in
+                        Section {
+                            LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing) {
+                                ForEach(group.items) { entry in
                         HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
                                     removesFolded: removesFolded,
                                     action: managing ? { tap(entry) } : nil)
@@ -134,6 +139,13 @@ struct PlaybackHistoryView: View {
                             }
                         }
                         #endif
+                                }
+                            }
+                        } header: {
+                            SectionHeader(title: group.day.formatted(date: .abbreviated, time: .omitted))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.ultraThinMaterial)
+                        }
                     }
                 }
                 #if os(iOS)
