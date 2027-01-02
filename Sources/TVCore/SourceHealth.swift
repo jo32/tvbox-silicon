@@ -110,6 +110,14 @@ import Observation
         }
     }
 
+    /// When the source last answered, well or badly; nil when it never has. What sources_list
+    /// reports as last_checked_at, so an unknown health can be told apart from a source
+    /// nobody has asked lately (#11925).
+    public func lastChecked(_ site: Site, origin: URL) -> Date? {
+        guard let record = records[Self.key(site, origin: origin)] else { return nil }
+        return [record.lastSuccess, record.lastFailure].compactMap { $0 }.max()
+    }
+
     /// `items` with the quickest first, and the ones without a time after them; equals keep the order they were in (#6368).
     public nonisolated static func quickestFirst<Item>(_ items: [Item], seconds: [Double?]) -> [Item] {
         zip(items, seconds).enumerated().sorted { a, b in
