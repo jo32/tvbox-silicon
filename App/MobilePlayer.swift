@@ -4958,7 +4958,7 @@ struct BufferedTrack: Shape {
         if item !== player.currentItem {
             item = player.currentItem
             syncSampled = .distantPast
-            bufferedRanges = []
+            bufferedRanges = []; readsAhead = false
             keptFrames = [:]; keptOrder = []
             dropReader()
             dropPreviewAsset()
@@ -4969,8 +4969,10 @@ struct BufferedTrack: Shape {
                 Task { @MainActor [weak self] in self?.measureDuration() }
             }
         }
-        let seconds = time.seconds
-        position = seconds.isFinite ? max(0, seconds) : 0
+        let seconds = time.seconds, now = seconds.isFinite ? max(0, seconds) : 0
+        // A jump: what is buffered there is measured afresh.
+        if now < position - 1 || now > position + 5 { readsAhead = false; bufferedRanges = [] }
+        position = now
         measureDuration()
         measureLoaded()
         sampleSync()
@@ -5011,8 +5013,15 @@ struct BufferedTrack: Shape {
         let loaded = PlaybackBuffer.ranges(ranges, duration: duration)
         // A cloud drive's stream reads far ahead of the player, which counts only what it has read itself (#8747).
         let ahead = address.map { PlaybackBuffer.ahead(of: $0, after: PlaybackBuffer.end(loaded, at: position)) } ?? 0
-        updateBuffered(PlaybackBuffer.extended(loaded, at: position, by: ahead, duration: duration))
+        let measured = PlaybackBuffer.extended(loaded, at: position, by: ahead, duration: duration)
+        if ahead > 0 { readsAhead = true }
+        // While the video waits for bytes, the bar says what is really there.
+        let steady = readsAhead && player?.timeControlStatus != .waitingToPlayAtSpecifiedRate
+        updateBuffered(steady ? PlaybackBuffer.steady(measured, after: bufferedRanges, at: position, duration: duration) : measured)
     }
+
+    /// The app's own stream has held more than the player loaded since the last jump.
+    @ObservationIgnored private var readsAhead = false
 
     private var address: URL? { (item?.asset as? AVURLAsset)?.url }
 

@@ -35,13 +35,25 @@ public enum CloudStreams {
     /// the connections it reads ahead on; a proxy that downloads each request with its own threads wants one.
     /// `renewal`, when `refresh` gives nothing new (the same expired link, or none), asks the source for the episode
     /// again (`LinkRenewal`): a plugin that keeps the links it gave answers a fresh one only then.
-    public static func register(_ source: Source, parallel: Int? = nil, renewal: (@Sendable () async -> Source?)? = nil,
+    /// `opening`: a copy of the file's beginning already on disk (`StreamPrecache`), read before the drive is asked.
+    public static func register(_ source: Source, parallel: Int? = nil, opening: OpeningCopy? = nil, renewal: (@Sendable () async -> Source?)? = nil,
                                 refresh: @escaping @Sendable () async -> Source?) -> URL {
-        register(source, session: CloudByteStream.session, parallel: parallel ?? CloudByteStream.parallel, renewal: renewal, refresh: refresh)
+        register(source, session: CloudByteStream.session, parallel: parallel ?? CloudByteStream.parallel, opening: opening, renewal: renewal, refresh: refresh)
     }
-    static func register(_ source: Source, session: URLSession, parallel: Int = CloudByteStream.parallel,
+    static func register(_ source: Source, session: URLSession, parallel: Int = CloudByteStream.parallel, opening: OpeningCopy? = nil,
                          renewal: (@Sendable () async -> Source?)? = nil, refresh: @escaping @Sendable () async -> Source?) -> URL {
-        CloudStreamStore.shared.add(CloudByteStream(source: source, session: session, parallel: parallel, refresh: refresh, renewal: renewal))
+        CloudStreamStore.shared.add(CloudByteStream(source: source, session: session, parallel: parallel, opening: opening, refresh: refresh, renewal: renewal))
+    }
+
+    /// The beginning of a file, copied while the episode before it played.
+    public struct OpeningCopy: Sendable {
+        let spool: RelaySpool
+        /// The bytes of `range`, once all of them are on disk; nil otherwise, or for a file of another length.
+        func bytes(_ range: ClosedRange<Int>, of length: Int) -> Data? {
+            guard spool.declaredLength == Int64(length), spool.writtenNow > Int64(range.upperBound),
+                  let bytes = try? spool.read(Int64(range.lowerBound)...Int64(range.upperBound)), bytes.count == range.count else { return nil }
+            return bytes
+        }
     }
 
     /// A drive already sending the whole file in response to its first range (#8398).
@@ -451,6 +463,7 @@ actor CloudByteStream {
     private var lastReadEnd: Int?
     private var source: CloudStreams.Source
     private var spool: RelaySpool?
+    private var opening: CloudStreams.OpeningCopy?
     private let refresh: @Sendable () async -> CloudStreams.Source?
     /// The episode resolved again, when `refresh` gives no new link (`CloudStreams.register`).
     private let renewal: (@Sendable () async -> CloudStreams.Source?)?
@@ -557,10 +570,12 @@ actor CloudByteStream {
     private var onWire = 0
 
     init(source: CloudStreams.Source, session: URLSession = CloudByteStream.session, parallel: Int = CloudByteStream.parallel,
-         rewritesSampleEntries: Bool = true, spool: RelaySpool? = nil, refresh: @escaping @Sendable () async -> CloudStreams.Source?,
+         rewritesSampleEntries: Bool = true, spool: RelaySpool? = nil, opening: CloudStreams.OpeningCopy? = nil,
+         refresh: @escaping @Sendable () async -> CloudStreams.Source?,
          renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) {
         self.source = source; self.session = session; self.refresh = refresh; self.renewal = renewal; host = source.url.host()
         self.spool = spool
+        self.opening = opening
         connections = max(1, parallel)
         mostConnections = connections
         ceiling = connections > 1 ? max(connections, CloudDevice.maxConnections) : 1
@@ -970,6 +985,11 @@ actor CloudByteStream {
             }
             return finishChunk(index)
         }
+        if let copied = opening?.bytes(first...last, of: source.length) {
+            partial[index]?.bytes = copied
+            firstBytes = firstBytes ?? Date()
+            return finishChunk(index)
+        }
         var attempt = 0, cut = 0, refusals = 0
         // Dropped connections and a server's passing errors (502, 504...) are tried again, a little later each time.
         var transient = Backoff(base: Self.retryBase, ceiling: 4, attempts: 4)
@@ -1289,6 +1309,7 @@ actor CloudByteStream {
         inflight.removeAll(); cache.removeAll(); recent.removeAll(); readers.removeAll(); waiting.removeAll(); partial.removeAll()
         // The video stopped: its buffer's file goes now, not when the stream is let go.
         spool?.close(); spool = nil
+        opening = nil
         disk?.close(); disk = nil; diskAhead = 0
         lastReadEnd = nil
         bufferedAhead.withLock { $0 = 0 }

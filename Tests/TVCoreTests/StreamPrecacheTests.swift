@@ -48,6 +48,32 @@ import Testing
         #expect(small == source.body("/E01.mp4")[100...299])
     }
 
+    /// The next episode of a drive streams from the drive itself, its beginning read from the copy: through the plugin's
+    /// proxy it stood still every few seconds at 2x.
+    @Test func aDriveStreamBeginsWithTheCopy() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(8 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache(), url = source.url.appending(path: "E01.mp4")
+        await precache.warm(url, headers: [:], megabytes: 4)
+        let local = try #require(await precache.served(url))
+        let copy = try #require(await precache.opening(at: local)?.copy)
+        for _ in 0..<100 where copy.bytes(0...(4 << 20) - 1, of: 8 << 20) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        // Nothing answers at the drive: what is read can only be the copy.
+        let drive = CloudStreams.Source(url: URL(string: "http://127.0.0.1:9/E01")!, headers: [:], length: 8 << 20, name: "E01.bin")
+        let stream = CloudByteStream(source: drive, opening: copy, refresh: { nil })
+        #expect(try await stream.read(at: 3 << 20, count: 4096) == source.body("/E01.mp4")[3 << 20..<(3 << 20) + 4096])
+        await stream.clear()
+        #expect(copy.bytes(0...10, of: 9 << 20) == nil, "a file of another length")
+        #expect(await precache.opening(at: url) == nil)
+    }
+
+    /// The bar's buffered part fell by seconds and grew back each time the player took bytes it hadn't counted yet.
+    @Test func theBufferedPartDoesNotShrinkWhilePlaying() {
+        #expect(PlaybackBuffer.steady([10..<74], after: [10..<78], at: 20, duration: 100) == [10..<78])
+        #expect(PlaybackBuffer.steady([10..<80], after: [10..<78], at: 20, duration: 100) == [10..<80])
+        #expect(PlaybackBuffer.steady([50..<60], after: [10..<40], at: 51, duration: 100) == [50..<60], "another place after a jump")
+    }
+
     /// A plugin's proxy that sends 1 MB of any range: AVPlayer refuses the short answer (-12939), and the rescue handed
     /// it the same short answer again.
     @Test func aRescuedFileOfAServerThatCapsRangesIsSentInFull() async throws {

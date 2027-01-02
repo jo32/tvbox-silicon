@@ -121,6 +121,8 @@ public actor StreamPrecache {
         /// after an early few seconds) copies again instead of settling for the smaller prefix.
         let megabytes: Int
         let progressOwner: UUID?
+        /// Where the rest of a plugin's drive file is read from, looked up while the copy is made.
+        let link: Task<DriveLink?, Never>?
     }
 
     /// An in-memory byte snapshot; never waits for data or asks the source for a length.
@@ -156,7 +158,7 @@ public actor StreamPrecache {
     /// quietly: precaching is an optimization, and the player plays as before without it. `fileExtension` names a single
     /// file's format when its address doesn't (a song's `?id=` link); otherwise the address's own extension is used.
     public func warm(_ url: URL, headers: [String: String], megabytes: Int = StreamPrecache.defaultMegabytes,
-                     fileExtension: String? = nil, progressOwner: UUID? = nil) async {
+                     fileExtension: String? = nil, progressOwner: UUID? = nil, findsDrive: Bool = false) async {
         guard !Task.isCancelled else { return }
         if let entry {
             if entry.url == url, Self.isPlaylist(url) || entry.megabytes >= megabytes, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
@@ -188,7 +190,8 @@ public actor StreamPrecache {
             // new successor's copy; copies already handed to a player stay alive as before.
             try Task.checkCancellation()
             guard generation == request else { throw CancellationError() }
-            entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes, progressOwner: progressOwner)
+            let link = findsDrive && !Self.isPlaylist(url) ? Task { await DriveLink.find(url, headers: headers) } : nil
+            entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes, progressOwner: progressOwner, link: link)
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {
             MediaRelay.shared.remove(session.id)
@@ -218,6 +221,12 @@ public actor StreamPrecache {
             while handedOut.count > Self.keptHandedOut { MediaRelay.shared.remove(handedOut.removeFirst().session.id) }
         }
         return entry.local
+    }
+
+    /// The copy served at `local`, and the drive link its file continues from; nil for any other address.
+    public func opening(at local: URL) async -> (copy: CloudStreams.OpeningCopy?, link: DriveLink?)? {
+        guard let entry = handedOut.last(where: { $0.local == local }) else { return nil }
+        return (entry.session.copy(of: entry.url).map(CloudStreams.OpeningCopy.init), await entry.link?.value)
     }
 
     /// The name a single file's copy is served under, which tells AVPlayer its container. The address's own extension

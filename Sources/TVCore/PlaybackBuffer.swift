@@ -29,6 +29,14 @@ public enum PlaybackBuffer {
         return Self.ranges(next, duration: duration)
     }
 
+    /// `next`, with the range at `position` not ending before it did in `last`. What a stream holds ahead is an estimate
+    /// beside what the player says it loaded: the player takes bytes before it counts them, so their sum fell by
+    /// seconds and grew back, over and over.
+    public static func steady(_ next: [Range<Double>], after last: [Range<Double>], at position: Double, duration: Double) -> [Range<Double>] {
+        guard let index = index(next, at: position), let held = end(last, at: position), held > next[index].upperBound else { return next }
+        return extended(next, at: position, by: held - next[index].upperBound, duration: duration)
+    }
+
     /// Seconds of video the app itself holds past what the player has read of the stream at `url`, which ends at `end`;
     /// 0 for any other address.
     public static func ahead(of url: URL, after end: Double?) -> Double {
