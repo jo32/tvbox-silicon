@@ -49,7 +49,8 @@ struct LayoutSceneGround: View {
         // way, so the script's own fallback stands there instead.
         .task(id: "\(starts)-\(onScreen)") {
             guard onScreen else { return }
-            try? await Task.sleep(for: .seconds(10))
+            // Called off when the scene starts again or leaves: that is no failure.
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
             guard onScreen, !ready, !stage.failed else { return }
             NSLog("LayoutProject: scene %@: didn't start within 10 seconds", file)
             Diagnostics.shared.record(.warning, "layout", "scene didn't start within 10 seconds: \(file)")
