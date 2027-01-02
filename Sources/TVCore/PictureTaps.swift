@@ -528,6 +528,35 @@ public enum PictureLevel {
     }
 }
 
+/// A mouse wheel over the picture on an iPad (#11956). The picture's pan recognizer takes no scroll
+/// input by default, so a wheel notch fell through to the page under the player and rolling up closed
+/// the video. The wheel now does what a finger slide does, by the pointer's side: brightness on the
+/// left, volume on the right, a sideways tilt seeks, as the Mac player's wheel does. It never leaves
+/// the player, changes the episode or the live channel, however the finger slides are set: a notch is
+/// too easy to roll by accident for those. Only the wheel (discrete scroll) is taken; a trackpad's
+/// continuous scroll still scrolls the page, as elsewhere on iPad.
+public enum PictureWheel {
+    public enum Slide: Sendable { case seek, brightness, volume, move }
+
+    /// What a wheel notch at `x` in a picture `width` wide starts, from its velocity. Nil when the
+    /// level slides are off and the notch is upright: the page keeps it, as a finger slide would.
+    public static func slide(velocityX: Double, velocityY: Double, x: Double, width: Double,
+                             levels: Bool, moves: Bool) -> Slide? {
+        guard velocityX.isFinite, velocityY.isFinite, x.isFinite, width > 0 else { return nil }
+        if moves { return .move }
+        if abs(velocityX) > abs(velocityY) { return .seek }
+        guard levels else { return nil }
+        return x < width / 2 ? .brightness : .volume
+    }
+
+    /// A scroll pan's translation is the content's movement, so rolling the wheel up reports a
+    /// positive `y` where a finger sliding up reports a negative one. Negated, wheel up raises the
+    /// level and a tilt right seeks forward, as on the Mac.
+    public static func moved(width: Double, height: Double) -> (width: Double, height: Double) {
+        (-width, -height)
+    }
+}
+
 /// A swipe in from the left edge of the full-screen player leaves it, as it leaves any other page (#10327, #10329);
 /// one that starts further in still seeks. The zone is the screen's own edge in landscape too: measured from the safe
 /// area it reached 75 points in beside the Dynamic Island, and took seeks.
