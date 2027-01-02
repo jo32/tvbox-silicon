@@ -43,6 +43,11 @@ import UIKit
     /// ten seconds while it plays, on each pause and resume, and once at the end, so history and a media
     /// server hear a cast as they hear local playback instead of the place this device paused at.
     @ObservationIgnored private var onProgress: ((Double, Double, Bool, Bool) -> Void)?
+    /// The TV played what it was sent to the end (`CastEnd`): the player sends the next episode (#11807).
+    @ObservationIgnored private var onEnded: (() -> Void)?
+    /// The next episode is on its way to this TV, after the channel with this id: the player that opens it
+    /// casts it there instead of playing it here, and a local unpause meanwhile doesn't call the cast off.
+    @ObservationIgnored var pendingNext: (device: DLNADevice, after: String)?
     @ObservationIgnored private var reportedAt = Date.distantPast
     @ObservationIgnored private var reportedPaused: Bool?
     #if os(iOS)
@@ -73,12 +78,13 @@ import UIKit
 
     /// Sends `channel` to the TV and starts it there, from `start` when the TV allows seeking.
     func cast(_ channel: Channel, title: String, from start: Double?, to target: DLNADevice,
-              onProgress: @escaping (Double, Double, Bool, Bool) -> Void) async throws {
+              onProgress: @escaping (Double, Double, Bool, Bool) -> Void,
+              onEnded: @escaping () -> Void = {}) async throws {
         let pending = enqueueStop().work
         let active = operation
         await pending.value
         // After the previous cast's end was reported to its own callback, which `end` cleared.
-        self.onProgress = onProgress; reportedAt = .distantPast; reportedPaused = nil
+        self.onProgress = onProgress; self.onEnded = onEnded; reportedAt = .distantPast; reportedPaused = nil
         try Task.checkCancellation()
         guard operation == active else { throw CancellationError() }
         do {
@@ -169,6 +175,9 @@ import UIKit
     /// The player closed: the TV plays on by itself, and nothing here keeps asking it. A cast still being sent is
     /// called off, and the TV told to stop whatever it may already have accepted.
     func detach() {
+        // Mid-advance to the next episode (#11807): the screen closing is the episode changing, not the
+        // viewer leaving, and the pending cast to the same TV stands.
+        guard pendingNext == nil else { return }
         if loadingTarget != nil { _ = enqueueStop() } else { end() }
     }
 
@@ -176,7 +185,7 @@ import UIKit
         // The last place the TV reached, once: stopping, detaching over a playing TV, and a new cast
         // replacing this one all pass here. A cast still being sent never started, and reports nothing.
         if device != nil { onProgress?(position, duration, paused, true) }
-        onProgress = nil; reportedAt = .distantPast; reportedPaused = nil
+        onProgress = nil; onEnded = nil; pendingNext = nil; reportedAt = .distantPast; reportedPaused = nil
         operation = UUID()
         loading?.cancel(); loading = nil; loadingTarget = nil
         for control in controls.values { control.cancel() }
@@ -205,7 +214,7 @@ import UIKit
     private func follow(_ target: DLNADevice, operation active: UUID, resumeAt: Double) {
         let renderer = DLNARenderer(target)
         poll = Task { [weak self] in
-            var started = false, misses = 0
+            var started = false, misses = 0, played = false, lastPosition = 0.0
             // The seek to where the viewer was, asked again while the TV still plays from the start.
             var seeks = 0, soughtAt = Date.distantPast
             let deadline = Date().addingTimeInterval(20)
@@ -219,6 +228,18 @@ import UIKit
                     let (position, duration) = try await renderer.position()
                     guard operation == active, !Task.isCancelled else { return }
                     misses = 0
+                    if state == "PLAYING" { played = true }
+                    lastPosition = max(lastPosition, position)
+                    // Played to the end: hand over to the next episode instead of leaving the TV stopped
+                    // and the viewer to pick it and cast again by hand (#11807). The last place reported
+                    // counts, as a TV that stops may already report 0.
+                    if started, CastEnd.ended(state: state, position: lastPosition, duration: max(duration, self.duration), played: played) {
+                        Diagnostics.shared.record(.info, "cast", "ended at \(Int(lastPosition))s of \(Int(max(duration, self.duration)))s; next episode")
+                        let ended = self.onEnded
+                        self.end()
+                        ended?()
+                        return
+                    }
                     if Date() > heldUntil { self.position = position }
                     if duration > 0 { self.duration = duration }
                     if state == "PLAYING" || state == "PAUSED_PLAYBACK" { self.paused = state == "PAUSED_PLAYBACK" }

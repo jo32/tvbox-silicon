@@ -242,6 +242,12 @@ struct PlayOnButton: View {
         #else
         .chromeButton()
         #endif
+        // The episode before this one played to its end on a TV (#11807): this one goes to the same TV
+        // instead of playing here, as local playback would have carried on by itself.
+        .onChange(of: channel.id, initial: true) { _, _ in
+            guard let pending = cast.pendingNext, pending.after != channel.id else { return }
+            resume(to: pending.device, after: pending.after)
+        }
         .disabled(sending != nil)
         .accessibilityLabel(L10n.text("Play on Another Device"))
         .accessibilityIdentifier("player.playOn")
@@ -292,27 +298,59 @@ struct PlayOnButton: View {
 
     /// Casts to a DLNA TV from where it plays here, then pauses here (#749).
     private func send(to device: DLNADevice) {
-        let playing = session.castChannel ?? channel
-        let position = session.castPosition
-        // The show and the episode, unless the episode's name already says which show.
-        let show = store.catalog(for: channel)?.video.name ?? ""
-        let title = show.isEmpty || playing.name.contains(show) ? (playing.name.isEmpty ? show : playing.name)
-            : playing.name.isEmpty ? show : show + " · " + playing.name
+        cast.pendingNext = nil
+        castNext(to: device, after: nil)
+    }
+
+    /// The next episode, on its way to the TV the last one ended on (#11807): pause here and send it there
+    /// once the session holds it, instead of playing it here.
+    private func resume(to device: DLNADevice, after previous: String) {
+        session.pausePlayback()
+        castNext(to: device, after: previous)
+    }
+
+    private func castNext(to device: DLNADevice, after previous: String?) {
+        let store = self.store, session = self.session, channel = self.channel
         sending = device.name
-        let session = self.session
         Task {
             defer { sending = nil }
+            // The session still holds the episode that ended until the next one opens in it.
+            if let previous {
+                for _ in 0..<20 where session.castChannel == nil || session.castChannel?.id == previous {
+                    try? await Task.sleep(for: .seconds(0.5))
+                }
+                session.pausePlayback()
+            }
+            let playing = session.castChannel ?? channel
+            let position = previous == nil ? session.castPosition : nil
+            // The show and the episode, unless the episode's name already says which show.
+            let show = store.catalog(for: channel)?.video.name ?? ""
+            let title = show.isEmpty || playing.name.contains(show) ? (playing.name.isEmpty ? show : playing.name)
+                : playing.name.isEmpty ? show : show + " · " + playing.name
             do {
-                // The TV's place goes to the session that sent it, as local playback's does (#10755).
-                try await cast.cast(playing, title: title, from: position, to: device) { position, duration, paused, final in
+                // The TV's place goes to the session that sent it, as local playback's does (#10755). Played
+                // to the end there, the next episode follows it to the same TV (#11807), as it would here.
+                try await cast.cast(playing, title: title, from: position, to: device, onProgress: { position, duration, paused, final in
                     // Another video may have opened here by the time the cast ends: the TV's place isn't that one's.
                     guard session.castChannel?.id == playing.id else { return }
                     session.castProgress(position: position, duration: duration, paused: paused, final: final)
-                }
+                }, onEnded: {
+                    guard store.autoPlayNext, channel.replay == nil else { return }
+                    if let file = store.nextFile(after: channel) {
+                        cast.pendingNext = (device: device, after: playing.id)
+                        store.playing = file
+                    } else if let next = store.nextEpisode(after: channel) {
+                        cast.pendingNext = (device: device, after: playing.id)
+                        store.selectEpisode(next, from: channel)
+                    }
+                })
+                if previous != nil { cast.pendingNext = nil }
                 sent(device.name)
             } catch is CancellationError {
                 // Another cast, Play Here or the player closing called this one off: nothing went wrong.
+                if previous != nil { cast.pendingNext = nil }
             } catch {
+                if previous != nil { cast.pendingNext = nil }
                 Diagnostics.shared.failure("cast", "send model=\(device.model)", error)
                 failure = (device.name, error.localizedDescription)
             }

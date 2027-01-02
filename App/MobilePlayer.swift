@@ -716,6 +716,8 @@ struct MobilePlayerView: View {
         // Played here again (the Lock Screen, say): the other device no longer has it to itself.
         .onChange(of: session.paused) { _, paused in
             guard !paused else { return }
+            // The next episode is opening on its way to the TV (#11807): its local start doesn't call the cast off.
+            guard CastController.shared.pendingNext == nil else { return }
             if let boost, boost.locked { session.setBoost(Float(boost.rate)) }
             playingOn = nil
             // Played here again (the Lock Screen, say): the TV stops, as Play Here would.
