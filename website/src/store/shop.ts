@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, Shape, type Texture, TorusGeometry, TubeGeometry, Vector2, Vector3, Vector4 } from "three/webgpu";
-import { Fn, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, fract, int, max, mix, normalView, normalWorld, normalize, positionGeometry, positionWorld, pow, reflect, screenUV, sin, smoothstep, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
+import { Fn, abs, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, floor, int, max, mix, normalView, normalWorld, normalize, positionGeometry, positionWorld, pow, reflect, screenUV, sin, smoothstep, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from "three/tsl";
 import { Cloth, HOOK } from "./cloth";
 import { FIRST, GAP, POINTS, Rope } from "./rope";
 import { type Art, Shirt, light, OVER, shoulder, stands } from "./shirt";
@@ -106,7 +106,7 @@ export class Shop {
       return at.add(vec3(p.x.mul(0.35), p.z, p.x).mul(0.0105));
     })();
     const round = varying(positionGeometry.z);
-    m.colorNode = Fn(() => vec3(this.dye).mul(round.mul(0.25).add(0.85)).mul(sin(varying(positionGeometry.y).mul(2600).add(round.mul(3))).mul(0.08).add(0.96)))();
+    m.colorNode = Fn(() => vec3(this.dye as unknown as ReturnType<typeof vec3>).mul(round.mul(0.25).add(0.85)).mul(sin(varying(positionGeometry.y).mul(2600).add(round.mul(3))).mul(0.08).add(0.96)))();
     const mesh = new Mesh(g, m);
     mesh.frustumCulled = false;
     return mesh;
