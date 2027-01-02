@@ -158,6 +158,19 @@ struct WatchRoomTests {
         #expect(shown.episode(in: [episode("正片")])?.name == "正片")
     }
 
+    /// A variety show's parts and cuts share a number: everyone gets the same one, or none (#11980).
+    @Test func partsAndCutsOfAnEpisodeAreNotMixedUp() {
+        let host = Video(id: "1", name: "Show", episodes: [episode("20261010第1期上"), episode("20261010第1期下"), episode("20261017第2期")])
+        let other = [episode("[584.9MB]20261010(第1期上·捏蛋鱼医生纯享).mkv【Xz出发4/1-8期】"), episode("[5.2GB]2026.10.10_第1期上_4K_60fps.mp4【X】"),
+                     episode("[5.1GB]2026.10.11_第1期下_4K_60fps.mp4【X】"), episode("第2期加更"), episode("第2期")]
+        let show = WatchTitle(name: "Show", season: 4), first = show.at(host.episodes[0], in: host), second = show.at(host.episodes[1], in: host)
+        #expect(!first.isSame(as: second))
+        #expect(first.episode(in: other) == other[1] && second.episode(in: other) == other[2])
+        #expect(first.isSame(as: show.at(other[1], in: Video(id: "2", name: "Show", episodes: other))))
+        #expect(show.at(host.episodes[2], in: host).episode(in: other) == other[4])
+        #expect(second.episode(in: [episode("第1期上"), episode("第1期纯享")]) == nil)
+    }
+
     @Test func aLinedUpOffsetIsRememberedPerTitle() {
         var memory = WatchAheadMemory()
         let show = WatchTitle(name: "Show", tmdb: 42, kind: "tv", season: 1, episode: 2)

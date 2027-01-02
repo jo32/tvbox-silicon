@@ -406,6 +406,7 @@ struct WatchStation {
             let before = room?.play
             room?.play = play
             sync.roomChanged(at: now)
+            Diagnostics.shared.record(.info, "watch", "room playing=\(play.playing) at=\(Int(play.position)) seek=\(seek) mine=\(play.by == you)")
             guard let by = play.by, by != you, let person = person(by) else { return }
             if seek { flash(L10n.text("%@ moved to %@", Self.name(person), EpisodeSkipSettings.formatTime(play.position))) }
             else if before?.playing != play.playing { flash(play.playing ? L10n.text("%@ pressed Play", Self.name(person)) : L10n.text("%@ paused", Self.name(person))) }
@@ -1114,6 +1115,10 @@ struct WatchStation {
         let player = WatchSync.Player(position: position, duration: duration, paused: session.paused, buffering: session.buffering, showing: showing, active: active)
         if duration > 60, position > duration - 2 { ended = true } else if showing { ended = false }
         for step in sync.step(player, room: room.play, at: now) {
+            if case .speed = step {} else {
+                // Reports of people out of step said nothing about why (#11980).
+                Diagnostics.shared.record(.info, "watch", "sync \(step) at=\(Int(position)) room=\(Int(room.play.position(at: now))) playing=\(room.play.playing) buffering=\(session.buffering)")
+            }
             switch step {
             case .play: if session.paused { session.togglePlayback() }
             case .pause: session.pausePlayback()
