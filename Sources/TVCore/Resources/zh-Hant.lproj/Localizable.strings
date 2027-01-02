@@ -110,6 +110,9 @@
 "JAR Runtime" = "JAR 執行環境";
 "The test JAR could not be found." = "找不到測試 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已匯入隨選來源：%lld 個 · 直播清單：%lld 個";
+"“%@” was already added; it was refreshed instead of adding a second copy." = "「%@」已加入，已重新整理該訂閱，未重複加入。";
+"Added as a new subscription; “%@” on the same host was kept." = "已作為新訂閱加入；同網域的「%@」已保留，未被取代。";
+"Added as a new subscription; %lld subscriptions on the same host were kept." = "已作為新訂閱加入；同網域的 %lld 個訂閱已保留，未被取代。";
 "Import failed: %@" = "匯入失敗：%@";
 "No file was handed over." = "沒有收到檔案。";
 "No Sources Yet" = "尚未匯入隨選來源";

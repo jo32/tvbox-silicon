@@ -184,6 +184,19 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         guard let directory else { return [] }
         return entries.filter { $0.directory == directory && !$0.enabled }
     }
+    /// The other subscriptions already on this entry's host (#11819): adding one more address from a host
+    /// that is already there looked like a silent replacement, so the import result names what was kept.
+    /// The exact address is not among them (re-adding it refreshes that entry), and neither are imported
+    /// files, which have no host. A leading `www.` is the same host, as `title` already reads it.
+    public func sameHostEntries(in entries: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        guard let host = Self.host(of: address) else { return [] }
+        return entries.filter { $0.address != address && Self.host(of: $0.address) == host }
+    }
+    private static func host(of address: String) -> String? {
+        guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
     /// A subscription list entry created now, distinct from entries decoded from older saves with no known add date.
     public static func newlyAdded(address: String, name: String = "", enabled: Bool = true,
                                   at date: Date = Date(), directory: String? = nil) -> SubscriptionEntry {
