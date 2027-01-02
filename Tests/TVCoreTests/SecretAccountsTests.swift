@@ -146,6 +146,25 @@ private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath
     #expect(Set(locked.cookies(for: site).map(\.value)) == ["k", "f"])
 }
 
+/// #11363: a host-only comic cookie stays on its own host, and a path cookie stays under its path.
+@Test func comicCookiesStayOnTheirHostAndPath() throws {
+    let jar = MangaCookieJar(vault: SecretVault(store: MemorySecretStore(), account: "comic-cookies", legacyFile: nil))
+    jar.add([
+        try #require(HTTPCookie(properties: [.name: "session", .value: "host", .domain: "example.com", .path: "/"])),
+        try #require(HTTPCookie(properties: [.name: "shared", .value: "domain", .domain: ".example.com", .path: "/"])),
+        try #require(HTTPCookie(properties: [.name: "scoped", .value: "path", .domain: "example.com", .path: "/foo"])),
+    ])
+    func names(_ address: String) throws -> Set<String> {
+        Set(jar.cookies(for: try #require(URL(string: address))).map(\.name))
+    }
+    #expect(try names("https://example.com/") == ["session", "shared"])
+    #expect(try names("https://sub.example.com/") == ["shared"])
+    #expect(try names("https://badexample.com/").isEmpty)
+    #expect(try names("https://example.com/foo") == ["session", "shared", "scoped"])
+    #expect(try names("https://example.com/foo/bar") == ["session", "shared", "scoped"])
+    #expect(try names("https://example.com/foobar") == ["session", "shared"])
+}
+
 @Test func comicSourceSignInsMoveToTheStore() throws {
     let root = try folder()
     defer { try? FileManager.default.removeItem(at: root) }
