@@ -127,8 +127,8 @@ xcodebuild -create-xcframework "${frameworks[@]}" -output "$OUTPUT.partial/YXAet
 # AetherEngine's FFmpeg, exactly as FFmpegBuild publishes it (prebuilt, LGPL-2.1; its licences in Vendor/Aether).
 for xcframework in "$DERIVED"/SourcePackages/artifacts/ffmpegbuild-spm/*/AetherLib*.xcframework; do
   name="$(basename "$xcframework")"
-  # Apple Vision slices stay out: the app has no visionOS target.
-  rsync -a --exclude 'xros-*' "$xcframework/" "$OUTPUT.partial/$name/"
+  # Apple Vision and Mac Catalyst slices stay out: the app has no target for either.
+  rsync -a --exclude 'xros-*' --exclude '*-maccatalyst' "$xcframework/" "$OUTPUT.partial/$name/"
   # Package checkouts are read-only; the copies get their Info.plist trimmed below.
   chmod -R u+w "$OUTPUT.partial/$name"
   /usr/libexec/PlistBuddy -c Print "$OUTPUT.partial/$name/Info.plist" > /dev/null
@@ -145,10 +145,10 @@ for xcframework in "$DERIVED"/SourcePackages/artifacts/ffmpegbuild-spm/*/AetherL
 done
 python3 - "$OUTPUT.partial" <<'PY'
 import plistlib, sys, pathlib
-# Drop the visionOS entries from each copied Info.plist, so Xcode never looks for the slices left out.
+# Drop the visionOS and Mac Catalyst entries from each copied Info.plist, so Xcode never looks for the slices left out.
 for plist in pathlib.Path(sys.argv[1]).glob("AetherLib*.xcframework/Info.plist"):
     info = plistlib.loads(plist.read_bytes())
-    info["AvailableLibraries"] = [entry for entry in info["AvailableLibraries"] if entry.get("SupportedPlatform") != "xros"]
+    info["AvailableLibraries"] = [entry for entry in info["AvailableLibraries"] if entry.get("SupportedPlatform") != "xros" and entry.get("SupportedPlatformVariant") != "maccatalyst"]
     plist.write_bytes(plistlib.dumps(info))
 PY
 # END
