@@ -34,7 +34,7 @@ public typealias AetherHostView = NSView
     var view: AetherHostView { get }
     /// The engine could be made: a player that isn't ready is never started.
     var isReady: Bool { get }
-    /// AetherEngine's version: "7.83.1".
+    /// AetherEngine's version: "8.1.0".
     var engineVersion: String { get }
     /// What happens, on the main thread: "firstFrame", "tracks", "ended", "failed" (detail: why), "log" (detail: a
     /// line of the engine's log worth keeping), "info" (detail: a line on leaving the app and coming back),

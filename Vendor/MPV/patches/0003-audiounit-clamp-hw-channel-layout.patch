@@ -1,14 +1,22 @@
 diff --git a/audio/out/ao_audiounit.m b/audio/out/ao_audiounit.m
+index afb82d2..662f66d 100644
 --- a/audio/out/ao_audiounit.m
 +++ b/audio/out/ao_audiounit.m
-@@ -167,12 +167,49 @@
+@@ -163,18 +163,53 @@ static bool init_audiounit(struct ao *ao)
+         MP_VERBOSE(ao, "channel map: %i: %u\n", i, layout->mChannelDescriptions[i].mChannelLabel);
+     }
+ 
+-    if (af_fmt_is_spdif(ao->format) || instance.outputNumberOfChannels <= 2 ||
+-        layout->mNumberChannelDescriptions > MP_NUM_CHANNELS)
+-    {
++    if (af_fmt_is_spdif(ao->format) || instance.outputNumberOfChannels <= 2) {
          ao->channels = (struct mp_chmap)MP_CHMAP_INIT_STEREO;
          MP_VERBOSE(ao, "using stereo output\n");
      } else {
 -        ao->channels.num = (uint8_t)layout->mNumberChannelDescriptions;
 -        for (UInt32 i = 0; i < layout->mNumberChannelDescriptions; i++) {
--          ao->channels.speaker[i] =
--              ca_label_to_mp_speaker_id(layout->mChannelDescriptions[i].mChannelLabel);
+-            int speaker = ca_label_to_mp_speaker_id(layout->mChannelDescriptions[i].mChannelLabel);
+-            ao->channels.speaker[i] = speaker < 0 ? MP_SPEAKER_ID_NA : speaker;
 +        // Only trust the hardware layout if every label maps to an mp speaker
 +        // ID. ca_label_to_mp_speaker_id() returns -1 for anything it does not
 +        // know, which lands in the uint8_t speaker[] as 255 and makes
@@ -27,8 +35,7 @@ diff --git a/audio/out/ao_audiounit.m b/audio/out/ao_audiounit.m
 +            } else {
 +                hw.speaker[i] = (uint8_t)speaker_id;
 +            }
-         }
--        MP_VERBOSE(ao, "using standard channel mapping\n");
++        }
 +        if (mappable) {
 +            hw.num = count;
 +            mappable = mp_chmap_is_valid(&hw);
@@ -52,7 +59,8 @@ diff --git a/audio/out/ao_audiounit.m b/audio/out/ao_audiounit.m
 +                ao->channels.speaker[i] = MP_SPEAKER_ID_NA;
 +            MP_WARN(ao, "unmappable hardware channel layout (%d channels) - "
 +                    "falling back to %s\n", count, mp_chmap_to_str(&ao->channels));
-+        }
+         }
+-        MP_VERBOSE(ao, "using standard channel mapping\n");
      }
  
      ca_fill_asbd(ao, &asbd);

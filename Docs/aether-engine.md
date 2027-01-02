@@ -5,7 +5,7 @@ Automatic, AVPlayer, mpv and **AetherEngine**.
 
 ## What it is
 
-[AetherEngine](https://github.com/superuser404notfound/AetherEngine) (7.83.1, LGPL-3.0 with an App Store exception)
+[AetherEngine](https://github.com/superuser404notfound/AetherEngine) (8.1.0, LGPL-3.0 with an App Store exception)
 plays a file with FFmpeg demuxing, VideoToolbox decoding and AVFoundation presenting. Most files go to an AVPlayer
 the engine feeds as HLS from its own loopback server (its "native" route), so HDR10, HLG, Dolby Vision and E-AC-3
 Atmos keep the system's own handling. What AVPlayer can't decode goes to its software route (dav1d, libavcodec) and

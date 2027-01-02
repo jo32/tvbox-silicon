@@ -1,11 +1,12 @@
 #!/bin/bash
 # Builds the AetherEngine player engine (Docs/aether-engine.md, issue #6588): Packages/AetherBridge as the dynamic
-# framework YXAether (AetherEngine 7.83.1 with Vendor/Aether/Patches compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
+# framework YXAether (AetherEngine 8.1.0 with any Vendor/Aether/Patches compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
 # Simulator, tvOS, the tvOS Simulator and the Mac (arm64 + x86_64). Next to it go the FFmpeg frameworks AetherEngine
 # calls (its own LGPL FFmpeg build, FFmpegBuild, as published: dynamic, Aether-prefixed, so they never meet the app's
 # static FFmpeg). The app embeds all of them and links none (App/AetherEngineLoader.swift loads YXAether at run time).
 # Output: build/Aether/ (Vendor/Aether/Frameworks links to it). Cached per recipe, like mpv's.
 set -euo pipefail
+shopt -s nullglob  # Vendor/Aether/Patches may be empty
 cd "$(dirname "$0")/.."
 CACHE="${TVBOX_AETHER_CACHE:-$HOME/Library/Caches/tvbox-aether}"
 PACKAGE="$PWD/Packages/AetherBridge"
@@ -124,10 +125,10 @@ for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 
 done
 xcodebuild -create-xcframework "${frameworks[@]}" -output "$OUTPUT.partial/YXAether.xcframework" > /dev/null
 # AetherEngine's FFmpeg, exactly as FFmpegBuild publishes it (prebuilt, LGPL-2.1; its licences in Vendor/Aether).
-for xcframework in "$DERIVED"/SourcePackages/checkouts/FFmpegBuild/Sources/AetherLib*.xcframework; do
+for xcframework in "$DERIVED"/SourcePackages/artifacts/ffmpegbuild-spm/*/AetherLib*.xcframework; do
   name="$(basename "$xcframework")"
-  # Apple Vision slices stay out: the app has no visionOS target.
-  rsync -a --exclude 'xros-*' "$xcframework/" "$OUTPUT.partial/$name/"
+  # Apple Vision and Mac Catalyst slices stay out: the app has no target for either.
+  rsync -a --exclude 'xros-*' --exclude '*-maccatalyst' "$xcframework/" "$OUTPUT.partial/$name/"
   # Package checkouts are read-only; the copies get their Info.plist trimmed below.
   chmod -R u+w "$OUTPUT.partial/$name"
   /usr/libexec/PlistBuddy -c Print "$OUTPUT.partial/$name/Info.plist" > /dev/null
@@ -144,10 +145,10 @@ for xcframework in "$DERIVED"/SourcePackages/checkouts/FFmpegBuild/Sources/Aethe
 done
 python3 - "$OUTPUT.partial" <<'PY'
 import plistlib, sys, pathlib
-# Drop the visionOS entries from each copied Info.plist, so Xcode never looks for the slices left out.
+# Drop the visionOS and Mac Catalyst entries from each copied Info.plist, so Xcode never looks for the slices left out.
 for plist in pathlib.Path(sys.argv[1]).glob("AetherLib*.xcframework/Info.plist"):
     info = plistlib.loads(plist.read_bytes())
-    info["AvailableLibraries"] = [entry for entry in info["AvailableLibraries"] if entry.get("SupportedPlatform") != "xros"]
+    info["AvailableLibraries"] = [entry for entry in info["AvailableLibraries"] if entry.get("SupportedPlatform") != "xros" and entry.get("SupportedPlatformVariant") != "maccatalyst"]
     plist.write_bytes(plistlib.dumps(info))
 PY
 # END

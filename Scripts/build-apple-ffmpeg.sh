@@ -31,8 +31,8 @@ trap 'rmdir "$CACHE/lock"' EXIT
 mkdir -p "$WORK"
 
 # RECIPE
-VERSION=8.1.3
-COMMIT=1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7
+VERSION=9.1
+COMMIT=74e4393595cf2b5857f0da925c4e0dd74ea306e5
 SOURCE="$WORK/FFmpeg-n$VERSION"
 if [ ! -f "$SOURCE/configure" ]; then
   rm -rf "$SOURCE.download"
@@ -42,8 +42,8 @@ if [ ! -f "$SOURCE/configure" ]; then
 fi
 # dav1d decodes AV1 for the conversion path where there is no AV1 hardware (Macs before the M3, iPhones and
 # iPads before the A17 Pro, Apple TV).
-DAV1D_VERSION=1.5.4
-DAV1D_COMMIT=54706fc6bc0cdecab7e9593974a4039cc038fca7
+DAV1D_VERSION=1.6.0
+DAV1D_COMMIT=fea5342874fecce9020b0580073962b1e4999b15
 DAV1D="$WORK/dav1d-$DAV1D_VERSION"
 if [ ! -f "$DAV1D/meson.build" ]; then
   rm -rf "$DAV1D.download"

@@ -14,7 +14,7 @@ let package = Package(
         // the dual-layer composer, which decodes both layers and composes the picture on the GPU, and the curve fold,
         // which folds the layer into the 8.1 RPU where the composer doesn't run. Two for sound with heights (Docs/object-audio.md):
         // the TrueHD Atmos and DTS:X decoders, whose objects are rendered to 7.1.4. Their licence note is in UPSTREAM.md.
-        .package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.83.1",
+        .package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "8.1.0",
                  traits: ["DualLayerDolbyVision", "DolbyVisionFelCurves", "TrueHDObjectAudio", "DTSXObjectAudio"]),
     ],
     targets: [
