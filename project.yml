@@ -58,7 +58,7 @@ packages:
   # The Mac detail page's aurora backdrop (App/DetailAurora.swift).
   ColorfulX:
     url: https://github.com/Lakr233/ColorfulX
-    exactVersion: 6.2.1
+    exactVersion: 7.1.0
 targetTemplates:
   SharedApp:
     type: application

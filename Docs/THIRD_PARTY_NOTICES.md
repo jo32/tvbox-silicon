@@ -44,7 +44,7 @@ How Unicorn's and Keystone's GPL-2.0 terms apply to apps that embed this runtime
 
 ## JavaScript engine
 
-[QuickJS-ng](https://github.com/quickjs-ng/quickjs) v0.17.0 (MIT) runs the bundled lightweight source ports on every platform and JavaScript sources on iPhone, iPad and Apple TV. Its engine sources are vendored unmodified in `Vendor/QuickJS/`, with the license and an upstream record (`UPSTREAM.md`).
+[QuickJS-ng](https://github.com/quickjs-ng/quickjs) v0.19.0 (MIT) runs the bundled lightweight source ports on every platform and JavaScript sources on iPhone, iPad and Apple TV. Its engine sources are vendored unmodified in `Vendor/QuickJS/`, with the license and an upstream record (`UPSTREAM.md`).
 
 ## Media repackaging
 
@@ -111,7 +111,7 @@ The spider libraries are pinned in `Runtime/PythonHost/requirements.txt`. Each o
 
 ## Mac detail aurora (ColorfulX)
 
-[ColorfulX](https://github.com/Lakr233/ColorfulX) 6.2.1 (MIT) draws the aurora backdrop on the Mac detail page (`App/DetailAurora.swift`). It brings in three packages by the same author, all MIT: ColorVector 2.0.0, DisplayLink 3.0.1 and SpringInterpolation 3.0.1. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
+[ColorfulX](https://github.com/Lakr233/ColorfulX) 7.1.0 (MIT) draws the aurora backdrop on the Mac detail page (`App/DetailAurora.swift`). It brings in two packages by the same author, both MIT: DisplayLink 3.0.2 and SpringInterpolation 3.0.2. The app includes its license text in `App/Resources/ThirdPartyNotices.txt`.
 
 ## Yearly recap 3D scenes (ThreeRT)
 
