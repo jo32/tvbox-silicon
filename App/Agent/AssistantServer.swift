@@ -89,6 +89,10 @@ import UserNotifications
     private var isShown: Bool { pages > 0 }
     func page(opens: Bool) {
         pages = max(0, pages + (opens ? 1 : -1))
+        // Closing the last page starts the same wait an agent's last call does, so the first
+        // call can still arrive with another app in front instead of the connection dropping
+        // the moment the viewer leaves the page (#11818, #11529).
+        if !opens, !isShown, isOn { lastCall = Date() }
         stayAwake()
         keepRunning()
     }
@@ -167,7 +171,9 @@ import UserNotifications
         if !on { leave(); visits = [] }
         #if os(iOS)
         // A question while another app is in front comes as a notification.
-        if on { FollowNotifications.requestAuthorizationIfNeeded() } else { lastCall = .distantPast }
+        // Turning it on starts the wait too: an agent that hasn't called yet gets the same
+        // minutes in the background as one between calls (#11818, #11529).
+        if on { FollowNotifications.requestAuthorizationIfNeeded(); lastCall = Date() } else { lastCall = .distantPast }
         stayAwake()
         keepRunning()
         #endif
