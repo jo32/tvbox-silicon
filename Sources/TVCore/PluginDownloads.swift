@@ -4,6 +4,42 @@ import Foundation
 /// response's declared length and the streamed bytes on the same, larger ceiling.
 private let pluginSizeLimit = 50_000_000
 
+/// Awaits a shared task without holding the waiter to it: cancelling the waiter throws at once,
+/// while the task itself runs on for whoever else is waiting on it. Awaiting `task.value` alone
+/// ignores the waiter's cancellation, so a download nobody wanted any more kept the page that
+/// asked for it spinning until it timed out (#11813).
+func cancellableValue<Value: Sendable>(of task: Task<Value, Error>) async throws -> Value {
+    final class Box: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Value, Error>?
+        private var result: Result<Value, Error>?
+        func wait(_ continuation: CheckedContinuation<Value, Error>) {
+            lock.lock()
+            if let result { lock.unlock(); continuation.resume(with: result); return }
+            self.continuation = continuation
+            lock.unlock()
+        }
+        func resume(with result: Result<Value, Error>) {
+            lock.lock()
+            guard self.result == nil else { lock.unlock(); return }
+            self.result = result
+            let continuation = self.continuation
+            self.continuation = nil
+            lock.unlock()
+            continuation?.resume(with: result)
+        }
+    }
+    let box = Box()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+            box.wait(continuation)
+            Task { box.resume(with: await task.result) }
+        }
+    } onCancel: {
+        box.resume(with: .failure(CancellationError()))
+    }
+}
+
 /// The check sees the newly downloaded script without publishing it to other requests.
 public actor ImportScript {
     private var script: (URL, Data)?
@@ -42,6 +78,7 @@ actor PluginDownloads {
         var mismatch: String? = nil
     }
     private struct Flight {
+        let id = UUID()
         let task: Task<Data, Error>
         var observers: [UUID: Update]
         var latest: (PluginPreparation.Stage, Int64, Int64?) = (.checking, 0, nil)
@@ -113,29 +150,39 @@ actor PluginDownloads {
                 progress(flight.latest.0, flight.latest.1, flight.latest.2)
             }
             defer { pending[key]?.observers[observer] = nil }
-            let data = try await flight.task.value
+            let data = try await cancellableValue(of: flight.task)
             return (data, PluginChecksum.md5(data))
         }
         let download = Task { try await self.fetch(url, http: http, key: key, declared: declared) }
-        pending[key] = Flight(task: download, observers: progress.map { [observer: $0] } ?? [:])
-        do {
-            let data = try await download.value
-            pending[key] = nil
-            let md5 = PluginChecksum.md5(data)
-            cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: md5)
-            // Half of it where memory is short.
-            let budget = ProcessInfo.processInfo.physicalMemory < 5_000_000_000 ? 40_000_000 : 80_000_000
-            // The plugin just fetched always stays, even alone over the budget: one up to `pluginSizeLimit` would
-            // otherwise be read from disk and hashed again on every request it serves. The budget holds
-            // two such bundles (a subscription's plain and full CatPawOpen entries, each past 25 MB):
-            // at 40 MB they evicted each other, and every call alternating between them read and hashed
-            // a whole bundle from disk again.
-            while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > budget) {
-                guard let oldest = cached.filter({ $0.key != url }).min(by: { $0.value.used < $1.value.used })?.key else { break }
-                cached[oldest] = nil
-            }
-            return (data, md5)
-        } catch { pending[key] = nil; throw error }
+        let flight = Flight(task: download, observers: progress.map { [observer: $0] } ?? [:])
+        pending[key] = flight
+        // The flight's own bookkeeping, whoever is still waiting when it lands: a waiter who
+        // cancelled (#11813) must not clear the flight for the others, nor leave it pending
+        // for ever with nobody left to cache what came down.
+        Task {
+            let result = await download.result
+            await self.finishFlight(flight.id, key: key, url: url, result: result)
+        }
+        let data = try await cancellableValue(of: download)
+        return (data, PluginChecksum.md5(data))
+    }
+    /// A flight landed: it stops being pending, and what came down is kept for its lifetime.
+    private func finishFlight(_ id: UUID, key: String, url: URL, result: Result<Data, Error>) {
+        guard pending[key]?.id == id else { return }
+        pending[key] = nil
+        guard case .success(let data) = result else { return }
+        cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: PluginChecksum.md5(data))
+        // Half of it where memory is short.
+        let budget = ProcessInfo.processInfo.physicalMemory < 5_000_000_000 ? 40_000_000 : 80_000_000
+        // The plugin just fetched always stays, even alone over the budget: one up to `pluginSizeLimit` would
+        // otherwise be read from disk and hashed again on every request it serves. The budget holds
+        // two such bundles (a subscription's plain and full CatPawOpen entries, each past 25 MB):
+        // at 40 MB they evicted each other, and every call alternating between them read and hashed
+        // a whole bundle from disk again.
+        while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > budget) {
+            guard let oldest = cached.filter({ $0.key != url }).min(by: { $0.value.used < $1.value.used })?.key else { break }
+            cached[oldest] = nil
+        }
     }
     /// The settings beside a CatPawOpen bundle (index.js -> index.config.js), which name the sites its sources read.
     /// They come down as the bundle does, with its GitHub mirrors and stored copy: Node asked their address alone, so

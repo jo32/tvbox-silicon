@@ -2,6 +2,15 @@
 import Foundation
 import CryptoKit
 
+/// Whether the caller still wants its call: `LocalJarProcess.request` polls it on its queue,
+/// where the caller's own cancellation is no longer visible (#11813).
+private final class CallCancelled: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+}
+
 /// Each source owns a bounded, reusable JVM session. Requests to a session are serialized.
 public actor LocalJarHost {
     public static let shared = LocalJarHost()
@@ -73,7 +82,8 @@ public actor LocalJarHost {
         let key = profileKey + (pluginMD5.map { "-" + $0 } ?? "")
         // Evict only idle sources. An in-flight request must not be killed by navigation elsewhere.
         for (other, entry) in sessions.sorted(by: { $0.value.lastUse < $1.value.lastUse }) where other != key && entry.active == 0 {
-            if let process = try? await entry.task.value, process.hasRecentMediaActivity { continue }
+            try Task.checkCancellation()
+            if let process = try? await cancellableValue(of: entry.task), process.hasRecentMediaActivity { continue }
             if sessions.count >= 3 || Date().timeIntervalSince(entry.lastUse) > 300 {
                 sessions.removeValue(forKey: other)
                 let retired = entry.task
@@ -81,7 +91,7 @@ public actor LocalJarHost {
             }
         }
         if let existing = sessions[key], existing.active == 0,
-           let process = try? await existing.task.value, !process.isRunning { sessions.removeValue(forKey: key) }
+           let process = try? await cancellableValue(of: existing.task), !process.isRunning { sessions.removeValue(forKey: key) }
         let entry: Entry
         if let existing = sessions[key] { entry = existing }
         else {
@@ -145,12 +155,18 @@ public actor LocalJarHost {
         entry.active += 1; entry.lastUse = Date()
         defer { entry.active -= 1; entry.lastUse = Date() }
         do {
-            let process = try await entry.task.value
+            // The session may still be downloading its bundle: closing the page that asked
+            // stops waiting for it at once, and the session goes on starting for the next
+            // call instead of holding the import until it times out (#11813).
+            let process = try await cancellableValue(of: entry.task)
             progress?.report(entry.ready ? .loading : .preparing)
             let monitor = progress?.observe(process.preparationURL)
             defer { monitor?.cancel() }
             try Task.checkCancellation()
-            var envelope = try await process.request(params, trace: trace, drives: DriveAccess.call?.payload)
+            let cancelled = CallCancelled()
+            var envelope = try await withTaskCancellationHandler {
+                try await process.request(params, trace: trace, drives: DriveAccess.call?.payload, cancelled: { cancelled.isCancelled })
+            } onCancel: { cancelled.cancel() }
             DriveAccess.call?.absorb(envelope)
             entry.ready = true
             // NewCz's upstream cookie challenge is intermittent. Retry at most once,
@@ -158,7 +174,9 @@ public actor LocalJarHost {
             if site.api == "csp_NewCzGuard", envelope["errorCode"]?.string == "source_http", envelope["status"]?.int == 403 {
                 Diagnostics.shared.record(.warning, "jar.retry", "\(context) HTTP 403 retry=1")
                 try await Task.sleep(for: .milliseconds(300))
-                envelope = try await process.request(params, trace: trace, drives: DriveAccess.call?.payload)
+                envelope = try await withTaskCancellationHandler {
+                    try await process.request(params, trace: trace, drives: DriveAccess.call?.payload, cancelled: { cancelled.isCancelled })
+                } onCancel: { cancelled.cancel() }
             }
             try Task.checkCancellation()
             if let error = Self.errorMessage(envelope) { throw TVError.unsupported(error) }
@@ -173,7 +191,9 @@ public actor LocalJarHost {
             return result
         } catch {
             Diagnostics.shared.record(error is CancellationError ? .info : .error, "jar.request", "\(context) failed duration=\(started.duration(to: .now)) error=\(error.localizedDescription)")
-            if sessions[key] === entry {
+            // A cancelled caller leaves the session as it is: asking its task again here
+            // would wait out the very download it just gave up on (#11813).
+            if !(error is CancellationError), sessions[key] === entry {
                 if let process = try? await entry.task.value {
                     if !process.isRunning { sessions.removeValue(forKey: key) }
                 } else { sessions.removeValue(forKey: key) }
