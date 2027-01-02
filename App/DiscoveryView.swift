@@ -822,6 +822,12 @@ struct GlobalSearchView: View {
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.65)) {
                             proxy.scrollTo(last, anchor: .bottom)
                         }
+                    }, jumpToResultsTop: {
+                        guard let first = displayed.cards.first?.id else { return }
+                        endPaging = .automatic
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.65)) {
+                            proxy.scrollTo(first, anchor: .top)
+                        }
                     })
                 }
             }
@@ -1204,7 +1210,7 @@ struct GlobalSearchView: View {
     }
     #endif
 
-    private func searchHeader(_ config: Subscription, jumpToResultsEnd: (() -> Void)? = nil) -> some View {
+    private func searchHeader(_ config: Subscription, jumpToResultsEnd: (() -> Void)? = nil, jumpToResultsTop: (() -> Void)? = nil) -> some View {
         @Bindable var model = model
         // Worked out once per pass, not once per use below: it walks every source of the subscription (#3961).
         #if os(tvOS)
@@ -1220,7 +1226,7 @@ struct GlobalSearchView: View {
                         Spacer(minLength: 16)
                         searchActions(config, trailing: true)
                         #if !os(tvOS)
-                        resultEndButton(jumpToResultsEnd)
+                        resultEndButton(jumpToResultsEnd, jumpToTop: jumpToResultsTop)
                         #endif
                     }
                     VStack(alignment: .leading, spacing: 12) {
@@ -1230,7 +1236,7 @@ struct GlobalSearchView: View {
                         HStack(spacing: 8) {
                             searchSummary
                             Spacer(minLength: 0)
-                            resultEndButton(jumpToResultsEnd)
+                            resultEndButton(jumpToResultsEnd, jumpToTop: jumpToResultsTop)
                         }
                         #endif
                         // The row itself can be wider than a small phone in English while a search runs (scope,
@@ -1413,19 +1419,34 @@ struct GlobalSearchView: View {
     }
 
     #if !os(tvOS)
-    /// Keep the direct jump visible even on a narrow phone whose other search actions scroll horizontally.
-    @ViewBuilder private func resultEndButton(_ action: (() -> Void)?) -> some View {
+    /// Keep the direct jumps visible even on a narrow phone whose other search actions scroll horizontally.
+    /// The way back up sits beside the way down once the results have scrolled past the first card (#11877):
+    /// after jumping to the bottom there was no way back but swiping through every result.
+    @ViewBuilder private func resultEndButton(_ action: (() -> Void)?, jumpToTop: (() -> Void)?) -> some View {
         if let action, displayed.cards.count > Self.manyResults {
-            Button(action: action) {
-                Image(systemName: "arrow.down.to.line")
-                    .font(.footnote.weight(.semibold))
+            HStack(spacing: 8) {
+                if let jumpToTop, let scrollID = model.scrollID, scrollID != displayed.cards.first?.id {
+                    Button(action: jumpToTop) {
+                        Image(systemName: "arrow.up.to.line")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .searchAction()
+                    .accessibilityLabel(L10n.text("Back to Top"))
+                    .help(L10n.text("Back to Top"))
+                    .accessibilityIdentifier("search.jumpToTop")
+                    .padding(.vertical, -10)
+                }
+                Button(action: action) {
+                    Image(systemName: "arrow.down.to.line")
+                        .font(.footnote.weight(.semibold))
+                }
+                .searchAction()
+                .accessibilityLabel(L10n.text("Jump to Bottom"))
+                .help(L10n.text("Jump to Bottom"))
+                .accessibilityIdentifier("search.jumpToBottom")
+                // The row keeps the height of its text.
+                .padding(.vertical, -10)
             }
-            .searchAction()
-            .accessibilityLabel(L10n.text("Jump to Bottom"))
-            .help(L10n.text("Jump to Bottom"))
-            .accessibilityIdentifier("search.jumpToBottom")
-            // The row keeps the height of its text.
-            .padding(.vertical, -10)
         }
     }
     #endif
