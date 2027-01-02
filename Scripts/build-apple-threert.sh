@@ -10,7 +10,7 @@
 # to share one between worktrees.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-COMMIT=0b2e052f773f487d95f377529f05049e7d2f3ed8
+COMMIT=61c9f4232aa25666c65f8b6d5e05c774b78eb0db
 REPO=$PWD OUT=$PWD/build/ThreeRTFilm
 mkdir -p "${THREERT_WORK:-build/threert-kit}" "$OUT"
 WORK=$(cd "${THREERT_WORK:-build/threert-kit}" && pwd)
@@ -19,10 +19,12 @@ export RUSTUP_HOME=$WORK/rustup CARGO_HOME=$WORK/cargo CARGO_TARGET_DIR=$WORK/ta
 export PATH=$CARGO_HOME/bin:$PATH
 
 if [ "${1:-}" != --film ]; then
-  if [ ! -d "$SRC" ]; then
-    git init -q "$SRC"
+  [ -d "$SRC" ] || git init -q "$SRC"
+  # A work folder kept from an earlier version moves to this one.
+  if [ "$(git -C "$SRC" rev-parse -q --verify HEAD || true)" != "$COMMIT" ]; then
     git -C "$SRC" fetch -q --depth 1 https://github.com/meshy-dev/ThreeRT.git "$COMMIT"
-    git -C "$SRC" checkout -q FETCH_HEAD
+    git -C "$SRC" checkout -q -f FETCH_HEAD
+    rm -rf "$SRC/node_modules" "$SRC/android/node_modules"
   fi
   if [ ! -x "$CARGO_HOME/bin/rustup" ]; then
     BASE=https://static.rust-lang.org/rustup/dist/aarch64-apple-darwin/rustup-init
@@ -65,7 +67,7 @@ for SLICE in ios-arm64:aarch64-apple-ios:iphoneos: ios-arm64-simulator:aarch64-a
       "${LINKED[@]}" -lc++ -liconv -lresolv -Wl,-dead_strip -Wl,-x -install_name @rpath/ThreeRT.framework/ThreeRT -o "$FRAMEWORK/ThreeRT"
     PLIST=$FRAMEWORK/Info.plist
     plutil -create xml1 "$PLIST"
-    for PAIR in CFBundleIdentifier=dev.threert.film CFBundleExecutable=ThreeRT CFBundleInfoDictionaryVersion=6.0 CFBundleName=ThreeRT CFBundlePackageType=FMWK CFBundleShortVersionString=0.2.1 CFBundleVersion=1 MinimumOSVersion=17.0; do
+    for PAIR in CFBundleIdentifier=dev.threert.film CFBundleExecutable=ThreeRT CFBundleInfoDictionaryVersion=6.0 CFBundleName=ThreeRT CFBundlePackageType=FMWK CFBundleShortVersionString=0.3.0 CFBundleVersion=1 MinimumOSVersion=17.0; do
       plutil -insert "${PAIR%%=*}" -string "${PAIR#*=}" "$PLIST"
     done
     # App Store Connect reads it from every framework.

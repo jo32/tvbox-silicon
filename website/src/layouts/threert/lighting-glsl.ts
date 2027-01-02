@@ -1,5 +1,5 @@
 // @ts-nocheck
-// ThreeRT 0b2e052f77, android/runtime/lighting-glsl.ts, as it is there (MIT, see LICENSE). Scripts/build-apple-threert.sh has the same version.
+// ThreeRT 61c9f4232a, android/runtime/lighting-glsl.ts, as it is there (MIT, see LICENSE). Scripts/build-apple-threert.sh has the same version.
 // Keep a material's edits around Three's expanded lighting chunk. The native
 // lighting model owns the actual lights, shadows and BRDF. A two-cascade patch
 // consumes the two existing directional shadow samples rather than building
