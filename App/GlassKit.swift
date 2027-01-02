@@ -6,6 +6,25 @@ import AppKit
 #endif
 
 #if os(tvOS)
+/// The system search field for text a page keeps in `@State`. Bound to that directly, tvOS put the text back into the
+/// field at every letter, which ends the input method's composition: pinyin stayed letters and no Chinese could be typed
+/// (#11541). Bound to an observable object it composes, as in Global Search.
+private struct TVSearchField: ViewModifier {
+    @Binding var text: String
+    var placement = SearchFieldPlacement.automatic
+    let prompt: String
+    @Observable final class Typed { var text = "" }
+    @State private var typed = Typed()
+
+    func body(content: Content) -> some View {
+        @Bindable var typed = typed
+        content
+            .searchable(text: $typed.text, placement: placement, prompt: Text(prompt))
+            .onChange(of: text, initial: true) { _, new in if typed.text != new { typed.text = new } }
+            .onChange(of: typed.text) { _, new in if text != new { text = new } }
+    }
+}
+
 /// Keep the page mounted while editing. Only the cover owns a system search field, so moving
 /// focus across the magnifier cannot start a keyboard session on a paired phone.
 private struct TVBrowseSearch: ViewModifier {
@@ -19,7 +38,9 @@ private struct TVBrowseSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         VStack(spacing: 16) {
+            // At the trailing end: the tab's own name floats over the leading corner and covered the button (#11541).
             HStack {
+                Spacer()
                 Button {
                     draft = text
                     editing = true
@@ -35,7 +56,6 @@ private struct TVBrowseSearch: ViewModifier {
                     Button { focus = .search; text = "" } label: { Image(systemName: "xmark") }
                         .controlButton().accessibilityLabel(L10n.text("Clear search"))
                 }
-                Spacer()
             }
             .padding(.horizontal, Layout.gutter)
             .focusSection()
@@ -48,7 +68,7 @@ private struct TVBrowseSearch: ViewModifier {
                 Button(L10n.text("Done"), action: apply)
                     .controlButton()
                     .accessibilityIdentifier("browse.search.done")
-                    .searchable(text: $draft, prompt: Text(prompt))
+                    .modifier(TVSearchField(text: $draft, prompt: prompt))
                     .onSearchSubmit(apply)
                     // Submitted once, by `apply`: not by the page's own `onSearchSubmit` as well.
                     .submitScope()
@@ -67,6 +87,15 @@ private struct TVBrowseSearch: ViewModifier {
 #endif
 
 extension View {
+    /// `searchable` for a page's own text, which on Apple TV takes Chinese too (`TVSearchField`).
+    @ViewBuilder func textSearchable(_ text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: String) -> some View {
+        #if os(tvOS)
+        modifier(TVSearchField(text: text, placement: placement, prompt: prompt))
+        #else
+        searchable(text: text, placement: placement, prompt: Text(prompt))
+        #endif
+    }
+
     /// Dedicated search destinations still open directly into catalogSearchable. `onSubmit` runs for the keyboard's Search
     /// and, on Apple TV, for Done, which only filled in the words and searched nothing (#11261).
     @ViewBuilder func browseSearchable(text: Binding<String>, prompt: String, endsWhenIdle: Bool = false,
@@ -84,7 +113,7 @@ extension View {
         #if os(tvOS)
         // The system search, as in the TV app and Global Search: a large search line over the keyboard row.
         // A text field of our own sat in a corner the remote could not reach from the content below.
-        searchable(text: text, prompt: Text(prompt))
+        textSearchable(text, prompt: prompt)
         #elseif os(iOS)
         if endsWhenIdle {
             modifier(IdleEndingSearch(text: text, prompt: prompt))
@@ -3105,7 +3134,7 @@ extension View {
                                      prompt: String) -> some View {
         #if os(tvOS)
         // tvOS has no `isPresented` form.
-        searchable(text: text, placement: placement, prompt: Text(prompt))
+        textSearchable(text, placement: placement, prompt: prompt)
         #else
         if let isPresented {
             searchable(text: text, isPresented: isPresented, placement: placement, prompt: Text(prompt))

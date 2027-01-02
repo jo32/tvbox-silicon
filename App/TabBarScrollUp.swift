@@ -117,8 +117,34 @@ struct TabBarScrollUpWatcher: UIViewRepresentable {
         @available(iOS 26, *)
         private func expand(_ tabs: UITabBarController) {
             note(String(format: "scroll up: expand (%.2f s after the drag)", CACurrentMediaTime() - since))
+            let small = Self.plate(of: tabs.tabBar)
             tabs.tabBarMinimizeBehavior = .never
+            tabs.view.layoutIfNeeded()
+            if let small, let full = Self.plate(of: tabs.tabBar) { grow(tabs.tabBar, from: small, to: full) }
             go(.expanding(tries: 0))
+        }
+
+        /// The glass plate the bar draws its tabs, or the one button left of them, on: its frame in the bar.
+        private static func plate(of bar: UITabBar) -> CGRect? {
+            bar.subviews.filter { !$0.isHidden && $0.alpha > 0.01 && $0.bounds.width > 40 && $0.bounds.height < 80 }
+                .max { $0.bounds.width < $1.bounds.width }?.frame
+        }
+
+        /// UIKit glides into the minimized bar but, with minimizing switched off, puts the tabs back in one frame, inside
+        /// an animation block too (#11859). So they grow out of the button they were folded into. Only on screen: the
+        /// layer animation leaves the bar's own frame alone. No fade, which glass draws without what is behind it.
+        private func grow(_ bar: UITabBar, from small: CGRect, to full: CGRect) {
+            guard !UIAccessibility.isReduceMotionEnabled, full.width > small.width * 1.5, full.height > 0 else { return }
+            let x = small.width / full.width, y = small.height / full.height
+            let center = CGPoint(x: bar.bounds.midX, y: bar.bounds.midY)
+            let start = CATransform3DConcat(CATransform3DMakeScale(x, y, 1), CATransform3DMakeTranslation(
+                small.midX - center.x - (full.midX - center.x) * x, small.midY - center.y - (full.midY - center.y) * y, 0))
+            let spring = CASpringAnimation(perceptualDuration: 0.35, bounce: 0.12)
+            spring.keyPath = "transform"
+            spring.fromValue = NSValue(caTransform3D: start)
+            spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+            spring.duration = spring.settlingDuration
+            bar.layer.add(spring, forKey: "tabBar.grow")
         }
 
         private func go(_ next: Step) {

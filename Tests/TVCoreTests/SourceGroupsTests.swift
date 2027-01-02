@@ -84,3 +84,20 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(id.count == 64 && id.allSatisfy(\.isHexDigit))
     #expect(id != SourceLists.accessibilityID(address + "2"))
 }
+
+@Test func hidingGroupedLeavesOnlyUngroupedInOriginalGroups() {
+    let filed = source("filed")
+    let loose = source("loose")
+    let groups = [
+        SourceGroup(kind: .subscription("one"), title: "One", sites: [filed, loose]),
+        SourceGroup(kind: .subscription("two"), title: "Two", sites: [filed]),
+        SourceGroup(kind: .folder("mine"), title: "Mine", sites: [filed]),
+        SourceGroup(kind: .hidden, title: "Hidden Sources", sites: [filed]),
+    ]
+    let shown = SourceGroups.hidingGrouped(groups, groupedKeys: ["filed"], key: \.key)
+    // The emptied subscription drops off; the viewer's group and Hidden Sources keep the filed source.
+    #expect(shown.map(\.id) == ["one", "folder.mine", "hidden"])
+    #expect(shown[0].sites.map(\.key) == ["loose"])
+    #expect(shown[1].sites.map(\.key) == ["filed"])
+    #expect(SourceGroups.hidingGrouped(groups, groupedKeys: [], key: \.key) == groups)
+}

@@ -19,3 +19,14 @@ public enum CastResume {
         return value
     }
 }
+
+/// Whether a DLNA TV has played what it was sent to the end (#11807): it stops (or drops the media) with the
+/// last place it reported near the duration. A stop part-way is the viewer or the TV giving up, not an ending,
+/// and a TV that never played has nothing to continue from.
+public enum CastEnd {
+    public static func ended(state: String, position: Double, duration: Double, played: Bool) -> Bool {
+        guard played, duration > 0, position.isFinite, duration.isFinite else { return false }
+        guard state == "STOPPED" || state == "NO_MEDIA_PRESENT" else { return false }
+        return position >= duration - 15
+    }
+}

@@ -891,7 +891,7 @@ struct NovelSourcePicker: View {
         }
         .background { Backdrop() }
         .screenTitle(L10n.text("Change Source"))
-        .searchable(text: $query, prompt: L10n.text("Search Sources"))
+        .textSearchable($query, prompt: L10n.text("Search Sources"))
         .task { if alternatives.count <= 1 { await search() } }
     }
 
