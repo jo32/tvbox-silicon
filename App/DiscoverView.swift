@@ -512,7 +512,10 @@ struct DiscoverView: View {
                     // Only crossing the hero's foot changes the toolbar, so scrolling doesn't evaluate the page again.
                     // The first report can come before the page has a width (hero height 0): that isn't past the hero,
                     // and without scrolling no second report came, so the cover's toolbar items stayed hidden.
-                    let past = heroHeight > 0 && value > words - 140
+                    // Coming back it changes a bar's height later. On a closed iPhone Duo the cover's toolbar item is all its
+                    // top bar holds: the bar came back with it, its inset moved the offset past the foot again, the bar
+                    // left, and so on every frame, until iOS ended the app (#11662).
+                    let past = heroHeight > 0 && value > words - 140 - (pastHero ? 100 : 0)
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
