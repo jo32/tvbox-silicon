@@ -3473,7 +3473,8 @@ private struct SiteContentView: View {
                         }
                         .id(item.id)
                         .tabLayoutMenu(pinned: pinned, canMoveLeft: index > 0, canMoveRight: index < orderedCategories.count - 1,
-                                       onWatchNow: store.watchNowLayout.containsCustom(watchNowRow(item)), pin: {
+                                       onWatchNow: store.watchNowLayout.containsCustom(watchNowRow(item)),
+                                       onDiscover: store.watchNowLayout.containsDiscoverCustom(watchNowRow(item)), pin: {
                             store.pinnedTabs.toggle(scope: scope, id: item.id)
                             // In an arranged row the pin also takes the front place, as it does unarranged.
                             if !pinned, store.tabLayout.hasOrder(scope: scope) {
@@ -3494,6 +3495,8 @@ private struct SiteContentView: View {
                             let row = watchNowRow(item)
                             if store.watchNowLayout.containsCustom(row) { store.watchNowLayout.remove(row) }
                             else { store.watchNowLayout.addCustom([row], sections: HomeSection.rowIDs) }
+                        }, discover: {
+                            store.watchNowLayout.toggleDiscoverCustom(watchNowRow(item))
                         }, hide: {
                             store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
                             // Hiding the open category leaves its list under no chip: go home instead.
