@@ -1,11 +1,12 @@
 #!/bin/bash
 # Builds the AetherEngine player engine (Docs/aether-engine.md, issue #6588): Packages/AetherBridge as the dynamic
-# framework YXAether (AetherEngine 7.83.1 with Vendor/Aether/Patches compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
+# framework YXAether (AetherEngine 8.1.0 with any Vendor/Aether/Patches compiled in, App/AetherBridging.swift its only door), for iOS, the iOS
 # Simulator, tvOS, the tvOS Simulator and the Mac (arm64 + x86_64). Next to it go the FFmpeg frameworks AetherEngine
 # calls (its own LGPL FFmpeg build, FFmpegBuild, as published: dynamic, Aether-prefixed, so they never meet the app's
 # static FFmpeg). The app embeds all of them and links none (App/AetherEngineLoader.swift loads YXAether at run time).
 # Output: build/Aether/ (Vendor/Aether/Frameworks links to it). Cached per recipe, like mpv's.
 set -euo pipefail
+shopt -s nullglob  # Vendor/Aether/Patches may be empty
 cd "$(dirname "$0")/.."
 CACHE="${TVBOX_AETHER_CACHE:-$HOME/Library/Caches/tvbox-aether}"
 PACKAGE="$PWD/Packages/AetherBridge"
@@ -124,7 +125,7 @@ for entry in 'iOS|iphoneos|' 'iOS Simulator|iphonesimulator|' 'tvOS|appletvos|' 
 done
 xcodebuild -create-xcframework "${frameworks[@]}" -output "$OUTPUT.partial/YXAether.xcframework" > /dev/null
 # AetherEngine's FFmpeg, exactly as FFmpegBuild publishes it (prebuilt, LGPL-2.1; its licences in Vendor/Aether).
-for xcframework in "$DERIVED"/SourcePackages/checkouts/FFmpegBuild/Sources/AetherLib*.xcframework; do
+for xcframework in "$DERIVED"/SourcePackages/artifacts/ffmpegbuild-spm/*/AetherLib*.xcframework; do
   name="$(basename "$xcframework")"
   # Apple Vision slices stay out: the app has no visionOS target.
   rsync -a --exclude 'xros-*' "$xcframework/" "$OUTPUT.partial/$name/"

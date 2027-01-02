@@ -13,7 +13,7 @@ import AppKit
 /// (`NSClassFromString("YXAetherBridge")`) after loading this framework, and sees only `AetherBridging`.
 @objc(YXAetherBridge) @MainActor
 public final class YXAetherBridge: NSObject, AetherBridging {
-    private let engine: AetherEngine!
+    private let engine = AetherEngine()
     private let container = AetherContainerView()
     private var subscriptions: Set<AnyCancellable> = []
     private var loading: Task<Void, Never>?
@@ -40,11 +40,7 @@ public final class YXAetherBridge: NSObject, AetherBridging {
 
     public override init() {
         Self.installLog()
-        // `AetherEngine()` throws only where the platform lacks what it needs: `isReady` is false then, and the app
-        // plays the file through AVPlayer instead.
-        engine = try? AetherEngine()
         super.init()
-        guard let engine else { return }
         engine.bind(view: container.player)
         // The app keeps the audio session itself. On iPhone, iPad and Mac no AVKit player starts the session for the
         // engine's own AVPlayer, so the engine does, right before it plays.
@@ -67,7 +63,7 @@ public final class YXAetherBridge: NSObject, AetherBridging {
         #endif
     }
 
-    public var isReady: Bool { engine != nil }
+    public var isReady: Bool { true }
     public var view: AetherHostView { container }
     public var engineVersion: String { "\(AetherEngine.version)" }
 

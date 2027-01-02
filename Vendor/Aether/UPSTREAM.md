@@ -8,10 +8,10 @@ The app embeds them all and links none of them (`App/AetherEngineLoader.swift` l
 
 | Component | Version | Commit | License | How it ships |
 |---|---|---|---|---|
-| [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | 7.83.1 | `83ca75107dd41c6925bcefb479accccac3ded7d7` | LGPL-3.0 with an App Store / DRM exception (`LICENSE`) | Compiled into `YXAether.framework`, a dynamic framework, with the changes in `Patches/`. Optional traits on: `DualLayerDolbyVision` (Dolby Vision 7 FEL composer) and `DolbyVisionFelCurves` (FEL curve fold), `TrueHDObjectAudio` and `DTSXObjectAudio` (object sound, `Docs/object-audio.md`); off: Dolby Vision stills. See the licence note below. |
-| [FFmpegBuild](https://github.com/superuser404notfound/FFmpegBuild) (FFmpeg n9.1, dav1d, zimg, libzvbi) | 4.1.3 | `ed3acf56523c8f8559994484ca5207faee103b0c` | FFmpeg LGPL-2.1-or-later, dav1d BSD-2-Clause, zimg WTFPL, libzvbi LGPL-2.0-or-later (its `ure.c` MIT) (`LICENSES/`) | The published prebuilt `AetherLib*.xcframework`s, copied unchanged (minus the visionOS slices), embedded as dynamic frameworks. Their source and build record: the FFmpegBuild tag, `BUILD-INFO.txt`. |
-| [LibDovi](https://github.com/superuser404notfound/LibDovi) (quietvoid's `dolby_vision` crate from dovi_tool) | 2.2.0 | `caff700968700467c089a3f38c8b4180620518b5` | MIT (`LICENSES/libdovi.MIT.txt`) | Static library inside `YXAether.framework`. |
-| [LibTrueHD](https://github.com/superuser404notfound/LibTrueHD) (the `truehd` crate) | 3.2.1 | `75d2090039f09a52ac7bcc81e78fb2dafb1371af` | MIT (`LICENSES/libtruehd.MIT.txt`), the crate Apache-2.0 (`LICENSES/truehd.Apache-2.0.txt`, `LICENSES/truehd.NOTICE.txt`) | Static library inside `YXAether.framework`. |
+| [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | 8.1.0 | `ddfce11ee70606580a7e2987689367cb7fe36218` | LGPL-3.0 with an App Store / DRM exception (`LICENSE`) | Compiled into `YXAether.framework`, a dynamic framework, with the changes in `Patches/`. Optional traits on: `DualLayerDolbyVision` (Dolby Vision 7 FEL composer) and `DolbyVisionFelCurves` (FEL curve fold), `TrueHDObjectAudio` and `DTSXObjectAudio` (object sound, `Docs/object-audio.md`); off: Dolby Vision stills. See the licence note below. |
+| [FFmpegBuild](https://github.com/superuser404notfound/FFmpegBuild) (FFmpeg n9.1, dav1d, zimg, libzvbi) | 4.5.0 (package [FFmpegBuild-SPM](https://github.com/superuser404notfound/FFmpegBuild-SPM)) | `804de5f59c7eb51a49aeb2e1188919974cbc7b05` | FFmpeg LGPL-2.1-or-later, dav1d BSD-2-Clause, zimg WTFPL, libzvbi LGPL-2.0-or-later (its `ure.c` MIT) (`LICENSES/`) | The published prebuilt `AetherLib*.xcframework`s, copied unchanged (minus the visionOS slices), embedded as dynamic frameworks. Their source and build record: the FFmpegBuild tag, `BUILD-INFO.txt`. |
+| [LibDovi](https://github.com/superuser404notfound/LibDovi) (quietvoid's `dolby_vision` crate from dovi_tool) | 2.4.0 | `3d77238a9be6d07d1a27c1b6bc8080e10bb3cbf7` | MIT (`LICENSES/libdovi.MIT.txt`) | Static library inside `YXAether.framework`. |
+| [LibTrueHD](https://github.com/superuser404notfound/LibTrueHD) (the `truehd` crate) | 3.3.0 | `311cbeca7fb72cf53abc94721adcdf58ccca3c75` | MIT (`LICENSES/libtruehd.MIT.txt`), the crate Apache-2.0 (`LICENSES/truehd.Apache-2.0.txt`, `LICENSES/truehd.NOTICE.txt`) | Static library inside `YXAether.framework`. |
 | Anime4K (bloc97), the line-art scaler's weights | in AetherEngine | | MIT, notice in AetherEngine's `Sources/AetherEngine/Video/Metal/LineArtShaderSource.swift` | Compiled into AetherEngine. |
 
 `Packages/AetherBridge/Package.resolved` pins all of them; SMBClient appears there only because AetherEngine's
@@ -20,8 +20,7 @@ package declares it (its `AetherEngineSMB` product is not linked).
 ## Licence notes
 
 - **AetherEngine** is LGPL-3.0 with an exception that allows App Store and TestFlight distribution. The source
-  is the tag above plus `Patches/`, which publishes every change: today one fix taken from AetherEngine's own main
-  branch (commit `04355a40`, #10092), to be dropped once the pinned version has it. It is also linked
+  is the tag above plus `Patches/`, which publishes every change (none today). It is also linked
   dynamically (its own framework), so a user can replace it.
 - **Dolby Vision FEL traits.** `DualLayerDolbyVision` and `DolbyVisionFelCurves` are AetherEngine's own code (same
   licence), but AetherEngine flags them as possibly patent-encumbered: "These components may be subject to

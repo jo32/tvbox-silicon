@@ -56,7 +56,7 @@ Dolby Vision. The "AVC" badge is the AVPlayer SDR path's H.264 copy, not the sou
   decoder never decodes the EL, and libplacebo (7.360) implements the polynomial / MMR reshaping but not NLQ. Even a
   GPU-enabled libplacebo (ours is built without one, for `vo_avfoundation`) would give MEL quality, not FEL. Full FEL
   in mpv would mean decoding the EL and writing the composer ourselves — what AetherEngine already ships.
-- **AetherEngine 7.83.1** has both, as optional package traits that are off unless the host turns them on:
+- **AetherEngine 8.1.0** has both, as optional package traits that are off unless the host turns them on:
   - `DualLayerDolbyVision`: decodes both layers with VideoToolbox and composes them on the GPU (Metal
     `DoviFelComposer`: polynomial + MMR prediction, NLQ residual), then hands 10-bit frames to the display layer with
     the 8.1 RPU attached, so display management still runs. It needs hardware HEVC decoding, a seekable file (not
