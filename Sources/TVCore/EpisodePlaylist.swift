@@ -1,7 +1,10 @@
 import Foundation
 
 /// Follow the source's ordering within the current line; never jump to another
-/// line or wrap the final episode back to the beginning.
+/// line or wrap the final episode back to the beginning. The one exception is a
+/// video whose lines are its seasons (第24季, 第25季): the last episode of a
+/// season goes on to the first of the next (#11888), and the first of a season
+/// back to the last of the one before.
 public struct EpisodePlaylist: Sendable {
     public let episodes: [Episode]
     public init(_ episodes: [Episode]) { self.episodes = episodes }
@@ -26,14 +29,29 @@ public struct EpisodePlaylist: Sendable {
     public func next(after context: PlaybackHistoryContext) -> Episode? {
         guard let current = context.episode(in: episodes) else { return nil }
         let line = episodes(for: current.flag)
-        guard let index = line.firstIndex(of: current), line.indices.contains(index + 1) else { return nil }
-        return line[index + 1]
+        guard let index = line.firstIndex(of: current) else { return nil }
+        if line.indices.contains(index + 1) { return line[index + 1] }
+        return seasonLine(after: current.flag, step: 1).flatMap { episodes(for: $0).first }
     }
     public func previous(before context: PlaybackHistoryContext) -> Episode? {
         guard let current = context.episode(in: episodes) else { return nil }
         let line = episodes(for: current.flag)
-        guard let index = line.firstIndex(of: current), line.indices.contains(index - 1) else { return nil }
-        return line[index - 1]
+        guard let index = line.firstIndex(of: current) else { return nil }
+        if line.indices.contains(index - 1) { return line[index - 1] }
+        return seasonLine(after: current.flag, step: -1).flatMap { episodes(for: $0).last }
+    }
+
+    /// The line naming the season `step` from `flag`'s, when the lines are seasons. Only a line that says
+    /// so in words counts (第25季, 第二部, Season 2): a bare S1/S2 is a server, not a season, and mirror
+    /// lines never cross into each other.
+    private func seasonLine(after flag: String, step: Int) -> String? {
+        guard let season = Self.explicitSeason(flag) else { return nil }
+        return flags.first { Self.explicitSeason($0) == season + step }
+    }
+
+    private static func explicitSeason(_ flag: String) -> Int? {
+        guard flag.contains("季") || flag.contains("部") || flag.range(of: "season", options: .caseInsensitive) != nil else { return nil }
+        return SeasonTitles.parse(flag).season
     }
 
     /// The same episode on the video's other lines, starting right after the current line and wrapping around.
