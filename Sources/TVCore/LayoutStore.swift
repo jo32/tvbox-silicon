@@ -29,10 +29,15 @@ public enum LayoutStore {
         public let person: Audience.Person?
         public let featured: Bool
         public var uses: Int, likes: Int
+        /// In points; nil or 0: free.
+        public let price: Int?
         public let created: Double, updated: Double
         public let history: [Change]?
         /// Of the person's own: which layout on their device it is, and that nobody else sees it now.
         public let local: String?, hidden: Bool?
+        /// Of the person's own: how many bought it, and the points that brought.
+        public let sold: Int?, income: Int?
+        public var cost: Int { price ?? 0 }
 
         private var said: Words? { words[LayoutStore.language] ?? (LayoutStore.language.hasPrefix("zh") ? words["zh-Hans"] : nil) }
         public var name: String { said?.title.flatMap { $0.isEmpty ? nil : $0 } ?? title }
@@ -42,15 +47,22 @@ public enum LayoutStore {
         public var drawn: [LayoutProject.Page] { pages.compactMap(LayoutProject.Page.init) }
     }
     public struct List: Codable, Sendable { public let layouts: [Layout]; public let next: Int? }
-    public struct Mine: Codable, Sendable { public let layouts: [Layout], liked: [String] }
+    /// `bought`: also those their makers took back since.
+    public struct Mine: Codable, Sendable { public let layouts: [Layout], liked: [String], bought: [Layout]? }
+    /// What a layout may cost, in points (PRICES on the server).
+    public static let prices = 10...1000
     public enum Kind: String, Sendable { case themes, store }
     public enum Sort: String, CaseIterable, Sendable { case popular, new, featured }
 
     public enum Failure: LocalizedError, Equatable {
         /// What the server or its review has against it.
         case refused(String)
+        /// Buying: the points there are, and that the price isn't what was shown.
+        case tooFewPoints(balance: Int), priceChanged(Int)
         public var errorDescription: String? {
             switch self {
+            case .tooFewPoints: L10n.text("You don't have enough points for this layout.")
+            case .priceChanged(let price): L10n.text("The price is now %lld points.", price)
             case .refused(let reason):
                 switch reason {
                 case "suspended": L10n.text("This account can't publish layouts.")
@@ -59,6 +71,9 @@ public enum LayoutStore {
                 case "too_large": L10n.text("The layout project is too large: 2 MB of scripts and 10 MB of pictures at most.")
                 case "review_unavailable": L10n.text("Layouts are checked before others see them, and that can't be done right now. Try again later.")
                 case "connection": L10n.text("The connection dropped. What was sent is kept: tap Publish to go on.")
+                case "not_yours_to_sell": L10n.text("This layout has someone else's work in it, so it can't be published like this. Yours can be sold when all of it is your own.")
+                case "bad_price": L10n.text("A layout can cost %lld to %lld points.", LayoutStore.prices.lowerBound, LayoutStore.prices.upperBound)
+                case "not_bought": L10n.text("Buy this layout first.")
                 case "not_found": L10n.text("This layout isn't in the store any more.")
                 case "bad_source", "bad_pages", "bad_files", "bad_shots", "bad_layout": L10n.text("The store can't take this layout.")
                 default: L10n.text("This layout can't be in the store: %@", reason)
@@ -72,7 +87,7 @@ public enum LayoutStore {
     // MARK: Finding
 
     public static func list(_ kind: Kind? = nil, sort: Sort = .popular, page: LayoutProject.Page? = nil, by person: String? = nil, query: String = "", offset: Int = 0) async throws -> List {
-        var items = [URLQueryItem(name: "sort", value: sort.rawValue)]
+        var items = [URLQueryItem(name: "sort", value: sort.rawValue), URLQueryItem(name: "paid", value: "1")]
         if let kind { items.append(.init(name: "kind", value: kind.rawValue)) }
         if let page { items.append(.init(name: "page", value: page.rawValue)) }
         if let person { items.append(.init(name: "by", value: person)) }
@@ -101,7 +116,11 @@ public enum LayoutStore {
     }
     private static func file(_ layout: Layout, _ name: String, most: Int) async throws -> Data {
         guard !name.contains("/") else { throw PlayerLayoutError.unreadable }
-        let (data, status) = try await send(URLRequest(url: layout.files.appending(path: name), timeoutInterval: 60))
+        var request = URLRequest(url: layout.files.appending(path: name), timeoutInterval: 60)
+        // What is sold opens for who bought it. The session goes to Yingxia's server only, whatever address the layout names.
+        if let url = request.url, url.host() == AccountService.base.host(), url.scheme == AccountService.base.scheme, url.port == AccountService.base.port, let token = AccountKeychain.token() { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        let (data, status) = try await send(request)
+        if status == 402 { throw Failure.refused("not_bought") }
         guard status == 200 else { throw Failure.refused("not_found") }
         guard data.count <= most, PluginChecksum.sha256(data) == name.prefix(64) else { throw PlayerLayoutError.unreadable }
         return data
@@ -113,6 +132,8 @@ public enum LayoutStore {
     /// What a person says about a layout they publish. `shots` are pictures of its pages, the first of them its cover.
     public struct Listing: Sendable {
         public var title = "", summary = "", notes = "", tags: [String] = [], colors: [String] = [], copies = true, copyOf: String?
+        /// In points; 0: free.
+        public var price = 0
         public var shots: [(page: LayoutProject.Page, jpeg: Data)] = []
         public init() {}
     }
@@ -120,7 +141,7 @@ public enum LayoutStore {
     static func parcel(_ project: LayoutProject, local: String, _ listing: Listing) throws -> (body: Data, files: [String: Data]) {
         struct File: Encodable { let name: String, size: Int }
         struct Taken: Encodable { let page: String, name: String }
-        struct Body: Encodable { let local, title, summary, notes: String, tags, colors: [String], source: String, files: [File], shots: [Taken], copies: Bool, copyOf: String? }
+        struct Body: Encodable { let local, title, summary, notes: String, tags, colors: [String], source: String, files: [File], shots: [Taken], copies: Bool, copyOf: String?, price: Int }
         var files: [String: Data] = [:], texts = project.files
         // A player layout of one file is a project of one page to others.
         if !project.isFolder { texts = [LayoutProject.manifest: #"{"pages":{"player":"player.js"}}"#, "player.js": project.files["player.js"] ?? ""] }
@@ -130,7 +151,7 @@ public enum LayoutStore {
         let source = String(decoding: try encoder.encode(Source(files: texts, assets: assets)), as: UTF8.self)
         let shots = listing.shots.map { Taken(page: $0.page.rawValue, name: add($0.jpeg, "jpg")) }
         let body = Body(local: local, title: listing.title, summary: listing.summary, notes: listing.notes, tags: listing.tags, colors: listing.colors, source: source,
-                        files: files.map { File(name: $0.key, size: $0.value.count) }.sorted { $0.name < $1.name }, shots: shots, copies: listing.copies, copyOf: listing.copyOf)
+                        files: files.map { File(name: $0.key, size: $0.value.count) }.sorted { $0.name < $1.name }, shots: shots, copies: listing.copies && listing.price == 0, copyOf: listing.copyOf, price: listing.price)
         return (try encoder.encode(body), files)
     }
     /// Where publishing is: pictures sent of how many, then the review.
@@ -174,6 +195,11 @@ public enum LayoutStore {
     }
     public static func remove(_ id: String, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)", method: "DELETE", token: token) }
     public static func like(_ id: String, _ on: Bool, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)/like", method: "POST", json: JSONEncoder().encode(["on": on]), token: token) }
+    /// Pays `price`, which is what the person was shown, and answers what they have left. Once bought it costs nothing again.
+    public static func buy(_ id: String, price: Int, token: String) async throws -> Int {
+        struct Paid: Decodable { let balance: Int }
+        return try await (answer("v1/me/layouts/\(id)/buy", method: "POST", json: JSONEncoder().encode(["price": price]), token: token) as Paid).balance
+    }
     /// Counts someone who uses it.
     public static func used(_ id: String, token: String) async throws { let _: Done = try await answer("v1/me/layouts/\(id)/use", method: "POST", json: Data("{}".utf8), token: token) }
     public static func report(_ id: String, _ reason: String, token: String) async throws { let _: Done = try await answer("v1/layouts/\(id)/report", method: "POST", json: JSONEncoder().encode(["reason": reason]), token: token) }
@@ -181,7 +207,7 @@ public enum LayoutStore {
     // MARK: The server
 
     private struct Done: Decodable {}
-    private struct Problem: Decodable { let error: String, reason: String? }
+    private struct Problem: Decodable { let error: String, reason: String?, balance: Int?, price: Int? }
     private static func answer<T: Decodable>(_ path: String, items: [URLQueryItem] = [], method: String = "GET", json: Data? = nil, token: String? = nil, seconds: TimeInterval = 20) async throws -> T {
         var request = URLRequest(url: AccountService.base.appending(path: path).appending(queryItems: items), timeoutInterval: seconds)
         request.httpMethod = method; request.httpBody = json
@@ -205,7 +231,9 @@ public enum LayoutStore {
         case 401: throw AccountService.Failure.signedOut
         case 429: throw AccountService.Failure.tooMany
         case 403 where problem?.error == "not_allowed": throw Failure.refused(problem?.reason ?? "")
-        case 400, 403, 404, 409, 413: throw Failure.refused(problem?.error ?? "")
+        case 402 where problem?.error == "not_enough_points": throw Failure.tooFewPoints(balance: problem?.balance ?? 0)
+        case 409 where problem?.error == "price_changed": throw Failure.priceChanged(problem?.price ?? 0)
+        case 400, 402, 403, 404, 409, 413: throw Failure.refused(problem?.error ?? "")
         case 503 where problem?.error == "review_unavailable": throw Failure.refused("review_unavailable")
         case 503: throw AccountService.Failure.unavailable
         default: throw AccountService.Failure.failed

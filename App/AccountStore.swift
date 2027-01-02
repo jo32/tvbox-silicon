@@ -391,6 +391,8 @@ import TVCore
     func publishLayout(_ project: LayoutProject, local: String, _ listing: LayoutStore.Listing, step: @escaping @Sendable (LayoutStore.Step) -> Void) async throws -> LayoutStore.Layout { try await withSession(busy: false) { try await LayoutStore.publish(project, local: local, listing, token: $0, step: step) } }
     func removeLayout(_ id: String) async throws { try await withSession(busy: false) { try await LayoutStore.remove(id, token: $0) } }
     func likeLayout(_ id: String, _ on: Bool) async throws { try await withSession(busy: false) { try await LayoutStore.like(id, on, token: $0) } }
+    /// Pays for a layout; the account then says what is left.
+    func buyLayout(_ id: String, price: Int) async throws { _ = try await withSession(busy: false) { try await LayoutStore.buy(id, price: price, token: $0) }; await refresh() }
     func usedLayout(_ id: String) async throws { try await withSession(busy: false) { try await LayoutStore.used(id, token: $0) } }
     func reportLayout(_ id: String, _ reason: String) async throws { try await withSession(busy: false) { try await LayoutStore.report(id, reason, token: $0) } }
     func shareRecap(_ body: Recap.Body) async throws -> Recap.Page { try await withSession(busy: false) { try await Recap.share(body, token: $0) } }

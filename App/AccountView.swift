@@ -784,6 +784,7 @@ struct AccountView: View {
                     pointsRow(symbol: "square.and.arrow.up", tint: .blue, title: L10n.text("Year in Review Shared"), rule: L10n.text("+%lld a year, when someone opens your link", rules.recapOpened), earned: points.recaps)
                 }
             }
+            if points.sold != 0 || points.spent != 0 { SettingsGroup { traded(points) } }
             if points.adjusted != 0 {
                 SettingsGroup {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
@@ -813,6 +814,7 @@ struct AccountView: View {
                 if points.recaps != 0 {
                     pointsRow(symbol: "square.and.arrow.up", tint: .blue, title: L10n.text("Year in Review Shared"), rule: L10n.text("+%lld a year, when someone opens your link", rules.recapOpened), earned: points.recaps)
                 }
+                if points.sold != 0 || points.spent != 0 { traded(points) }
                 if points.adjusted != 0 {
                     pointsRow(symbol: "slider.horizontal.3", tint: .gray, title: L10n.text("Set by the Developer"), rule: nil, earned: points.adjusted)
                 }
@@ -820,6 +822,13 @@ struct AccountView: View {
         }
     }
     #endif
+
+    /// Layouts sold and bought, and what can still be spent.
+    @ViewBuilder private func traded(_ points: Account.Points) -> some View {
+        if points.sold != 0 { pointsRow(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Layouts Sold"), rule: nil, earned: points.sold) }
+        if points.spent != 0 { pointsRow(symbol: "bag.fill", tint: .orange, title: L10n.text("Layouts Bought"), rule: nil, earned: -points.spent) }
+        SettingsRow(symbol: "star.circle.fill", tint: Brand.amber, title: L10n.text("Points to Spend"), subtitle: nil) { Text(points.balance.formatted()).monospacedDigit().foregroundStyle(.secondary) }
+    }
 
     private func pointsRow(symbol: String, tint: Color, title: String, rule: String?, earned: Int) -> some View {
         SettingsRow(symbol: symbol, tint: tint, title: title, subtitle: rule) {

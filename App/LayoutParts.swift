@@ -47,6 +47,10 @@ enum LayoutPick: Hashable, Identifiable {
     }
     /// Whether one's own may be made from it: what others publish says so itself.
     @MainActor var copies: Bool { switch self { case .standard, .example: true; case .mine(let item): item.store == nil || (LayoutShop.shared.known(item.store!)?.copies ?? (self.item ?? item).copies) == true; case .store(let layout): layout.copies || LayoutShop.shared.mine(layout.id) != nil } }
+    /// In the store for points, and not bought yet: its code can't be had.
+    @MainActor var locked: Bool { if case .store(let layout) = self { layout.cost > 0 && !LayoutShop.shared.has(layout) } else { false } }
+    /// Whether its pages may go into a project of one's own: who bought it may do that, without offering it to others.
+    @MainActor var mixes: Bool { copies || (item?.store ?? { if case .store(let layout) = self { layout.id } else { nil } }()).map { id in LayoutShop.shared.bought.contains { $0.id == id } } == true }
     /// Pictures from the store; those of any other are taken here.
     var sent: [LayoutStore.Shot]? { switch self { case .standard, .example: nil; case .mine(let item): item.shots; case .store(let layout): layout.shots } }
     @MainActor func project() async throws -> LayoutProject {
@@ -61,7 +65,7 @@ enum LayoutPick: Hashable, Identifiable {
         switch (a, b) {
         case (.standard, .standard), (.example, .example): true
         case (.mine(let a), .mine(let b)): a == b
-        case (.store(let a), .store(let b)): a.id == b.id && a.version == b.version && a.likes == b.likes && a.uses == b.uses
+        case (.store(let a), .store(let b)): a.id == b.id && a.version == b.version && a.likes == b.likes && a.uses == b.uses && a.cost == b.cost
         default: false
         }
     }
@@ -197,7 +201,15 @@ struct LayoutCard: View {
             .overlay { RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 1) }
             // One page to add to a project, not a look for the whole app.
             .overlay(alignment: .topLeading) { if pick.pages.count == 1, let page = pick.pages.first { LayoutBadge(text: PlayerLayoutsView.name(page), symbol: "puzzlepiece.fill").padding(10) } }
-            .overlay(alignment: .topTrailing) { if pick.inUse { LayoutBadge(text: L10n.text("In Use"), symbol: "checkmark").padding(10) } }
+            .overlay(alignment: .topTrailing) {
+                if pick.inUse { LayoutBadge(text: L10n.text("In Use"), symbol: "checkmark").padding(10) }
+            }
+            // At the foot: the page's name takes the top.
+            .overlay(alignment: .bottomTrailing) {
+                if case .store(let layout) = pick, layout.cost > 0 {
+                    if pick.locked || LayoutShop.shared.mine(layout.id) != nil { LayoutPrice(points: layout.cost).padding(10) } else { LayoutBadge(text: L10n.text("Bought"), symbol: "checkmark").padding(10) }
+                }
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(pick.name).font(.headline).lineLimit(1)
                 HStack(spacing: 5) {
@@ -209,6 +221,16 @@ struct LayoutCard: View {
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine).accessibilityAddTraits(pick.inUse ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// What a layout costs, on its card: gold, as points are everywhere.
+struct LayoutPrice: View {
+    let points: Int
+    var body: some View {
+        HStack(spacing: 4) { Image(systemName: "star.fill").font(.caption2); Text(points.formatted()).monospacedDigit() }
+            .font(.footnote.weight(.bold)).foregroundStyle(MemberCard.ink).padding(.horizontal, 10).padding(.vertical, 5).background(MemberCard.gold, in: Capsule())
+            .accessibilityElement(children: .ignore).accessibilityLabel(L10n.text("%lld points", points))
     }
 }
 
@@ -242,6 +264,8 @@ enum LayoutStep { case getting, drawing, done }
     private(set) var fresh: [LayoutStore.Layout] = []
     private(set) var published: [LayoutStore.Layout] = []
     private(set) var liked: Set<String> = []
+    /// Paid for, also those no longer in the store.
+    private(set) var bought: [LayoutStore.Layout] = []
     private(set) var failure: String?
     private(set) var loading = false
     @ObservationIgnored private var asked: Date?
@@ -258,11 +282,19 @@ enum LayoutStep { case getting, drawing, done }
         await loadMine()
     }
     func loadMine() async {
-        guard AccountStore.shared.signedIn else { published = []; liked = []; return }
+        guard AccountStore.shared.signedIn else { published = []; liked = []; bought = []; return }
         guard let mine = try? await AccountStore.shared.myLayouts() else { return }
-        published = mine.layouts; liked = Set(mine.liked)
+        published = mine.layouts; liked = Set(mine.liked); bought = mine.bought ?? []
     }
-    func known(_ id: String) -> LayoutStore.Layout? { (themes + popular + fresh + published).first { $0.id == id } }
+    /// Whether its code opens for the viewer: their own, bought, or taken in while it was free.
+    func has(_ layout: LayoutStore.Layout) -> Bool { layout.cost == 0 || mine(layout.id) != nil || bought.contains { $0.id == layout.id } || PlayerLayoutLibrary.shared.item(store: layout.id) != nil }
+    func buy(_ layout: LayoutStore.Layout) async throws {
+        try await AccountStore.shared.buyLayout(layout.id, price: layout.cost)
+        await loadMine()
+        // Paid: known here even when the list couldn't be read just now.
+        if !bought.contains(where: { $0.id == layout.id }) { bought.insert(layout, at: 0) }
+    }
+    func known(_ id: String) -> LayoutStore.Layout? { (themes + popular + fresh + published + bought).first { $0.id == id } }
     /// The viewer's own, in the store.
     func mine(_ id: String) -> LayoutStore.Layout? { published.first { $0.id == id } }
     func published(_ item: PlayerLayoutLibrary.Item, only pages: Set<LayoutProject.Page>? = nil) -> LayoutStore.Layout? { let key = LayoutProject.storeKey(item.id, only: pages); return published.first { $0.local == key } }
