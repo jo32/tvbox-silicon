@@ -12,8 +12,12 @@ import TVCore
         return [
             AppTool("scripts_list", .read, """
                 The viewer's imported spider scripts (.py and .js files): name, size, line count, and the \
-                subscription that uses each.
-                """, Schema.object()) { _ in list(store) },
+                subscription that uses each. Use offset and limit for pages; responses include total and \
+                next_offset when another page exists. Without limit, a page has 30.
+                """, Schema.object([
+                    "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
+                    "limit": Schema.integer("How many scripts (1-120; default 30).", minimum: 1, maximum: 120),
+                ])) { args in try list(args, store) },
 
             AppTool("script_read", .read, """
                 Reads lines of one of the viewer's scripts, numbered (`  12| code`). Long files come in parts: \
@@ -52,8 +56,12 @@ import TVCore
 
             AppTool("source_variables_list", .read, """
                 Lists the names and subscription scopes of saved Source Variables (ENV keys for Python/JavaScript \
-                sources). Never returns secret values.
-                """, Schema.object()) { _ in try listVariables(store) },
+                sources). Never returns secret values. Use offset and limit for pages; responses include \
+                total and next_offset when another page exists. Without limit, a page has 50.
+                """, Schema.object([
+                    "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
+                    "limit": Schema.integer("How many variables (1-120; default 50).", minimum: 1, maximum: 120),
+                ])) { args in try listVariables(args, store) },
 
             AppTool("source_variable_set", .destructive, """
                 Sets or removes a Source Variable (ENV key/value stored in Keychain for Python/JavaScript sources). \
@@ -99,8 +107,21 @@ import TVCore
         }
     }
 
-    private static func list(_ store: Store) -> JSONValue {
-        let items: [JSONValue] = ImportedFiles.names().filter { extensions.contains(($0 as NSString).pathExtension.lowercased()) }.map { name in
+    /// The page asked for, as `sources_list` pages (#11007): offset and limit, 1-120, a default page size.
+    private static func page(_ args: AgentArguments, defaultLimit: Int) throws -> (offset: Int, limit: Int) {
+        let offset = try args.int("offset") ?? 0
+        guard offset >= 0 else { throw AgentToolError("`offset` must be 0 or more.") }
+        guard let requested = try args.int("limit") else { return (offset, defaultLimit) }
+        guard (1...120).contains(requested) else { throw AgentToolError("`limit` must be between 1 and 120.") }
+        return (offset, requested)
+    }
+
+    private static func list(_ args: AgentArguments, _ store: Store) throws -> JSONValue {
+        let asked = try page(args, defaultLimit: 30)
+        let names = ImportedFiles.names().filter { extensions.contains(($0 as NSString).pathExtension.lowercased()) }
+        // Only the page is read and counted: describing every script to show thirty reads them all.
+        let page = AgentToolKit.paginated(names, offset: asked.offset, limit: asked.limit)
+        let items: [JSONValue] = page.items.map { name in
             let url = ImportedFiles.file(named: name)
             let data = url.flatMap { try? Data(contentsOf: $0) }
             let lines = data.flatMap { String(data: $0, encoding: .utf8) }.map { AgentScriptText.lines($0).count }
@@ -111,7 +132,12 @@ import TVCore
                 "backup": ImportedFiles.file(named: name + ".bak").map { FileManager.default.fileExists(atPath: $0.path) } == true ? .bool(true) : nil,
             ])
         }
-        return .capped("scripts", items, limit: 30)
+        return .obj([
+            "total": .num(page.total),
+            "more": page.more > 0 ? .num(page.more) : nil,
+            "next_offset": page.nextOffset.map { .num($0) },
+            "scripts": .list(items),
+        ])
     }
 
     private static func read(_ args: AgentArguments) throws -> JSONValue {
@@ -265,9 +291,11 @@ import TVCore
     /// shows nothing. An agent never gets any part of it.
     private static func covered(_ value: String) -> String { "••••••" + (value.count >= 12 ? value.suffix(2) : "") }
 
-    private static func listVariables(_ store: Store) throws -> JSONValue {
+    private static func listVariables(_ args: AgentArguments, _ store: Store) throws -> JSONValue {
+        let asked = try page(args, defaultLimit: 50)
         let variables = try SourceVariables.load()
-        let items: [JSONValue] = variables.map { variable in
+        let page = AgentToolKit.paginated(variables, offset: asked.offset, limit: asked.limit)
+        let items: [JSONValue] = page.items.map { variable in
             let entry = variable.config.flatMap { address in store.subscriptions.first { $0.address == address } }
             return .obj([
                 "key": .str(variable.key),
@@ -275,7 +303,12 @@ import TVCore
                 "subscription_id": entry.map { .str(AgentLookup.subscriptionID($0)) },
             ])
         }
-        return .capped("variables", items, limit: 50)
+        return .obj([
+            "total": .num(page.total),
+            "more": page.more > 0 ? .num(page.more) : nil,
+            "next_offset": page.nextOffset.map { .num($0) },
+            "variables": .list(items),
+        ])
     }
 
     private static func variableSummary(_ args: AgentArguments, _ store: Store) -> (summary: String, detail: String?) {
