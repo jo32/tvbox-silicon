@@ -442,8 +442,11 @@ struct LiveSourceGrid: View {
     /// no address to hand to anyone, so it gets neither.
     @ViewBuilder private func playlistLinkItems(_ source: LiveSource) -> some View {
         #if !os(tvOS)
-        // Nor has one its plugin serves on this device (127.0.0.1).
+        // Nor has one its plugin serves on this device (127.0.0.1), nor a file imported on this
+        // device: its address is on the reserved files.yingxia.invalid host (#11884), which reads
+        // as https here but resolves nowhere for anyone it is handed to.
         if let scheme = source.url.scheme?.lowercased(), scheme == "http" || scheme == "https", source.spider == nil,
+           !ImportedFiles.isImported(source.url.absoluteString),
            let host = source.url.host?.lowercased(), host != "localhost", host != "::1", !host.hasPrefix("127.") {
             Button {
                 #if os(iOS)
@@ -525,7 +528,7 @@ private struct ChannelGroups {
     let filtered: [Channel]
 
     init(channels: [Channel], group: String?, query: String, isHidden: (String) -> Bool) {
-        groups = Array(Set(channels.map(\.group))).sorted()
+        groups = LiveLineup.groupOrder(of: channels)
         var hidden: [String] = [], shown: [String] = []
         for value in groups { if isHidden(value) { hidden.append(value) } else { shown.append(value) } }
         hiddenGroups = hidden

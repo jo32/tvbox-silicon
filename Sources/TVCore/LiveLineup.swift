@@ -22,9 +22,12 @@ public struct LiveLineup: Sendable {
     }
     public func position(of channel: Channel) -> Int? { positions[channel.id] }
     /// What the list is split by, in its own order.
-    public var groups: [String] {
+    public var groups: [String] { isRooms ? [] : Self.groupOrder(of: channels) }
+    /// A playlist's groups in the order it first lists them (#11911): the group-title order of an m3u, or the
+    /// #genre# order of a txt list, as the player's channel list already keeps them. Not alphabetical.
+    public static func groupOrder(of channels: [Channel]) -> [String] {
         var seen = Set<String>()
-        return isRooms ? [] : channels.map(\.group).filter { seen.insert($0).inserted }
+        return channels.map(\.group).filter { seen.insert($0).inserted }
     }
     public func adding(_ rooms: [Channel]) -> LiveLineup {
         LiveLineup(title: title, channels: channels + rooms, isRooms: isRooms, more: more)
