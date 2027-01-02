@@ -8490,19 +8490,45 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
 
 /// At a tab's first page: the tab bar is there whenever that page is. A watch page that closed while another tab was on
 /// screen could leave its hide behind, as `showBarLeftHidden` only looks at a stack that is on screen: back on the tab, its
-/// first page stood without the bar and there was no way to another tab (#11642).
+/// first page stood without the bar and there was no way to another tab (#11642). The same page pushed inside More is
+/// not its stack's first page, and coming back from the Home screen appears no page at all, so neither was looked at
+/// again: on iOS 17 the bar stayed gone after a title page and after returning to the app, until a relaunch
+/// (#11966, #11965).
 struct KeepTabBarAtRoot: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {}
 
     final class Controller: UIViewController {
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(checkSoon), name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            checkSoon()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+
+        @objc private func checkSoon() {
             guard UIDevice.current.userInterfaceIdiom == .phone else { return }
             for wait in [0.1, 0.5, 1.0, 1.8] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-                    guard let self, self.viewIfLoaded?.window != nil, let stack = self.navigationController, stack.viewControllers.count == 1 else { return }
-                    HoldTabBarHidden.Controller.restoreBarIfNeeded(tabs: self.tabBarController, stack: stack, page: stack.topViewController)
+                    guard let self, self.viewIfLoaded?.window != nil, let stack = self.navigationController,
+                          let top = stack.topViewController,
+                          sequence(first: self as UIViewController, next: \.parent).contains(where: { $0 === top }) else { return }
+                    HoldTabBarHidden.Controller.restoreBarIfNeeded(tabs: self.tabBarController, stack: stack, page: top)
+                    // Before iOS 26 the hide can also leave the bar faded or slid away with `isHidden` already
+                    // cleared, which the restore above does not undo. This page keeps its bar, so neither stands.
+                    if #unavailable(iOS 26), let bar = self.tabBarController?.tabBar {
+                        if bar.alpha < 1 { bar.alpha = 1 }
+                        if bar.transform != .identity { bar.transform = .identity }
+                    }
                 }
             }
         }
