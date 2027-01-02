@@ -205,10 +205,10 @@ extension CastController {
                 }, onEnded: {
                     guard store.autoPlayNext, channel.replay == nil else { return }
                     if let file = store.nextFile(after: channel) {
-                        cast.pendingNext = (device: device, after: channel.id, castAfter: playing.id)
+                        cast.pendingNext = (device: device, after: channel.id, castAfter: playing.id, title: nil, file: file.id)
                         store.playing = file
                     } else if let next = store.nextEpisode(after: channel) {
-                        cast.pendingNext = (device: device, after: channel.id, castAfter: playing.id)
+                        cast.pendingNext = (device: device, after: channel.id, castAfter: playing.id, title: channel.historyContext?.id, file: nil)
                         // Resolving failed: nothing is on its way to the TV, so closing the player ends the
                         // cast as usual instead of leaving `pendingNext` standing (#11807).
                         store.selectEpisode(next, from: channel) { _ in cast.pendingNext = nil }
@@ -244,6 +244,8 @@ struct CastCarryOn: ViewModifier {
         content.onChange(of: channel.id, initial: true) { _, _ in
             guard let pending = CastController.shared.pendingNext, pending.after != channel.id,
                   carried != channel.id else { return }
+            let follows = pending.file.map { $0 == channel.id } ?? (pending.title != nil && pending.title == channel.historyContext?.id)
+            guard follows else { CastController.shared.pendingNext = nil; return }
             carried = channel.id
             CastController.shared.send(channel: channel, session: session, store: store, to: pending.device,
                                        after: (channel: pending.after, cast: pending.castAfter),

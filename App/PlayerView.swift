@@ -4001,7 +4001,7 @@ private struct DesktopPlaybackView: View {
         .driveTVSignIn($tvSignIn) {}
         // Do not stop PiP here: hiding the window for Picture in Picture (`orderOut`) must leave the floating window
         // playing (#2533, #2318). `PlayerWindowController.windowWillClose` stops PiP when the window actually closes.
-        .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(); clock.detach() }
+        .onDisappear { idle.detach(); window.volumeHUD.hide(); tvBrowser.stop(); CastController.shared.detach(advancing: store.playing != nil); clock.detach() }
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         // A subtitle file dropped on the video shows on it (#576).
         .dropDestination(for: URL.self) { urls, _ in

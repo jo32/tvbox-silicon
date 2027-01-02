@@ -49,7 +49,9 @@ import UIKit
     /// it here, and a local unpause meanwhile doesn't call the cast off. `after` is the ended episode's
     /// channel id, as the player's channel names it; `castAfter` is the id the session held for it, its live
     /// room or plugin address already resolved, which can differ — each is only compared with its own kind.
-    @ObservationIgnored var pendingNext: (device: DLNADevice, after: String, castAfter: String)?
+    /// `title` and `file` name what may follow: another episode of the same title, or that one file. Anything else
+    /// the viewer opens meanwhile plays here.
+    @ObservationIgnored var pendingNext: (device: DLNADevice, after: String, castAfter: String, title: String?, file: String?)?
     @ObservationIgnored private var reportedAt = Date.distantPast
     @ObservationIgnored private var reportedPaused: Bool?
     #if os(iOS)
@@ -176,10 +178,12 @@ import UIKit
 
     /// The player closed: the TV plays on by itself, and nothing here keeps asking it. A cast still being sent is
     /// called off, and the TV told to stop whatever it may already have accepted.
-    func detach() {
+    func detach(advancing: Bool) {
         // Mid-advance to the next episode (#11807): the screen closing is the episode changing, not the
         // viewer leaving, and the pending cast to the same TV stands.
-        guard pendingNext == nil else { return }
+        // Closed for good, it ends with it: kept, the next video opened by hand went to the TV.
+        if advancing, pendingNext != nil { return }
+        pendingNext = nil
         if loadingTarget != nil { _ = enqueueStop() } else { end() }
     }
 

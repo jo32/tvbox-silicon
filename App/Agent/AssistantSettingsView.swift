@@ -541,7 +541,7 @@ private struct AssistantModelList: View {
         .formStyle(.grouped)
         #endif
         .navigationTitle(L10n.text("Model"))
-        .searchable(text: $query, prompt: Text(L10n.text("Search")))
+        .textSearchable($query, prompt: L10n.text("Search"))
         .task { await model.loadModels() }
     }
 

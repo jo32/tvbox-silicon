@@ -3891,7 +3891,7 @@ private struct CategoryFilterSearchSheet: View {
                     Text(L10n.text("No Matching Options")).foregroundStyle(.secondary)
                 }
             }
-            .searchable(text: $query, prompt: Text(L10n.text("Search %@", filter.name)))
+            .textSearchable($query, prompt: L10n.text("Search %@", filter.name))
             .navigationTitle(filter.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

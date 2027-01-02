@@ -700,7 +700,7 @@ struct MobilePlayerView: View {
                 session.mpv?.setAudioOnly(false)
                 session.player.audiovisualBackgroundPlaybackPolicy = playsSoundInBackground ? .continuesIfPossible : .automatic
             }
-            tvBrowser.stop(); CastController.shared.detach()
+            tvBrowser.stop(); CastController.shared.detach(advancing: store.playing != nil)
             // After the cast detach above, which restores the idle timer it saved (#7481).
             UIApplication.shared.isIdleTimerDisabled = false
             if let brightnessBefore { screen?.brightness = brightnessBefore }

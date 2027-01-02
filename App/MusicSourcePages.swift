@@ -732,7 +732,7 @@ private struct MusicExtensionSearchPage: View {
             }
         }
         .navigationTitle(item.name)
-        .searchable(text: $query, prompt: Text(L10n.text("Song or artist")))
+        .textSearchable($query, prompt: L10n.text("Song or artist"))
         .onChange(of: query) { _, text in search.search(text) }
         .onSubmit(of: .search) { search.search(query, immediately: true) }
     }
